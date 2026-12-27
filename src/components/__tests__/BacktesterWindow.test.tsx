@@ -2,9 +2,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BacktesterResults } from '@/components/BacktesterResults';
-import { RunSection, StrategySection } from '@/components/BacktesterWindow';
+import { RunSection, SavedRunsSection, StrategySection } from '@/components/BacktesterWindow';
 import type { BacktestRun } from '@/features/backtester/backtestRun';
 import { dateText, moneyText, percentText } from '@/features/backtester/formatBacktest';
+import {
+  EXCHANGE_SERIES_WARNING,
+  EXCHANGE_STOPPED_INCLUDED_WARNING,
+  EXCHANGE_STOPPED_WARNING,
+  LIST_STUDY_WARNING,
+  WATCHLIST_SURVIVORSHIP_WARNING,
+} from '@/features/backtester/runScope';
 import { newStrategy, type BacktestStrategy } from '@/features/backtester/strategyRequest';
 import { buildAppMenuBar } from '@/features/app/appMenuModel';
 import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
@@ -23,22 +30,38 @@ const figures: BacktestFigures = {
 };
 const trade: BacktestTradeRow = {
   exchange: 'NSE', symbol: 'TCS', builtBars: false, signalDate: 20260101, entryDate: 20260102, entryPrice: 1_234.5, entryRawPrice: 2_469, exitSignalDate: null,
-  exitDate: 20260112, exitPrice: 1_172.78, exitRawPrice: 2_350, exitRawPriceOf: 'close', reason: 'stop', barsHeld: 7, waitedBars: 0, returnPct: -5.19, profit: -5_189.81, dividendDuringTrade: true,
+  exitDate: 20260112, exitPrice: 1_172.78, exitRawPrice: 2_350, exitRawPriceOf: 'close', reason: 'stop', barsHeld: 7, waitedBars: 0, returnPct: -5.19, profit: -5_189.81, dividendCash: null, dividendDuringTrade: true,
 };
 const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestCompleteEvent> = {}): BacktestRun => ({
-  runId: 'run', databasePath: 'E:\\DB', target: { exchange: 'NSE', symbol: 'TCS' }, request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
+  runId: 'run', databasePath: 'E:\\DB', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } },
+  request: { fromDate: 20150101 } as BacktestRun['request'], strategyName: 'EMA cross', phase: 'ended', cancelRequested: false, progress: null, notes: ['A note of the engine.'],
   symbols: [{
-    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, tradesWithDividend: 1, figures,
+    exchange: 'NSE', symbol: 'TCS', status: 'tested', priceLabel: label, builtBars: false, cut: true, stoppedTrading: false, firstDate: 20050103, lastDate: 20260112, testBars: 5_000, tradeCount: 3, entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, figures,
     buyAndHold: { entryDate: 20050104, entryPrice: 50, lastDate: 20260112, lastClose: 1_200, returnPct: 2_295.2, profit: 2_295_200 },
   }],
+  symbolTotal: 1, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
   complete: {
-    cancelled: false, priceLabel: label, notes: [], figures, tradesWithDividend: 1, calculatedSymbols: [], builtSymbols: [], symbolsWithoutBars: [],
-    cutSymbols: [{ exchange: 'NSE', symbol: 'TCS' }], tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
+    cancelled: false, priceLabel: label, notes: [], symbols: { requested: 1, tested: 1, noBars: 0, refused: 0 },
+    figures, baselines: { buyAndHold: { averageReturnPct: 2_295.2, symbolCount: 1 }, sameDays: { tradeCount: 2, symbolCount: 1, averageReturnPct: null, note: 'too few to judge' } },
+    entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
+    cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
   trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
 });
 const results = (patch: Partial<Parameters<typeof BacktesterResults>[0]> = {}) => text(renderToStaticMarkup(
-  <BacktesterResults run={run()} errorText="" strategyChanged={false} marksShown={false} marksNote="" onShowOnChart={nothing} onHideMarks={nothing} onLoadMore={nothing} {...patch} />,
+  <BacktesterResults
+    run={run()}
+    errorText=""
+    strategyChanged={false}
+    marksShown={false}
+    marksNote=""
+    onShowOnChart={nothing}
+    onHideMarks={nothing}
+    onLoadMoreSymbols={nothing}
+    onSymbolQuery={nothing}
+    onLoadMore={nothing}
+    {...patch}
+  />,
 ));
 
 describe('the results', () => {
@@ -53,17 +76,116 @@ describe('the results', () => {
     expect(shown).toContain('Buy and hold, after the same costs: 2,295.20%, ₹22,95,200.00.');
     expect(shown).toContain('|NSE:TCS|2026-01-02|1,234.50|2,469.00|2026-01-12|1,172.78|2,350.00 (close)|Stop|7|-5.19%|-₹5,189.81|A dividend was paid during this trade and is not in the return.|');
     expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|');
-    expect(shown).toContain('Only the latest 5,000 daily bars were read. Symbols with older bars: 1.');
+    expect(shown).toContain('Only the latest 20,000 daily bars were read. Symbols with older bars: 1.');
     expect(shown).toContain('|Showing 2 of 3 trades.|Show more|');
   });
 
   it('show no rate under 30 trades, and the rates with the range from there on', () => {
-    expect(results()).not.toMatch(/Win rate\||Expected for each trade/);
+    expect(results()).not.toMatch(/Win rate\|60/);
+    expect(results()).toContain('Baseline 2 — Same days: too few to judge');
     const rates = { winRatePct: 60, winRateLowPct: 42.32, winRateHighPct: 75.41, averageWinPct: 5, averageLossPct: -3, expectancyPct: 1.8, largestFall: 8_000 };
-    const shown = results({ run: run({}, { figures: { ...figures, closedTrades: 30, rates, note: undefined } }) });
+    const shown = results({
+      run: run(
+        { symbols: [{ ...run().symbols[0]!, figures: { ...figures, closedTrades: 30, rates, note: undefined } }] },
+        {
+          figures: { ...figures, closedTrades: 30, rates, note: undefined },
+          baselines: {
+            buyAndHold: { averageReturnPct: 14.5, symbolCount: 10 },
+            sameDays: { tradeCount: 30, symbolCount: 10, averageReturnPct: 0.9 },
+          },
+        },
+      ),
+    });
     expect(shown).toContain('|Win rate|60.00% (95% range 42.32% to 75.41%)|');
     expect(shown).toContain('|Expected for each trade|1.80%|Largest fall of the running profit|₹8,000.00|');
+    expect(shown).toContain('Baseline 1 — Buy and hold (10 symbols): 14.50%');
+    expect(shown).toContain('Baseline 2 — Same days (10 symbols, 30 trades): 0.90% (strategy average: 1.80%)');
     expect(shown).not.toContain('too few to judge');
+
+    const withDividends = results({
+      run: run(
+        { trades: [{ ...trade, dividendCash: 5.5 }] },
+        {
+          priceLabel: 'Adjusted prices (Split + Bonus + Demerger + Rights). Dividends included as cash, before tax.',
+          figures: { ...figures, closedTrades: 30, rates, note: undefined },
+          dividendsUnpriced: 2,
+          priceOnlyAverageReturnPct: 1.45,
+          baselines: {
+            buyAndHold: { averageReturnPct: 14.5, symbolCount: 10 },
+            sameDays: { tradeCount: 30, symbolCount: 10, averageReturnPct: 0.9 },
+          },
+        },
+      ),
+    });
+    expect(withDividends).toContain('Baseline 2 — Same days (10 symbols, 30 trades): 0.90% (strategy average without dividends: 1.45%)');
+    expect(withDividends).toContain('Dividends during trades not added (missing raw bar or cash amount): 2.');
+    expect(withDividends).toContain('Dividend cash included: 5.50/share.');
+  });
+
+  it('draws at most 200 symbol rows at first for a 3,000-symbol run and shows Load more', () => {
+    const firstPage = Array.from({ length: 200 }, (_, i) => ({
+      ...run().symbols[0]!,
+      symbol: `SYM${i}`,
+    }));
+    const html = renderToStaticMarkup(
+      <BacktesterResults
+        run={run(
+          {
+            scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] },
+            symbols: firstPage,
+            symbolTotal: 3_000,
+          },
+          { symbols: { requested: 3_000, tested: 3_000, noBars: 0, refused: 0 } },
+        )}
+        errorText=""
+        strategyChanged={false}
+        marksShown={false}
+        marksNote=""
+        onShowOnChart={nothing}
+        onHideMarks={nothing}
+        onLoadMoreSymbols={nothing}
+        onSymbolQuery={nothing}
+        onLoadMore={nothing}
+      />,
+    );
+    const symbolsTable = /aria-label="Symbols of this run"[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/.exec(html)![1]!;
+    expect(symbolsTable.match(/<tr>/g)?.length).toBe(200);
+    expect(text(html)).toContain('Showing 200 of 3,000 symbols.|Load more');
+  });
+
+  it('shows the required warnings of section 4.5 for watchlists and exchanges, and hides baselines when cancelled', () => {
+    const watchlistHtml = results({
+      run: run({ scope: { kind: 'watchlists', watchlistIds: [1], watchlistNames: ['Core'], targets: [{ exchange: 'NSE', symbol: 'TCS' }] } }),
+    });
+    expect(watchlistHtml).toContain(LIST_STUDY_WARNING);
+    expect(watchlistHtml).toContain(WATCHLIST_SURVIVORSHIP_WARNING);
+
+    const exchangeHtml = results({
+      run: run({ scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] } }),
+    });
+    expect(exchangeHtml).toContain(LIST_STUDY_WARNING);
+    expect(exchangeHtml).toContain(EXCHANGE_STOPPED_WARNING);
+    expect(exchangeHtml).toContain(EXCHANGE_SERIES_WARNING);
+
+    const includedStoppedHtml = results({
+      run: run(
+        { scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true } },
+        {
+          inactiveWithoutSeriesSkipped: 12,
+          stoppedTradingTrades: 2,
+          stoppedTradingProfit: 5_000,
+          totalProfitIfStoppedWorthless: -206_234.5,
+        },
+      ),
+    });
+    expect(includedStoppedHtml).toContain(EXCHANGE_STOPPED_INCLUDED_WARNING);
+    expect(includedStoppedHtml).toContain('Inactive symbols left out for having no series: 12.');
+    expect(includedStoppedHtml).toContain('A share that stopped trading can often not be sold at its last price.');
+    expect(includedStoppedHtml).toContain('-₹2,06,234.50');
+
+    const cancelledHtml = results({ run: run({}, { cancelled: true, baselines: null }) });
+    expect(cancelledHtml).not.toContain('Baseline 1');
+    expect(cancelledHtml).not.toContain('Baseline 2');
   });
 
   it('say what they are the result of, and that the form is another strategy now', () => {
@@ -96,6 +218,92 @@ describe('the results', () => {
     expect(results({ run: null, errorText: 'The Scanner is running a scan.' })).toContain('|The Scanner is running a scan.|');
   });
 
+  it('shows Save run bar for ended non-cancelled live runs, and Saved on banner + newer prices notice + Load its strategy for saved runs (phase B6)', () => {
+    const liveHtml = results({
+      saveRunName: 'My saved run',
+      onSaveRunName: nothing,
+      onSaveRun: nothing,
+      onLoadSavedStrategy: nothing,
+    });
+    expect(liveHtml).toContain('|Save run|');
+    expect(liveHtml).not.toContain('Saved on ');
+
+    const cancelledHtml = results({
+      run: run({}, { cancelled: true }),
+      saveRunName: 'My saved run',
+      onSaveRunName: nothing,
+      onSaveRun: nothing,
+    });
+    expect(cancelledHtml).not.toContain('|Save run|');
+
+    const savedHtml = results({
+      run: run({
+        savedRun: {
+          id: 'saved-1',
+          name: 'EMA cross',
+          savedAtUtc: '2026-12-27T05:00:00Z',
+          scopeText: 'NSE:TCS',
+          lastPriceDate: 20260112,
+          databaseHasNewerPrices: true,
+          databaseLatestPriceDate: 20260201,
+        },
+      }),
+      onSaveRun: nothing,
+      onLoadSavedStrategy: nothing,
+    });
+    expect(savedHtml).toContain('Saved on 2026-12-27, prices up to 2026-01-12.');
+    expect(savedHtml).toContain('This database now holds newer prices (up to 2026-02-01). Run the backtest again to include them.');
+    expect(savedHtml).toContain('|Load its strategy|');
+    expect(savedHtml).not.toContain('|Save run|');
+  });
+
+  it('lists saved runs with Open, Rename, Delete and shows errors for damaged or newer files (phase B6)', () => {
+    const listHtml = text(renderToStaticMarkup(
+      <SavedRunsSection
+        runs={[{
+          id: 'sr-1',
+          name: 'Weekly NSE study',
+          note: '',
+          savedAtUtc: '2026-12-27T04:15:00Z',
+          scopeText: 'NSE (EQ)',
+          engineVersion: 1,
+          lastPriceDate: 20261224,
+          priceLabel: label,
+          tradeCount: 150,
+          savedTradesCount: 150,
+          savedTradesCut: false,
+          closedTrades: 148,
+          totalProfit: 45_000,
+        }]}
+        activeSavedRunId="sr-1"
+        errorText=""
+        loading={false}
+        disabled={false}
+        onOpen={nothing}
+        onRename={async () => undefined}
+        onDelete={nothing}
+      />,
+    ));
+    expect(listHtml).toContain('Weekly NSE study');
+    expect(listHtml).toContain('2026-12-27');
+    expect(listHtml).toContain('NSE (EQ) · D · 148 closed · ₹45,000.00');
+    expect(listHtml).toContain('|Open|Rename|Delete|');
+
+    const errorHtml = text(renderToStaticMarkup(
+      <SavedRunsSection
+        runs={[]}
+        activeSavedRunId={null}
+        errorText="The saved backtest runs file is damaged and was left untouched."
+        loading={false}
+        disabled={false}
+        onOpen={nothing}
+        onRename={async () => undefined}
+        onDelete={nothing}
+      />,
+    ));
+    expect(errorHtml).toContain('The saved backtest runs file is damaged and was left untouched.');
+  });
+
   it('write numbers as text without changing them', () => {
     expect([moneyText(-0.001), moneyText(null), percentText(-0.004), percentText(1234.567), dateText(20260112), dateText(null)])
       .toEqual(['₹0.00', '–', '0.00%', '1,234.57%', '2026-01-12', '–']);
@@ -126,6 +334,36 @@ describe('the strategy', () => {
     expect(form({ entry }, [], [])).toContain('is no longer in the Signals window.');
   });
 
+  it('offers Pattern as an entry source with a searchable list, and not as an exit source', () => {
+    const shown = form({ entry: { kind: 'pattern', id: 'chart_double_bottom' } });
+    expect(shown).toContain('Double Bottom (W)');
+    expect(shown).not.toContain('Double Top (M)');
+    expect(shown).not.toContain('Shooting Star - Bearish');
+    const html = renderToStaticMarkup(
+      <StrategySection
+        strategy={{ ...newStrategy('s'), entry: { kind: 'pattern', id: 'chart_double_bottom' } }}
+        strategies={[]}
+        rules={rules}
+        refusals={[]}
+        changed={false}
+        message={{ text: '', failed: false }}
+        onChange={nothing}
+        onLoad={nothing}
+        onSave={nothing}
+        onDelete={nothing}
+      />,
+    );
+    const exitSelect = /aria-label="Sell when: from"[^>]*>([\s\S]*?)<\/select>/.exec(html)![1]!;
+    expect(exitSelect).not.toContain('value="pattern"');
+  });
+
+  it('lists the supported formula functions in the formula hint (phase B7)', () => {
+    const shown = form({ entry: { kind: 'formula', formula: 'BUY = close > sma(close, 50)', condition: 'BUY' } });
+    for (const fn of ['atr', 'macd', 'bbupper', 'adx', 'supertrend', 'stochk', 'highest', 'lowest', 'change', 'abs', 'min', 'max', 'ref']) {
+      expect(shown).toContain(fn);
+    }
+  });
+
   it('shows each reason at its own field', () => {
     const shown = form({}, [
       { field: 'entry.expression.left', code: 'x', message: 'Entry reason.' }, { field: 'rules.stopLossPct', code: 'x', message: 'Stop reason.' }, { field: 'exit.rule', code: 'x', message: 'Exit reason.' },
@@ -136,7 +374,38 @@ describe('the strategy', () => {
 
 describe('the run', () => {
   const section = (patch: Partial<Parameters<typeof RunSection>[0]> = {}) => renderToStaticMarkup(
-    <RunSection target={{ exchange: 'NSE', symbol: 'TCS' }} dates={{ fromDate: '', toDate: '' }} refusals={[]} running={false} cancelling={false} canRun onDates={nothing} onRun={nothing} onCancel={nothing} {...patch} />,
+    <RunSection
+      scope={{ kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } }}
+      target={{ exchange: 'NSE', symbol: 'TCS' }}
+      watchlists={[]}
+      selectedWatchlistIds={[]}
+      exchanges={['NSE', 'BSE']}
+      exchange="NSE"
+      allSeries={false}
+      seriesText="EQ, BE"
+      includeInactive={false}
+      minAverageTurnover={null}
+      timeFrame="D"
+      squareOffText=""
+      dates={{ fromDate: '', toDate: '' }}
+      refusals={[]}
+      running={false}
+      cancelling={false}
+      canRun
+      onScopeKind={nothing}
+      onToggleWatchlist={nothing}
+      onExchange={nothing}
+      onAllSeries={nothing}
+      onSeriesText={nothing}
+      onIncludeInactive={nothing}
+      onMinAverageTurnover={nothing}
+      onTimeFrame={nothing}
+      onSquareOffText={nothing}
+      onDates={nothing}
+      onRun={nothing}
+      onCancel={nothing}
+      {...patch}
+    />,
   );
   const button = (html: string, name: string) => new RegExp(`<button[^>]*>${name}`).exec(html)![0];
 
@@ -195,9 +464,10 @@ describe('the wiring of the window', () => {
   it('runs only a request without refusals, and stops saying that it cancels at the end', () => {
     expect(source).toContain('canRun={built.request !== null && refusals.length === 0}');
     expect(source).toContain('if (!built.request || running) return;');
-    expect(source).toContain('void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim());');
+    expect(source).toContain('void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim(), scope);');
     expect(source).toContain('cancelling={running && run.cancelRequested}');
     expect(source).toContain('void showRunOnChart(shown).then(setChartError);');
+    expect(source).toContain('if (!(await confirm(`Delete the saved run "${summary.name}"?`))) return;');
   });
 
   it('keeps the results of the last scan when a backtest keeps a scan out', () => {

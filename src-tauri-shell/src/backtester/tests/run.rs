@@ -5,12 +5,30 @@ use crate::backtester::contract::{
     ExitReasonV1, SymbolStatusV1, TradeV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL,
     TOO_FEW_TO_JUDGE,
 };
-use crate::backtester::flags::flags_for;
+use crate::backtester::flags::{flags_for, FlagContext, Flags};
 use crate::backtester::run::{run_symbol, SymbolRun};
+use crate::native_scanner::ast::{parse_native_scan_request_v1, PriceBasisV1};
+use crate::native_scanner::scan::{execute_scan, ScanDataSource, ScanExecutionOptions, ScanTarget};
 use std::sync::atomic::AtomicBool;
 
 fn run(source: &MadeUp, request: &AdmittedRequest) -> SymbolRun {
     run_symbol(source, request, &target("INFY"), &AtomicBool::new(false)).unwrap()
+}
+
+fn eval_flags(
+    entry: &crate::backtester::flags::SignalSource,
+    exit: Option<&crate::backtester::flags::SignalSource>,
+    bars: &[NativeBar],
+    first_entry_index: usize,
+) -> Flags {
+    let cancel = AtomicBool::new(false);
+    let ctx = FlagContext {
+        exchange: "NSE",
+        symbol: "INFY",
+        first_entry_index,
+        cancel: &cancel,
+    };
+    flags_for(entry, exit, bars, &ctx).unwrap().unwrap()
 }
 
 /// "Done when" 2 and 3 of the plan. A strategy knows nothing of what comes later: cut the
@@ -24,7 +42,7 @@ fn cutting_the_history_changes_nothing_before_the_cut() {
         for strategy in strategies(&["INFY"]) {
             let request = admitted(strategy);
             let full = run(&source, &request);
-            let flags = flags_for(&request.entry, request.exit.as_ref(), &bars).unwrap();
+            let flags = eval_flags(&request.entry, request.exit.as_ref(), &bars, 0);
             let mut compared = 0;
             let cuts: Vec<usize> = (60..700).step_by(37).collect();
             assert!(cuts.len() >= 12);
@@ -46,7 +64,7 @@ fn cutting_the_history_changes_nothing_before_the_cut() {
                 assert_eq!(closed(&shorter), closed(&full), "seed {seed}, cut {cut}");
                 compared += closed(&full).len();
 
-                let part = flags_for(&request.entry, request.exit.as_ref(), &bars[..=cut]).unwrap();
+                let part = eval_flags(&request.entry, request.exit.as_ref(), &bars[..=cut], 0);
                 assert_eq!(part.entry, flags.entry[..=cut]);
                 assert_eq!(part.exit, flags.exit[..=cut]);
             }
@@ -69,19 +87,19 @@ fn an_entry_is_an_event_and_an_exit_is_a_state() {
     request["entry"] = above.clone();
     request["exit"] = above;
     let request = admitted(request);
-    let flags = flags_for(&request.entry, request.exit.as_ref(), &bars).unwrap();
+    let flags = eval_flags(&request.entry, request.exit.as_ref(), &bars, 0);
     // The averages from the second bar on: 11, 12.5, 11, 9, 11.5 and 14.5.
     let (yes, no) = (Some(true), Some(false));
     assert_eq!(flags.exit, [None, yes, yes, no, no, yes, yes]);
     assert_eq!(flags.entry, [None, yes, no, no, no, yes, no]);
-    let without_exit = flags_for(&request.entry, None, &bars).unwrap();
+    let without_exit = eval_flags(&request.entry, None, &bars, 0);
     assert_eq!(without_exit.exit, [no; 7]);
 }
 
 #[test]
 fn a_signal_rule_is_not_known_before_its_averages_are() {
     let request = admitted(request(&["INFY"]));
-    let flags = flags_for(&request.entry, request.exit.as_ref(), &walk(60, 3)).unwrap();
+    let flags = eval_flags(&request.entry, request.exit.as_ref(), &walk(60, 3), 0);
     // A crossing of EMA 9 and EMA 21 needs a value on the bar before, and so does RSI 14.
     assert_eq!(
         flags
@@ -348,15 +366,15 @@ fn a_symbol_keeps_its_result_when_its_raw_prices_cannot_be_read() {
 }
 
 #[test]
-fn a_symbol_with_more_than_5000_bars_is_marked_as_cut() {
+fn a_symbol_with_more_than_20000_bars_is_marked_as_cut() {
     let request = admitted(request(&["INFY"]));
-    let bars = walk(5_001, 9);
+    let bars = walk(20_001, 9);
     let cut = |bars: &[NativeBar]| {
         let run = run(&MadeUp::with(&[("INFY", bars.to_vec())]), &request);
         (run.result.cut, run.result.test_bars, run.result.first_date)
     };
-    assert_eq!(cut(&bars[1..]), (false, 5_000, Some(bars[1].date)));
-    assert_eq!(cut(&bars), (true, 5_000, Some(bars[1].date)));
+    assert_eq!(cut(&bars[1..]), (false, 20_000, Some(bars[1].date)));
+    assert_eq!(cut(&bars), (true, 20_000, Some(bars[1].date)));
 }
 
 #[test]
@@ -385,4 +403,594 @@ fn a_cancelled_run_has_no_symbol_that_is_half_done() {
         run_symbol(&source, &request, &target("INFY"), &cancelled),
         None
     );
+}
+
+/// Phase B3 "Done when" 6: turnover filter drops signals with fewer than 20 bars up to them,
+/// drops signals whose 20-bar average close*volume is below the threshold, and allows signals
+/// at or above the threshold.
+#[test]
+fn turnover_filter_checks_twenty_bar_average_before_entry() {
+    let days = dates(30);
+    // Construct 30 bars where close > open on bars 5 (too few bars: only 6 bars),
+    // 20 (below threshold), and 25 (above threshold). Every other bar has close < open.
+    let mut bars: Vec<NativeBar> = days
+        .into_iter()
+        .enumerate()
+        .map(|(i, date)| {
+            let mut b = bar(date, 100.0, 102.0, 98.0, 99.0);
+            b.volume = 10.0; // turnover = 990
+            if i == 5 || i == 20 || i == 25 {
+                b.close = 101.0; // signal bar (close > open)
+            }
+            b
+        })
+        .collect();
+    // Bars 6..=25: set bar 25 volume huge so 20-bar average ending at bar 25 is >= 5000,
+    // while 20-bar average ending at bar 20 (bars 1..=20) is ~991 < 5000.
+    bars[25].volume = 1_000.0; // 19 * 990 + 101 * 1000 = 119_810 / 20 = 5_990.5 >= 5000
+
+    let mut req = request(&["INFY"]);
+    req["entry"] = expression(compare("gt", price("close"), price("open")));
+    req["exit"] = Value::Null;
+    req["rules"] = json!({ "maxHoldingBars": 1, "costPctPerSide": 0.0, "tradeAmount": 100_000 });
+    req["filters"] = json!({ "minAverageTurnover": 5_000.0 });
+    let admitted_req = admitted(req);
+
+    let out = run(&MadeUp::with(&[("INFY", bars.clone())]), &admitted_req);
+    assert_eq!(out.result.entries_under_turnover, 2);
+    assert_eq!(out.trades.len(), 1);
+    assert_eq!(out.trades[0].signal_date, bars[25].date);
+    assert_eq!(out.trades[0].entry_date, bars[26].date);
+}
+
+/// Series engineered to trigger a chart pattern (`chart_v_bottom`), a gap pattern
+/// (`chart_breakaway_gap`), and a candlestick pattern (`candle_marubozu_white_bullish`).
+fn pattern_test_series() -> Vec<NativeBar> {
+    let days = dates(260);
+    let mut bars: Vec<NativeBar> = Vec::with_capacity(260);
+    for (i, &date) in days.iter().enumerate() {
+        let mut b = bar(date, 100.0, 101.0, 99.0, 100.0);
+        b.volume = 1_000.0;
+        // Inject two breakaway gaps (bars 45 and 170) out of quiet 25-bar bases.
+        if i == 45 || i == 170 {
+            b = bar(date, 110.0, 113.0, 109.0, 112.0);
+            b.volume = 4_000.0;
+        } else if (46..=55).contains(&i) || (171..=180).contains(&i) {
+            // Stay near 112 so the next wave builds cleanly.
+            b = bar(date, 111.0, 113.0, 110.0, 112.0);
+        } else if (70..=84).contains(&i) {
+            // Sharp drop for a V-bottom (112 down to 70).
+            let step = (i - 70) as f64;
+            let p = 112.0 - step * 3.0;
+            b = bar(date, p + 1.0, p + 2.0, p - 1.0, p);
+            b.volume = 2_000.0;
+        } else if (85..=96).contains(&i) {
+            // Sharp V-recovery (70 back up to 118) + consecutive white marubozu candles.
+            let step = (i - 84) as f64;
+            let p = 70.0 + step * 4.0;
+            b = bar(date, p - 3.5, p + 0.05, p - 3.55, p);
+            b.volume = 3_500.0;
+        } else if (195..=209).contains(&i) {
+            let step = (i - 195) as f64;
+            let p = 112.0 - step * 3.0;
+            b = bar(date, p + 1.0, p + 2.0, p - 1.0, p);
+            b.volume = 2_000.0;
+        } else if (210..=221).contains(&i) {
+            let step = (i - 209) as f64;
+            let p = 70.0 + step * 4.0;
+            b = bar(date, p - 3.5, p + 0.05, p - 3.55, p);
+            b.volume = 3_500.0;
+        }
+        bars.push(b);
+    }
+    bars
+}
+
+struct SliceScanSource {
+    bars: Vec<NativeBar>,
+}
+
+impl ScanDataSource for SliceScanSource {
+    fn database_identity(&self) -> &str {
+        "slice-scan#1"
+    }
+
+    fn load_bars(
+        &self,
+        _target: &ScanTarget,
+        as_of_date: Option<&str>,
+        window: usize,
+        _price_basis: PriceBasisV1,
+        _include_dividend_adjustments: bool,
+        _include_rights_adjustments: bool,
+    ) -> Result<Vec<NativeBar>, String> {
+        let end = match as_of_date {
+            Some(iso) => {
+                let packed: u32 = iso.replace('-', "").parse().unwrap();
+                self.bars.partition_point(|bar| bar.date <= packed)
+            }
+            None => self.bars.len(),
+        };
+        Ok(self.bars[end.saturating_sub(window)..end].to_vec())
+    }
+}
+
+/// Phase B4 "Done when" 1 & 2:
+/// - Entry bars do not change across 12+ cuts for a chart pattern, a gap, and a candlestick.
+/// - Entry bars equal the first bars of the Scanner's grouped history where direction is bullish.
+#[test]
+fn pattern_entries_are_cut_invariant_and_match_scanner_grouped_history() {
+    let bars = pattern_test_series();
+    let scan_source = SliceScanSource { bars: bars.clone() };
+    let bt_source = MadeUp::with(&[("INFY", bars.clone())]);
+
+    for pattern_id in [
+        "chart_v_bottom",
+        "chart_breakaway_gap",
+        "candle_marubozu_white_bullish",
+    ] {
+        let mut req_val = request(&["INFY"]);
+        req_val["entry"] = json!({ "kind": "pattern", "id": pattern_id });
+        req_val["exit"] = Value::Null;
+        req_val["rules"] =
+            json!({ "maxHoldingBars": 5, "costPctPerSide": 0.1, "tradeAmount": 100_000 });
+        let req = admitted(req_val);
+
+        let full_flags = eval_flags(&req.entry, None, &bars, 0);
+        let entry_dates: Vec<String> = full_flags
+            .entry
+            .iter()
+            .enumerate()
+            .filter(|(_, flag)| **flag == Some(true))
+            .map(|(i, _)| {
+                let d = bars[i].date;
+                format!("{:04}-{:02}-{:02}", d / 10_000, d / 100 % 100, d % 100)
+            })
+            .collect();
+        assert!(
+            !entry_dates.is_empty(),
+            "{pattern_id} must produce at least one bullish entry on pattern_test_series"
+        );
+
+        // Compare against Scanner's execute_scan(evaluateHistory: true) bullish grouped first dates.
+        let scan_req = parse_native_scan_request_v1(&json!({
+            "schemaVersion": 1,
+            "requestedRunId": format!("parity-{pattern_id}"),
+            "universe": { "source": "explicitTargets", "targets": [{ "exchange": "NSE", "symbol": "INFY" }] },
+            "evaluation": { "evaluateHistory": true, "priceBasis": "adjusted" },
+            "rules": [{ "id": pattern_id, "expression": { "kind": "pattern", "id": pattern_id } }]
+        }))
+        .unwrap();
+        let report = execute_scan(
+            &scan_source,
+            &scan_req,
+            &[target("INFY")],
+            &AtomicBool::new(false),
+            ScanExecutionOptions {
+                worker_count: 1,
+                ..ScanExecutionOptions::default()
+            },
+            |_| {},
+        );
+        let mut scanner_bullish_first_dates: Vec<String> = report
+            .matches
+            .iter()
+            .filter(|m| m.direction.as_deref() == Some("bullish"))
+            .map(|m| {
+                m.history
+                    .as_ref()
+                    .map(|h| h.first_matched_date.clone())
+                    .unwrap_or_else(|| m.date.clone())
+            })
+            .collect();
+        scanner_bullish_first_dates.sort();
+        assert_eq!(
+            entry_dates, scanner_bullish_first_dates,
+            "{pattern_id} entry bars must equal Scanner bullish grouped first dates"
+        );
+
+        // Cut invariance across 12+ cuts.
+        let full_run = run(&bt_source, &req);
+        let cuts: Vec<usize> = (35..bars.len()).step_by(18).collect();
+        assert!(cuts.len() >= 12);
+        for cut in cuts {
+            let part = eval_flags(&req.entry, None, &bars[..=cut], 0);
+            assert_eq!(
+                part.entry,
+                full_flags.entry[..=cut],
+                "{pattern_id} flags changed at cut {cut}"
+            );
+            let until = bars[cut].date;
+            let shorter = run(
+                &bt_source,
+                &AdmittedRequest {
+                    to_date: Some(until),
+                    ..req.clone()
+                },
+            );
+            let closed = |r: &SymbolRun| -> Vec<TradeV1> {
+                r.trades
+                    .iter()
+                    .copied()
+                    .filter(|t| t.return_pct.is_some() && t.exit_date <= until)
+                    .collect()
+            };
+            assert_eq!(
+                closed(&shorter),
+                closed(&full_run),
+                "{pattern_id} closed trades changed at cut {cut}"
+            );
+        }
+    }
+}
+
+/// Phase B4 "Done when" 3: a start date in the middle of a consecutive run of pattern matches
+/// produces NO entry on that date (only one bar before `first_entry_index` is needed to see it).
+#[test]
+fn start_date_in_middle_of_pattern_run_gives_no_entry_on_that_date() {
+    let days = dates(60);
+    let mut bars: Vec<NativeBar> = days
+        .into_iter()
+        .map(|date| bar(date, 100.0, 101.0, 99.0, 100.0))
+        .collect();
+    // Three consecutive large white marubozu candles at indices 40, 41, 42.
+    for i in 40..=42 {
+        let base = 100.0 + (i - 40) as f64 * 10.0;
+        bars[i] = bar(bars[i].date, base, base + 9.0, base, base + 9.0);
+    }
+
+    let mut req_val = request(&["INFY"]);
+    req_val["entry"] = json!({ "kind": "pattern", "id": "candle_marubozu_white_bullish" });
+    req_val["exit"] = Value::Null;
+    req_val["rules"] =
+        json!({ "maxHoldingBars": 1, "costPctPerSide": 0.0, "tradeAmount": 100_000 });
+    let base_req = admitted(req_val);
+    let source = MadeUp::with(&[("INFY", bars.clone())]);
+
+    // Full flags show the run starts on bar 40, not 41 or 42.
+    let full = eval_flags(&base_req.entry, None, &bars, 0);
+    assert_eq!(full.entry[40], Some(true));
+    assert_eq!(full.entry[41], Some(false));
+    assert_eq!(full.entry[42], Some(false));
+
+    // Starting on bar 41 (middle of the run) must produce NO entry on bar 41 or 42.
+    let mid_flags = eval_flags(&base_req.entry, None, &bars, 41);
+    assert_eq!(mid_flags.entry[41], Some(false));
+    assert_eq!(mid_flags.entry[42], Some(false));
+    let mid_run = run(
+        &source,
+        &AdmittedRequest {
+            from_date: Some(bars[41].date),
+            ..base_req.clone()
+        },
+    );
+    assert!(mid_run.trades.is_empty(), "{:?}", mid_run.trades);
+
+    // Starting on bar 40 (start of the run) enters cleanly at bar 41 open.
+    let start_run = run(
+        &source,
+        &AdmittedRequest {
+            from_date: Some(bars[40].date),
+            ..base_req
+        },
+    );
+    assert_eq!(start_run.trades.len(), 1);
+    assert_eq!(start_run.trades[0].signal_date, bars[40].date);
+    assert_eq!(start_run.trades[0].entry_date, bars[41].date);
+}
+
+/// Phase B8 "Done when" 2: stopped-trading conversion on both sides of the 90-day boundary,
+/// with an end date in the past, and cut-test behaviour.
+#[test]
+fn stopped_trading_uses_ninety_calendar_day_limit_and_caps_at_to_date() {
+    use crate::backtester::admission::calendar_date;
+    use crate::backtester::simulator::gain_between;
+    use chrono::Days;
+
+    // 40 rising bars: entry triggers early and stays open at the end (no exit/stop/target/max_bars).
+    let days = dates(40);
+    let bars: Vec<NativeBar> = days
+        .iter()
+        .enumerate()
+        .map(|(i, &date)| {
+            let p = 100.0 + i as f64;
+            bar(date, p, p + 2.0, p - 1.0, p + 1.0)
+        })
+        .collect();
+    let last_date = bars.last().unwrap().date;
+    let last_naive = calendar_date(last_date).unwrap();
+    let plus_days = |n: u64| -> u32 {
+        let d = last_naive.checked_add_days(Days::new(n)).unwrap();
+        d.format("%Y%m%d").to_string().parse().unwrap()
+    };
+
+    let mut req_val = request(&["INFY"]);
+    req_val["entry"] = expression(compare("gt", price("close"), number(105.0)));
+    req_val["exit"] = Value::Null;
+    req_val["rules"] = json!({ "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let base_req = admitted(req_val);
+
+    // 90 calendar days after last bar: still considered trading -> stays OpenAtEnd.
+    let mut source_90 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_90.exchange_last = Some(plus_days(90));
+    let at_90 = run(&source_90, &base_req);
+    assert!(!at_90.result.stopped_trading);
+    assert_eq!(at_90.trades.len(), 1);
+    assert_eq!(at_90.trades[0].reason, ExitReasonV1::OpenAtEnd);
+    assert_eq!(at_90.trades[0].return_pct, None);
+    assert_eq!(at_90.result.figures.as_ref().unwrap().closed_trades, 0);
+    assert_eq!(at_90.result.figures.as_ref().unwrap().open_at_end, 1);
+    assert_eq!(at_90.stopped_trading_trades, 0);
+
+    // 91 calendar days after last bar: stopped trading -> converts to StoppedTrading and counts.
+    let mut source_91 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_91.exchange_last = Some(plus_days(91));
+    let at_91 = run(&source_91, &base_req);
+    let expected_gain = gain_between(
+        at_91.trades[0].entry_price,
+        bars.last().unwrap().close,
+        &base_req.rules,
+    );
+    assert!(at_91.result.stopped_trading);
+    assert_eq!(at_91.trades.len(), 1);
+    assert_eq!(at_91.trades[0].reason, ExitReasonV1::StoppedTrading);
+    assert_eq!(at_91.trades[0].return_pct, Some(expected_gain.return_pct));
+    assert_eq!(at_91.trades[0].profit, Some(expected_gain.profit));
+    assert_eq!(at_91.result.figures.as_ref().unwrap().closed_trades, 1);
+    assert_eq!(at_91.result.figures.as_ref().unwrap().open_at_end, 0);
+    assert_eq!(at_91.stopped_trading_trades, 1);
+    assert!((at_91.stopped_trading_profit - expected_gain.profit).abs() < 1e-9);
+
+    // End date in the past: exchange has data 200 days later, but `to_date` is only 60 days after
+    // last bar -> capped at `to_date`, so NOT stopped yet!
+    let mut source_200 = MadeUp::with(&[("INFY", bars.clone())]);
+    source_200.exchange_last = Some(plus_days(200));
+    let past_60 = run(
+        &source_200,
+        &AdmittedRequest {
+            to_date: Some(plus_days(60)),
+            ..base_req.clone()
+        },
+    );
+    assert!(!past_60.result.stopped_trading);
+    assert_eq!(past_60.trades[0].reason, ExitReasonV1::OpenAtEnd);
+
+    // End date in the past, 91 days after last bar -> stopped!
+    let past_91 = run(
+        &source_200,
+        &AdmittedRequest {
+            to_date: Some(plus_days(91)),
+            ..base_req
+        },
+    );
+    assert!(past_91.result.stopped_trading);
+    assert_eq!(past_91.trades[0].reason, ExitReasonV1::StoppedTrading);
+}
+
+/// Phase B8 "Done when" 3: a symbol of 7,900 bars is read whole in pages, its trades in the
+/// latest part match a single-pass whole read, raw prices cover early trades too, and an overlap
+/// mismatch between pages refuses the symbol.
+#[test]
+fn full_history_reads_7900_bars_in_pages_and_refuses_overlap_mismatch() {
+    use crate::backtester::simulator::{simulate, SimBar, SimFlags};
+
+    let bars = walk(7_900, 17);
+    let req = admitted(request(&["INFY"]));
+    let source = MadeUp::with(&[("INFY", bars.clone())]);
+    let paged = run(&source, &req);
+
+    assert_eq!(paged.result.status, SymbolStatusV1::Tested);
+    assert!(!paged.result.cut);
+    assert_eq!(paged.result.test_bars, 7_900);
+    assert_eq!(paged.result.first_date, Some(bars[0].date));
+    assert_eq!(paged.result.last_date, Some(bars[7_899].date));
+    assert!(paged.trades.len() > 50);
+    // Raw prices were also paged across > 5,000 bars so early trades carry raw prices.
+    assert!(paged.trades[0].entry_date < bars[2_900].date);
+    assert!(paged.trades[0].entry_raw_price.is_some());
+    assert!(paged.trades[0].exit_raw_price.is_some());
+
+    // Hand-made whole read: evaluate flags and simulate directly on all 7,900 bars.
+    let flags = eval_flags(&req.entry, req.exit.as_ref(), &bars, 0);
+    let sim_bars: Vec<SimBar> = bars
+        .iter()
+        .map(|b| SimBar {
+            date: b.date,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+        })
+        .collect();
+    let direct = simulate(
+        &sim_bars,
+        SimFlags {
+            entry: &flags.entry,
+            exit: &flags.exit,
+        },
+        &req.rules,
+        0,
+    );
+    let cutoff = bars[3_000].date;
+    let paged_latest: Vec<(u32, u32, f64, f64)> = paged
+        .trades
+        .iter()
+        .filter(|t| t.entry_date >= cutoff)
+        .map(|t| (t.entry_date, t.exit_date, t.entry_price, t.exit_price))
+        .collect();
+    let direct_latest: Vec<(u32, u32, f64, f64)> = direct
+        .trades
+        .iter()
+        .filter(|t| sim_bars[t.entry_bar].date >= cutoff)
+        .map(|t| {
+            (
+                sim_bars[t.entry_bar].date,
+                sim_bars[t.exit_bar].date,
+                t.entry_price,
+                t.exit_price,
+            )
+        })
+        .collect();
+    assert!(!paged_latest.is_empty());
+    assert_eq!(paged_latest, direct_latest);
+
+    // Changing the shared overlap bar between page 1 and page 2 refuses the symbol.
+    let mut tampered = MadeUp::with(&[("INFY", bars)]);
+    tampered.tamper_page_overlap = true;
+    let refused = run(&tampered, &req);
+    assert_eq!(refused.result.status, SymbolStatusV1::Refused);
+    assert!(
+        refused
+            .result
+            .message
+            .as_deref()
+            .unwrap_or("")
+            .contains("overlap"),
+        "{:?}",
+        refused.result.message
+    );
+}
+
+/// Phase B9 "Done when" 1, 2, 3: hand-checked dividend cash calculation, same-day dividends,
+/// entry-date excluded / exit-date included, split ratio (`adjusted_close / raw_close`), missing
+/// raw bar & missing amount counted not added, built bars unaffected, and option-off parity.
+#[test]
+fn b9_dividends_by_hand_boundaries_missing_data_and_option_off_parity() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    // 25 flat bars at adjusted price 100.0 (MadeUp raw prices are 2x adjusted = 200.0, simulating
+    // a 1-to-2 split between the dividends and today!).
+    // Trigger entry signals on bar 1 (enters bar 2, exits bar 7 via maxHoldingBars=5 -> exit bar 7 open)
+    // and bar 9 (enters bar 10, exits bar 15 open).
+    let days = dates(25);
+    let mut bars: Vec<NativeBar> = days
+        .iter()
+        .map(|&d| bar(d, 100.0, 102.0, 98.0, 100.0))
+        .collect();
+    bars[1].close = 105.0; // signal 1 -> enters bar 2 open (100), held 5 bars (2,3,4,5,6) -> exits bar 7 open (100)
+    bars[1].high = 106.0;
+    bars[9].close = 105.0; // signal 2 -> enters bar 10 open (100), held 5 bars (10..14) -> exits bar 15 open (100)
+    bars[9].high = 106.0;
+
+    let mut base_req_val = request(&["INFY"]);
+    base_req_val["entry"] = expression(compare("gt", price("close"), number(103.0)));
+    base_req_val["exit"] = Value::Null;
+    base_req_val["rules"] = json!({
+        "maxHoldingBars": 5,
+        "costPctPerSide": 0.1,
+        "tradeAmount": 100_000.0
+    });
+    let off_req = admitted(base_req_val.clone());
+
+    let mut on_req_val = base_req_val;
+    on_req_val["rules"]["includeDividends"] = json!(true);
+    let on_req = admitted(on_req_val);
+
+    let mut source = MadeUp::with(&[("INFY", bars.clone())]);
+    source.dividend_facts.insert(
+        "INFY".to_string(),
+        vec![
+            // Trade 1 (entry bar 2, exit bar 7):
+            // - on entry date (bar 2): NOT received!
+            DividendFact {
+                date: bars[2].date,
+                cash_amount: Some(40.0),
+            },
+            // - on bar 4: 1 dividend of raw ₹10 -> adjusted_cash = 10 * 100 / 200 = 5.0
+            DividendFact {
+                date: bars[4].date,
+                cash_amount: Some(10.0),
+            },
+            // Trade 2 (entry bar 10, exit bar 15):
+            // - on bar 12: two same-day dividends (raw ₹6 + ₹4 = ₹10 -> adjusted 5.0)
+            DividendFact {
+                date: bars[12].date,
+                cash_amount: Some(6.0),
+            },
+            DividendFact {
+                date: bars[12].date,
+                cash_amount: Some(4.0),
+            },
+            // - on exit date (bar 15): RECEIVED! raw ₹8 -> adjusted 4.0
+            DividendFact {
+                date: bars[15].date,
+                cash_amount: Some(8.0),
+            },
+        ],
+    );
+
+    // Done when #3: with option off, price-only return and labels are unchanged, dividend_cash is None.
+    let off = run(&source, &off_req);
+    assert_eq!(off.result.price_label, ADJUSTED_PRICE_LABEL);
+    assert_eq!(off.result.dividends_unpriced, 0);
+    assert_eq!(off.trades.len(), 2);
+    assert!(off.trades.iter().all(|t| t.dividend_cash.is_none()));
+    assert!(off.trades.iter().all(|t| t.dividend_during_trade));
+    let off_no_divs = run(&MadeUp::with(&[("INFY", bars.clone())]), &off_req);
+    assert_eq!(off.result.figures, off_no_divs.result.figures);
+    assert_eq!(off.result.buy_and_hold, off_no_divs.result.buy_and_hold);
+
+    // Done when #1: with option on, hand-checked returns match to 1e-12.
+    let on = run(&source, &on_req);
+    assert_eq!(on.result.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    assert_eq!(on.result.dividends_unpriced, 0);
+    assert_eq!(on.trades.len(), 2);
+
+    let buy = 100.0 * 1.001;
+    let sell = 100.0 * 0.999;
+    // Trade 1: entry bar 2 excluded, only bar 4 (adjusted 5.0) included.
+    let expected_r1 = ((sell + 5.0) / buy - 1.0) * 100.0;
+    assert_eq!(on.trades[0].dividend_cash, Some(5.0));
+    assert!((on.trades[0].return_pct.unwrap() - expected_r1).abs() < 1e-12);
+    assert!((on.trades[0].profit.unwrap() - 100_000.0 * expected_r1 / 100.0).abs() < 1e-9);
+
+    // Trade 2: bar 12 (3.0 + 2.0 = 5.0) + exit date bar 15 (4.0) = 9.0 adjusted cash!
+    let expected_r2 = ((sell + 9.0) / buy - 1.0) * 100.0;
+    assert_eq!(on.trades[1].dividend_cash, Some(9.0));
+    assert!((on.trades[1].return_pct.unwrap() - expected_r2).abs() < 1e-12);
+
+    // Buy & Hold (enters bar 1 open = 100, ends bar 24 close = 100): receives ALL 5 dividends
+    // (dates 2, 4, 12, 12, 15 all satisfy bar[1].date < date <= bar[24].date -> 20+5+3+2+4 = 34.0)!
+    let bh = on.result.buy_and_hold.unwrap();
+    let expected_bh = ((sell + 34.0) / buy - 1.0) * 100.0;
+    assert!((bh.return_pct - expected_bh).abs() < 1e-12);
+
+    // Done when #2a: missing cash amount is counted, not added, trade keeps mark.
+    let mut missing_amt = MadeUp::with(&[("INFY", bars.clone())]);
+    missing_amt.dividend_facts.insert(
+        "INFY".to_string(),
+        vec![DividendFact {
+            date: bars[4].date,
+            cash_amount: None,
+        }],
+    );
+    let res_missing_amt = run(&missing_amt, &on_req);
+    assert_eq!(res_missing_amt.result.dividends_unpriced, 1);
+    assert!(res_missing_amt.trades[0].dividend_during_trade);
+    assert_eq!(res_missing_amt.trades[0].dividend_cash, None);
+    assert_eq!(
+        res_missing_amt.trades[0].return_pct,
+        off.trades[0].return_pct
+    );
+
+    // Done when #2b: missing raw bars are counted, not added, trade keeps mark.
+    let mut missing_raw = source.clone();
+    missing_raw.without_raw = true;
+    let res_missing_raw = run(&missing_raw, &on_req);
+    // Trade 1 has 1 dividend (bar 4), Trade 2 has 3 entries (bar 12 x2 + bar 15) -> 4 unpriced!
+    assert_eq!(res_missing_raw.result.dividends_unpriced, 4);
+    assert!(res_missing_raw.trades[0].dividend_during_trade);
+    assert_eq!(res_missing_raw.trades[0].dividend_cash, None);
+    assert_eq!(
+        res_missing_raw.trades[0].return_pct,
+        off.trades[0].return_pct
+    );
+
+    // Built bars: dividends are never added and price label stays BUILT_PRICE_LABEL.
+    let mut built_src = source;
+    built_src.built.push("INFY".to_string());
+    let res_built = run(&built_src, &on_req);
+    assert_eq!(res_built.result.price_label, BUILT_PRICE_LABEL);
+    assert!(res_built.trades.iter().all(|t| t.dividend_cash.is_none()));
+    assert_eq!(res_built.result.figures, off.result.figures);
 }

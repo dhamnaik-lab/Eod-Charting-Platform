@@ -18,12 +18,15 @@
 //! - `job` / `ipc`: a run over the list, its events, its memory and the commands.
 
 pub mod admission;
+pub mod baseline;
 pub mod contract;
 pub mod figures;
 pub mod flags;
+pub mod intraday;
 pub mod ipc;
 pub mod job;
 pub mod run;
+pub mod saved_runs;
 pub mod simulator;
 
 #[cfg(test)]

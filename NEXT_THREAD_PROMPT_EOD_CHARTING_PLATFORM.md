@@ -46,17 +46,18 @@
   2. The owner's word on PR #398. `main` goes into its branch first; three code files clash and both sides are kept.
   3. The two checks not tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
 
-## Backtester — 25 December 2026 IST
+## Backtester — 27 December 2026 IST
 
 - **Completed:** the [design and build plan](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md), merged on `main @ dea533d3` ([PR #385](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/385)). It replaces the short text of step 4.3 of the [corrected Advanced Charting plan](docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html). Two corrections came before it, in [PR #382](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/382): the chart's Raw switch lasts only until the database is opened again, and the Custom Formula scan reads adjusted prices.
-- **Completed:** the owner took the plan's decisions D1 to D8 on 25 December 2026, as the plan wrote them (its section 2.3), so phase B1 can start.
-- **Completed:** phase B1, the engine in Rust ([change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), on the branch `claude/backtester-b1-engine`, merged on `main @ 50f0e41b` ([PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394)).
+- **Completed:** the owner took decisions D1 to D8 on 25 December 2026 and E1 to E10 on 27 December 2026.
+- **Completed:** phase B1, the engine in Rust ([change record](docs/changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), merged on `main @ 50f0e41b` ([PR #394](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/394)).
 - **Completed:** phase B2, the window and the chart marks ([change record](docs/changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md)), merged on `main @ b121cff8` ([PR #398](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/398)). Its Windows commands and ten checks in the application pass.
+- **Completed (local branch, rebuilt & tested in app; not pushed/merged):** phases B3, B4, B7, B8, B9, B5, and B6 on `antigravity/backtester-b3-b9` ([plan](docs/plans/2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md), [change record](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md), [application test results](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md)): lists/exchange runs and baselines, bullish patterns as entries, `and`/`or` + 7 formula functions + 6 chart-matched indicators, stopped symbols and 20,000-bar full history, optional dividend cash, intraday same-day backtesting with market-clock square-off, saved runs in `<database>/backtests/backtest_runs.sqlite`, and in-app FAQ. Automated Rust (`backtester::`, `native_scanner::`), `rustfmt --check`, typecheck, full Vitest suite, and all 9/9 Section 13 application checks PASS on portable build `20261227.110909` (SHA-256 `157D18EA...2B09A77`, isolated database copies).
 - **Running:** nothing.
 - **Next:**
-  1. The [correction of the signal marks and the crosshair](docs/changes/2026-12-26_IST_SIGNAL_MARKS_NEW_ENGINE.md), in [PR #408](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/408): tested in the application, its merge on the owner's word.
-  2. Then B3 (watchlists, a whole exchange, baselines) and B4 (patterns as an entry source). B5 to B10 each need a short design and the owner's approval first.
-  3. Before phase B7 the owner decides D9, the order in which further indicators are added to the engine.
+  1. Push, PR, and merge `antigravity/backtester-b3-b9` on the owner's word.
+  2. Owner deletes the temporary copies when ready: `tmp/fixtures/backtester-timing/`, `tmp/fixtures/backtester-b3-b9-app-test/`, and `release/tauri-portable-win/EOD Chart Portable before backtester-b3-b9/`.
+  3. Phase B10 (paper trades) stays out of scope until Bar Replay exists.
 
 ## Design audit, steps 6 to 14, and four more changes (UX-06 to UX-17) — 26 December 2026 IST
 

@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
 import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
 import { inPlainWords } from '@/features/backtester/formatBacktest';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
-const run = { runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, fromDate: '', toDate: '' };
+const run: BacktestRunInput = { runId: 'run', scope: { kind: 'chart', target: { exchange: 'NSE', symbol: 'TCS' } }, fromDate: '', toDate: '' };
 const rule = { id: 'own:r1', label: 'Close over 100', conditionType: 'crosses_above' as const, seriesA: { kind: 'ohlc' as const, source: 'close' as const }, seriesB: { kind: 'constant' as const, value: 100 } };
 const strategy = (patch: Partial<BacktestStrategy> = {}): BacktestStrategy => ({ ...newStrategy('s1'), entry: { kind: 'signalRule', ruleId: 'own:r1', rule }, ...patch });
 const refusalsOf = (patch: Partial<BacktestStrategy>, ofRun: Partial<typeof run> = {}) =>
@@ -36,13 +36,44 @@ describe('the request of a strategy', () => {
   it('is refused with every reason, each at its field', () => {
     const { request, refusals } = buildBacktestRequest(
       { ...newStrategy('s1'), exit: { kind: 'formula', formula: '', condition: '' }, stopLossPct: 100, targetPct: 0, maxHoldingBars: 1.5, costPctPerSide: null, tradeAmount: Number.NaN },
-      { ...run, target: null, fromDate: '2024-02-01', toDate: '2024-01-01' },
+      { ...run, scope: { kind: 'chart', target: null }, fromDate: '2024-02-01', toDate: '2024-01-01', minAverageTurnover: 0 },
     );
     expect(request).toBeNull();
     expect(refusals.map(({ field }) => field)).toEqual([
-      'entry.rule', 'exit.expression', 'rules.stopLossPct', 'rules.targetPct', 'rules.maxHoldingBars', 'rules.costPctPerSide', 'rules.tradeAmount', 'targets', 'fromDate',
+      'entry.rule', 'exit.expression', 'rules.stopLossPct', 'rules.targetPct', 'rules.maxHoldingBars', 'rules.costPctPerSide', 'rules.tradeAmount', 'filters.minAverageTurnover', 'targets', 'fromDate',
     ]);
     expect(refusals.every(({ message }) => /[a-z].*\.$/.test(message))).toBe(true);
+  });
+
+  it('builds watchlist and exchange universe requests and refuses more than 5,000 watchlist symbols', () => {
+    const exchangeReq = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ', 'BE'] },
+      minAverageTurnover: 2_500_000,
+    });
+    expect(exchangeReq.refusals).toEqual([]);
+    expect(exchangeReq.request).toMatchObject({
+      universe: { exchange: 'NSE', seriesIn: ['EQ', 'BE'] },
+      filters: { minAverageTurnover: 2_500_000 },
+    });
+    expect(exchangeReq.request?.universe?.includeInactive).toBeUndefined();
+    expect(exchangeReq.request?.targets).toBeUndefined();
+
+    const inclReq = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true },
+    });
+    expect(inclReq.refusals).toEqual([]);
+    expect(inclReq.request?.universe).toEqual({ exchange: 'NSE', seriesIn: ['EQ'], includeInactive: true });
+
+    const tooMany = Array.from({ length: 5_001 }, (_, i) => ({ exchange: 'NSE', symbol: `S${i}` }));
+    const refused = buildBacktestRequest(strategy(), {
+      ...run,
+      scope: { kind: 'watchlists', watchlistIds: [1], watchlistNames: ['Huge'], targets: tooMany },
+    });
+    expect(refused.request).toBeNull();
+    expect(refused.refusals[0]?.field).toBe('targets');
+    expect(refused.refusals[0]?.message).toContain('5,001');
   });
 
   it('never leaves out a stop that was typed wrong', () => {
@@ -53,6 +84,76 @@ describe('the request of a strategy', () => {
 
   it('refuses a rule that has no copy, because it cannot be calculated', () => {
     expect(refusalsOf({ entry: { kind: 'signalRule', ruleId: 'own:x', rule: null } })).toEqual(['entry.rule: This signal rule cannot be used in a backtest.']);
+  });
+
+  it('builds a pattern entry request and refuses empty pattern or pattern as exit (phase B4)', () => {
+    const built = buildBacktestRequest(strategy({ entry: { kind: 'pattern', id: 'chart_double_bottom' } }), run);
+    expect(built.refusals).toEqual([]);
+    expect(built.request?.entry).toEqual({ kind: 'pattern', id: 'chart_double_bottom' });
+    expect(built.request?.rules.includeDividends).toBeUndefined();
+    const withDivs = buildBacktestRequest(strategy({ includeDividends: true }), run);
+    expect(withDivs.refusals).toEqual([]);
+    expect(withDivs.request?.rules.includeDividends).toBe(true);
+    expect(refusalsOf({ entry: { kind: 'pattern', id: '' } })).toEqual(['entry.id: Choose a pattern.']);
+    expect(refusalsOf({ exit: { kind: 'pattern', id: 'chart_double_bottom' } })).toEqual([
+      'exit.id: A pattern can be used only as an entry, not as an exit.',
+    ]);
+  });
+
+  it('builds intraday requests with squareOffMinute and refuses exchange, patterns, dividends, and turnover filter (phase B5)', () => {
+    const ok = buildBacktestRequest(strategy(), { ...run, timeFrame: '5m', squareOffMinute: 915 });
+    expect(ok.refusals).toEqual([]);
+    expect(ok.request).toMatchObject({ timeFrame: '5m', squareOffMinute: 915 });
+
+    const refused = buildBacktestRequest(
+      strategy({ entry: { kind: 'pattern', id: 'candle_hammer_bullish' }, includeDividends: true }),
+      {
+        ...run,
+        scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] },
+        minAverageTurnover: 1_000_000,
+        timeFrame: '5m',
+        squareOffMinute: null,
+      },
+    );
+    expect(refused.request).toBeNull();
+    expect(refused.refusals.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['squareOffMinute', 'universe.exchange', 'entry.id', 'rules.includeDividends', 'filters.minAverageTurnover']),
+    );
+  });
+
+  it('reconstructs an unsaved strategy from a saved run request and warns on formula expressions (phase B6)', () => {
+    const req = buildBacktestRequest(
+      strategy({
+        entry: { kind: 'pattern', id: 'chart_double_bottom' },
+        exit: { kind: 'signalRule', ruleId: 'own:r1', rule },
+        stopLossPct: 4,
+        targetPct: 12,
+        maxHoldingBars: 20,
+        includeDividends: true,
+      }),
+      run,
+    ).request!;
+    const fromPattern = strategyFromRequest(req, 'fresh-1', 'Saved pattern run');
+    expect(fromPattern.warnings).toEqual([]);
+    expect(fromPattern.strategy).toMatchObject({
+      id: 'fresh-1',
+      name: 'Saved pattern run',
+      entry: { kind: 'pattern', id: 'chart_double_bottom' },
+      exit: { kind: 'signalRule', ruleId: 'own:r1', rule },
+      stopLossPct: 4,
+      targetPct: 12,
+      maxHoldingBars: 20,
+      includeDividends: true,
+    });
+
+    const formulaReq = buildBacktestRequest(
+      strategy({ entry: { kind: 'formula', formula: 'BUY = close > sma(close, 20)', condition: 'BUY' } }),
+      run,
+    ).request!;
+    const fromFormula = strategyFromRequest(formulaReq, 'fresh-2', 'Saved formula run');
+    expect(fromFormula.warnings).toHaveLength(1);
+    expect(fromFormula.warnings[0]).toContain('entry formula');
+    expect(fromFormula.strategy.entry).toEqual({ kind: 'formula', formula: '', condition: '' });
   });
 
   it('reads the numbers people type', () => {
@@ -87,15 +188,31 @@ describe('a formula', () => {
     ['A = close', '', 'boolean assignment'],
     ['R = close > 1', '', 'Choose which condition'],
     ['R = close > 1', 'S', 'no condition named S'],
-    ['R = close > 1 and open > 1', 'R', 'cannot join conditions'],
-    ['R = close > 1 || open > 1', 'R', 'cannot join conditions'],
-    ['R = close > highest(high, 20)', 'R', 'It uses highest. A backtest cannot calculate that yet'],
-    ['A = sma(close, 5)\nR = ref(A, 1) > 5', 'R', 'ref() can only look back at a price'],
+    ['R = close > vwap(close)', 'R', 'Supported functions:'],
+    ['R = close > ichimoku(close)', 'R', 'changes past values'],
+    ['R = close > zigzag(close)', 'R', 'changes past values'],
+    ['R = close > fractals(close)', 'R', 'changes past values'],
+    ['R = close > auto_key_levels(close)', 'R', 'changes past values'],
+    ['R = close > auto_trend(close)', 'R', 'changes past values'],
+    ['R = close > ref(close, -1)', 'R', 'cannot look forward'],
     ['R = close >', 'R', 'line 1'],
   ])('%j with %j is refused in plain words', (text, condition, reason) => {
     const { expression, refusal } = formulaExpression(text, condition);
     expect(expression).toBeNull();
     expect(refusal).toContain(reason);
+  });
+
+  it('supports and/or, new functions, ref of any series, and the six chart indicators (phase B7)', () => {
+    const joined = formulaExpression('BUY = close > sma(close, 50) and rsi(close, 14) < 40', 'BUY');
+    expect(joined.refusal).toBeNull();
+    expect(joined.expression).toEqual(
+      compileNativeScannerExpression('close > sma(close, 50) and rsi(close, 14) < 40', { allowBacktesterExt: true }).expression,
+    );
+    expect(formulaExpression('BUY = close > open || high > ref(sma(high, 10), 2)', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > highest(high, 20) and atr(14) > 1', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = macd(close, 12, 26, 9) > macdsignal(close, 12, 26, 9) and adx(14) > 20', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = supertrenddir(10, 3) == 1 and stochk(14, 3, 3) < 80', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > bbupper(close, 20, 2) and abs(change(close, 2)) > min(1, max(0.5, 0.2))', 'BUY').refusal).toBeNull();
   });
 
   it('has an end when names double it again and again', () => {
@@ -115,15 +232,15 @@ describe('the reasons a signal rule cannot be used', () => {
 });
 
 describe('the smaller cases', () => {
-  it('a comment can hold && or a word of the formula language', () => {
+  it('a comment can hold && or a word of the formula language, and && joins conditions in B7', () => {
     expect(formulaExpression('# buy when a && b\nBUY = close > open // or later', 'BUY').refusal).toBeNull();
-    expect(formulaExpression('BUY = close > open && close > 5', 'BUY').refusal).toContain('cannot join conditions');
+    expect(formulaExpression('BUY = close > open && close > 5', 'BUY').refusal).toBeNull();
   });
 
-  it('ref() of an indicator is refused without a way out that does not work here', () => {
-    const { refusal } = formulaExpression('BUY = close > ref(sma(close, 5), 1)', 'BUY');
-    expect(refusal).toBe('ref() can only look back at a price, such as ref(close, 1), and not at an indicator yet.');
+  it('ref() supports both prices and computed series, and refuses negative lookback', () => {
+    expect(formulaExpression('BUY = close > ref(sma(close, 5), 1)', 'BUY').refusal).toBeNull();
     expect(formulaExpression('BUY = close > ref(close, 1)', 'BUY').refusal).toBeNull();
+    expect(formulaExpression('BUY = close > ref(sma(close, 5), -1)', 'BUY').refusal).toContain('cannot look forward');
   });
 
   it('a text that is no number is a change of an empty field', () => {

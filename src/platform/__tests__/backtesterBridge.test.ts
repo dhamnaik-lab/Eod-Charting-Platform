@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelBacktest,
   isBacktestRunning,
+  pageBacktestSymbols,
   pageBacktestTrades,
   startBacktest,
   subscribeToBacktest,
@@ -31,7 +32,6 @@ vi.mock('@/platform/tauriDesktop', async (importOriginal) => ({
 const request = { version: 1, runId: 'run', targets: [] } as unknown as BacktestRequest;
 const handlers = () => ({
   onProgress: vi.fn<BacktestEventHandlers['onProgress']>(),
-  onSymbol: vi.fn<BacktestEventHandlers['onSymbol']>(),
   onComplete: vi.fn<BacktestEventHandlers['onComplete']>(),
   onError: vi.fn<BacktestEventHandlers['onError']>(),
 });
@@ -49,11 +49,13 @@ describe('the calls to the engine', () => {
     await startBacktest(request);
     await cancelBacktest('run');
     await cancelBacktest('run', true);
+    await pageBacktestSymbols({ runId: 'run', filter: 'tested', sortBy: 'totalProfit', direction: 'desc', offset: 0, limit: 200 });
     await pageBacktestTrades({ runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, offset: 0, limit: 10 });
     expect(desktop.invoke.mock.calls).toEqual([
       ['start_backtest', { request }],
       ['cancel_backtest', { payload: { runId: 'run', discard: false } }],
       ['cancel_backtest', { payload: { runId: 'run', discard: true } }],
+      ['page_backtest_symbols', { request: { runId: 'run', filter: 'tested', sortBy: 'totalProfit', direction: 'desc', offset: 0, limit: 200 } }],
       ['page_backtest_trades', { request: { runId: 'run', target: { exchange: 'NSE', symbol: 'TCS' }, offset: 0, limit: 10 } }],
     ]);
   });
@@ -80,12 +82,10 @@ describe('the events of a run', () => {
     send('backtest:progress', { ...good, runId: 'other' });
     send('backtest:progress', { ...good, version: 2 });
     send('backtest:progress', good);
-    send('backtest:symbol', good);
-    send('backtest:symbol', { ...good, sequence: 2 });
+    send('backtest:progress', good);
     send('backtest:complete', { ...good, sequence: 3 });
     send('backtest:error', { ...good, sequence: 2 });
     expect(heard.onProgress.mock.calls).toEqual([[good]]);
-    expect(heard.onSymbol.mock.calls).toEqual([[{ ...good, sequence: 2 }]]);
     expect(heard.onComplete).toHaveBeenCalledTimes(1);
     expect(heard.onError).not.toHaveBeenCalled();
   });
@@ -126,12 +126,20 @@ describe('the types of the contract', () => {
   const rust = rustStructs(read('src-tauri-shell/src/backtester/contract.rs'));
   const typescript = read('src/platform/backtesterContract.ts');
   const pairs = {
-    BacktestRequestV1: 'BacktestRequest', TargetV1: 'BacktestTarget', TradeRulesV1: 'BacktestTradeRules', RefusalV1: 'BacktestRefusal',
+    BacktestRequestV1: 'BacktestRequest', TargetV1: 'BacktestTarget', BacktestUniverseV1: 'BacktestUniverse', EntryFiltersV1: 'BacktestEntryFilters',
+    TradeRulesV1: 'BacktestTradeRules', RefusalV1: 'BacktestRefusal',
     BacktestErrorV1: 'BacktestError', BacktestStartedV1: 'BacktestStarted', BacktestCancelledV1: 'BacktestCancelled',
     BacktestCapabilitiesV1: 'BacktestCapabilities', FiguresV1: 'BacktestFigures', RatesV1: 'BacktestRates', BuyAndHoldV1: 'BacktestBuyAndHold',
-    SymbolResultV1: 'BacktestSymbolResult', BacktestProgressEventV1: 'BacktestProgressEvent', BacktestSymbolEventV1: 'BacktestSymbolEvent',
+    BuyAndHoldBaselineV1: 'BacktestBuyAndHoldBaseline', SameDaysBaselineV1: 'BacktestSameDaysBaseline', BaselinesV1: 'BacktestBaselines',
+    SymbolResultV1: 'BacktestSymbolResult', BacktestProgressEventV1: 'BacktestProgressEvent',
     BacktestCompleteEventV1: 'BacktestCompleteEvent', BacktestErrorEventV1: 'BacktestErrorEvent', TradeV1: 'BacktestTrade',
     TradePageRequestV1: 'BacktestTradePageRequest', TradePageV1: 'BacktestTradePage',
+    SymbolPageRequestV1: 'BacktestSymbolPageRequest', SymbolPageV1: 'BacktestSymbolPage',
+    SaveBacktestRunInputV1: 'SaveBacktestRunInput', SavedRunsDatabaseInputV1: 'SavedRunsDatabaseInput',
+    OpenSavedBacktestRunInputV1: 'OpenSavedBacktestRunInput', RenameSavedBacktestRunInputV1: 'RenameSavedBacktestRunInput',
+    DeleteSavedBacktestRunInputV1: 'DeleteSavedBacktestRunInput', SavedSymbolPageRequestV1: 'SavedSymbolPageRequest',
+    SavedTradePageRequestV1: 'SavedTradePageRequest', SavedBacktestRunSummaryV1: 'SavedBacktestRunSummary',
+    OpenedSavedBacktestRunV1: 'OpenedSavedBacktestRun', SavedRunDeletedV1: 'SavedRunDeleted',
   };
 
   it.each(Object.entries(pairs))('%s has the fields of %s', (theirs, ours) => {

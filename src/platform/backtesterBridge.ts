@@ -14,9 +14,20 @@ import {
   type BacktestProgressEvent,
   type BacktestRequest,
   type BacktestStarted,
-  type BacktestSymbolEvent,
+  type BacktestSymbolPage,
+  type BacktestSymbolPageRequest,
   type BacktestTradePage,
   type BacktestTradePageRequest,
+  type DeleteSavedBacktestRunInput,
+  type OpenSavedBacktestRunInput,
+  type OpenedSavedBacktestRun,
+  type RenameSavedBacktestRunInput,
+  type SaveBacktestRunInput,
+  type SavedBacktestRunSummary,
+  type SavedRunDeleted,
+  type SavedRunsDatabaseInput,
+  type SavedSymbolPageRequest,
+  type SavedTradePageRequest,
 } from './backtesterContract';
 
 /** What a failed call threw, in the form of the engine's own errors. */
@@ -61,14 +72,46 @@ export async function isBacktestRunning(): Promise<boolean> {
   return (await readBacktestCapabilities().catch(() => null))?.running === 'backtest';
 }
 
+/** A page of the symbols of the last run. */
+export function pageBacktestSymbols(request: BacktestSymbolPageRequest): Promise<BacktestSymbolPage> {
+  return call('page_backtest_symbols', { request });
+}
+
 /** A page of the trades of the last run. */
 export function pageBacktestTrades(request: BacktestTradePageRequest): Promise<BacktestTradePage> {
   return call('page_backtest_trades', { request });
 }
 
+export function saveBacktestRun(input: SaveBacktestRunInput): Promise<SavedBacktestRunSummary> {
+  return call('save_backtest_run', { input });
+}
+
+export function listSavedBacktestRuns(input: SavedRunsDatabaseInput): Promise<SavedBacktestRunSummary[]> {
+  return call('list_saved_backtest_runs', { input });
+}
+
+export function openSavedBacktestRun(input: OpenSavedBacktestRunInput): Promise<OpenedSavedBacktestRun> {
+  return call('open_saved_backtest_run', { input });
+}
+
+export function renameSavedBacktestRun(input: RenameSavedBacktestRunInput): Promise<SavedBacktestRunSummary> {
+  return call('rename_saved_backtest_run', { input });
+}
+
+export function deleteSavedBacktestRun(input: DeleteSavedBacktestRunInput): Promise<SavedRunDeleted> {
+  return call('delete_saved_backtest_run', { input });
+}
+
+export function pageSavedBacktestSymbols(request: SavedSymbolPageRequest): Promise<BacktestSymbolPage> {
+  return call('page_saved_backtest_symbols', { request });
+}
+
+export function pageSavedBacktestTrades(request: SavedTradePageRequest): Promise<BacktestTradePage> {
+  return call('page_saved_backtest_trades', { request });
+}
+
 export interface BacktestEventHandlers {
   onProgress: (event: BacktestProgressEvent) => void;
-  onSymbol: (event: BacktestSymbolEvent) => void;
   onComplete: (event: BacktestCompleteEvent) => void;
   onError: (event: BacktestErrorEvent) => void;
 }
@@ -89,7 +132,7 @@ export async function subscribeToBacktest(runId: string, handlers: BacktestEvent
 
   try {
     const { listen } = await getNativeTauriEvent();
-    const on = async <T extends BacktestProgressEvent | BacktestSymbolEvent | BacktestCompleteEvent | BacktestErrorEvent>(
+    const on = async <T extends BacktestProgressEvent | BacktestCompleteEvent | BacktestErrorEvent>(
       name: string,
       handle: (event: T) => void,
     ) => {
@@ -101,7 +144,6 @@ export async function subscribeToBacktest(runId: string, handlers: BacktestEvent
       }));
     };
     await on(BACKTEST_EVENT_NAMES.progress, handlers.onProgress);
-    await on(BACKTEST_EVENT_NAMES.symbol, handlers.onSymbol);
     await on(BACKTEST_EVENT_NAMES.complete, handlers.onComplete);
     await on(BACKTEST_EVENT_NAMES.error, handlers.onError);
   } catch (error) {

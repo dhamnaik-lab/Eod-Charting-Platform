@@ -20,6 +20,8 @@ export interface BacktestChartOverlay {
   instrument: InstrumentKey;
   databasePath: string | null;
   trades: readonly BacktestTrade[];
+  /** Omitted or `'D'` for daily; e.g. `'5m'` or `'1h'` for intraday. */
+  timeFrame?: string;
 }
 
 /** What of a chart decides whether the marks belong on it. */
@@ -39,7 +41,7 @@ export interface MarkedChart {
 
 export interface TradeMarks {
   drawings: ChartDrawing[];
-  /** Entries and exits on a day this chart has no bar for. */
+  /** Entries and exits on a day or bar this chart has no bar for. */
   missing: number;
   /** Why nothing is drawn. */
   refusal: string | null;
@@ -54,11 +56,39 @@ export function isSameInstrument(a: InstrumentKey | null | undefined, b: Instrum
   return Boolean(a && b && a.exchange === b.exchange && a.symbol === b.symbol);
 }
 
-/** Why the trades of a run do not fit this chart. They are on the days and prices of adjusted daily bars. */
+function normalizeTimeFrame(tf: string | undefined): string {
+  const trimmed = (tf ?? '').trim();
+  if (!trimmed || trimmed === 'D' || trimmed === '1D') return 'D';
+  const match = /^(\d+)m$/.exec(trimmed);
+  if (match) {
+    const minutes = Number(match[1]);
+    if (minutes > 0 && minutes % 60 === 0) return `${minutes / 60}h`;
+  }
+  return trimmed;
+}
+
+/** Why the trades of a run do not fit this chart. */
 function whyNotDrawn(overlay: BacktestChartOverlay, chart: MarkedChart): string | null {
   const { exchange, symbol } = overlay.instrument;
   if (overlay.databasePath !== chart.databasePath) return 'These trades belong to another database.';
   if (!isSameInstrument(overlay.instrument, chart.instrument)) return `The marks are on the chart of ${exchange}:${symbol}.`;
+  const overlayTf = normalizeTimeFrame(overlay.timeFrame);
+  const chartTf = normalizeTimeFrame(chart.timeframe);
+
+  if (overlayTf !== 'D') {
+    if (chartTf !== overlayTf) {
+      return `The trades were made on ${overlayTf} bars. Switch the chart to ${overlayTf} to see them.`;
+    }
+    if (chart.bars.length === 0) {
+      return 'The chart has no bars loaded yet. If this stays, open the symbol again.';
+    }
+    if (chart.chartType === 'renko') return 'A Renko chart has no bar for each time step. Choose another chart type to see the trades.';
+    if (intradayPricesChanged(overlay.trades, chart.rawBars.length > 0 ? chart.rawBars : chart.bars)) {
+      return 'The prices of this chart are not those of the backtest. Open the symbol again. If this stays, run the backtest again.';
+    }
+    return null;
+  }
+
   const basis = getLoadedScannerPriceBasis(chart);
   if (!basis) return 'The chart has no prices loaded yet. If this stays, open the symbol again.';
   if (chart.timeframe !== 'D') return 'The trades were made on daily bars. Switch the chart to D to see them.';
@@ -72,14 +102,26 @@ function whyNotDrawn(overlay: BacktestChartOverlay, chart: MarkedChart): string 
 }
 
 const dayOf = (bar: OHLCBar): number => Number(bar.date.slice(0, 10).replaceAll('-', ''));
+const isOutside = (value: number, low: number, high: number) => value < low * 0.999 - 0.01 || value > high * 1.001 + 0.01;
 
 /** An entry is always at the open of its bar, and an exit within its bar. After a correction of the prices they are not. */
 function pricesChanged(trades: readonly BacktestTrade[], bars: readonly OHLCBar[]): boolean {
   const barOf = new Map(bars.map((bar) => [dayOf(bar), bar]));
-  // The chart can round a price that the engine does not.
-  const isOutside = (price: number, low: number, high: number) => price < low * 0.999 - 0.01 || price > high * 1.001 + 0.01;
   return trades.some((trade) => {
     const [entry, exit] = [barOf.get(trade.entryDate), barOf.get(trade.exitDate)];
+    if (entry && isOutside(trade.entryPrice, entry.open, entry.open)) return true;
+    return Boolean(exit && isOutside(trade.exitPrice, Math.min(exit.open, exit.low, exit.close), Math.max(exit.open, exit.high, exit.close)));
+  });
+}
+
+function intradayPricesChanged(trades: readonly BacktestTrade[], bars: readonly OHLCBar[]): boolean {
+  const barOf = new Map<number, OHLCBar>();
+  for (const bar of bars) {
+    if (bar.timestamp !== undefined) barOf.set(bar.timestamp, bar);
+  }
+  return trades.some((trade) => {
+    const entry = trade.entryTimeUs !== undefined ? barOf.get(Math.floor(trade.entryTimeUs / 1_000)) : undefined;
+    const exit = trade.exitTimeUs !== undefined ? barOf.get(Math.floor(trade.exitTimeUs / 1_000)) : undefined;
     if (entry && isOutside(trade.entryPrice, entry.open, entry.open)) return true;
     return Boolean(exit && isOutside(trade.exitPrice, Math.min(exit.open, exit.low, exit.close), Math.max(exit.open, exit.high, exit.close)));
   });
@@ -91,9 +133,28 @@ export function tradeMarks(overlay: BacktestChartOverlay | null, chart: MarkedCh
   const refusal = whyNotDrawn(overlay, chart);
   if (refusal) return { drawings: [], missing: 0, refusal };
 
-  const barOf = new Map(chart.bars.map((bar, index) => [dayOf(bar), index]));
+  const isIntraday = normalizeTimeFrame(overlay.timeFrame) !== 'D';
   const drawings: ChartDrawing[] = [];
   let missing = 0;
+
+  if (isIntraday) {
+    const barIndexByMs = new Map<number, number>();
+    chart.bars.forEach((bar, index) => {
+      if (bar.timestamp !== undefined) barIndexByMs.set(bar.timestamp, index);
+    });
+    const markIntraday = (kind: 'arrowUp' | 'arrowDown', timeUs: number | undefined, price: number, color: string) => {
+      const barIndex = timeUs !== undefined ? barIndexByMs.get(Math.floor(timeUs / 1_000)) : undefined;
+      if (barIndex === undefined) missing += 1;
+      else drawings.push({ id: `${MARK_ID_PREFIX}${overlay.runId}:${drawings.length}`, kind, barIndex, price, color, locked: true });
+    };
+    for (const trade of overlay.trades) {
+      markIntraday('arrowUp', trade.entryTimeUs, trade.entryPrice, ENTRY_COLOR);
+      if (trade.reason !== 'open-at-end') markIntraday('arrowDown', trade.exitTimeUs, trade.exitPrice, EXIT_COLOR);
+    }
+    return { drawings, missing, refusal: null };
+  }
+
+  const barOf = new Map(chart.bars.map((bar, index) => [dayOf(bar), index]));
   const mark = (kind: 'arrowUp' | 'arrowDown', day: number, price: number, color: string) => {
     const barIndex = barOf.get(day);
     if (barIndex === undefined) missing += 1;

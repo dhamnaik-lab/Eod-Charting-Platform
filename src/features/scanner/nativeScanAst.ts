@@ -350,7 +350,11 @@ function tokenize(source: string): Token[] {
 class NativeExprParser {
   private index = 0;
 
-  constructor(private readonly tokens: Token[], private readonly allowPattern: boolean) {}
+  constructor(
+    private readonly tokens: Token[],
+    private readonly allowPattern: boolean,
+    private readonly allowBacktesterExt = false,
+  ) {}
 
   parse(): NativeExprV1 {
     const expression = this.parseOr();
@@ -571,6 +575,10 @@ class NativeExprParser {
       }
       case 'atr': {
         if (args.length !== 1) throw arityError('1 argument: ATR(period)');
+        if (this.allowBacktesterExt) {
+          const period = requirePositiveIntegerLiteral(args[0]!, name, token, 1);
+          return { kind: 'chartIndicator', name: 'wilderAtr', period };
+        }
         const period = requirePositiveIntegerLiteral(args[0]!, name, token);
         return { kind: 'indicator', name: 'atr', period };
       }
@@ -587,23 +595,118 @@ class NativeExprParser {
       }
       case 'ref': {
         if (args.length !== 2) throw arityError('2 arguments: ref(series, barsBack)');
-        const barsBack = requirePositiveIntegerLiteral(args[1]!, name, token, 0);
+        const barsBack = requireLookbackIntegerLiteral(args[1]!, token, 0);
         const input = args[0]!;
-        // `ref(field, k)` folds into the equivalent field lookback so the wire format
-        // stays a closed, fully-validatable AST. Shifting a computed series is not
-        // expressible in v1 and is rejected rather than silently approximated.
-        if (input.kind !== 'field') {
-          throw new Error(
-            'ref() with a computed series is not supported by the native scanner; use ref(field, barsBack) or Close[n].',
-          );
+        if (input.kind === 'field') {
+          const lookback = input.lookback + barsBack;
+          if (lookback > NATIVE_SCAN_LIMITS.maxLookback) {
+            throw new Error(
+              `ref() lookback ${lookback} exceeds the maximum of ${NATIVE_SCAN_LIMITS.maxLookback} (line ${token.line}, col ${token.column}).`,
+            );
+          }
+          return { kind: 'field', field: input.field, lookback };
         }
-        const lookback = input.lookback + barsBack;
-        if (lookback > NATIVE_SCAN_LIMITS.maxLookback) {
-          throw new Error(
-            `ref() lookback ${lookback} exceeds the maximum of ${NATIVE_SCAN_LIMITS.maxLookback} (line ${token.line}, col ${token.column}).`,
-          );
+        if (this.allowBacktesterExt) {
+          ensureSeriesArgument(name, input, token);
+          return { kind: 'ref', input, lookback: barsBack };
         }
-        return { kind: 'field', field: input.field, lookback };
+        throw new Error(
+          'ref() with a computed series is not supported by the native scanner; use ref(field, barsBack) or Close[n].',
+        );
+      }
+      case 'highest':
+      case 'lowest': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError(`2 arguments: ${name}(series, period)`);
+        const input = args[0]!;
+        ensureSeriesArgument(name, input, token);
+        const period = requirePositiveIntegerLiteral(args[1]!, name, token, 2);
+        return { kind: name, period, input };
+      }
+      case 'change': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length < 1 || args.length > 2) throw arityError('1 or 2 arguments: change(series[, barsBack])');
+        const input = args[0]!;
+        ensureSeriesArgument(name, input, token);
+        const lookback = args.length === 2 ? requireLookbackIntegerLiteral(args[1]!, token, 1) : 1;
+        return { kind: 'change', lookback, input };
+      }
+      case 'abs': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError('1 argument: abs(x)');
+        return { kind: 'abs', input: args[0]! };
+      }
+      case 'min':
+      case 'max': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length < 2) throw arityError(`at least 2 arguments: ${name}(a, b, ...)`);
+        return { kind: name, args };
+      }
+      case 'macd':
+      case 'macdsignal':
+      case 'macdhist': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 4) throw arityError(`4 arguments: ${name}(series, fast, slow, signal)`);
+        const input = args[0]!;
+        ensureSeriesArgument(name, input, token);
+        const fastPeriod = requirePositiveIntegerLiteral(args[1]!, name, token, 1);
+        const slowPeriod = requirePositiveIntegerLiteral(args[2]!, name, token, 1);
+        const signalPeriod = requirePositiveIntegerLiteral(args[3]!, name, token, 1);
+        return { kind: 'chartIndicator', name, input, fastPeriod, slowPeriod, signalPeriod };
+      }
+      case 'bbupper':
+      case 'bbmiddle':
+      case 'bblower': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(series, period, dev)`);
+        const input = args[0]!;
+        ensureSeriesArgument(name, input, token);
+        const period = requirePositiveIntegerLiteral(args[1]!, name, token, 2);
+        const stdDev = requirePositiveNumberLiteral(args[2]!, token, 0.01, 100);
+        return { kind: 'chartIndicator', name, input, period, stdDev };
+      }
+      case 'adx':
+      case 'plusdi':
+      case 'minusdi': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError(`1 argument: ${name}(period)`);
+        const period = requirePositiveIntegerLiteral(args[0]!, name, token, 1);
+        return { kind: 'chartIndicator', name, period };
+      }
+      case 'supertrend':
+      case 'supertrenddir': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError(`2 arguments: ${name}(period, multiplier)`);
+        const period = requirePositiveIntegerLiteral(args[0]!, name, token, 1);
+        const multiplier = requirePositiveNumberLiteral(args[1]!, token, 0.01, 100);
+        return { kind: 'chartIndicator', name, period, multiplier };
+      }
+      case 'stochk':
+      case 'stochd': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(period, smooth, signal)`);
+        const period = requirePositiveIntegerLiteral(args[0]!, name, token, 1);
+        const smoothK = requirePositiveIntegerLiteral(args[1]!, name, token, 1);
+        const signalPeriod = requirePositiveIntegerLiteral(args[2]!, name, token, 1);
+        return { kind: 'chartIndicator', name, period, smoothK, signalPeriod };
       }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
@@ -689,7 +792,80 @@ function isPattern(expression: NativeExprV1): boolean {
     return isPattern(expression.left) || isPattern(expression.right);
   }
   if (expression.kind === 'indicator' && expression.input) return isPattern(expression.input);
+  if (expression.kind === 'abs' || expression.kind === 'highest' || expression.kind === 'lowest'
+    || expression.kind === 'ref' || expression.kind === 'change') {
+    return isPattern(expression.input);
+  }
+  if (expression.kind === 'min' || expression.kind === 'max') {
+    return expression.args.some(isPattern);
+  }
+  if (expression.kind === 'chartIndicator' && 'input' in expression) {
+    return isPattern(expression.input);
+  }
   return false;
+}
+
+function numericLiteralValue(expression: NativeExprV1): number | null {
+  if (expression.kind === 'number') return expression.value;
+  if (
+    expression.kind === 'binary'
+    && expression.op === 'sub'
+    && expression.left.kind === 'number'
+    && expression.left.value === 0
+    && expression.right.kind === 'number'
+  ) {
+    return -expression.right.value;
+  }
+  return null;
+}
+
+function requireLookbackIntegerLiteral(
+  expression: NativeExprV1,
+  token: Token,
+  minimum: number,
+): number {
+  const value = numericLiteralValue(expression);
+  if (value === null || !Number.isInteger(value)) {
+    throw new Error(
+      `${token.value} requires an integer lookback argument (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value < 0) {
+    throw new Error(
+      `${token.value} cannot look forward; negative lookback ${value} is refused (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value < minimum) {
+    throw new Error(
+      `${token.value} lookback must be >= ${minimum}; received ${value} (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value > NATIVE_SCAN_LIMITS.maxLookback) {
+    throw new Error(
+      `${token.value} lookback ${value} exceeds the maximum of ${NATIVE_SCAN_LIMITS.maxLookback} (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  return value;
+}
+
+function requirePositiveNumberLiteral(
+  expression: NativeExprV1,
+  token: Token,
+  min: number,
+  max: number,
+): number {
+  const value = numericLiteralValue(expression);
+  if (value === null || !Number.isFinite(value)) {
+    throw new Error(
+      `${token.value} requires a number literal argument (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value < min || value > max) {
+    throw new Error(
+      `${token.value} parameter must be between ${min} and ${max}; received ${value} (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  return value;
 }
 
 function requirePositiveIntegerLiteral(
@@ -725,7 +901,7 @@ function requirePositiveIntegerLiteral(
  */
 export function compileNativeScannerExpression(
   source: string,
-  options: { allowPattern?: boolean } = {},
+  options: { allowPattern?: boolean; allowBacktesterExt?: boolean } = {},
 ): NativeRuleCompileResult {
   const trimmed = source.replace(/\r\n/g, '\n').trim();
   if (!trimmed) {
@@ -733,7 +909,11 @@ export function compileNativeScannerExpression(
   }
   try {
     const tokens = tokenize(trimmed);
-    const parser = new NativeExprParser(tokens, options.allowPattern === true);
+    const parser = new NativeExprParser(
+      tokens,
+      options.allowPattern === true,
+      options.allowBacktesterExt === true,
+    );
     const expression = parser.parse();
     if (containsPattern(expression) && !options.allowPattern) {
       return {
@@ -751,19 +931,7 @@ export function compileNativeScannerExpression(
 }
 
 export function containsPattern(expression: NativeExprV1): boolean {
-  switch (expression.kind) {
-    case 'pattern':
-      return true;
-    case 'binary':
-      return containsPattern(expression.left) || containsPattern(expression.right);
-    case 'crossover':
-    case 'crossunder':
-      return containsPattern(expression.left) || containsPattern(expression.right);
-    case 'indicator':
-      return expression.input ? containsPattern(expression.input) : false;
-    default:
-      return false;
-  }
+  return isPattern(expression);
 }
 
 // ---------------------------------------------------------------------------
@@ -1096,6 +1264,39 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
       );
     case 'pattern':
       return PATTERN_MIN_BARS[expression.id] ?? 22;
+    case 'abs':
+      return minimumBarsForExpression(expression.input);
+    case 'min':
+    case 'max':
+      return Math.max(0, ...expression.args.map(minimumBarsForExpression));
+    case 'highest':
+    case 'lowest':
+      return minimumBarsForExpression(expression.input) + expression.period - 1;
+    case 'ref':
+    case 'change':
+      return minimumBarsForExpression(expression.input) + expression.lookback;
+    case 'chartIndicator':
+      switch (expression.name) {
+        case 'wilderAtr':
+        case 'supertrend':
+        case 'supertrenddir':
+          return expression.period + 1;
+        case 'macd':
+        case 'macdsignal':
+        case 'macdhist':
+          return minimumBarsForExpression(expression.input) + Math.max(expression.fastPeriod, expression.slowPeriod) + expression.signalPeriod - 1;
+        case 'bbupper':
+        case 'bbmiddle':
+        case 'bblower':
+          return minimumBarsForExpression(expression.input) + expression.period - 1;
+        case 'adx':
+        case 'plusdi':
+        case 'minusdi':
+          return 2 * expression.period;
+        case 'stochk':
+        case 'stochd':
+          return expression.period + expression.smoothK - 1 + expression.signalPeriod - 1;
+      }
   }
 }
 

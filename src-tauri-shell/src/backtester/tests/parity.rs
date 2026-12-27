@@ -2,7 +2,7 @@
 // wrote them down in `src/features/scanner/__tests__/backtesterSignalParity.test.ts`.
 
 use super::*;
-use crate::backtester::flags::{flags_for, SignalSource};
+use crate::backtester::flags::{flags_for, FlagContext, SignalSource};
 use crate::backtester::run::run_symbol;
 use crate::native_scanner::ast::{evaluate_expression, EvalBar, ExprV1};
 use serde::Deserialize;
@@ -68,7 +68,16 @@ fn the_entries_are_on_the_bars_the_chart_marks() {
         request["exit"] = Value::Null;
         request["rules"] = json!({ "maxHoldingBars": 1, "costPctPerSide": 0, "tradeAmount": 1 });
         let request = admitted(request);
-        let flags = flags_for(&request.entry, None, &bars).unwrap();
+        let cancel = AtomicBool::new(false);
+        let ctx = FlagContext {
+            exchange: "NSE",
+            symbol: "INFY",
+            first_entry_index: 0,
+            cancel: &cancel,
+        };
+        let flags = flags_for(&request.entry, None, &bars, &ctx)
+            .unwrap()
+            .unwrap();
         assert_eq!(yes_bars(&flags.entry), case.signal_bars, "{}", case.rule);
 
         // And through a whole run: each trade starts on the bar after one of them, and the
@@ -104,7 +113,16 @@ fn a_formula_sees_more_decimals_of_an_rsi_than_the_chart() {
         "kind": "crossover", "left": indicator("rsi", 14), "right": number(level),
     }));
     let request = admitted(request);
-    let flags = flags_for(&request.entry, None, &bars).unwrap();
+    let cancel = AtomicBool::new(false);
+    let ctx = FlagContext {
+        exchange: "NSE",
+        symbol: "INFY",
+        first_entry_index: 0,
+        cancel: &cancel,
+    };
+    let flags = flags_for(&request.entry, None, &bars, &ctx)
+        .unwrap()
+        .unwrap();
     let formula = yes_bars(&flags.entry);
     assert_ne!(formula, case.signal_bars);
     let close_to = |bar: &usize| formula.iter().any(|other| bar.abs_diff(*other) <= 1);
@@ -150,4 +168,185 @@ fn the_numbers_inside_a_formula_are_the_ones_the_chart_draws() {
             );
         }
     }
+}
+
+const INDICATOR_FIXTURE: &str = include_str!(
+    "../../../../src/features/scanner/fixtures/backtesterIndicatorParityFixtures.v1.json"
+);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct IndicatorFixture {
+    version: u32,
+    normal_bars: Vec<(u32, u32, u32, u32, u32)>,
+    normal_cases: Vec<IndicatorCase>,
+    equal_high_low_bars: Vec<(u32, u32, u32, u32, u32)>,
+    equal_high_low_cases: Vec<IndicatorCase>,
+    plan_buy_expression: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IndicatorCase {
+    name: String,
+    formula: String,
+    expression: Value,
+    values: Vec<Option<f64>>,
+}
+
+fn to_eval_bars(raw: &[(u32, u32, u32, u32, u32)]) -> (Vec<NativeBar>, Vec<EvalBar>) {
+    let price = |hundredths: u32| f64::from(hundredths) / 100.0;
+    let native: Vec<NativeBar> = raw
+        .iter()
+        .enumerate()
+        .map(|(idx, &(date, open, high, low, close))| {
+            let mut b = bar(date, price(open), price(high), price(low), price(close));
+            b.volume = 1_000.0 + (idx % 17) as f64 * 250.0;
+            b
+        })
+        .collect();
+    let eval: Vec<EvalBar> = native
+        .iter()
+        .map(|b| EvalBar {
+            date: b.date,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+            volume: b.volume,
+        })
+        .collect();
+    (native, eval)
+}
+
+fn close_within_1e9(ours: Option<f64>, theirs: Option<f64>) -> bool {
+    match (ours, theirs) {
+        (Some(a), Some(b)) => {
+            let scale = 1.0_f64.max(a.abs()).max(b.abs());
+            (a - b).abs() <= 1e-9 * scale
+        }
+        (a, b) => a == b,
+    }
+}
+
+/// Phase B7 "Done when" 1, 2, 3, 4:
+/// - Bar-by-bar parity to 1e-9 (relative for |v| > 1) on normal 420 bars and 100 equal-H/L bars,
+///   with exact first known bar.
+/// - Cut-invariance across 12+ cuts for every function and indicator.
+/// - `BUY = close > sma(close, 50) and rsi(close, 14) < 40` runs from text to trades.
+/// - Scanner refuses every new function in Rust.
+#[test]
+fn b7_indicators_and_formulas_match_chart_bar_by_bar_and_across_cuts() {
+    let fx: IndicatorFixture = serde_json::from_str(INDICATOR_FIXTURE).unwrap();
+    assert_eq!(fx.version, 1);
+    assert!(fx.normal_bars.len() >= 400);
+    assert!(fx.equal_high_low_bars.len() >= 100);
+
+    let (normal_native, normal_eval) = to_eval_bars(&fx.normal_bars);
+    let (_, equal_eval) = to_eval_bars(&fx.equal_high_low_bars);
+
+    let check_suite = |label: &str, bars: &[EvalBar], cases: &[IndicatorCase], check_cuts: bool| {
+        for case in cases {
+            // 1. Scanner MUST refuse every new extension node.
+            let scan_envelope = json!({
+                "schemaVersion": 1,
+                "requestedRunId": "scanner-must-refuse",
+                "universe": { "source": "explicitTargets", "targets": [{ "exchange": "NSE", "symbol": "INFY" }] },
+                "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+                "rules": [{ "id": "r1", "expression": compare("gt", case.expression.clone(), number(0.0)) }],
+            });
+            assert!(
+                crate::native_scanner::ast::parse_native_scan_request_v1(&scan_envelope).is_err(),
+                "Scanner must refuse B7 node for {}",
+                case.formula
+            );
+
+            // 2. Backtester admits and evaluates bar-by-bar.
+            let mut req = request(&["INFY"]);
+            req["entry"] = expression(compare("gt", case.expression.clone(), number(0.0)));
+            let SignalSource::Expression(ExprV1::Binary { left, .. }) = admitted(req).entry else {
+                panic!("expected binary comparison for {}", case.formula);
+            };
+            let got = evaluate_expression(&left, bars).unwrap().numeric();
+            assert_eq!(got.len(), case.values.len(), "{label}/{}", case.name);
+
+            let first_got = got.iter().position(Option::is_some);
+            let first_exp = case.values.iter().position(Option::is_some);
+            assert_eq!(
+                first_got, first_exp,
+                "{label}/{}: first known bar mismatch",
+                case.name
+            );
+
+            for (i, (&ours, &theirs)) in got.iter().zip(&case.values).enumerate() {
+                assert!(
+                    close_within_1e9(ours, theirs),
+                    "{label}/{} ({}) bar {i}: rust={ours:?} chart={theirs:?}",
+                    case.name,
+                    case.formula
+                );
+            }
+
+            // 3. Cut-invariance on 12+ cuts.
+            if check_cuts {
+                let cuts: Vec<usize> = (80..bars.len()).step_by(28).collect();
+                assert!(cuts.len() >= 12);
+                for cut in cuts {
+                    let part = evaluate_expression(&left, &bars[..=cut]).unwrap().numeric();
+                    assert_eq!(
+                        part,
+                        got[..=cut],
+                        "{label}/{} changed at cut {cut}",
+                        case.name
+                    );
+                }
+            }
+        }
+    };
+
+    check_suite("normal", &normal_eval, &fx.normal_cases, true);
+    check_suite("equal_hl", &equal_eval, &fx.equal_high_low_cases, false);
+
+    // Done when #3: `BUY = close > sma(close, 50) and rsi(close, 14) < 40` from text to trades.
+    // Build a deterministic uptrend followed by a sharp short pullback so close stays above
+    // SMA(50) while RSI(14) dips below 40, then recovers so the trade closes cleanly.
+    let pullback_bars: Vec<NativeBar> = (0..95)
+        .map(|i| {
+            let close = if i < 60 {
+                100.0 + (i as f64) * 2.0
+            } else if i < 75 {
+                218.0 - ((i - 59) as f64) * 1.8
+            } else {
+                191.0 + ((i - 74) as f64) * 1.5
+            };
+            bar(
+                normal_native[i].date,
+                close - 0.5,
+                close + 1.0,
+                close - 1.0,
+                close,
+            )
+        })
+        .collect();
+    let mut buy_req = request(&["INFY"]);
+    buy_req["entry"] = expression(fx.plan_buy_expression);
+    buy_req["exit"] = Value::Null;
+    buy_req["rules"] =
+        json!({ "maxHoldingBars": 10, "costPctPerSide": 0.1, "tradeAmount": 100_000 });
+    let buy_admitted = admitted(buy_req);
+    let out = run_symbol(
+        &MadeUp::with(&[("INFY", pullback_bars)]),
+        &buy_admitted,
+        &target("INFY"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(
+        out.result.status,
+        crate::backtester::contract::SymbolStatusV1::Tested
+    );
+    assert!(
+        !out.trades.is_empty(),
+        "BUY = close > sma(close, 50) and rsi(close, 14) < 40 must produce trades"
+    );
 }

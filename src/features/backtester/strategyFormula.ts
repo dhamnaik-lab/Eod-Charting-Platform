@@ -2,15 +2,43 @@
 //
 // The text is the formula language of the app: one assignment to a line, such as
 //   MA = sma(close, 50)
-//   BUY = crossover(close, MA)
+//   BUY = close > MA and rsi(close, 14) < 40
 // One of the assignments that give a yes or a no is the condition of the strategy. The engine
 // takes one expression, so the names used in it are written out. Nothing is calculated here.
+// The chart's formula engine is not changed: conditions are found through the native parser
+// with the Backtester's extension flag enabled.
 
-import { prepareScannerFormula } from '@/modules/formulaEngine/customFormulaEngine';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
+import type { NativeExprV1 } from '@/platform/nativeScanContract';
 
 /** Names that use names can double the text each time, so it has an end. */
 const MAX_WRITTEN_OUT = 20_000;
+
+export const BACKTEST_FORMULA_FUNCTIONS: readonly string[] = [
+  'sma', 'ema', 'rsi', 'atr',
+  'macd', 'macdsignal', 'macdhist',
+  'bbupper', 'bbmiddle', 'bblower',
+  'adx', 'plusdi', 'minusdi',
+  'supertrend', 'supertrenddir',
+  'stochk', 'stochd',
+  'highest', 'lowest', 'change', 'abs', 'min', 'max', 'ref',
+  'crossover', 'crossunder',
+];
+
+export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join(', ');
+
+export const BACKTEST_FORMULA_HINT =
+  `Functions: ${BACKTEST_FORMULA_FUNCTIONS_LIST}. Join conditions with and / or (&& / ||).`;
+
+const LOOKAHEAD_INDICATORS: ReadonlySet<string> = new Set([
+  'ichimoku',
+  'zigzag',
+  'fractals',
+  'auto_key_levels',
+  'autokeylevels',
+  'auto_trend',
+  'autotrend',
+]);
 
 export interface FormulaConditions {
   conditions: readonly string[];
@@ -21,59 +49,158 @@ export type FormulaExpression = { expression: unknown; refusal: null } | { expre
 interface Assignment {
   name: string;
   text: string;
+  line: number;
 }
 
-const linesOf = (formula: string): string[] =>
-  formula.replaceAll('\r', '').split('\n').map((line) => line.replace(/(?:#|\/\/).*$/, ''));
+const stripComment = (line: string): string => line.replace(/(?:#|\/\/).*$/, '');
 
-/** The lines of the formula as its own parser cuts them: at each new line and semicolon. */
-function assignmentsOf(formula: string): Assignment[] {
-  return linesOf(formula)
-    .flatMap((line) => line.split(';'))
-    .flatMap((line) => {
-      const match = /^\s*([A-Za-z_]\w*)\s*=(?!=)\s*(.*\S)\s*$/.exec(line);
-      return match ? [{ name: match[1]!, text: match[2]! }] : [];
+function parseAssignments(formula: string): { assignments: Assignment[]; refusal: string | null } {
+  const rawLines = formula.replaceAll('\r', '').split('\n');
+  const assignments: Assignment[] = [];
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    const lineNo = lineIndex + 1;
+    const cleaned = stripComment(rawLines[lineIndex] ?? '');
+    for (const part of cleaned.split(';')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const match = /^([A-Za-z_]\w*)\s*=(?!=)\s*(.*)$/.exec(trimmed);
+      if (!match) {
+        return { assignments: [], refusal: `Expected an assignment like NAME = expression on line ${lineNo}.` };
+      }
+      const exprText = match[2]!.trim();
+      if (!exprText) {
+        return { assignments: [], refusal: `Missing expression after "=" on line ${lineNo}.` };
+      }
+      assignments.push({ name: match[1]!, text: exprText, line: lineNo });
+    }
+  }
+  return { assignments, refusal: null };
+}
+
+function isBooleanExpression(expression: NativeExprV1): boolean {
+  if (expression.kind === 'crossover' || expression.kind === 'crossunder') return true;
+  if (expression.kind === 'binary') {
+    return (
+      expression.op === 'gt'
+      || expression.op === 'gte'
+      || expression.op === 'lt'
+      || expression.op === 'lte'
+      || expression.op === 'eq'
+      || expression.op === 'neq'
+      || expression.op === 'and'
+      || expression.op === 'or'
+    );
+  }
+  return false;
+}
+
+interface CompiledAssignment {
+  name: string;
+  line: number;
+  expression: NativeExprV1 | null;
+  error: string | null;
+}
+
+function compileAll(formula: string): { items: CompiledAssignment[]; refusal: string | null } {
+  if (!formula.trim()) {
+    return { items: [], refusal: 'Type a formula, such as BUY = crossover(close, sma(close, 50)).' };
+  }
+  const { assignments, refusal } = parseAssignments(formula);
+  if (refusal !== null) return { items: [], refusal };
+  if (assignments.length === 0) {
+    return { items: [], refusal: 'Type a formula, such as BUY = crossover(close, sma(close, 50)).' };
+  }
+
+  const writtenOut = new Map<string, string>();
+  const items: CompiledAssignment[] = [];
+  for (const { name, text, line } of assignments) {
+    const full = text.replace(/\b[A-Za-z_]\w*\b(?!\s*\()/g, (word) => writtenOut.get(word.toLowerCase()) ?? word);
+    if (full.length > MAX_WRITTEN_OUT) {
+      return { items: [], refusal: 'The formula is too long for a backtest.' };
+    }
+    writtenOut.set(name.toLowerCase(), `(${full})`);
+    const compiled = compileNativeScannerExpression(full, { allowBacktesterExt: true });
+    items.push({
+      name,
+      line,
+      expression: compiled.expression ?? null,
+      error: compiled.expression ? null : inPlainWords(compiled.errors[0] ?? '', line),
     });
+  }
+  return { items, refusal: null };
 }
 
 /** The assignments that can be the condition of a strategy, or why the formula cannot be used. */
 export function formulaConditions(formula: string): FormulaConditions {
-  if (!formula.trim()) return { conditions: [], refusal: 'Type a formula, such as BUY = crossover(close, sma(close, 50)).' };
-  if (linesOf(formula).some((line) => /&&|\|\|/.test(line)) || assignmentsOf(formula).some(({ text }) => /\b(?:and|or)\b/i.test(text))) {
-    return { conditions: [], refusal: 'A formula cannot join conditions with "and" or "or" yet. Use one condition.' };
+  const { items, refusal } = compileAll(formula);
+  if (refusal !== null) return { conditions: [], refusal };
+
+  const conditions: string[] = [];
+  const seen = new Set<string>();
+  let firstError: string | null = null;
+
+  for (const item of items) {
+    if (item.expression) {
+      if (isBooleanExpression(item.expression)) {
+        const key = item.name.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          conditions.push(item.name);
+        }
+      }
+    } else if (firstError === null) {
+      firstError = item.error;
+    }
   }
-  try {
-    return { conditions: prepareScannerFormula(formula).predicates, refusal: null };
-  } catch (error) {
-    return { conditions: [], refusal: error instanceof Error ? error.message : 'The formula cannot be read.' };
-  }
+
+  if (conditions.length > 0) return { conditions, refusal: null };
+  if (firstError !== null) return { conditions: [], refusal: firstError };
+  return {
+    conditions: [],
+    refusal: 'The formula needs a boolean assignment, such as BUY = close > sma(close, 50).',
+  };
 }
 
 /** The chosen condition as the engine reads it, or why the engine cannot calculate it. */
 export function formulaExpression(formula: string, condition: string): FormulaExpression {
-  const { conditions, refusal } = formulaConditions(formula);
+  const { items, refusal } = compileAll(formula);
   if (refusal !== null) return { expression: null, refusal };
+
   const wanted = condition.toLowerCase();
-  if (!conditions.some((name) => name.toLowerCase() === wanted)) {
-    return { expression: null, refusal: condition ? `The formula has no condition named ${condition}.` : 'Choose which condition of the formula to use.' };
+  const matching = wanted ? [...items].reverse().find((item) => item.name.toLowerCase() === wanted) : undefined;
+  if (matching) {
+    if (matching.error !== null || !matching.expression) {
+      return { expression: null, refusal: matching.error ?? 'The formula cannot be calculated in a backtest.' };
+    }
+    if (!isBooleanExpression(matching.expression)) {
+      return { expression: null, refusal: `${matching.name} gives a number. Choose a boolean assignment.` };
+    }
+    return { expression: matching.expression, refusal: null };
   }
 
-  // A name stands for the line above that gave it, also when it is the name of a price.
-  const writtenOut = new Map<string, string>();
-  for (const { name, text } of assignmentsOf(formula)) {
-    const full = text.replace(/\b[A-Za-z_]\w*\b(?!\s*\()/g, (word) => writtenOut.get(word.toLowerCase()) ?? word);
-    if (full.length > MAX_WRITTEN_OUT) return { expression: null, refusal: 'The formula is too long for a backtest.' };
-    writtenOut.set(name.toLowerCase(), `(${full})`);
-  }
-  const { expression, errors } = compileNativeScannerExpression(writtenOut.get(wanted) ?? '');
-  return expression ? { expression, refusal: null } : { expression: null, refusal: inPlainWords(errors[0] ?? '') };
+  const { conditions, refusal: condRefusal } = formulaConditions(formula);
+  if (condRefusal !== null) return { expression: null, refusal: condRefusal };
+  return {
+    expression: null,
+    refusal: condition
+      ? `The formula has no condition named ${condition}.`
+      : conditions.length > 0
+        ? 'Choose which condition of the formula to use.'
+        : 'The formula needs a boolean assignment.',
+  };
 }
 
-/** The places in these texts count in the written-out formula, which the user does not see. */
-function inPlainWords(error: string): string {
+function inPlainWords(error: string, sourceLine: number): string {
   const text = error.replace(/\s*\(line \d+, col \d+\)/g, '');
   const unknown = /^Unknown function "(\w+)"/.exec(text);
-  if (unknown) return `It uses ${unknown[1]}. A backtest cannot calculate that yet: only sma, ema, rsi, ref, crossover and crossunder.`;
-  if (text.startsWith('ref() with a computed series')) return 'ref() can only look back at a price, such as ref(close, 1), and not at an indicator yet.';
-  return text.replace('by the native scanner', 'in a backtest') || 'The formula cannot be calculated in a backtest.';
+  if (unknown) {
+    const fnName = unknown[1]!;
+    if (LOOKAHEAD_INDICATORS.has(fnName.toLowerCase())) {
+      return `${fnName} changes past values and cannot be used in a backtest. Supported functions: ${BACKTEST_FORMULA_FUNCTIONS_LIST}.`;
+    }
+    return `It uses ${fnName}, which a backtest cannot calculate. Supported functions: ${BACKTEST_FORMULA_FUNCTIONS_LIST}.`;
+  }
+  const cleaned = text.replace('by the native scanner', 'in a backtest');
+  if (!cleaned) return `The formula cannot be calculated on line ${sourceLine}.`;
+  return /\bline \d+\b/i.test(cleaned) ? cleaned : `${cleaned} (line ${sourceLine}).`;
 }

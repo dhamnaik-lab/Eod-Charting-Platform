@@ -75,6 +75,58 @@ describe('the marks of a backtest', () => {
     expect(tradeMarks(overlay([trade(20260102, 20260104)]), chart({ rawBars: exitDayOnly })).drawings).toEqual([]);
     expect(tradeMarks(overlay([trade(20260102, 20260104)]), chart({ bars: at(1.0001), rawBars: at(1.0001) })).drawings).toHaveLength(2);
   });
+
+  it('stands on the right 5-minute bars by start timestamp, and refuses any other time frame (phase B5)', () => {
+    const baseMs = Date.UTC(2026, 0, 5, 3, 45, 0); // 09:15 IST
+    const intradayBars: OHLCBar[] = Array.from({ length: 10 }, (_, index) => ({
+      date: '2026-01-05',
+      timestamp: baseMs + index * 5 * 60_000,
+      open: 100 + index,
+      high: 102 + index,
+      low: 99 + index,
+      close: 101 + index,
+      volume: 10,
+    }));
+    const intradayTrade = {
+      ...trade(20260105, 20260105, {
+        entryPrice: 102,
+        exitPrice: 106,
+        reason: 'day-end',
+        entryTimeUs: (baseMs + 2 * 5 * 60_000) * 1_000,
+        exitTimeUs: (baseMs + 6 * 5 * 60_000) * 1_000,
+      }),
+    };
+    const intradayOverlay: BacktestChartOverlay = {
+      runId: 'intra',
+      instrument,
+      databasePath: 'E:\\DB',
+      timeFrame: '5m',
+      trades: [intradayTrade],
+    };
+    const chart5m = chart({
+      timeframe: '5m',
+      loadedAdjusted: false,
+      loadedRightsAdjusted: false,
+      bars: intradayBars,
+      rawBars: intradayBars,
+    });
+    const ok = tradeMarks(intradayOverlay, chart5m);
+    expect(ok.refusal).toBeNull();
+    expect(ok.missing).toBe(0);
+    expect(places(ok.drawings)).toEqual([
+      ['arrowUp', 2, 102, ENTRY_COLOR],
+      ['arrowDown', 6, 106, EXIT_COLOR],
+    ]);
+
+    // Another time frame (e.g., 15m or D) draws nothing and explains why.
+    const wrong15m = tradeMarks(intradayOverlay, { ...chart5m, timeframe: '15m' });
+    expect(wrong15m.drawings).toEqual([]);
+    expect(wrong15m.refusal).toContain('Switch the chart to 5m');
+
+    const wrongDaily = tradeMarks(intradayOverlay, chart());
+    expect(wrongDaily.drawings).toEqual([]);
+    expect(wrongDaily.refusal).toContain('Switch the chart to 5m');
+  });
 });
 
 describe('the marks on a chart', () => {

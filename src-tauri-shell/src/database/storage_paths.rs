@@ -123,6 +123,13 @@ pub(crate) fn adjusted_eod_write_path(
     Ok(path)
 }
 
+/// Sidecar SQLite file for saved backtest runs: `<database>/backtests/backtest_runs.sqlite`.
+/// Never placed inside `cache/`, which may be deleted at any time (Phase B6).
+pub(crate) fn backtests_runs_path(root: &Path) -> AppResult<PathBuf> {
+    let dir = directory(root, &["backtests"])?;
+    file(&dir, "backtest_runs.sqlite")
+}
+
 pub(crate) fn check_sibling(path: &Path) -> AppResult<()> {
     let name = path
         .file_name()
