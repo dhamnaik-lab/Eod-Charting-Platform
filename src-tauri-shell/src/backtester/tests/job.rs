@@ -2,14 +2,16 @@
 
 use super::*;
 use crate::backtester::contract::{
-    codes, BacktestCompleteEventV1, SymbolCountsV1, SymbolResultV1, TargetV1, TradePageRequestV1,
-    TradePageV1, ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL, MIXED_PRICE_LABEL,
+    codes, BacktestCompleteEventV1, SortDirectionV1, SymbolCountsV1, SymbolFilterV1,
+    SymbolPageRequestV1, SymbolPageV1, SymbolSortByV1, TargetV1, TradePageRequestV1, TradePageV1,
+    ADJUSTED_PRICE_LABEL, BUILT_PRICE_LABEL,
 };
-use crate::backtester::ipc::{busy, cancel_run, register, CancelPayload};
+use crate::backtester::ipc::{busy, cancel_run, register, resolve_universe_targets, CancelPayload};
 use crate::backtester::job::{
     run_job, run_symbols, BacktestEvent, BacktestState, EventSink, RunLimits, Step,
-    MAX_KEPT_TRADES, MAX_PAGE_SIZE,
+    MAX_KEPT_TRADES, MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
 };
+use crate::backtester::run::run_symbol;
 use crate::native_scanner::job::{NativeScanJobRegistry, RunKind};
 use std::cell::Cell;
 use std::sync::atomic::AtomicBool;
@@ -80,12 +82,6 @@ fn outline(event: &BacktestEvent) -> (&'static str, u64) {
             &event.run_id,
             &event.database_identity,
         ),
-        BacktestEvent::Symbol(event) => (
-            "symbol",
-            event.sequence,
-            &event.run_id,
-            &event.database_identity,
-        ),
         BacktestEvent::Complete(event) => (
             "complete",
             event.sequence,
@@ -144,6 +140,40 @@ impl Desk {
         events.all()
     }
 
+    fn page_symbols(
+        &self,
+        filter: Option<SymbolFilterV1>,
+        sort_by: Option<SymbolSortByV1>,
+        direction: Option<SortDirectionV1>,
+        offset: usize,
+        limit: usize,
+    ) -> SymbolPageV1 {
+        self.try_page_symbols(filter, sort_by, direction, offset, limit, DATABASE)
+            .unwrap()
+    }
+
+    fn try_page_symbols(
+        &self,
+        filter: Option<SymbolFilterV1>,
+        sort_by: Option<SymbolSortByV1>,
+        direction: Option<SortDirectionV1>,
+        offset: usize,
+        limit: usize,
+        database: &str,
+    ) -> Result<SymbolPageV1, String> {
+        let request = SymbolPageRequestV1 {
+            run_id: "run-1".to_string(),
+            filter,
+            sort_by,
+            direction,
+            offset,
+            limit,
+        };
+        self.state
+            .page_symbols(&request, database)
+            .map_err(|error| error.code)
+    }
+
     fn page(&self, target: Option<&str>, offset: usize, limit: usize) -> TradePageV1 {
         self.try_page(target, offset, limit, DATABASE).unwrap()
     }
@@ -181,23 +211,22 @@ fn error_code(events: &[BacktestEvent]) -> &str {
     }
 }
 
-/// "Done when" 7 of the plan: the same answer with 1, 2 and 4 workers, to the last digit.
+/// "Done when" 7 of the plan (and B3 baselines): the same answer with 1, 2 and 4 workers, to
+/// the last digit.
 #[test]
 fn the_answer_does_not_depend_on_the_number_of_workers() {
     let (source, names) = twelve();
     for strategy in strategies(&symbols(&names)) {
         let request = admitted(strategy);
         let run = |workers| {
-            let mut results: Vec<(usize, SymbolResultV1)> = Vec::new();
             let mut done = Vec::new();
-            let (mut complete, kept) = run_symbols(
+            let (mut complete, mut kept) = run_symbols(
                 &source,
                 &request,
                 limits(workers),
                 &AtomicBool::new(false),
                 |step| match step {
                     Step::Done(completed) => done.push(completed),
-                    Step::Symbol(index, result) => results.push((index, result.clone())),
                 },
             );
             assert_eq!(done, (1..=12).collect::<Vec<_>>());
@@ -205,11 +234,20 @@ fn the_answer_does_not_depend_on_the_number_of_workers() {
             // The two things that may differ.
             complete.workers_used = 0;
             complete.duration_ms = 0;
-            (results, complete, kept)
+            kept.complete.workers_used = 0;
+            kept.complete.duration_ms = 0;
+            (kept.symbol_results(), complete, kept)
         };
         let one = run(1);
-        assert!(one.0.iter().map(|(index, _)| *index).eq(0..12));
+        assert_eq!(one.0.len(), 12);
         assert!(one.1.trade_count > 200, "{:?}", one.1);
+        assert!(one
+            .1
+            .baselines
+            .as_ref()
+            .and_then(|b| b.same_days.as_ref())
+            .and_then(|s| s.average_return_pct)
+            .is_some());
         assert_eq!(run(2), one);
         assert_eq!(run(4), one);
         assert_eq!(run(4), one);
@@ -231,32 +269,28 @@ fn the_end_of_a_run_counts_its_symbols_and_names_the_special_ones() {
             refused: 1,
         }
     );
-    assert_eq!(end.symbols_without_bars, targets(&["SYM4"]));
-    assert_eq!(end.built_symbols, targets(&["SYM5"]));
-    assert_eq!(end.calculated_symbols, targets(&["SYM2", "SYM8"]));
-    assert!(end.cut_symbols.is_empty() && !end.cancelled && !end.trades_cut);
+    assert_eq!(end.symbols_without_bars, 1);
+    assert_eq!(end.built_symbols, 1);
+    assert_eq!(end.built_symbols_excluded, 1);
+    assert_eq!(end.calculated_symbols, 2);
+    assert_eq!(end.cut_symbols, 0);
+    assert!(!end.cancelled && !end.trades_cut);
     assert!(end.notes[0].starts_with("1 of the tested symbols use daily bars built"));
 
-    // The figures of the run are those of its symbols together.
-    let results: Vec<&SymbolResultV1> = events
+    // The figures of the run exclude built-bar symbol SYM5 (decision E1), while all symbols stay
+    // in the symbol table and all trades stay page-readable.
+    let results = desk.page_symbols(None, None, None, 0, 200).symbols;
+    assert_eq!(results.len(), 12);
+    let non_built_closed: u64 = results
         .iter()
-        .filter_map(|event| match event {
-            BacktestEvent::Symbol(event) => Some(&event.result),
-            _ => None,
-        })
-        .collect();
-    let sum = |count: fn(&SymbolResultV1) -> u64| -> u64 {
-        results.iter().map(|result| count(result)).sum()
-    };
-    assert_eq!(
-        end.figures.closed_trades,
-        sum(|result| result.figures.as_ref().map_or(0, |one| one.closed_trades))
-    );
-    assert_eq!(
-        end.trade_count as u64,
-        sum(|result| result.trade_count as u64)
-    );
+        .filter(|result| !result.built_bars)
+        .map(|result| result.figures.as_ref().map_or(0, |one| one.closed_trades))
+        .sum();
+    assert_eq!(end.figures.closed_trades, non_built_closed);
+    let all_trades: u64 = results.iter().map(|result| result.trade_count as u64).sum();
+    assert_eq!(end.trade_count as u64, all_trades);
     assert!(end.figures.closed_trades >= 30 && end.figures.rates.is_some());
+    assert!(end.baselines.is_some());
 }
 
 #[test]
@@ -269,10 +303,7 @@ fn events_are_numbered_and_progress_is_held_back() {
         .map(|(_, sequence)| *sequence)
         .eq(1..=outlines.len() as u64));
     let count = |kind| outlines.iter().filter(|(one, _)| *one == kind).count();
-    assert_eq!(
-        (count("symbol"), count("complete"), count("error")),
-        (12, 1, 0)
-    );
+    assert_eq!((count("complete"), count("error")), (1, 0));
     // The first, the last, and one for each 150 ms between.
     let end = complete(&events);
     assert!((2..=2 + end.duration_ms as usize / 150).contains(&count("progress")));
@@ -325,24 +356,25 @@ fn a_cancelled_run_reports_what_was_finished_as_cancelled() {
     let (source, names) = twelve();
     let request = admitted(request(&symbols(&names)));
     let cancel = AtomicBool::new(false);
-    let mut results = Vec::new();
-    let (end, _) = run_symbols(&source, &request, limits(1), &cancel, |step| {
-        if let Step::Symbol(index, _) = step {
-            results.push(index);
-            if index == 2 {
-                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
-            }
+    let (end, kept) = run_symbols(&source, &request, limits(1), &cancel, |step| {
+        let Step::Done(completed) = step;
+        if completed == 3 {
+            cancel.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     });
     assert!(end.cancelled);
+    assert!(
+        end.baselines.is_none(),
+        "cancelled run must have no baselines"
+    );
+    let finished = kept.symbol_results();
     let counts = end.symbols;
     assert_eq!(counts.requested, 12);
     assert_eq!(
         counts.tested + counts.no_bars + counts.refused,
-        results.len()
+        finished.len()
     );
-    assert!((3..12).contains(&results.len()), "{results:?}");
-    assert!(results.iter().copied().eq(0..results.len()));
+    assert!((3..12).contains(&finished.len()), "{finished:?}");
 }
 
 /// Cancelled before it starts, through the command: it ends as cancelled and not as an error.
@@ -424,18 +456,21 @@ fn the_trades_stay_here_and_are_read_page_by_page() {
     assert_eq!(desk.page(Some("SYM4"), 0, 10).total, 0);
 }
 
-/// Adjusted, built, or both: the label of a run says what its figures rest on.
+/// Adjusted, built, or mixed (decision E1: built-bar symbols are left out of the run's figures
+/// and baselines unless every tested symbol is on built bars).
 #[test]
 fn the_label_of_a_run_says_what_its_prices_are() {
     let (source, _) = twelve();
     let desk = Desk::new();
-    for (symbols, label) in [
-        (["SYM1", "SYM2"], ADJUSTED_PRICE_LABEL),
-        (["SYM5", "SYM4"], BUILT_PRICE_LABEL),
-        (["SYM5", "SYM1"], MIXED_PRICE_LABEL),
+    for (symbols, label, excluded) in [
+        (["SYM1", "SYM2"], ADJUSTED_PRICE_LABEL, 0),
+        (["SYM5", "SYM4"], BUILT_PRICE_LABEL, 0),
+        (["SYM5", "SYM1"], ADJUSTED_PRICE_LABEL, 1),
     ] {
         let events = desk.run(&source, &admitted(request(&symbols)));
-        assert_eq!(complete(&events).price_label, label);
+        let end = complete(&events);
+        assert_eq!(end.price_label, label);
+        assert_eq!(end.built_symbols_excluded, excluded);
         assert_eq!(desk.page(None, 0, 10).price_label, label);
         let one = if symbols[0] == "SYM5" {
             BUILT_PRICE_LABEL
@@ -446,6 +481,220 @@ fn the_label_of_a_run_says_what_its_prices_are() {
         assert!(page.total > 0);
         assert_eq!(page.price_label, one);
     }
+}
+
+/// Phase B3 "Done when" 5: a built-bar symbol in a list does not change the run's figures or
+/// baselines.
+#[test]
+fn built_bar_symbol_does_not_change_list_run_figures_or_baselines() {
+    let (source, _) = twelve();
+    let desk = Desk::new();
+    let adjusted_only = desk.run(&source, &admitted(request(&["SYM0", "SYM1", "SYM2"])));
+    let with_built = desk.run(
+        &source,
+        &admitted(request(&["SYM0", "SYM5", "SYM1", "SYM2"])),
+    );
+    let a = complete(&adjusted_only);
+    let b = complete(&with_built);
+    assert_eq!(a.figures, b.figures);
+    assert_eq!(a.baselines, b.baselines);
+    assert_eq!(b.built_symbols, 1);
+    assert_eq!(b.built_symbols_excluded, 1);
+    // Built symbol's own figures still appear in the symbol table.
+    let built_page = desk.page_symbols(Some(SymbolFilterV1::BuiltBars), None, None, 0, 10);
+    assert_eq!(built_page.total, 1);
+    assert_eq!(built_page.symbols[0].symbol, "SYM5");
+    assert!(built_page.symbols[0].figures.is_some());
+}
+
+/// Phase B3 "Done when" 2: a symbol gives the exact same trades in a list run and alone.
+#[test]
+fn a_symbol_gives_the_same_trades_in_a_list_run_and_alone() {
+    let (source, names) = twelve();
+    let desk = Desk::new();
+    let list_req = admitted(request(&symbols(&names)));
+    desk.run(&source, &list_req);
+    let from_list = desk.page(Some("SYM3"), 0, 1_000).trades;
+    let alone = run_symbol(&source, &list_req, &target("SYM3"), &AtomicBool::new(false))
+        .unwrap()
+        .trades;
+    let list_trades: Vec<_> = from_list.into_iter().map(|row| row.trade).collect();
+    assert!(!alone.is_empty());
+    assert_eq!(list_trades, alone);
+}
+
+/// Phase B3 "Done when" 8: page_backtest_symbols supports filtering, sorting, last page, page
+/// size cap of 200, and rejects calls once another database is active.
+#[test]
+fn symbol_paging_filters_sorts_clamps_and_discards_on_database_change() {
+    let (source, names) = twelve();
+    let desk = Desk::new();
+    desk.run(&source, &admitted(request(&symbols(&names))));
+
+    // Filters.
+    assert_eq!(
+        desk.page_symbols(Some(SymbolFilterV1::All), None, None, 0, 200)
+            .total,
+        12
+    );
+    assert_eq!(
+        desk.page_symbols(Some(SymbolFilterV1::Tested), None, None, 0, 200)
+            .total,
+        10
+    );
+    let not_tested = desk.page_symbols(Some(SymbolFilterV1::NotTested), None, None, 0, 200);
+    assert_eq!(not_tested.total, 2);
+    let nt_names: Vec<&str> = not_tested
+        .symbols
+        .iter()
+        .map(|s| s.symbol.as_str())
+        .collect();
+    assert_eq!(nt_names, ["SYM4", "SYM7"]);
+    assert_eq!(
+        desk.page_symbols(Some(SymbolFilterV1::BuiltBars), None, None, 0, 200)
+            .symbols
+            .iter()
+            .map(|s| s.symbol.as_str())
+            .collect::<Vec<_>>(),
+        ["SYM5"]
+    );
+    assert_eq!(
+        desk.page_symbols(Some(SymbolFilterV1::Calculated), None, None, 0, 200)
+            .symbols
+            .iter()
+            .map(|s| s.symbol.as_str())
+            .collect::<Vec<_>>(),
+        ["SYM2", "SYM8"]
+    );
+    assert_eq!(
+        desk.page_symbols(Some(SymbolFilterV1::Cut), None, None, 0, 200)
+            .total,
+        0
+    );
+
+    // Sorting by totalProfit descending puts tested symbols in non-increasing order, with
+    // untested symbols (None) last, and ties broken by list order.
+    let by_profit = desk.page_symbols(
+        Some(SymbolFilterV1::All),
+        Some(SymbolSortByV1::TotalProfit),
+        Some(SortDirectionV1::Desc),
+        0,
+        200,
+    );
+    let profits: Vec<Option<f64>> = by_profit
+        .symbols
+        .iter()
+        .map(|s| s.figures.as_ref().map(|f| f.total_profit))
+        .collect();
+    assert!(profits[..10]
+        .windows(2)
+        .all(|w| w[0].unwrap() >= w[1].unwrap()));
+    assert!(profits[10..].iter().all(Option::is_none));
+    // Untested tie order preserves list order: SYM4 before SYM7.
+    assert_eq!(by_profit.symbols[10].symbol, "SYM4");
+    assert_eq!(by_profit.symbols[11].symbol, "SYM7");
+
+    // Sorting by closedTrades asc and name desc.
+    let by_trades = desk.page_symbols(
+        Some(SymbolFilterV1::Tested),
+        Some(SymbolSortByV1::ClosedTrades),
+        Some(SortDirectionV1::Asc),
+        0,
+        200,
+    );
+    assert!(by_trades
+        .symbols
+        .windows(2)
+        .all(|w| w[0].figures.as_ref().unwrap().closed_trades
+            <= w[1].figures.as_ref().unwrap().closed_trades));
+
+    let by_name = desk.page_symbols(
+        Some(SymbolFilterV1::All),
+        Some(SymbolSortByV1::Name),
+        Some(SortDirectionV1::Desc),
+        0,
+        5,
+    );
+    assert_eq!(by_name.symbols.len(), 5);
+    assert_eq!(by_name.symbols[0].symbol, "SYM9");
+
+    // Last page and beyond end.
+    let last_page = desk.page_symbols(None, None, None, 10, 5);
+    assert_eq!(last_page.total, 12);
+    assert_eq!(last_page.symbols.len(), 2);
+    assert!(desk
+        .page_symbols(None, None, None, 12, 5)
+        .symbols
+        .is_empty());
+
+    // Cap at 200 symbols per page.
+    let many_names: Vec<String> = (0..250).map(|i| format!("M{i}")).collect();
+    let many_source = MadeUp::default();
+    desk.run(&many_source, &admitted(request(&symbols(&many_names))));
+    let capped = desk.page_symbols(None, None, None, 0, 500);
+    assert_eq!(capped.total, 250);
+    assert_eq!(capped.symbols.len(), MAX_SYMBOL_PAGE_SIZE);
+
+    // Database change clears kept results.
+    assert_eq!(
+        desk.try_page_symbols(None, None, None, 0, 10, "another#2")
+            .unwrap_err(),
+        codes::DATABASE_CHANGED
+    );
+    assert_eq!(
+        desk.try_page_symbols(None, None, None, 0, 10, DATABASE)
+            .unwrap_err(),
+        codes::RUN_NOT_FOUND
+    );
+}
+
+/// Phase B3 "Done when" 3: an exchange universe with more than 5,000 symbols enumerates and runs
+/// cleanly (no 5,000 limit on exchange universes), and an empty exchange is refused.
+#[test]
+fn exchange_universe_over_5000_symbols_runs_and_empty_exchange_is_refused() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE instruments (
+            symbol TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            series TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (symbol, exchange)
+         );",
+    )
+    .unwrap();
+    {
+        let mut insert = conn
+            .prepare("INSERT INTO instruments (symbol, exchange, series, is_active) VALUES (?1, 'BIGEX', 'EQ', 1)")
+            .unwrap();
+        for i in 0..5_005 {
+            insert.execute([format!("S{i:05}")]).unwrap();
+        }
+    }
+    let mut req_val = request(&[]);
+    req_val["universe"] = json!({ "exchange": "BIGEX", "seriesIn": ["EQ"] });
+    let mut req = admitted(req_val);
+    let (targets, skipped) =
+        resolve_universe_targets(&conn, req.universe.as_ref().unwrap()).unwrap();
+    assert_eq!(targets.len(), 5_005);
+    assert_eq!(skipped, 0);
+    req.targets = targets;
+
+    let mut source = MadeUp::default();
+    source.bars.insert("S00000".to_string(), walk(60, 1));
+    let (end, kept) = run_symbols(&source, &req, limits(2), &AtomicBool::new(false), |_| {});
+    assert_eq!(end.symbols.requested, 5_005);
+    assert_eq!(end.symbols.tested, 1);
+    assert_eq!(end.symbols.no_bars, 5_004);
+    assert_eq!(kept.symbol_results().len(), 5_005);
+
+    // Empty exchange is refused with a clear reason.
+    let mut empty_val = request(&[]);
+    empty_val["universe"] = json!({ "exchange": "EMPTYEX" });
+    let empty_req = admitted(empty_val);
+    let err = resolve_universe_targets(&conn, empty_req.universe.as_ref().unwrap()).unwrap_err();
+    assert_eq!(err.code, codes::REFUSED);
+    assert_eq!(err.refusals[0].code, "empty-universe");
 }
 
 /// The figures count every trade. Only the list is cut, and it says so.
@@ -673,17 +922,38 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "notes",
         "symbols",
         "figures",
+        "baselines",
+        "entriesUnderTurnover",
+        "entriesAfterSquareOff",
+        "unclosedDayTrades",
+        "unclosedDayValue",
         "tradesWithDividend",
+        "dividendsUnpriced",
         "calculatedSymbols",
         "builtSymbols",
+        "builtSymbolsExcluded",
         "symbolsWithoutBars",
         "cutSymbols",
+        "inactiveWithoutSeriesSkipped",
+        "stoppedTradingTrades",
+        "stoppedTradingProfit",
         "tradeCount",
         "keptTrades",
         "tradesCut",
     ] {
         assert!(end.get(field).is_some(), "{field}");
     }
+    let sym_page = serde_json::to_value(desk.page_symbols(None, None, None, 0, 1)).unwrap();
+    for field in ["runId", "total", "offset", "symbols", "cancelled"] {
+        assert!(sym_page.get(field).is_some(), "{field}");
+    }
+    let sym = sym_page["symbols"][0].as_object().unwrap();
+    assert!(sym.contains_key("entriesUnderTurnover"));
+    assert!(sym.contains_key("entriesAfterSquareOff"));
+    assert!(sym.contains_key("unclosedDayTrades"));
+    assert!(sym.contains_key("unclosedDayValue"));
+    assert!(sym.contains_key("dividendsUnpriced"));
+    assert!(sym.contains_key("stoppedTrading"));
     let page = serde_json::to_value(desk.page(None, 0, 1)).unwrap();
     let row = page["trades"][0].as_object().unwrap();
     for field in [
@@ -704,8 +974,59 @@ fn the_answers_are_written_as_the_window_reads_them() {
         "waitedBars",
         "returnPct",
         "profit",
+        "dividendCash",
         "dividendDuringTrade",
     ] {
         assert!(row.contains_key(field), "{field}");
     }
+}
+
+/// Phase B9: when `include_dividends` is enabled and there are >= 30 closed trades, the run
+/// reports `price_only_average_return_pct` equal to the price-only run's expectancy so Baseline 2
+/// can be compared like-for-like.
+#[test]
+fn b9_dividends_reports_price_only_average_for_baseline_comparison() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    let (mut source, names) = twelve();
+    // Put cash dividends on every 20th bar of every symbol with bars so trades pick up dividend cash.
+    for name in &names {
+        let Some(bars) = source.bars.get(name) else {
+            continue;
+        };
+        let facts: Vec<DividendFact> = bars
+            .iter()
+            .step_by(20)
+            .map(|b| DividendFact {
+                date: b.date,
+                cash_amount: Some(5.0),
+            })
+            .collect();
+        source.dividend_facts.insert(name.clone(), facts);
+    }
+
+    let syms = symbols(&names);
+    let off_req = admitted(request(&syms));
+    let mut on_val = request(&syms);
+    on_val["rules"]["includeDividends"] = json!(true);
+    let on_req = admitted(on_val);
+
+    let (off_end, _) = run_symbols(
+        &source,
+        &off_req,
+        limits(2),
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let (on_end, _) = run_symbols(&source, &on_req, limits(2), &AtomicBool::new(false), |_| {});
+
+    assert_eq!(off_end.price_only_average_return_pct, None);
+    assert_eq!(on_end.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    let off_exp = off_end.figures.rates.as_ref().unwrap().expectancy_pct;
+    let on_exp = on_end.figures.rates.as_ref().unwrap().expectancy_pct;
+    let price_only_avg = on_end
+        .price_only_average_return_pct
+        .expect("price_only_average_return_pct must be reported with dividends on and >=30 trades");
+    assert!((price_only_avg - off_exp).abs() < 1e-12);
+    assert!(on_exp > price_only_avg);
 }

@@ -8,7 +8,6 @@ export const BACKTEST_CONTRACT_VERSION = 1;
 
 export const BACKTEST_EVENT_NAMES = {
   progress: 'backtest:progress',
-  symbol: 'backtest:symbol',
   complete: 'backtest:complete',
   error: 'backtest:error',
 } as const;
@@ -16,6 +15,9 @@ export const BACKTEST_EVENT_NAMES = {
 export const BACKTEST_ERROR_CODES = {
   refused: 'backtest-refused',
   databaseChanged: 'backtest-database-changed',
+  savedRunNotFound: 'backtest-saved-run-not-found',
+  savedRunsDamaged: 'backtest-saved-runs-damaged',
+  savedRunsNewer: 'backtest-saved-runs-newer',
   /** Made here, when the desktop cannot be reached or answers something unknown. */
   bridge: 'backtest-bridge-error',
 } as const;
@@ -27,10 +29,25 @@ export interface BacktestTarget {
   symbol: string;
 }
 
+export interface BacktestUniverse {
+  exchange: string;
+  /** Empty or omitted: every series. */
+  seriesIn?: string[];
+  /** Include inactive symbols (except `OLD_SYMBOL`), deduplicated by current symbol. */
+  includeInactive?: boolean;
+}
+
+export interface BacktestEntryFilters {
+  /** Rupees. The average of close x volume over the 20 bars ending on the signal bar. */
+  minAverageTurnover?: number;
+}
+
 export type BacktestSignalSource =
   | { kind: 'signalRule'; rule: IntradayOwnRule }
   /** A condition as `compileNativeScannerExpression` writes it. */
-  | { kind: 'expression'; expression: unknown };
+  | { kind: 'expression'; expression: unknown }
+  /** A native chart or candlestick pattern id (entry only). */
+  | { kind: 'pattern'; id: string };
 
 export interface BacktestTradeRules {
   stopLossPct?: number;
@@ -40,18 +57,26 @@ export interface BacktestTradeRules {
   costPctPerSide: number;
   /** The same amount for each trade. */
   tradeAmount: number;
+  /** Include dividend cash (before tax, not reinvested) in returns. Off by default. */
+  includeDividends?: boolean;
 }
 
 export interface BacktestRequest {
   version: typeof BACKTEST_CONTRACT_VERSION;
   runId: string;
-  targets: BacktestTarget[];
+  targets?: BacktestTarget[];
+  universe?: BacktestUniverse;
   /** Entries come from this date on. The bars before it only warm the indicators up. */
   fromDate?: number;
   toDate?: number;
   entry: BacktestSignalSource;
   exit?: BacktestSignalSource;
   rules: BacktestTradeRules;
+  filters?: BacktestEntryFilters;
+  /** Missing means daily. Intraday accepts `1m` to `4h`. */
+  timeFrame?: string;
+  /** Minutes after midnight on the market's clock, required for intraday runs. */
+  squareOffMinute?: number;
 }
 
 /** One reason a request is refused for, and the field it is about. */
@@ -87,12 +112,17 @@ export interface BacktestCancelled {
 export interface BacktestCapabilities {
   version: number;
   maxTargets: number;
+  maxChartPatternTargets: number;
   maxBars: number;
+  maxIntradayBars: number;
   maxKeptTrades: number;
   maxPageSize: number;
+  maxSymbolPageSize: number;
   minTradesForRates: number;
   workerCount: number;
   signalSources: string[];
+  supportsExchangeUniverse: boolean;
+  supportsTurnoverFilter: boolean;
   running?: 'backtest' | 'scan';
 }
 
@@ -144,13 +174,37 @@ export interface BacktestSymbolResult {
   builtBars: boolean;
   /** There are older bars than the ones that were read. */
   cut: boolean;
+  stoppedTrading: boolean;
   firstDate: number | null;
   lastDate: number | null;
   testBars: number;
   tradeCount: number;
+  entriesUnderTurnover: number;
+  entriesAfterSquareOff: number;
+  unclosedDayTrades: number;
+  unclosedDayValue: number;
+  marketUtcOffsetMinutes?: number;
   tradesWithDividend: number;
+  dividendsUnpriced: number;
   figures: BacktestFigures | null;
   buyAndHold: BacktestBuyAndHold | null;
+}
+
+export interface BacktestBuyAndHoldBaseline {
+  averageReturnPct: number;
+  symbolCount: number;
+}
+
+export interface BacktestSameDaysBaseline {
+  tradeCount: number;
+  symbolCount: number;
+  averageReturnPct: number | null;
+  note?: string;
+}
+
+export interface BacktestBaselines {
+  buyAndHold: BacktestBuyAndHoldBaseline | null;
+  sameDays: BacktestSameDaysBaseline | null;
 }
 
 interface BacktestEventBase {
@@ -165,25 +219,34 @@ export interface BacktestProgressEvent extends BacktestEventBase {
   total: number;
 }
 
-export interface BacktestSymbolEvent extends BacktestEventBase {
-  index: number;
-  result: BacktestSymbolResult;
-}
-
 export interface BacktestCompleteEvent extends BacktestEventBase {
   /** The run was cancelled: its figures are those of what was finished, and no result. */
   cancelled: boolean;
   durationMs: number;
   workersUsed: number;
   priceLabel: string;
+  timeFrame?: string;
+  squareOffMinute?: number;
   notes: string[];
   symbols: { requested: number; tested: number; noBars: number; refused: number };
   figures: BacktestFigures;
+  baselines: BacktestBaselines | null;
+  entriesUnderTurnover: number;
+  entriesAfterSquareOff: number;
+  unclosedDayTrades: number;
+  unclosedDayValue: number;
   tradesWithDividend: number;
-  calculatedSymbols: BacktestTarget[];
-  builtSymbols: BacktestTarget[];
-  symbolsWithoutBars: BacktestTarget[];
-  cutSymbols: BacktestTarget[];
+  dividendsUnpriced: number;
+  priceOnlyAverageReturnPct?: number;
+  calculatedSymbols: number;
+  builtSymbols: number;
+  builtSymbolsExcluded: number;
+  symbolsWithoutBars: number;
+  cutSymbols: number;
+  inactiveWithoutSeriesSkipped: number;
+  stoppedTradingTrades: number;
+  stoppedTradingProfit: number;
+  totalProfitIfStoppedWorthless?: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;
@@ -201,7 +264,9 @@ export type BacktestExitReason =
   | 'stop-gap'
   | 'target'
   | 'target-gap'
-  | 'open-at-end';
+  | 'open-at-end'
+  | 'stopped-trading'
+  | 'day-end';
 
 export interface BacktestTrade {
   signalDate: number;
@@ -221,7 +286,11 @@ export interface BacktestTrade {
   /** `null` while the trade is still open. */
   returnPct: number | null;
   profit: number | null;
+  dividendCash: number | null;
   dividendDuringTrade: boolean;
+  signalTimeUs?: number;
+  entryTimeUs?: number;
+  exitTimeUs?: number;
 }
 
 export interface BacktestTradeRow extends BacktestTrade {
@@ -246,4 +315,103 @@ export interface BacktestTradePage {
   trades: BacktestTradeRow[];
   tradesCut: boolean;
   cancelled: boolean;
+}
+
+export type BacktestSymbolFilter = 'all' | 'tested' | 'notTested' | 'builtBars' | 'cut' | 'calculated';
+export type BacktestSymbolSortBy = 'listOrder' | 'totalProfit' | 'closedTrades' | 'name';
+export type BacktestSortDirection = 'asc' | 'desc';
+
+export interface BacktestSymbolPageRequest {
+  runId: string;
+  filter?: BacktestSymbolFilter;
+  sortBy?: BacktestSymbolSortBy;
+  direction?: BacktestSortDirection;
+  offset: number;
+  limit: number;
+}
+
+export interface BacktestSymbolPage {
+  runId: string;
+  total: number;
+  offset: number;
+  symbols: BacktestSymbolResult[];
+  cancelled: boolean;
+}
+
+// --- Saved runs (Phase B6) -----------------------------------------------------------------
+
+export interface SaveBacktestRunInput {
+  expectedDatabasePath: string;
+  runId: string;
+  name: string;
+  note?: string;
+  scopeText: string;
+}
+
+export interface SavedRunsDatabaseInput {
+  expectedDatabasePath: string;
+}
+
+export interface OpenSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+export interface RenameSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  name: string;
+}
+
+export interface DeleteSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+export interface SavedSymbolPageRequest {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  filter?: BacktestSymbolFilter;
+  sortBy?: BacktestSymbolSortBy;
+  direction?: BacktestSortDirection;
+  offset: number;
+  limit: number;
+}
+
+export interface SavedTradePageRequest {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  target?: BacktestTarget;
+  offset: number;
+  limit: number;
+}
+
+export interface SavedBacktestRunSummary {
+  id: string;
+  name: string;
+  note: string;
+  savedAtUtc: string;
+  scopeText: string;
+  engineVersion: number;
+  lastPriceDate: number | null;
+  priceLabel: string;
+  timeFrame?: string;
+  tradeCount: number;
+  savedTradesCount: number;
+  savedTradesCut: boolean;
+  closedTrades: number;
+  totalProfit: number;
+}
+
+export interface OpenedSavedBacktestRun {
+  summary: SavedBacktestRunSummary;
+  request: BacktestRequest;
+  complete: BacktestCompleteEvent;
+  databaseHasNewerPrices: boolean;
+  databaseLatestPriceDate?: number;
+}
+
+export interface SavedRunDeleted {
+  savedRunId: string;
+  deleted: boolean;
 }

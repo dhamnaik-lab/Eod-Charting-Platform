@@ -12,14 +12,15 @@ const engine = vi.hoisted(() => ({ page: vi.fn() }));
 vi.mock('@/platform', async (importOriginal) => ({ ...await importOriginal<object>(), pageBacktestTrades: engine.page }));
 
 const target = { exchange: 'NSE', symbol: 'TCS' };
+const scope = { kind: 'chart' as const, target };
 const bars: OHLCBar[] = Array.from({ length: 300 }, (_, index) => ({
   date: new Date(Date.UTC(2025, 0, 1 + index)).toISOString().slice(0, 10), timestamp: index, open: 100, high: 102, low: 99, close: 101, volume: 1,
 }));
 const page = { trades: [{ entryDate: 20250111, entryPrice: 100, exitDate: 20250121, exitPrice: 101, reason: 'signal' }], total: 1 } as unknown as BacktestTradePage;
 const strategy = { ...newStrategy('s'), entry: { kind: 'formula' as const, formula: 'BUY = close > open', condition: 'BUY' } };
 const dates = { fromDate: '2015-01-01', toDate: '' };
-const request = buildBacktestRequest(strategy, { runId: 'run', target, ...dates }).request!;
-const run = { runId: 'run', databasePath: 'E:\\DB', target, request } as BacktestRun;
+const request = buildBacktestRequest(strategy, { runId: 'run', scope, ...dates }).request!;
+const run = { runId: 'run', databasePath: 'E:\\DB', scope, request } as BacktestRun;
 
 const initial = useChartStore.getState();
 const chart = {
@@ -78,10 +79,11 @@ describe('show on chart', () => {
 });
 
 describe('a result', () => {
-  it('is that of the form until the strategy or a date changes, whatever its name', () => {
-    expect(isResultOf(run, { ...strategy, id: 'other', name: 'Renamed' }, dates)).toBe(true);
-    expect(isResultOf(run, { ...strategy, stopLossPct: 5 }, dates)).toBe(false);
-    expect(isResultOf(run, { ...strategy, stopLossPct: Number.NaN }, dates)).toBe(false);
-    expect(isResultOf(run, strategy, { ...dates, toDate: '2020-01-01' })).toBe(false);
+  it('is that of the form until the strategy, scope or a date changes, whatever its name', () => {
+    expect(isResultOf(run, { ...strategy, id: 'other', name: 'Renamed' }, { scope, ...dates })).toBe(true);
+    expect(isResultOf(run, { ...strategy, stopLossPct: 5 }, { scope, ...dates })).toBe(false);
+    expect(isResultOf(run, { ...strategy, stopLossPct: Number.NaN }, { scope, ...dates })).toBe(false);
+    expect(isResultOf(run, strategy, { scope, ...dates, toDate: '2020-01-01' })).toBe(false);
+    expect(isResultOf(run, strategy, { scope: { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] }, ...dates })).toBe(false);
   });
 });

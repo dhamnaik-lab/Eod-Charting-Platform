@@ -158,6 +158,25 @@ export function FAQDialog() {
           />
         </Section>
 
+        <Section title="Backtester">
+          <Item
+            question="How do I run a backtest?"
+            answer="Open Chart > Backtester (or search Backtester in Ctrl+K). Choose an entry from your Signal rules, a Formula (with sma, ema, rsi, atr, macd, bbupper/mid/lower, adx, supertrend, stochk/d, highest/lowest, change, abs, min/max, ref, and/or), or a bullish chart/candlestick Pattern. Run it on the active chart symbol, one or more Watchlists, or a whole Exchange."
+          />
+          <Item
+            question="What prices and rules does the Backtester use?"
+            answer="Daily runs read up to 20,000 canonical adjusted bars (Split + Bonus + Demerger + Rights) and show raw prices beside trades. Entries fill at the next bar's open; when a stop and target fall in the same bar, the stop counts; single-price bars do not fill. Optional dividend cash (before tax) and stopped shares can be switched on per run."
+          />
+          <Item
+            question="How do intraday backtests work?"
+            answer="Choose a time frame from 1m to 4h and a market-clock Square off time. Every trade stays inside its trading day; open positions exit at square-off (or are listed separately if no fill bar remains). Indicator warm-up splits cleanly across corporate actions."
+          />
+          <Item
+            question="Where are saved strategies and saved runs kept?"
+            answer="Saved strategies live in your application profile settings. Saved runs are stored per database in <database>/backtests/backtest_runs.sqlite (up to 200,000 trades per run; figures count every trade) without modifying market-data.sqlite3 or price files."
+          />
+        </Section>
+
         <Section title="Bhavcopy Downloads">
           <Item
             question="Data Sources"

@@ -2,7 +2,7 @@
 // a request without them accepted.
 
 use super::*;
-use crate::backtester::admission::{MAX_TARGETS, RSI_NOTE};
+use crate::backtester::admission::{MAX_CHART_PATTERN_TARGETS, MAX_TARGETS, RSI_NOTE};
 use crate::backtester::contract::RefusalV1;
 
 fn refusals(request: Value) -> Vec<RefusalV1> {
@@ -70,6 +70,60 @@ fn version_and_symbols() {
         "targets",
         "missing-targets",
     );
+    // Universe runs are admitted without targets; both or neither are refused on `targets`.
+    let mut universe_req = request(&[]);
+    universe_req["universe"] = json!({ "exchange": "nse", "seriesIn": ["eq", "be"] });
+    let admitted_u = admitted(universe_req);
+    assert!(admitted_u.targets.is_empty());
+    let u = admitted_u.universe.unwrap();
+    assert_eq!(u.exchange, "NSE");
+    assert_eq!(u.series_in, ["EQ", "BE"]);
+
+    // Missing `targets` field defaults to empty when `universe` is given.
+    let no_targets_field = json!({
+        "version": 1, "runId": "r-u",
+        "universe": { "exchange": "BSE" },
+        "entry": ema_cross(),
+        "rules": { "costPctPerSide": 0.1, "tradeAmount": 100_000 },
+    });
+    let admitted_bse = admitted(no_targets_field);
+    assert_eq!(admitted_bse.universe.unwrap().exchange, "BSE");
+
+    assert_reason(
+        with(|request| request["universe"] = json!({ "exchange": "NSE" })),
+        "targets",
+        "conflicting-targets",
+    );
+    assert_reason(
+        with(|request| {
+            request["targets"] = json!([]);
+            request["universe"] = json!({ "exchange": "ALL" });
+        }),
+        "universe.exchange",
+        "invalid-exchange",
+    );
+    assert_reason(
+        with(|request| {
+            request["targets"] = json!([]);
+            request["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ", "BAD SERIES!"] });
+        }),
+        "universe.seriesIn[1]",
+        "invalid-series",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minAverageTurnover": 0 })),
+        "filters.minAverageTurnover",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minAverageTurnover": -500 })),
+        "filters.minAverageTurnover",
+        "out-of-range",
+    );
+    let with_filter = admitted(with(|request| {
+        request["filters"] = json!({ "minAverageTurnover": 1_000_000.0 });
+    }));
+    assert_eq!(with_filter.min_average_turnover, Some(1_000_000.0));
     assert_reason(
         with(|request| {
             request["targets"] = json!([
@@ -108,16 +162,32 @@ fn a_signal_rule_the_engine_does_not_calculate() {
 #[test]
 fn an_expression_the_engine_does_not_take() {
     let with_entry = |value: Value| with(|request| request["entry"] = expression(value));
-    // The Scanner's validator refuses these.
+    // The Scanner's validator refuses unknown node kinds and out-of-range periods.
     assert_reason(
         with_entry(compare(
             "gt",
             price("close"),
-            json!({ "kind": "highest", "period": 20 }),
+            json!({ "kind": "ichimoku", "period": 20 }),
         )),
         "entry.expression.right.kind",
         "unsupported-node",
     );
+    // Negative lookback in `ref` is refused.
+    assert_reason(
+        with_entry(compare(
+            "gt",
+            price("close"),
+            json!({ "kind": "ref", "input": indicator("sma", 5), "lookback": -1 }),
+        )),
+        "entry.expression.right.lookback",
+        "out-of-range",
+    );
+    // Backtester chartIndicator wilderAtr is admitted, while Scanner's plain `atr` stays refused.
+    admitted(with_entry(compare(
+        "gt",
+        json!({ "kind": "chartIndicator", "name": "wilderAtr", "period": 14 }),
+        number(1.0),
+    )));
     assert_reason(
         with_entry(compare("gt", price("close"), indicator("sma", 401))),
         "entry.expression.right.period",
@@ -150,7 +220,7 @@ fn an_expression_the_engine_does_not_take() {
 }
 
 #[test]
-fn atr_and_patterns_are_not_supported_yet() {
+fn atr_and_disallowed_patterns_are_refused() {
     let atr = json!({ "kind": "indicator", "name": "atr", "period": 14 });
     let average_of_atr = json!({
         "kind": "indicator", "name": "ema", "period": 9,
@@ -163,11 +233,43 @@ fn atr_and_patterns_are_not_supported_yet() {
             "atr-not-supported",
         );
     }
+    // Bullish patterns are admitted as entry sources in B4.
+    for id in [
+        "chart_double_bottom",
+        "chart_breakaway_gap",
+        "chart_symmetrical_triangle",
+        "candle_hammer_bullish",
+    ] {
+        let admitted_req = admitted(with(|request| {
+            request["entry"] = json!({ "kind": "pattern", "id": id });
+        }));
+        assert_eq!(
+            admitted_req.entry,
+            crate::backtester::flags::SignalSource::Pattern { id: id.to_string() }
+        );
+    }
+    // Bearish/neutral candlesticks, unknown pattern ids, pattern as exit, and pattern inside
+    // expression are refused with explicit reasons.
     assert_reason(
         with(|request| {
-            request["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" })
+            request["entry"] = json!({ "kind": "pattern", "id": "candle_shooting_star_bearish" })
         }),
         "entry.id",
+        "non-bullish-pattern",
+    );
+    assert_reason(
+        with(|request| request["entry"] = json!({ "kind": "pattern", "id": "candle_doji" })),
+        "entry.id",
+        "non-bullish-pattern",
+    );
+    assert_reason(
+        with(|request| request["entry"] = json!({ "kind": "pattern", "id": "chart_unknown_xyz" })),
+        "entry.id",
+        "unknown-pattern",
+    );
+    assert_reason(
+        with(|request| request["exit"] = json!({ "kind": "pattern", "id": "chart_double_bottom" })),
+        "exit.id",
         "pattern-not-supported",
     );
     assert_reason(
@@ -181,6 +283,22 @@ fn atr_and_patterns_are_not_supported_yet() {
         "entry.expression",
         "pattern-not-supported",
     );
+    // Chart pattern symbol cap applies to chart patterns, not candlesticks.
+    let over_cap: Value = (0..=MAX_CHART_PATTERN_TARGETS)
+        .map(|i| json!({ "exchange": "NSE", "symbol": format!("P{i}") }))
+        .collect();
+    assert_reason(
+        with(|request| {
+            request["targets"] = over_cap.clone();
+            request["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" });
+        }),
+        "targets",
+        "too-many-chart-pattern-symbols",
+    );
+    admitted(with(|request| {
+        request["targets"] = over_cap;
+        request["entry"] = json!({ "kind": "pattern", "id": "candle_hammer_bullish" });
+    }));
 }
 
 #[test]
@@ -249,7 +367,7 @@ fn every_reason_is_given_and_not_only_the_first() {
     let refusals = refusals(with(|request| {
         request["version"] = json!(3);
         request["targets"] = json!([]);
-        request["entry"] = json!({ "kind": "pattern", "id": "chart_v_bottom" });
+        request["entry"] = json!({ "kind": "pattern", "id": "candle_doji" });
         request["exit"] = expression(price("close"));
         request["rules"]["tradeAmount"] = json!(0);
         request["fromDate"] = json!(20_250_101);
@@ -264,7 +382,7 @@ fn every_reason_is_given_and_not_only_the_first() {
         [
             "unsupported-version",
             "missing-targets",
-            "pattern-not-supported",
+            "non-bullish-pattern",
             "not-a-condition",
             "out-of-range",
             "start-after-end",

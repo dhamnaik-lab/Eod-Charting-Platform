@@ -2,38 +2,77 @@
 //! with the first, and nothing the window checked is trusted.
 
 use super::contract::{
-    BacktestRequestV1, RefusalV1, SignalSourceV1, TradeRulesV1, CONTRACT_VERSION,
+    BacktestRequestV1, BacktestUniverseV1, EntryFiltersV1, RefusalV1, SignalSourceV1, TradeRulesV1,
+    CONTRACT_VERSION,
 };
 use super::flags::SignalSource;
 use super::simulator::SimRules;
+use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
+use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
 use crate::native_scanner::ast::{
-    contains_pattern, evaluate_expression, parse_native_numeric_history_request,
-    parse_native_scan_request_v1, EvalValue, ExprV1, IndicatorNameV1, ValidationIssue,
-    MAX_EXPLICIT_TARGETS,
+    contains_pattern, evaluate_expression, parse_backtester_expression_request,
+    parse_native_numeric_history_request, ChartIndicatorV1, EvalValue, ExprV1, IndicatorNameV1,
+    ValidationIssue, MAX_EXPLICIT_TARGETS,
 };
+use crate::native_scanner::candlestick_patterns::{candlestick_meta, is_candlestick_pattern_id};
+use crate::native_scanner::patterns::NATIVE_PATTERN_IDS;
 use crate::native_scanner::scan::ScanTarget;
+use crate::scanner_contract::ScannerDirectionV1;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 
 /// The most symbols of one run. It is the Scanner's limit.
 pub const MAX_TARGETS: usize = MAX_EXPLICIT_TARGETS;
 
+/// Maximum symbols for a chart pattern backtest (derived from the B4 1-symbol and 100-symbol
+/// timings to stay under 30 minutes). Candlestick patterns have no such limit.
+pub const MAX_CHART_PATTERN_TARGETS: usize = 1_500;
+
+/// True when the signal source is a chart or gap pattern (not a candlestick pattern).
+pub fn is_chart_pattern_source(source: &SignalSource) -> bool {
+    matches!(source, SignalSource::Pattern { id } if !is_candlestick_pattern_id(id))
+}
+
 /// Stands on a run whose formula uses an RSI.
 pub const RSI_NOTE: &str = "The formula uses RSI with all its decimals. The chart shows and \
      compares RSI rounded to 2 decimals. Close to a level, a signal can come a bar earlier or \
      later than on the chart, or in only one of the two.";
 
+/// A checked exchange universe. The symbols are enumerated when the run is prepared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedUniverse {
+    pub exchange: String,
+    /// Empty means every series.
+    pub series_in: Vec<String>,
+    pub include_inactive: bool,
+}
+
+/// A checked intraday setting (Phase B5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedIntraday {
+    /// Normalized time frame text, e.g. `5m`, `1h`.
+    pub time_frame: String,
+    /// Minutes after midnight on the market's clock (`0..1440`).
+    pub square_off_minute: u32,
+}
+
 /// A request that was accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
     pub run_id: String,
+    pub original_request: BacktestRequestV1,
     pub targets: Vec<ScanTarget>,
+    pub universe: Option<AdmittedUniverse>,
+    pub inactive_without_series_skipped: usize,
     pub from_date: Option<u32>,
     pub to_date: Option<u32>,
     pub entry: SignalSource,
     pub exit: Option<SignalSource>,
     pub rules: SimRules,
+    pub include_dividends: bool,
+    pub min_average_turnover: Option<f64>,
+    pub intraday: Option<AdmittedIntraday>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
 }
@@ -91,13 +130,34 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     if request.version != CONTRACT_VERSION {
         refuse_version(&mut refusals);
     }
-    let targets = admit_targets(request, &mut refusals);
+    let (targets, universe) = admit_scope(request, &mut refusals);
     let entry = admit_source(&request.entry, "entry", &mut refusals);
     let exit = request
         .exit
         .as_ref()
         .map(|source| admit_source(source, "exit", &mut refusals));
+    if let Some(entry_source) = &entry {
+        if is_chart_pattern_source(entry_source) && targets.len() > MAX_CHART_PATTERN_TARGETS {
+            refusals.add(
+                "targets",
+                "too-many-chart-pattern-symbols",
+                format!(
+                    "A chart pattern backtest runs on at most {MAX_CHART_PATTERN_TARGETS} symbols \
+                     so that it finishes within 30 minutes (this request has {}). Candlestick \
+                     patterns have no such limit.",
+                    targets.len()
+                ),
+            );
+        }
+    }
     let rules = admit_rules(&request.rules, &mut refusals);
+    let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
+    let intraday = admit_intraday(
+        request,
+        entry.as_ref(),
+        exit.as_ref().and_then(Option::as_ref),
+        &mut refusals,
+    );
     admit_dates(request, &mut refusals);
     // A source that is missing here has a reason above, so the request ends as refused.
     match (entry, exit) {
@@ -110,16 +170,126 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 .then(|| RSI_NOTE.to_string());
             Ok(AdmittedRequest {
                 run_id: request.run_id.clone(),
+                original_request: request.clone(),
                 targets,
+                universe,
+                inactive_without_series_skipped: 0,
                 from_date: request.from_date,
                 to_date: request.to_date,
                 entry,
                 exit,
                 rules,
+                include_dividends: request.rules.include_dividends.unwrap_or(false),
+                min_average_turnover,
+                intraday,
                 notes: notes.into_iter().collect(),
             })
         }
         _ => Err(refusals.0),
+    }
+}
+
+fn admit_intraday(
+    request: &BacktestRequestV1,
+    entry: Option<&SignalSource>,
+    exit: Option<&SignalSource>,
+    refusals: &mut Refusals,
+) -> Option<AdmittedIntraday> {
+    let Some(raw_tf) = request.time_frame.as_deref() else {
+        if request.square_off_minute.is_some() {
+            refusals.add(
+                "squareOffMinute",
+                "square-off-on-daily",
+                "Square off time is only for intraday backtests.",
+            );
+        }
+        return None;
+    };
+    let before = refusals.0.len();
+    let parsed_tf = match TimeFrame::parse(raw_tf.trim()) {
+        Ok(tf) => {
+            let norm = tf.normalized();
+            let text = norm.to_text();
+            let ok = norm.fixed_seconds().is_some_and(|seconds| {
+                norm.source() == BarSource::MinuteBars && seconds <= MAX_INTRADAY_SCAN_MINUTES * 60
+            });
+            if ok {
+                Some(text)
+            } else {
+                refusals.add(
+                    "timeFrame",
+                    "invalid-time-frame",
+                    format!("An intraday backtest reads bars of 1 minute to 4 hours, not {text}."),
+                );
+                None
+            }
+        }
+        Err(reason) => {
+            refusals.add("timeFrame", "invalid-time-frame", reason);
+            None
+        }
+    };
+    let square_off_minute = match request.square_off_minute {
+        Some(minute) if minute < u32::from(MINUTES_PER_DAY) => Some(minute),
+        Some(_) => {
+            refusals.add(
+                "squareOffMinute",
+                "invalid-square-off",
+                "Square off time must lie between 00:00 and 23:59 on the market's clock.",
+            );
+            None
+        }
+        None => {
+            refusals.add(
+                "squareOffMinute",
+                "missing-square-off",
+                "Enter a square off time on the market's clock for an intraday backtest.",
+            );
+            None
+        }
+    };
+    if request.universe.is_some() {
+        refusals.add(
+            "universe",
+            "intraday-no-universe",
+            "An intraday backtest runs only on chosen symbols, not on a whole exchange.",
+        );
+    }
+    if matches!(entry, Some(SignalSource::Pattern { .. }))
+        || matches!(exit, Some(SignalSource::Pattern { .. }))
+    {
+        refusals.add(
+            "entry",
+            "intraday-no-patterns",
+            "Patterns cannot be used in an intraday backtest.",
+        );
+    }
+    if request.rules.include_dividends == Some(true) {
+        refusals.add(
+            "rules.includeDividends",
+            "intraday-no-dividends",
+            "Dividends cannot be included in an intraday backtest.",
+        );
+    }
+    if request
+        .filters
+        .as_ref()
+        .and_then(|f| f.min_average_turnover)
+        .is_some()
+    {
+        refusals.add(
+            "filters.minAverageTurnover",
+            "intraday-no-turnover-filter",
+            "The 20-bar turnover filter is only for daily backtests.",
+        );
+    }
+    if refusals.0.len() == before {
+        Some(AdmittedIntraday {
+            time_frame: parsed_tf?,
+            square_off_minute: square_off_minute?,
+        })
+    } else {
+        None
     }
 }
 
@@ -129,6 +299,122 @@ fn refuse_version(refusals: &mut Refusals) {
         "unsupported-version",
         format!("Only version {CONTRACT_VERSION} of a backtest request can be run."),
     );
+}
+
+/// Exactly one of explicit `targets` and `universe` must be given.
+fn admit_scope(
+    request: &BacktestRequestV1,
+    refusals: &mut Refusals,
+) -> (Vec<ScanTarget>, Option<AdmittedUniverse>) {
+    match (!request.targets.is_empty(), &request.universe) {
+        (true, Some(_)) => {
+            admit_run_id(&request.run_id, refusals);
+            refusals.add(
+                "targets",
+                "conflicting-targets",
+                "Choose either a list of symbols or an exchange, not both.",
+            );
+            (Vec::new(), None)
+        }
+        (false, None) => {
+            admit_run_id(&request.run_id, refusals);
+            refusals.add(
+                "targets",
+                "missing-targets",
+                "Choose at least one symbol or an exchange.",
+            );
+            (Vec::new(), None)
+        }
+        (true, None) => (admit_targets(request, refusals), None),
+        (false, Some(universe)) => {
+            admit_run_id(&request.run_id, refusals);
+            (Vec::new(), admit_universe(universe, refusals))
+        }
+    }
+}
+
+fn admit_run_id(run_id: &str, refusals: &mut Refusals) {
+    let any_rule = json!({ "kind": "number", "value": 1 });
+    let any_symbol = json!([{ "exchange": "NSE", "symbol": "ANY" }]);
+    let scan = scan_request(run_id, any_symbol, &any_rule);
+    if let Err(issues) = parse_native_numeric_history_request(&scan) {
+        let run_id_issues: Vec<_> = issues
+            .into_iter()
+            .filter(|issue| issue.path == "request.requestedRunId")
+            .collect();
+        refusals.add_issues(run_id_issues, "request.requestedRunId", "runId");
+    }
+}
+
+fn admit_universe(
+    universe: &BacktestUniverseV1,
+    refusals: &mut Refusals,
+) -> Option<AdmittedUniverse> {
+    let exchange = universe
+        .exchange
+        .trim()
+        .to_ascii_uppercase()
+        .replace('-', "_");
+    let valid_exchange = !exchange.is_empty()
+        && exchange.len() <= 16
+        && !exchange.eq_ignore_ascii_case("ALL")
+        && exchange
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && exchange
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+    let before = refusals.0.len();
+    if !valid_exchange {
+        refusals.add(
+            "universe.exchange",
+            "invalid-exchange",
+            format!(
+                "Unsupported exchange identifier: \"{}\".",
+                universe.exchange
+            ),
+        );
+    }
+    let mut series_in = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    if let Some(series_list) = &universe.series_in {
+        for (index, item) in series_list.iter().enumerate() {
+            let normalized = item.trim().to_ascii_uppercase();
+            let valid_series = !normalized.is_empty()
+                && normalized.len() <= 16
+                && normalized
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+            if !valid_series {
+                refusals.add(
+                    format!("universe.seriesIn[{index}]"),
+                    "invalid-series",
+                    format!("Unsupported series identifier: \"{item}\"."),
+                );
+            } else if seen.insert(normalized.clone()) {
+                series_in.push(normalized);
+            }
+        }
+    }
+    (refusals.0.len() == before).then_some(AdmittedUniverse {
+        exchange,
+        series_in,
+        include_inactive: universe.include_inactive.unwrap_or(false),
+    })
+}
+
+fn admit_filters(filters: Option<&EntryFiltersV1>, refusals: &mut Refusals) -> Option<f64> {
+    let min_turnover = filters.and_then(|filters| filters.min_average_turnover)?;
+    if !(min_turnover.is_finite() && min_turnover > 0.0) {
+        refusals.add(
+            "filters.minAverageTurnover",
+            "out-of-range",
+            "The minimum average turnover must be above 0.",
+        );
+        return None;
+    }
+    Some(min_turnover)
 }
 
 /// The Scanner's validator checks the run's id and the symbols, so a name that is admitted
@@ -193,12 +479,42 @@ fn admit_source(
                 .map(SignalSource::Expression)
         }
         SignalSourceV1::Pattern { id } => {
-            refusals.add(
-                format!("{field}.id"),
-                "pattern-not-supported",
-                format!("A strategy cannot use a pattern yet (\"{id}\")."),
-            );
-            None
+            if field == "exit" {
+                refusals.add(
+                    "exit.id",
+                    "pattern-not-supported",
+                    "A pattern can be used only as an entry, not as an exit.",
+                );
+                return None;
+            }
+            if !NATIVE_PATTERN_IDS.contains(&id.as_str()) {
+                refusals.add(
+                    format!("{field}.id"),
+                    "unknown-pattern",
+                    format!("Unknown pattern \"{id}\"."),
+                );
+                return None;
+            }
+            if let Some(meta) = candlestick_meta(id) {
+                if meta.direction != ScannerDirectionV1::Bullish {
+                    let kind = match meta.direction {
+                        ScannerDirectionV1::Bearish => "bearish",
+                        ScannerDirectionV1::Neutral => "neutral",
+                        ScannerDirectionV1::Bullish => "bullish",
+                    };
+                    refusals.add(
+                        format!("{field}.id"),
+                        "non-bullish-pattern",
+                        format!(
+                            "The candlestick pattern \"{}\" is {kind}. Only bullish patterns can \
+                             be used for a buy-side entry.",
+                            meta.name
+                        ),
+                    );
+                    return None;
+                }
+            }
+            Some(SignalSource::Pattern { id: id.clone() })
         }
     }
 }
@@ -206,7 +522,7 @@ fn admit_source(
 fn admit_expression(value: &Value, field: &str, refusals: &mut Refusals) -> Option<ExprV1> {
     let any_symbol = json!([{ "exchange": "NSE", "symbol": "ANY" }]);
     let scan = scan_request("backtest", any_symbol, value);
-    let expression = match parse_native_scan_request_v1(&scan) {
+    let expression = match parse_backtester_expression_request(&scan) {
         Ok(mut scan) => scan.rules.remove(0).expression,
         Err(issues) => {
             refusals.add_issues(issues, "request.rules[0].expression", field);
@@ -334,6 +650,16 @@ fn names_indicator(expression: &ExprV1, wanted: IndicatorNameV1) -> bool {
         ExprV1::Binary { left, right, .. } | ExprV1::Cross { left, right, .. } => {
             names_indicator(left, wanted) || names_indicator(right, wanted)
         }
+        ExprV1::Unary { input, .. }
+        | ExprV1::Rolling { input, .. }
+        | ExprV1::Shift { input, .. } => names_indicator(input, wanted),
+        ExprV1::Extrema { args, .. } => args.iter().any(|arg| names_indicator(arg, wanted)),
+        ExprV1::ChartIndicator { indicator } => match indicator {
+            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
+                names_indicator(input, wanted)
+            }
+            _ => false,
+        },
         ExprV1::Number { .. } | ExprV1::Field { .. } | ExprV1::Pattern { .. } => false,
     }
 }

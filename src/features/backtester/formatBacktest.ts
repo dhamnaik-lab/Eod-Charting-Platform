@@ -14,6 +14,32 @@ export function dateText(date: number | null): string {
   return date === null ? NOTHING : String(date).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
 }
 
+/** Formats an intraday timestamp (UTC microseconds) on the market's clock as `YYYY-MM-DD HH:MM`. */
+export function dateTimeText(date: number | null, timeUs: number | undefined, utcOffsetMinutes: number): string {
+  if (timeUs === undefined) return dateText(date);
+  const shifted = new Date(Math.floor(timeUs / 1_000) + utcOffsetMinutes * 60_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+}
+
+/** Minutes after midnight (`915`) as `15:15`. */
+export function minuteText(minute: number | null): string {
+  if (minute === null || !Number.isInteger(minute) || minute < 0 || minute >= 1_440) return '';
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+}
+
+/** Parses `HH:MM` (24-hour market clock) to minutes after midnight; empty is `null`, invalid is `NaN`. */
+export function parseMinuteInput(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+  if (!match) return Number.NaN;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return Number.NaN;
+  return hours * 60 + minutes;
+}
+
 export function countText(value: number | null): string {
   return value === null ? NOTHING : whole.format(value);
 }
@@ -56,4 +82,6 @@ export const EXIT_REASON_NAMES: Readonly<Record<BacktestExitReason, string>> = {
   target: 'Target',
   'target-gap': 'Target, at the open',
   'open-at-end': 'Still open',
+  'stopped-trading': 'Stopped trading',
+  'day-end': 'Day end (square off)',
 };

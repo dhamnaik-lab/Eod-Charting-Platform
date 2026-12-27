@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATABASE_CHANGED_MESSAGE, discardOnDatabaseChange, readTradesOf, useBacktestRun } from '@/features/backtester/backtestRun';
+import type { BacktestScope } from '@/features/backtester/runScope';
 import type { BacktestEventHandlers } from '@/platform/backtesterBridge';
-import type { BacktestCompleteEvent, BacktestRequest, BacktestTradeRow } from '@/platform';
+import type { BacktestCompleteEvent, BacktestRequest, BacktestSymbolResult, BacktestTradeRow } from '@/platform';
 import { useUiStore } from '@/store/uiStore';
 
 const engine = vi.hoisted(() => ({
-  start: vi.fn(), cancel: vi.fn(), page: vi.fn(), stop: vi.fn(),
+  start: vi.fn(), cancel: vi.fn(), page: vi.fn(), pageSymbols: vi.fn(), stop: vi.fn(),
   heard: null as BacktestEventHandlers | null,
   subscribe: vi.fn(),
 }));
@@ -13,23 +14,33 @@ vi.mock('@/platform', async (importOriginal) => ({
   ...await importOriginal<object>(),
   startBacktest: engine.start,
   cancelBacktest: engine.cancel,
+  pageBacktestSymbols: engine.pageSymbols,
   pageBacktestTrades: engine.page,
   subscribeToBacktest: engine.subscribe,
 }));
 
 const target = { exchange: 'NSE', symbol: 'TCS' };
+const scope: BacktestScope = { kind: 'chart', target };
 const request = (runId: string) => ({ version: 1, runId, targets: [target] }) as unknown as BacktestRequest;
 const started = { notes: ['A note.'] };
 const complete = (patch: Partial<BacktestCompleteEvent> = {}) =>
   ({ cancelled: false, notes: ['A note.', 'Another.'], keptTrades: 0, ...patch }) as BacktestCompleteEvent;
 const trades = (count: number, from = 0) => Array.from({ length: count }, (_, index) => ({ entryDate: from + index }) as BacktestTradeRow);
+const symbolsPage = (count: number, total = count, from = 0) => ({
+  runId: 'one',
+  total,
+  offset: from,
+  cancelled: false,
+  symbols: Array.from({ length: count }, (_, index) => ({ exchange: 'NSE', symbol: `S${from + index}` }) as BacktestSymbolResult),
+});
 const state = () => useBacktestRun.getState();
-const start = (runId: string) => state().start(request(runId), 'E:\\DB', 'EMA cross');
+const start = (runId: string) => state().start(request(runId), 'E:\\DB', 'EMA cross', scope);
 
 beforeEach(() => {
   vi.resetAllMocks();
   engine.start.mockResolvedValue(started);
   engine.cancel.mockResolvedValue({});
+  engine.pageSymbols.mockResolvedValue(symbolsPage(1));
   engine.subscribe.mockImplementation(async (_runId: string, handlers: BacktestEventHandlers) => {
     engine.heard = handlers;
     return engine.stop;
@@ -39,17 +50,39 @@ beforeEach(() => {
 });
 
 describe('a run', () => {
-  it('listens before it starts, and ends with its figures and its first trades', async () => {
+  it('listens before it starts, and ends with its figures, first symbol page, and first trades', async () => {
+    engine.pageSymbols.mockResolvedValue({ runId: 'one', total: 1, offset: 0, cancelled: false, symbols: [{ exchange: 'NSE', symbol: 'TCS' }] });
     engine.page.mockResolvedValue({ trades: trades(2), total: 2 });
     await start('one');
     expect(engine.subscribe.mock.invocationCallOrder[0]).toBeLessThan(engine.start.mock.invocationCallOrder[0]!);
     engine.heard!.onProgress({ completed: 0, total: 1 } as never);
-    expect(state().run).toMatchObject({ phase: 'running', progress: { completed: 0, total: 1 }, notes: ['A note.'], target });
-    engine.heard!.onSymbol({ result: { symbol: 'TCS' } } as never);
+    expect(state().run).toMatchObject({ phase: 'running', progress: { completed: 0, total: 1 }, notes: ['A note.'], scope });
     engine.heard!.onComplete(complete({ keptTrades: 2 }));
     await vi.waitFor(() => expect(state().run?.trades).toHaveLength(2));
-    expect(state().run).toMatchObject({ phase: 'ended', symbols: [{ symbol: 'TCS' }], notes: ['A note.', 'Another.'], tradeTotal: 2 });
+    await vi.waitFor(() => expect(state().run?.symbols).toHaveLength(1));
+    expect(state().run).toMatchObject({ phase: 'ended', symbols: [{ exchange: 'NSE', symbol: 'TCS' }], symbolTotal: 1, notes: ['A note.', 'Another.'], tradeTotal: 2 });
     expect(engine.stop).toHaveBeenCalled();
+  });
+
+  it('pages symbols and re-queries when filter or sort changes', async () => {
+    engine.pageSymbols
+      .mockResolvedValueOnce(symbolsPage(200, 3_000, 0))
+      .mockResolvedValueOnce(symbolsPage(200, 3_000, 200))
+      .mockResolvedValueOnce(symbolsPage(50, 50, 0));
+    await start('one');
+    engine.heard!.onComplete(complete());
+    await vi.waitFor(() => expect(state().run?.symbols).toHaveLength(200));
+    expect(state().run?.symbolTotal).toBe(3_000);
+    await state().loadMoreSymbols();
+    expect(state().run?.symbols).toHaveLength(400);
+    expect(engine.pageSymbols).toHaveBeenLastCalledWith({
+      runId: 'one', filter: 'all', sortBy: 'listOrder', direction: 'asc', offset: 200, limit: 200,
+    });
+    await state().setSymbolQuery({ filter: 'tested', sortBy: 'totalProfit', direction: 'desc' });
+    expect(state().run?.symbols).toHaveLength(50);
+    expect(engine.pageSymbols).toHaveBeenLastCalledWith({
+      runId: 'one', filter: 'tested', sortBy: 'totalProfit', direction: 'desc', offset: 0, limit: 200,
+    });
   });
 
   it('keeps the notes of its end when that comes before the answer to the start', async () => {
@@ -76,6 +109,7 @@ describe('a run', () => {
   it('leaves the last result and its marks when the next one is refused', async () => {
     await start('one');
     engine.heard!.onComplete(complete());
+    await vi.waitFor(() => expect(state().run?.symbolsLoading).toBe(false));
     const { run } = state();
     const marks = { runId: 'one', instrument: target, databasePath: 'E:\\DB', trades: [] };
     useUiStore.setState({ backtestChartOverlay: marks });

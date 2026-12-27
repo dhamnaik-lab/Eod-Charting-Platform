@@ -384,13 +384,48 @@ export interface NativePatternExprV1 {
   id: NativeSupportedPatternId;
 }
 
+export interface NativeAbsExprV1 {
+  kind: 'abs';
+  input: NativeExprV1;
+}
+
+export interface NativeExtremaExprV1 {
+  kind: 'min' | 'max';
+  args: NativeExprV1[];
+}
+
+export interface NativeRollingExprV1 {
+  kind: 'highest' | 'lowest';
+  period: number;
+  input: NativeExprV1;
+}
+
+export interface NativeShiftExprV1 {
+  kind: 'ref' | 'change';
+  lookback: number;
+  input: NativeExprV1;
+}
+
+export type NativeChartIndicatorExprV1 =
+  | { kind: 'chartIndicator'; name: 'wilderAtr'; period: number }
+  | { kind: 'chartIndicator'; name: 'macd' | 'macdsignal' | 'macdhist'; input: NativeExprV1; fastPeriod: number; slowPeriod: number; signalPeriod: number }
+  | { kind: 'chartIndicator'; name: 'bbupper' | 'bbmiddle' | 'bblower'; input: NativeExprV1; period: number; stdDev: number }
+  | { kind: 'chartIndicator'; name: 'adx' | 'plusdi' | 'minusdi'; period: number }
+  | { kind: 'chartIndicator'; name: 'supertrend' | 'supertrenddir'; period: number; multiplier: number }
+  | { kind: 'chartIndicator'; name: 'stochk' | 'stochd'; period: number; smoothK: number; signalPeriod: number };
+
 export type NativeExprV1 =
   | NativeNumberExprV1
   | NativeFieldExprV1
   | NativeBinaryExprV1
   | NativeIndicatorExprV1
   | NativeCrossExprV1
-  | NativePatternExprV1;
+  | NativePatternExprV1
+  | NativeAbsExprV1
+  | NativeExtremaExprV1
+  | NativeRollingExprV1
+  | NativeShiftExprV1
+  | NativeChartIndicatorExprV1;
 
 export interface NativeScanRuleV1 {
   id: string;
@@ -1383,5 +1418,16 @@ export function isPureMathNativeExpression(expression: NativeExprV1): boolean {
       );
     case 'pattern':
       return false;
+    case 'abs':
+    case 'highest':
+    case 'lowest':
+    case 'ref':
+    case 'change':
+      return isPureMathNativeExpression(expression.input);
+    case 'min':
+    case 'max':
+      return expression.args.every(isPureMathNativeExpression);
+    case 'chartIndicator':
+      return !('input' in expression) || isPureMathNativeExpression(expression.input);
   }
 }

@@ -2,9 +2,10 @@
 
 use super::*;
 use crate::backtester::contract::{
-    BacktestCompleteEventV1, SymbolResultV1, SymbolStatusV1, TargetV1, TradeV1, BUILT_PRICE_LABEL,
+    BacktestCompleteEventV1, SymbolFilterV1, SymbolPageRequestV1, SymbolResultV1, SymbolStatusV1,
+    TradeV1, BUILT_PRICE_LABEL,
 };
-use crate::backtester::job::{run_symbols, RunLimits, Step, MAX_KEPT_TRADES};
+use crate::backtester::job::{run_symbols, KeptRun, RunLimits, MAX_KEPT_TRADES};
 use crate::backtester::run::{run_symbol, DatabaseBacktestSource};
 use crate::database::adjusted_eod::sync_adjusted_eod_for_folder;
 use crate::database::binary_eod::{BinaryEodFile, EodRecord, DEFAULT_SCALE};
@@ -138,24 +139,19 @@ const SYMBOLS: [&str; 5] = ["PLAIN", "SPLIT", "EMPTY", "BUILT", "UNKNOWN"];
 fn run_all(
     folder: &Path,
     request: &AdmittedRequest,
-) -> (Vec<SymbolResultV1>, BacktestCompleteEventV1) {
-    let mut results = Vec::new();
+) -> (Vec<SymbolResultV1>, BacktestCompleteEventV1, KeptRun) {
     let limits = RunLimits {
         workers: 4,
         kept_trades: MAX_KEPT_TRADES,
     };
-    let (complete, _) = run_symbols(
+    let (complete, kept) = run_symbols(
         &source(folder),
         request,
         limits,
         &AtomicBool::new(false),
-        |step| {
-            if let Step::Symbol(_, result) = step {
-                results.push(result.clone());
-            }
-        },
+        |_| {},
     );
-    (results, complete)
+    (kept.symbol_results(), complete, kept)
 }
 
 fn trades(folder: &Path, request: &AdmittedRequest, symbol: &str) -> Vec<TradeV1> {
@@ -167,13 +163,6 @@ fn trades(folder: &Path, request: &AdmittedRequest, symbol: &str) -> Vec<TradeV1
     )
     .unwrap()
     .trades
-}
-
-fn names(targets: &[TargetV1]) -> Vec<&str> {
-    targets
-        .iter()
-        .map(|target| target.symbol.as_str())
-        .collect()
 }
 
 /// Every file under a folder with what is in it.
@@ -211,7 +200,7 @@ fn a_run_changes_no_file() {
         assert_eq!(before.keys().any(adjusted), with_adjusted_files);
         assert!(before.len() >= 2, "{:?}", before.keys());
         for strategy in strategies(&SYMBOLS) {
-            let (results, _) = run_all(folder.path(), &admitted(strategy));
+            let (results, _, _) = run_all(folder.path(), &admitted(strategy));
             assert!(results[0].trade_count > 5);
         }
         let mut after = contents(folder.path());
@@ -283,11 +272,25 @@ fn a_symbol_without_an_adjusted_file_has_the_same_result_and_is_named() {
     let folder = folder();
     let connection = seed(folder.path());
     let request = admitted(request(&SYMBOLS));
-    let (calculated, end) = run_all(folder.path(), &request);
-    assert_eq!(names(&end.calculated_symbols), ["PLAIN", "SPLIT"]);
+    let (calculated, end, kept) = run_all(folder.path(), &request);
+    assert_eq!(end.calculated_symbols, 2);
+    let calc_page = kept.page_symbols(&SymbolPageRequestV1 {
+        run_id: "run-1".to_string(),
+        filter: Some(SymbolFilterV1::Calculated),
+        sort_by: None,
+        direction: None,
+        offset: 0,
+        limit: 200,
+    });
+    let calc_names: Vec<&str> = calc_page
+        .symbols
+        .iter()
+        .map(|s| s.symbol.as_str())
+        .collect();
+    assert_eq!(calc_names, ["PLAIN", "SPLIT"]);
     sync_adjusted_eod_for_folder(folder.path(), &connection, false).unwrap();
-    let (stored, end) = run_all(folder.path(), &request);
-    assert!(end.calculated_symbols.is_empty());
+    let (stored, end, _) = run_all(folder.path(), &request);
+    assert_eq!(end.calculated_symbols, 0);
     assert_eq!(calculated, stored);
 }
 
@@ -297,7 +300,7 @@ fn every_symbol_of_a_run_says_what_it_was_tested_on() {
     let connection = seed(folder.path());
     sync_adjusted_eod_for_folder(folder.path(), &connection, false).unwrap();
     let symbols = ["PLAIN", "SPLIT", "EMPTY", "BUILT", "UNKNOWN", "WRONG"];
-    let (results, end) = run_all(folder.path(), &admitted(request(&symbols)));
+    let (results, end, _) = run_all(folder.path(), &admitted(request(&symbols)));
     let statuses: Vec<SymbolStatusV1> = results.iter().map(|result| result.status).collect();
     use SymbolStatusV1::*;
     assert_eq!(statuses, [Tested, Tested, NoBars, Tested, Refused, Refused]);
@@ -310,11 +313,12 @@ fn every_symbol_of_a_run_says_what_it_was_tested_on() {
     assert_eq!((end.symbols.tested, end.symbols.refused), (3, 2));
 
     // The built bars of `BUILT` are the prices of `PLAIN`, so its trades are too. They are
-    // named as not adjusted.
-    assert_eq!(names(&end.built_symbols), ["BUILT"]);
+    // named as not adjusted and left out of the run's figures (decision E1).
+    assert_eq!(end.built_symbols, 1);
+    assert_eq!(end.built_symbols_excluded, 1);
     assert_eq!(results[3].price_label, BUILT_PRICE_LABEL);
     assert_eq!(results[3].figures, results[0].figures);
-    assert_eq!(names(&end.symbols_without_bars), ["EMPTY"]);
+    assert_eq!(end.symbols_without_bars, 1);
 }
 
 /// The end date bounds every read, the raw one too.
@@ -327,11 +331,373 @@ fn an_end_date_bounds_the_run() {
     let mut request = request(&["SPLIT"]);
     request["fromDate"] = json!(days[100]);
     request["toDate"] = json!(days[299]);
-    let (results, _) = run_all(folder.path(), &admitted(request));
+    let (results, _, _) = run_all(folder.path(), &admitted(request));
     let result = &results[0];
     assert_eq!(
         (result.first_date, result.last_date),
         (Some(days[0]), Some(days[299]))
     );
     assert_eq!(result.test_bars, 200);
+}
+
+/// Phase B3 "Done when" 11: timing on a marked disposable copy of the database.
+/// Refuses any folder that does not contain `DISPOSABLE_SCAN_TIMING_COPY`.
+#[test]
+#[ignore = "timing on a marked disposable copy; set EOD_BACKTEST_TIMING_COPY"]
+fn backtest_nse_timing_on_marked_copy() {
+    let folder =
+        PathBuf::from(std::env::var("EOD_BACKTEST_TIMING_COPY").expect("EOD_BACKTEST_TIMING_COPY"));
+    assert!(
+        folder.join("DISPOSABLE_SCAN_TIMING_COPY").is_file(),
+        "not a marked copy: {}",
+        folder.display()
+    );
+    let connection = Connection::open(folder.join("market-data.sqlite3")).unwrap();
+    let mut req_val = request(&[]);
+    req_val["universe"] = json!({
+        "exchange": "NSE",
+        "seriesIn": ["EQ", "BE", "BZ", "SM", "ST", "SZ"]
+    });
+    let mut req = admitted(req_val);
+    let (targets, _) = crate::backtester::ipc::resolve_universe_targets(
+        &connection,
+        req.universe.as_ref().unwrap(),
+    )
+    .expect("enumerate NSE series");
+    req.targets = targets;
+    drop(connection);
+    let started = std::time::Instant::now();
+    let limits = RunLimits {
+        workers: 4,
+        kept_trades: MAX_KEPT_TRADES,
+    };
+    let (end, _kept) = run_symbols(
+        &source(&folder),
+        &req,
+        limits,
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    println!(
+        "TIMING_B3_NSE targets={} tested={} trades={} duration_ms={} elapsed_ms={} bh={:?} same_days={:?}",
+        end.symbols.requested,
+        end.symbols.tested,
+        end.trade_count,
+        end.duration_ms,
+        started.elapsed().as_millis(),
+        end.baselines.as_ref().and_then(|b| b.buy_and_hold),
+        end.baselines.as_ref().and_then(|b| b.same_days.as_ref()),
+    );
+}
+
+/// Phase B4 "Done when" 5: measure 1 symbol and 100 symbols with a chart pattern on the marked
+/// disposable copy so `MAX_CHART_PATTERN_TARGETS` keeps runs under 30 minutes.
+#[test]
+#[ignore = "timing on a marked disposable copy; set EOD_BACKTEST_TIMING_COPY"]
+fn backtest_b4_chart_pattern_timing_on_marked_copy() {
+    let folder =
+        PathBuf::from(std::env::var("EOD_BACKTEST_TIMING_COPY").expect("EOD_BACKTEST_TIMING_COPY"));
+    assert!(
+        folder.join("DISPOSABLE_SCAN_TIMING_COPY").is_file(),
+        "not a marked copy: {}",
+        folder.display()
+    );
+    let connection = Connection::open(folder.join("market-data.sqlite3")).unwrap();
+    let mut base_val = request(&["RELIANCE"]);
+    base_val["entry"] = json!({ "kind": "pattern", "id": "chart_double_bottom" });
+    base_val["exit"] = Value::Null;
+    base_val["rules"] = json!({ "stopLossPct": 5.0, "targetPct": 10.0, "maxHoldingBars": 20, "costPctPerSide": 0.1, "tradeAmount": 100_000 });
+
+    let mut universe_val = base_val.clone();
+    universe_val["targets"] = json!([]);
+    universe_val["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ"] });
+    let universe_req = admitted(universe_val);
+    let (all_eq, _) = crate::backtester::ipc::resolve_universe_targets(
+        &connection,
+        universe_req.universe.as_ref().unwrap(),
+    )
+    .expect("enumerate NSE EQ");
+    drop(connection);
+
+    let limits = RunLimits {
+        workers: 4,
+        kept_trades: MAX_KEPT_TRADES,
+    };
+
+    // 1 symbol (RELIANCE, or first available EQ symbol)
+    let one_target = all_eq
+        .iter()
+        .find(|t| t.symbol == "RELIANCE")
+        .cloned()
+        .unwrap_or_else(|| all_eq[0].clone());
+    let mut one_req = admitted(base_val.clone());
+    one_req.targets = vec![one_target.clone()];
+    let (end1, _) = run_symbols(
+        &source(&folder),
+        &one_req,
+        limits,
+        &AtomicBool::new(false),
+        |_| {},
+    );
+
+    // 100 symbols spread across the EQ list
+    let step = (all_eq.len() / 100).max(1);
+    let hundred_targets: Vec<ScanTarget> = all_eq.into_iter().step_by(step).take(100).collect();
+    let mut hundred_req = admitted(base_val);
+    hundred_req.targets = hundred_targets;
+    let (end100, _) = run_symbols(
+        &source(&folder),
+        &hundred_req,
+        limits,
+        &AtomicBool::new(false),
+        |_| {},
+    );
+
+    println!(
+        "TIMING_B4_PATTERN one_symbol={} one_ms={} one_trades={} hundred_count={} hundred_tested={} hundred_ms={} hundred_trades={}",
+        one_target.symbol,
+        end1.duration_ms,
+        end1.trade_count,
+        end100.symbols.requested,
+        end100.symbols.tested,
+        end100.duration_ms,
+        end100.trade_count,
+    );
+}
+
+/// Phase B8 "Done when" 1, 2 (DB `adjusted_eod_sync_state`), and 4:
+/// - Old name (`OLD_SYMBOL`) and an inactive alias resolving to the same current symbol count once,
+///   with the combined price history of both names.
+/// - Inactive symbols without a stored series are counted as skipped when `series_in` is chosen.
+/// - Without `include_inactive`, the universe matches active-only enumeration as before.
+/// - A stopped symbol whose last bar is > 90 calendar days before `adjusted_eod_sync_state`'s
+///   newest date for the exchange ends its open trade with `stopped-trading` and computes
+///   `total_profit_if_stopped_worthless`.
+#[test]
+fn b8_inactive_dedup_combined_history_and_stopped_trading_in_database() {
+    use crate::backtester::contract::ExitReasonV1;
+    use crate::backtester::ipc::resolve_universe_targets;
+
+    let dir = folder();
+    let conn = open_database(dir.path());
+    let bars = walk(COUNT, 77);
+    // Active symbol trading up to the last day (`bars[399]`).
+    write_prices(&conn, "PLAIN", &bars);
+
+    // Renamed company chain: OLDCO (OLD_SYMBOL, days 0..100) -> MIDCO (UNKNOWN_INACTIVE,
+    // days 100..200) -> NEWCO (CURRENT, days 200..400). OLDCO is filtered out by lifecycle_status;
+    // MIDCO is deduplicated onto NEWCO via resolve_instrument_context.
+    conn.execute_batch(
+        "INSERT INTO instruments (symbol, exchange, series, name, isin, is_active, lifecycle_status)
+         VALUES ('OLDCO', 'NSE', 'EQ', 'Old Co', 'INE000A01011', 0, 'OLD_SYMBOL'),
+                ('MIDCO', 'NSE', 'EQ', 'Mid Co', 'INE000A01011', 0, 'UNKNOWN_INACTIVE'),
+                ('NEWCO', 'NSE', 'EQ', 'New Co', 'INE000A01011', 1, 'CURRENT'),
+                ('STOPPEDEQ', 'NSE', 'EQ', 'Stopped EQ', 'INE000A01029', 0, 'UNKNOWN_INACTIVE'),
+                ('DEADNOSER', 'NSE', NULL, 'Dead No Series', 'INE000A01037', 0, 'UNKNOWN_INACTIVE');
+         INSERT INTO instrument_identity_history
+           (exchange, isin, current_symbol, current_name, old_symbol, old_name, new_symbol, new_name, effective_date, change_type)
+         VALUES
+           ('NSE', 'INE000A01011', 'NEWCO', 'New Co', 'OLDCO', 'Old Co', 'MIDCO', 'Mid Co', '2020-05-20', 'SYMBOL_CHANGE'),
+           ('NSE', 'INE000A01011', 'NEWCO', 'New Co', 'MIDCO', 'Mid Co', 'NEWCO', 'New Co', '2020-10-08', 'SYMBOL_CHANGE');",
+    )
+    .unwrap();
+    write_prices(&conn, "OLDCO", &bars[..100]);
+    write_prices(&conn, "MIDCO", &bars[100..200]);
+    write_prices(&conn, "NEWCO", &bars[200..]);
+    // STOPPEDEQ only has the first 80 rising bars (ends > 90 calendar days before bars[399]).
+    let stopped_bars: Vec<NativeBar> = bars[..80]
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let p = 100.0 + i as f64;
+            bar(b.date, p, p + 2.0, p - 1.0, p + 1.0)
+        })
+        .collect();
+    write_prices(&conn, "STOPPEDEQ", &stopped_bars);
+    write_prices(&conn, "DEADNOSER", &stopped_bars);
+
+    // Sync adjusted prices so `adjusted_eod_sync_state` records the exchange's newest trade date.
+    sync_adjusted_eod_for_folder(dir.path(), &conn, false).unwrap();
+
+    // Done when #4: without `include_inactive`, only active EQ symbols are returned (no STOPPEDEQ/OLDCO/DEADNOSER).
+    let mut active_val = request(&[]);
+    active_val["universe"] = json!({ "exchange": "NSE", "seriesIn": ["EQ"] });
+    let active_req = admitted(active_val);
+    let (active_targets, active_skipped) =
+        resolve_universe_targets(&conn, active_req.universe.as_ref().unwrap()).unwrap();
+    let active_names: Vec<&str> = active_targets.iter().map(|t| t.symbol.as_str()).collect();
+    assert_eq!(active_skipped, 0);
+    assert!(active_names.contains(&"NEWCO"));
+    assert!(active_names.contains(&"PLAIN"));
+    assert!(!active_names.contains(&"OLDCO"));
+    assert!(!active_names.contains(&"MIDCO"));
+    assert!(!active_names.contains(&"STOPPEDEQ"));
+    assert!(!active_names.contains(&"DEADNOSER"));
+
+    // Done when #1: with `include_inactive: true`, OLDCO and MIDCO resolve to NEWCO once,
+    // STOPPEDEQ is included, and DEADNOSER is counted in `skipped` because it has no series.
+    let mut incl_val = request(&[]);
+    incl_val["universe"] = json!({
+        "exchange": "NSE",
+        "seriesIn": ["EQ"],
+        "includeInactive": true
+    });
+    incl_val["entry"] = expression(compare("gt", price("close"), number(105.0)));
+    incl_val["exit"] = Value::Null;
+    incl_val["rules"] = json!({ "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let mut incl_req = admitted(incl_val);
+    let (incl_targets, incl_skipped) =
+        resolve_universe_targets(&conn, incl_req.universe.as_ref().unwrap()).unwrap();
+    let incl_names: Vec<&str> = incl_targets.iter().map(|t| t.symbol.as_str()).collect();
+    assert_eq!(incl_skipped, 1);
+    assert_eq!(
+        incl_names.iter().filter(|&&name| name == "NEWCO").count(),
+        1,
+        "NEWCO must be counted once: {incl_names:?}"
+    );
+    assert!(!incl_names.contains(&"OLDCO"));
+    assert!(!incl_names.contains(&"MIDCO"));
+    assert!(incl_names.contains(&"STOPPEDEQ"));
+    assert!(!incl_names.contains(&"DEADNOSER"));
+
+    // Run on NEWCO and STOPPEDEQ: NEWCO gets all 400 combined bars (OLDCO + NEWCO), and
+    // STOPPEDEQ's open trade ends with `stopped-trading` and computes worthless-shares total profit.
+    incl_req.targets = vec![target("NEWCO"), target("STOPPEDEQ")];
+    incl_req.inactive_without_series_skipped = incl_skipped;
+    drop(conn);
+    let (complete, kept) = run_symbols(
+        &source(dir.path()),
+        &incl_req,
+        RunLimits {
+            workers: 2,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let results = kept.symbol_results();
+    let newco = results.iter().find(|r| r.symbol == "NEWCO").unwrap();
+    let stopped = results.iter().find(|r| r.symbol == "STOPPEDEQ").unwrap();
+    assert_eq!(newco.status, SymbolStatusV1::Tested);
+    assert_eq!(newco.first_date, Some(bars[0].date));
+    assert_eq!(newco.last_date, Some(bars[COUNT - 1].date));
+    assert_eq!(newco.test_bars, COUNT);
+    assert!(!newco.stopped_trading);
+
+    assert_eq!(stopped.status, SymbolStatusV1::Tested);
+    assert!(stopped.stopped_trading);
+    assert_eq!(complete.inactive_without_series_skipped, 1);
+    assert_eq!(complete.stopped_trading_trades, 1);
+    assert!(complete.stopped_trading_profit > 0.0);
+    let worthless = complete
+        .total_profit_if_stopped_worthless
+        .expect("worthless total profit");
+    let expected_worthless =
+        complete.figures.total_profit - complete.stopped_trading_profit - 100_000.0;
+    assert!((worthless - expected_worthless).abs() < 1e-6);
+
+    let stopped_trades = kept
+        .page_symbols(&SymbolPageRequestV1 {
+            run_id: incl_req.run_id.clone(),
+            filter: None,
+            sort_by: None,
+            direction: None,
+            offset: 0,
+            limit: 10,
+        })
+        .symbols;
+    assert_eq!(stopped_trades.len(), 2);
+    let stopped_run = run_symbol(
+        &source(dir.path()),
+        &incl_req,
+        &target("STOPPEDEQ"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(stopped_run.trades[0].reason, ExitReasonV1::StoppedTrading);
+}
+
+/// Phase B9 "Done when" 1 & 4 in a real SQLite database + adjusted store:
+/// - Two dividends on the same effective date are summed via `read_backtest_symbol_facts`.
+/// - A 1-to-2 split AFTER the dividend is scaled properly (`cash_amount * adj_close / raw_close`).
+/// - The adjusted store still leaves dividends out, and running with `include_dividends` changes
+///   zero files.
+#[test]
+fn b9_dividends_with_later_split_and_unchanged_adjusted_store() {
+    use crate::backtester::contract::ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL;
+
+    let dir = folder();
+    let conn = open_database(dir.path());
+    // 20 days:
+    // Days 0..10: raw price 100.0 (before 1-to-2 split on day 10 -> adjusted price 50.0)
+    // Days 10..20: raw price 55.0 (post-split -> adjusted price 55.0)
+    // Signal on bar 1 (close 101 raw = 50.5 adj > 50.2), enters bar 2 open (50.0 adj / 100.0 raw),
+    // exits on bar 12 open (55.0 adj / 55.0 raw) via maxHoldingBars = 10.
+    // On bar 5 (before the split!), two same-day dividends: ₹6 + ₹4 = ₹10 raw per share.
+    // Expected real-world return (0% cost):
+    //   Bought 1 pre-split share at ₹100, got ₹10 cash, split to 2 shares, sold at ₹55 = ₹110.
+    //   Total = ₹120 on ₹100 -> +20.0% exact!
+    let days = dates(20);
+    let mut raw_bars: Vec<NativeBar> = days
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| {
+            if i < 10 {
+                bar(d, 100.0, 102.0, 98.0, 100.0)
+            } else {
+                bar(d, 55.0, 56.0, 54.0, 55.0)
+            }
+        })
+        .collect();
+    raw_bars[1].close = 101.0; // adj = 50.5 > 50.2 -> entry signal on bar 1 -> enters bar 2 open!
+    write_prices(&conn, "SPLIT", &raw_bars);
+    conn.execute(
+        "INSERT INTO corporate_actions
+           (symbol, exchange, effective_date, action_type, factor, adjust_volume, cash_amount, source)
+         VALUES
+           ('SPLIT', 'NSE', ?1, 'DIVIDEND', 1.063829787, 0, 6.0, 'NSE_API'),
+           ('SPLIT', 'NSE', ?1, 'DIVIDEND', 1.041666667, 0, 4.0, 'NSE_API'),
+           ('SPLIT', 'NSE', ?2, 'SPLIT', 2.0, 1, NULL, 'NSE_API')",
+        params![iso(days[5]), iso(days[10])],
+    )
+    .unwrap();
+    sync_adjusted_eod_for_folder(dir.path(), &conn, false).unwrap();
+    drop(conn);
+
+    // Snapshot adjusted file bytes before running with include_dividends = true.
+    let adj_path = dir
+        .path()
+        .join("eod_adjusted")
+        .join("NSE")
+        .join("SPLIT.eod");
+    let before_bytes = std::fs::read(&adj_path).unwrap();
+
+    // Verify canonical adjusted bars still exclude dividends (day 4 adjusted close is 50.0, not 45.0).
+    let src = source(dir.path());
+    let adj_bars = src
+        .bars(&target("SPLIT"), PriceBasisV1::Adjusted, None, 100)
+        .unwrap();
+    assert!((adj_bars[4].close - 50.0).abs() < 1e-9);
+
+    let mut req_val = request(&["SPLIT"]);
+    req_val["entry"] = expression(compare("gt", price("close"), number(50.2)));
+    req_val["exit"] = Value::Null;
+    req_val["rules"] = json!({
+        "maxHoldingBars": 10,
+        "costPctPerSide": 0.0,
+        "tradeAmount": 100_000.0,
+        "includeDividends": true
+    });
+    let req = admitted(req_val);
+    let out = run_symbol(&src, &req, &target("SPLIT"), &AtomicBool::new(false)).unwrap();
+    assert_eq!(out.result.status, SymbolStatusV1::Tested);
+    assert_eq!(out.result.price_label, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL);
+    assert_eq!(out.result.dividends_unpriced, 0);
+    assert_eq!(out.trades.len(), 1);
+    assert!((out.trades[0].dividend_cash.unwrap() - 5.0).abs() < 1e-9);
+    assert!((out.trades[0].return_pct.unwrap() - 20.0).abs() < 1e-9);
+    assert!((out.trades[0].profit.unwrap() - 20_000.0).abs() < 1e-6);
+
+    // Adjusted store is byte-for-byte unchanged!
+    assert_eq!(std::fs::read(&adj_path).unwrap(), before_bytes);
 }

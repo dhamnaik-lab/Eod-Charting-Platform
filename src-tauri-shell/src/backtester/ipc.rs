@@ -4,24 +4,40 @@
 //! database for its whole length, and it holds it through the Scanner's registry, which lets
 //! one run at a time in and gives the permit back when that run ends.
 
-use super::admission::{admit_value, AdmittedRequest, MAX_TARGETS};
+use super::admission::{
+    admit_value, is_chart_pattern_source, AdmittedRequest, AdmittedUniverse,
+    MAX_CHART_PATTERN_TARGETS, MAX_TARGETS,
+};
 use super::contract::{
     codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
-    RefusalV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
+    DeleteSavedBacktestRunInputV1, OpenSavedBacktestRunInputV1, OpenedSavedBacktestRunV1,
+    RefusalV1, RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1, SavedBacktestRunSummaryV1,
+    SavedRunDeletedV1, SavedRunsDatabaseInputV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1,
+    SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
+use super::intraday::{DatabaseIntradayBacktestSource, MAX_INTRADAY_BARS};
 use super::job::{
     error, run_job, BacktestEvent, BacktestState, EventSink, RunLimits, MAX_KEPT_TRADES,
-    MAX_PAGE_SIZE,
+    MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
 };
-use super::run::{BacktestSource, DatabaseBacktestSource};
+use super::run::{BacktestSource, DatabaseBacktestSource, MAX_FULL_HISTORY_BARS};
+use super::saved_runs::{
+    delete_saved_run_in_folder, list_saved_runs_in_folder, open_saved_run_in_folder,
+    page_saved_symbols_in_folder, page_saved_trades_in_folder, rename_saved_run_in_folder,
+    save_run_to_folder, verify_database_path,
+};
 use crate::database::database_use::acquire_use;
-use crate::database::{read_native_scan_selection, NativeScanSelection};
+use crate::database::{
+    read_native_scan_selection, resolve_backtest_universe_with_inactive, NativeScanSelection,
+};
+use crate::native_scanner::ast::{UniverseSourceV1, UniverseV1};
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::ipc::NativeScanState;
 use crate::native_scanner::job::{NativeScanJobRegistry, RunCancelState, RunKind};
-use crate::native_scanner::reader::MAX_WINDOW_BARS;
-use crate::native_scanner::scan::{default_worker_count, effective_worker_count};
+use crate::native_scanner::scan::{default_worker_count, effective_worker_count, ScanTarget};
+use crate::native_scanner::universe::enumerate_targets;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -37,7 +53,6 @@ impl EventSink for WindowSink {
         }
         match event {
             BacktestEvent::Progress(event) => emit(&self.0, events::PROGRESS, event),
-            BacktestEvent::Symbol(event) => emit(&self.0, events::SYMBOL, *event),
             BacktestEvent::Complete(event) => emit(&self.0, events::COMPLETE, *event),
             BacktestEvent::Error(event) => emit(&self.0, events::ERROR, event),
         }
@@ -82,9 +97,23 @@ pub(super) fn register(
         })
 }
 
+enum PreparedSource {
+    Daily(DatabaseBacktestSource),
+    Intraday(DatabaseIntradayBacktestSource),
+}
+
+impl PreparedSource {
+    fn database_identity(&self) -> &str {
+        match self {
+            PreparedSource::Daily(source) => source.database_identity(),
+            PreparedSource::Intraday(source) => source.database_identity(),
+        }
+    }
+}
+
 struct PreparedRun {
     request: AdmittedRequest,
-    source: DatabaseBacktestSource,
+    source: PreparedSource,
     selection: NativeScanSelection,
     cancel: Arc<RunCancelState>,
     limits: RunLimits,
@@ -105,9 +134,85 @@ fn is_still_active(app: &AppHandle, selection: &NativeScanSelection) -> bool {
     active_selection(app).is_ok_and(|current| current == *selection)
 }
 
+/// Enumerates symbols for a checked exchange universe, returning `(targets, inactive_without_series_skipped)`.
+pub(crate) fn resolve_universe_targets(
+    connection: &Connection,
+    universe: &AdmittedUniverse,
+) -> Result<(Vec<ScanTarget>, usize), BacktestErrorV1> {
+    let (targets, skipped) = if universe.include_inactive {
+        let resolved = resolve_backtest_universe_with_inactive(
+            connection,
+            &universe.exchange,
+            &universe.series_in,
+        )
+        .map_err(|reason| {
+            error(
+                codes::DATABASE_UNAVAILABLE,
+                format!(
+                    "The symbols of {} cannot be listed: {reason}",
+                    universe.exchange
+                ),
+            )
+        })?;
+        let targets: Vec<ScanTarget> = resolved
+            .targets
+            .into_iter()
+            .map(|(exchange, symbol)| ScanTarget { exchange, symbol })
+            .collect();
+        (targets, resolved.inactive_without_series_skipped)
+    } else {
+        let series_in = (!universe.series_in.is_empty()).then(|| universe.series_in.clone());
+        let targets: Vec<ScanTarget> = enumerate_targets(
+            connection,
+            &UniverseV1 {
+                source: UniverseSourceV1::ExchangeFilter {
+                    exchange: universe.exchange.clone(),
+                    series_in,
+                    active_only: Some(true),
+                },
+                targets: Vec::new(),
+            },
+        )
+        .map_err(|reason| {
+            error(
+                codes::DATABASE_UNAVAILABLE,
+                format!(
+                    "The symbols of {} cannot be listed: {reason}",
+                    universe.exchange
+                ),
+            )
+        })?
+        .into_iter()
+        .map(|target| ScanTarget {
+            exchange: target.exchange,
+            symbol: target.symbol,
+        })
+        .collect();
+        (targets, 0)
+    };
+    if targets.is_empty() {
+        let series_text = if universe.series_in.is_empty() {
+            String::new()
+        } else {
+            format!(" in series {}", universe.series_in.join(", "))
+        };
+        let label = if universe.include_inactive {
+            "No symbols were found"
+        } else {
+            "No active symbols were found"
+        };
+        return Err(refused(vec![RefusalV1 {
+            field: "universe.exchange".to_string(),
+            code: "empty-universe".to_string(),
+            message: format!("{label} for {}{series_text}.", universe.exchange),
+        }]));
+    }
+    Ok((targets, skipped))
+}
+
 /// The same order as the Scanner's: the permit before the database is opened, and the
 /// selection checked again before the run is let in.
-fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, BacktestErrorV1> {
+fn prepare(app: &AppHandle, mut request: AdmittedRequest) -> Result<PreparedRun, BacktestErrorV1> {
     let scans = app.state::<NativeScanState>();
     let registry = scans.registry();
     if let Some(running) = registry.running() {
@@ -123,12 +228,49 @@ fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, Bac
     let permit = acquire_use().map_err(unavailable)?;
     let mut source = ReadOnlyDatabaseSource::open(selection.folder.clone()).map_err(unavailable)?;
     source.bind_selection_identity(selection.database_identity.clone());
+    if let Some(universe) = &request.universe {
+        let connection = source
+            .connection_for_current_thread()
+            .map_err(unavailable)?;
+        let connection = connection
+            .lock()
+            .map_err(|_| unavailable("The database connection is broken.".to_string()))?;
+        let (targets, skipped) = resolve_universe_targets(&connection, universe)?;
+        request.targets = targets;
+        request.inactive_without_series_skipped = skipped;
+        if is_chart_pattern_source(&request.entry)
+            && request.targets.len() > MAX_CHART_PATTERN_TARGETS
+        {
+            return Err(refused(vec![RefusalV1 {
+                field: "universe.exchange".to_string(),
+                code: "too-many-chart-pattern-symbols".to_string(),
+                message: format!(
+                    "A chart pattern backtest runs on at most {MAX_CHART_PATTERN_TARGETS} symbols \
+                     so that it finishes within 30 minutes ({} matched {}). Use a smaller list or \
+                     a candlestick pattern.",
+                    request.targets.len(),
+                    universe.exchange
+                ),
+            }]));
+        }
+    }
     if !is_still_active(app, &selection) {
         return Err(error(
             codes::DATABASE_CHANGED,
             "The active database changed while the backtest was set up.",
         ));
     }
+    let prepared_source = if request.intraday.is_some() {
+        PreparedSource::Intraday(
+            DatabaseIntradayBacktestSource::new(selection.folder.clone(), source)
+                .map_err(unavailable)?,
+        )
+    } else {
+        PreparedSource::Daily(DatabaseBacktestSource::new(
+            selection.folder.clone(),
+            source,
+        ))
+    };
     let cancel = register(
         registry,
         &request.run_id,
@@ -137,7 +279,7 @@ fn prepare(app: &AppHandle, request: AdmittedRequest) -> Result<PreparedRun, Bac
     )?;
     app.state::<BacktestState>().forget();
     Ok(PreparedRun {
-        source: DatabaseBacktestSource::new(selection.folder.clone(), source),
+        source: prepared_source,
         selection,
         cancel,
         limits: RunLimits {
@@ -172,17 +314,27 @@ pub async fn start_backtest(
         worker_count: prepared.limits.workers,
         notes: prepared.request.notes.clone(),
     };
-    tauri::async_runtime::spawn_blocking(move || {
-        run_job(
+    tauri::async_runtime::spawn_blocking(move || match &prepared.source {
+        PreparedSource::Daily(source) => run_job(
             app.state::<NativeScanState>().registry(),
             &app.state::<BacktestState>(),
-            &prepared.source,
+            source,
             &prepared.request,
             prepared.limits,
             &prepared.cancel,
             &WindowSink(app.clone()),
             || is_still_active(&app, &prepared.selection),
-        );
+        ),
+        PreparedSource::Intraday(source) => run_job(
+            app.state::<NativeScanState>().registry(),
+            &app.state::<BacktestState>(),
+            source,
+            &prepared.request,
+            prepared.limits,
+            &prepared.cancel,
+            &WindowSink(app.clone()),
+            || is_still_active(&app, &prepared.selection),
+        ),
     });
     Ok(started)
 }
@@ -226,12 +378,19 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
     BacktestCapabilitiesV1 {
         version: CONTRACT_VERSION,
         max_targets: MAX_TARGETS,
-        max_bars: MAX_WINDOW_BARS,
+        max_chart_pattern_targets: MAX_CHART_PATTERN_TARGETS,
+        max_bars: MAX_FULL_HISTORY_BARS,
+        max_intraday_bars: MAX_INTRADAY_BARS,
         max_kept_trades: MAX_KEPT_TRADES,
         max_page_size: MAX_PAGE_SIZE,
+        max_symbol_page_size: MAX_SYMBOL_PAGE_SIZE,
         min_trades_for_rates: MIN_TRADES_FOR_RATES,
         worker_count: default_worker_count(),
-        signal_sources: ["signalRule", "expression"].map(str::to_string).to_vec(),
+        signal_sources: ["signalRule", "expression", "pattern"]
+            .map(str::to_string)
+            .to_vec(),
+        supports_exchange_universe: true,
+        supports_turnover_filter: true,
         running: scans.registry().running().map(|running| {
             match running {
                 RunKind::Backtest => "backtest",
@@ -240,6 +399,27 @@ pub fn backtest_capabilities(scans: State<'_, NativeScanState>) -> BacktestCapab
             .to_string()
         }),
     }
+}
+
+/// A page of the symbols of the last run.
+#[tauri::command]
+pub async fn page_backtest_symbols(
+    app: AppHandle,
+    request: SymbolPageRequestV1,
+) -> Result<SymbolPageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // When the active database cannot be checked just now, the results stay kept.
+        let active = active_selection(&app)?;
+        app.state::<BacktestState>()
+            .page_symbols(&request, &active.database_identity)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The symbols cannot be read: {reason}"),
+        )
+    })?
 }
 
 /// A page of the trades of the last run.
@@ -259,6 +439,150 @@ pub async fn page_backtest_trades(
         error(
             codes::FAILED,
             format!("The trades cannot be read: {reason}"),
+        )
+    })?
+}
+
+fn guarded_selection(
+    app: &AppHandle,
+    expected_database_path: &str,
+) -> Result<NativeScanSelection, BacktestErrorV1> {
+    let active = active_selection(app)?;
+    verify_database_path(&active.folder, expected_database_path)?;
+    Ok(active)
+}
+
+#[tauri::command]
+pub async fn save_backtest_run(
+    app: AppHandle,
+    input: SaveBacktestRunInputV1,
+) -> Result<SavedBacktestRunSummaryV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        let kept = app
+            .state::<BacktestState>()
+            .snapshot_kept(&input.run_id, &active.database_identity)?;
+        save_run_to_folder(
+            &active.folder,
+            &kept,
+            &input.name,
+            input.note.as_deref(),
+            &input.scope_text,
+        )
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The run could not be saved: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn list_saved_backtest_runs(
+    app: AppHandle,
+    input: SavedRunsDatabaseInputV1,
+) -> Result<Vec<SavedBacktestRunSummaryV1>, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        list_saved_runs_in_folder(&active.folder)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("Saved runs could not be listed: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn open_saved_backtest_run(
+    app: AppHandle,
+    input: OpenSavedBacktestRunInputV1,
+) -> Result<OpenedSavedBacktestRunV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        open_saved_run_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be opened: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn rename_saved_backtest_run(
+    app: AppHandle,
+    input: RenameSavedBacktestRunInputV1,
+) -> Result<SavedBacktestRunSummaryV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        rename_saved_run_in_folder(&active.folder, &input.saved_run_id, &input.name)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be renamed: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn delete_saved_backtest_run(
+    app: AppHandle,
+    input: DeleteSavedBacktestRunInputV1,
+) -> Result<SavedRunDeletedV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        delete_saved_run_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be deleted: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn page_saved_backtest_symbols(
+    app: AppHandle,
+    request: SavedSymbolPageRequestV1,
+) -> Result<SymbolPageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &request.expected_database_path)?;
+        page_saved_symbols_in_folder(&active.folder, &request)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run symbols could not be read: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn page_saved_backtest_trades(
+    app: AppHandle,
+    request: SavedTradePageRequestV1,
+) -> Result<TradePageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &request.expected_database_path)?;
+        page_saved_trades_in_folder(&active.folder, &request)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run trades could not be read: {reason}"),
         )
     })?
 }

@@ -5,12 +5,15 @@
 
 mod admission;
 mod database;
+mod intraday;
 mod job;
 mod parity;
 mod run;
+mod saved_runs;
 
 use super::admission::{admit_value, AdmittedRequest};
 use super::run::{BacktestSource, SymbolFacts};
+use crate::database::DividendFact;
 use crate::native_scanner::ast::PriceBasisV1;
 use crate::native_scanner::reader::NativeBar;
 use crate::native_scanner::scan::ScanTarget;
@@ -151,15 +154,21 @@ fn walk(count: usize, mut seed: u64) -> Vec<NativeBar> {
 }
 
 /// Bars that never were in a database. The raw price is twice the adjusted one.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct MadeUp {
     bars: BTreeMap<String, Vec<NativeBar>>,
     built: Vec<String>,
     dividends: BTreeMap<String, Vec<u32>>,
+    dividend_facts: BTreeMap<String, Vec<DividendFact>>,
     calculated: Vec<String>,
     unreadable: Vec<String>,
     broken: Vec<String>,
     without_raw: bool,
+    /// Optional newest exchange trade date (YYYYMMDD) before `to_date` capping.
+    exchange_last: Option<u32>,
+    /// When true, alters the last bar of any adjusted page requested with an `up_to` bound,
+    /// simulating a file change between historical pages.
+    tamper_page_overlap: bool,
 }
 
 impl MadeUp {
@@ -198,6 +207,11 @@ impl BacktestSource for MadeUp {
             bars.partition_point(|bar| bar.date <= date)
         });
         let mut bars = bars[end.saturating_sub(most)..end].to_vec();
+        if self.tamper_page_overlap && basis == PriceBasisV1::Adjusted && up_to.is_some() {
+            if let Some(last) = bars.last_mut() {
+                last.close += 0.25;
+            }
+        }
         if basis == PriceBasisV1::Raw {
             for bar in &mut bars {
                 bar.open *= 2.0;
@@ -210,14 +224,37 @@ impl BacktestSource for MadeUp {
     }
 
     fn facts(&self, target: &ScanTarget) -> Result<SymbolFacts, String> {
+        let dividends = if let Some(facts) = self.dividend_facts.get(&target.symbol) {
+            facts.clone()
+        } else {
+            self.dividends
+                .get(&target.symbol)
+                .map(|dates| {
+                    dates
+                        .iter()
+                        .map(|&date| DividendFact {
+                            date,
+                            cash_amount: None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
         Ok(SymbolFacts {
             built_bars: self.built.contains(&target.symbol),
-            dividend_dates: self
-                .dividends
-                .get(&target.symbol)
-                .cloned()
-                .unwrap_or_default(),
+            dividends,
         })
+    }
+
+    fn exchange_last_date(
+        &self,
+        _exchange: &str,
+        up_to: Option<u32>,
+    ) -> Result<Option<u32>, String> {
+        Ok(self.exchange_last.map(|date| match up_to {
+            Some(limit) => date.min(limit),
+            None => date,
+        }))
     }
 
     fn calculated_symbols(&self) -> Vec<ScanTarget> {

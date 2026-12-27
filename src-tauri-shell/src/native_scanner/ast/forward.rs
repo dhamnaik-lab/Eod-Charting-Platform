@@ -154,6 +154,16 @@ impl Node {
                     "Pattern rule {id} must be evaluated by its dedicated detector, not the numeric evaluator."
                 ));
             }
+            ExprV1::Unary { .. }
+            | ExprV1::Extrema { .. }
+            | ExprV1::Rolling { .. }
+            | ExprV1::Shift { .. }
+            | ExprV1::ChartIndicator { .. } => {
+                return Err(
+                    "Backtester extension AST nodes are not supported in the forward scanner."
+                        .to_string(),
+                );
+            }
         })
     }
 
