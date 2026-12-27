@@ -49,6 +49,23 @@ export type BacktestSignalSource =
   /** A native chart or candlestick pattern id (entry only). */
   | { kind: 'pattern'; id: string };
 
+export type BacktestCostModel =
+  | { kind: 'flat'; costPctPerSide: number }
+  | {
+    kind: 'itemized';
+    brokeragePct: number;
+    brokerageFlatPerOrder: number;
+    brokerageCapPerOrder?: number;
+    sttBuyPct: number;
+    sttSellPct: number;
+    exchangeTxnPct: number;
+    sebiPct: number;
+    stampBuyPct: number;
+    gstPct: number;
+    dpChargePerSell: number;
+    slippagePctPerSide: number;
+  };
+
 export interface BacktestTradeRules {
   stopLossPct?: number;
   targetPct?: number;
@@ -73,6 +90,10 @@ export interface BacktestTradeRules {
   breakevenTriggerPct?: number;
   /** Offset % from entry price when breakeven stop arms (default 0.0). */
   breakevenOffsetPct?: number;
+  /** Optional itemized statutory cost model snapshot (Phase V4, F4). */
+  costModel?: BacktestCostModel;
+  /** Optional adverse slippage % per side usable with Flat costs too (Phase V4). */
+  slippagePctPerSide?: number;
 }
 
 export interface BacktestRequest {
@@ -280,6 +301,9 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   stoppedTradingTrades: number;
   stoppedTradingProfit: number;
   totalProfitIfStoppedWorthless?: number;
+  totalGrossProfit?: number;
+  totalChargesPaid?: number;
+  totalSlippageCost?: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;

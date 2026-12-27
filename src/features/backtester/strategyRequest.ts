@@ -9,12 +9,50 @@ import { MAX_WATCHLIST_TARGETS, type BacktestScope } from './runScope';
 import { formulaExpression } from './strategyFormula';
 import {
   BACKTEST_CONTRACT_VERSION,
+  type BacktestCostModel,
   type BacktestRefusal,
   type BacktestRequest,
   type BacktestSignalSource,
   type BacktestTarget,
   type IntradayOwnRule,
 } from '@/platform';
+
+export type BacktestCostPreset = 'flat' | 'nseDelivery' | 'nseIntraday' | 'custom';
+export type BacktestItemizedCostModel = Extract<BacktestCostModel, { kind: 'itemized' }>;
+
+/**
+ * Editable India statutory rate snapshots (decision F4).
+ * Copied into `request.rules.costModel` on run/save so saved runs stay reproducible.
+ */
+export const INDIA_COST_PRESETS: Readonly<Record<'nseDelivery' | 'nseIntraday', BacktestItemizedCostModel>> = {
+  nseDelivery: {
+    kind: 'itemized',
+    brokeragePct: 0,
+    brokerageFlatPerOrder: 0,
+    sttBuyPct: 0.1,
+    sttSellPct: 0.1,
+    exchangeTxnPct: 0.00297,
+    sebiPct: 0.0001,
+    stampBuyPct: 0.015,
+    gstPct: 18,
+    dpChargePerSell: 15.93,
+    slippagePctPerSide: 0,
+  },
+  nseIntraday: {
+    kind: 'itemized',
+    brokeragePct: 0.03,
+    brokerageFlatPerOrder: 0,
+    brokerageCapPerOrder: 20,
+    sttBuyPct: 0,
+    sttSellPct: 0.025,
+    exchangeTxnPct: 0.00297,
+    sebiPct: 0.0001,
+    stampBuyPct: 0.003,
+    gstPct: 18,
+    dpChargePerSell: 0,
+    slippagePctPerSide: 0,
+  },
+};
 
 export type StrategySource =
   /** `rule` is the strategy's own copy. It is `null` until a rule is chosen that can be used. */
@@ -44,6 +82,10 @@ export interface BacktestStrategy {
   atrTrailingMult?: number | null;
   breakevenTriggerPct?: number | null;
   breakevenOffsetPct?: number | null;
+  /** Optional Phase V4 cost preset / itemized statutory snapshot & slippage (F4). */
+  costPreset?: BacktestCostPreset;
+  costModel?: BacktestCostModel | null;
+  slippagePctPerSide?: number | null;
 }
 
 /** Decisions D4 and D5 of the plan. */
@@ -69,6 +111,9 @@ export function newStrategy(id: string): BacktestStrategy {
     atrTrailingMult: null,
     breakevenTriggerPct: null,
     breakevenOffsetPct: null,
+    costPreset: 'flat',
+    costModel: null,
+    slippagePctPerSide: null,
   };
 }
 
@@ -113,6 +158,11 @@ export function strategyFromRequest(
       atrTrailingMult: request.rules.atrTrailingMult ?? null,
       breakevenTriggerPct: request.rules.breakevenTriggerPct ?? null,
       breakevenOffsetPct: request.rules.breakevenOffsetPct ?? null,
+      costPreset: request.rules.costModel?.kind === 'itemized' ? 'custom' : 'flat',
+      costModel: request.rules.costModel ?? null,
+      slippagePctPerSide: request.rules.costModel?.kind === 'itemized'
+        ? request.rules.costModel.slippagePctPerSide
+        : request.rules.slippagePctPerSide ?? null,
     },
   };
 }
@@ -198,6 +248,43 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const breakevenOffsetPct = number(strategy.breakevenOffsetPct ?? null, 'rules.breakevenOffsetPct', (value) => value > -100 && value < 100, 'The breakeven offset must be between -100% and 100%.');
   if (breakevenOffsetPct !== undefined && breakevenTriggerPct !== undefined && breakevenOffsetPct >= breakevenTriggerPct) {
     refuse('rules.breakevenOffsetPct', 'The breakeven offset must be below the breakeven trigger.');
+  }
+  const slippagePctPerSide = number(
+    strategy.slippagePctPerSide ?? null,
+    'rules.slippagePctPerSide',
+    (value) => value >= 0 && value < 50,
+    'Slippage must be 0% or more, and below 50%.',
+  );
+  let costModel: BacktestCostModel | undefined;
+  if (strategy.costModel?.kind === 'itemized') {
+    const m = strategy.costModel;
+    const validPct = (value: number, field: string, label: string) =>
+      number(value, field, (v) => v >= 0 && v < 100, `${label} must be 0% or more, and below 100%.`) ?? 0;
+    const validNonNeg = (value: number, field: string, label: string) =>
+      number(value, field, (v) => v >= 0, `${label} must be 0 or more.`) ?? 0;
+    const cap = m.brokerageCapPerOrder === undefined
+      ? undefined
+      : number(m.brokerageCapPerOrder, 'rules.costModel.brokerageCapPerOrder', (v) => v >= 0, 'Brokerage cap per order must be 0 or more.');
+    const slip = number(
+      strategy.slippagePctPerSide ?? m.slippagePctPerSide,
+      'rules.costModel.slippagePctPerSide',
+      (v) => v >= 0 && v < 50,
+      'Slippage must be 0% or more, and below 50%.',
+    ) ?? 0;
+    costModel = {
+      kind: 'itemized',
+      brokeragePct: validPct(m.brokeragePct, 'rules.costModel.brokeragePct', 'Brokerage %'),
+      brokerageFlatPerOrder: validNonNeg(m.brokerageFlatPerOrder, 'rules.costModel.brokerageFlatPerOrder', 'Flat brokerage per order'),
+      ...(cap === undefined ? {} : { brokerageCapPerOrder: cap }),
+      sttBuyPct: validPct(m.sttBuyPct, 'rules.costModel.sttBuyPct', 'Buy STT %'),
+      sttSellPct: validPct(m.sttSellPct, 'rules.costModel.sttSellPct', 'Sell STT %'),
+      exchangeTxnPct: validPct(m.exchangeTxnPct, 'rules.costModel.exchangeTxnPct', 'Exchange txn %'),
+      sebiPct: validPct(m.sebiPct, 'rules.costModel.sebiPct', 'SEBI %'),
+      stampBuyPct: validPct(m.stampBuyPct, 'rules.costModel.stampBuyPct', 'Stamp duty %'),
+      gstPct: validPct(m.gstPct, 'rules.costModel.gstPct', 'GST %'),
+      dpChargePerSell: validNonNeg(m.dpChargePerSell, 'rules.costModel.dpChargePerSell', 'DP charge per sell'),
+      slippagePctPerSide: slip,
+    };
   }
   const minAverageTurnover = number(
     run.minAverageTurnover ?? null,
@@ -296,6 +383,10 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         ...(atrTrailingMult === undefined ? {} : { atrTrailingMult }),
         ...(breakevenTriggerPct === undefined ? {} : { breakevenTriggerPct }),
         ...(breakevenOffsetPct === undefined ? {} : { breakevenOffsetPct }),
+        ...(costModel === undefined ? {} : { costModel }),
+        ...(costModel === undefined && slippagePctPerSide !== undefined && slippagePctPerSide > 0
+          ? { slippagePctPerSide }
+          : {}),
       },
       ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
       ...(timeFrame === undefined ? {} : { timeFrame }),

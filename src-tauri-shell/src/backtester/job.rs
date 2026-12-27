@@ -685,6 +685,9 @@ struct BasisBucket {
     stopped_trading_profit: f64,
     price_only_return_sum: f64,
     price_only_closed_count: u64,
+    gross_profit_sum: f64,
+    charges_paid_sum: f64,
+    slippage_cost_sum: f64,
     bh_returns: Vec<f64>,
     closes: Vec<SymbolCloses>,
     trade_windows: Vec<TradeWindow>,
@@ -736,6 +739,7 @@ impl Collector {
             stopped_trading_profit,
             price_only_return_sum,
             price_only_closed_count,
+            cost_totals,
         } = run;
         let target = TargetV1 {
             exchange: result.exchange.clone(),
@@ -776,6 +780,9 @@ impl Collector {
             bucket.stopped_trading_profit += stopped_trading_profit;
             bucket.price_only_return_sum += price_only_return_sum;
             bucket.price_only_closed_count += price_only_closed_count;
+            bucket.gross_profit_sum += cost_totals.gross_profit;
+            bucket.charges_paid_sum += cost_totals.charges_paid;
+            bucket.slippage_cost_sum += cost_totals.slippage_cost;
             if let Some(bh) = result.buy_and_hold {
                 bucket.bh_returns.push(bh.return_pct);
             }
@@ -952,6 +959,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         && !use_built
         && counted.price_only_closed_count >= u64::from(MIN_TRADES_FOR_RATES))
     .then(|| counted.price_only_return_sum / counted.price_only_closed_count as f64);
+    let has_detailed_costs = request.rules.has_detailed_costs() && figures.closed_trades > 0;
     let complete = BacktestCompleteEventV1 {
         version: CONTRACT_VERSION,
         run_id: request.run_id.clone(),
@@ -984,6 +992,9 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         stopped_trading_trades: counted.stopped_trading_trades,
         stopped_trading_profit: counted.stopped_trading_profit,
         total_profit_if_stopped_worthless,
+        total_gross_profit: has_detailed_costs.then_some(counted.gross_profit_sum),
+        total_charges_paid: has_detailed_costs.then_some(counted.charges_paid_sum),
+        total_slippage_cost: has_detailed_costs.then_some(counted.slippage_cost_sum),
         trade_count: collector.trade_count,
         kept_trades: collector.kept_trades,
         trades_cut,

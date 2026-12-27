@@ -19,7 +19,18 @@ import {
   type BacktestScope,
 } from '@/features/backtester/runScope';
 import { BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
+import {
+  buildBacktestRequest,
+  INDIA_COST_PRESETS,
+  isSameStrategy,
+  newStrategy,
+  parseTypedNumber,
+  strategyFromRequest,
+  type BacktestCostPreset,
+  type BacktestItemizedCostModel,
+  type BacktestStrategy,
+  type StrategySource,
+} from '@/features/backtester/strategyRequest';
 import { deleteStrategy, readStrategies, saveStrategy } from '@/features/backtester/strategyStore';
 import { tradeMarks } from '@/features/backtester/tradeMarks';
 import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
@@ -642,9 +653,59 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
         <NumberField key={`stop-${strategy.id}`} label="Stop, % below entry" value={strategy.stopLossPct} field="rules.stopLossPct" refusals={refusals} placeholder="None" onChange={(stopLossPct) => onChange({ stopLossPct })} />
         <NumberField key={`target-${strategy.id}`} label="Target, % above entry" value={strategy.targetPct} field="rules.targetPct" refusals={refusals} placeholder="None" onChange={(targetPct) => onChange({ targetPct })} />
         <NumberField key={`bars-${strategy.id}`} label="Maximum bars held" value={strategy.maxHoldingBars} field="rules.maxHoldingBars" refusals={refusals} placeholder="No limit" onChange={(maxHoldingBars) => onChange({ maxHoldingBars })} />
-        <NumberField key={`cost-${strategy.id}`} label="Cost for each side, %" value={strategy.costPctPerSide} field="rules.costPctPerSide" refusals={refusals} onChange={(costPctPerSide) => onChange({ costPctPerSide })} />
         <NumberField key={`amount-${strategy.id}`} label="Amount for each trade, ₹" value={strategy.tradeAmount} field="rules.tradeAmount" refusals={refusals} onChange={(tradeAmount) => onChange({ tradeAmount })} />
+        <Field label="Cost model">
+          <select
+            style={inputStyle}
+            aria-label="Cost model"
+            value={strategy.costPreset ?? (strategy.costModel?.kind === 'itemized' ? 'custom' : 'flat')}
+            onChange={(event) => {
+              const next = event.target.value as BacktestCostPreset;
+              if (next === 'flat') {
+                onChange({ costPreset: 'flat', costModel: null });
+              } else if (next === 'nseDelivery' || next === 'nseIntraday') {
+                const preset = INDIA_COST_PRESETS[next];
+                onChange({
+                  costPreset: next,
+                  costModel: { ...preset, slippagePctPerSide: strategy.slippagePctPerSide ?? preset.slippagePctPerSide },
+                });
+              } else {
+                const seed: BacktestItemizedCostModel = strategy.costModel?.kind === 'itemized'
+                  ? { ...strategy.costModel }
+                  : { ...INDIA_COST_PRESETS.nseDelivery };
+                onChange({ costPreset: 'custom', costModel: seed });
+              }
+            }}
+          >
+            <option value="flat">Flat % per side</option>
+            <option value="nseDelivery">NSE Equity Delivery (CNC)</option>
+            <option value="nseIntraday">NSE Equity Intraday (MIS)</option>
+            <option value="custom">Custom itemized</option>
+          </select>
+        </Field>
+        <NumberField key={`slip-${strategy.id}`} label="Slippage, % per side" value={strategy.slippagePctPerSide ?? null} field="rules.slippagePctPerSide" refusals={refusals} placeholder="0" onChange={(slippagePctPerSide) => onChange({ slippagePctPerSide })} />
+        {(strategy.costPreset ?? 'flat') === 'flat' && strategy.costModel?.kind !== 'itemized' ? (
+          <NumberField key={`cost-${strategy.id}`} label="Cost for each side, %" value={strategy.costPctPerSide} field="rules.costPctPerSide" refusals={refusals} onChange={(costPctPerSide) => onChange({ costPctPerSide })} />
+        ) : null}
       </div>
+      {strategy.costModel?.kind === 'itemized' ? (
+        <details style={fieldsetStyle}>
+          <summary style={{ ...legendStyle, cursor: 'pointer' }}>Itemized statutory rates (editable)</summary>
+          <div style={{ ...gridStyle, marginTop: 6 }}>
+            <NumberField key={`cm-bp-${strategy.id}-${strategy.costPreset}`} label="Brokerage, %" value={strategy.costModel.brokeragePct} field="rules.costModel.brokeragePct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), brokeragePct: v ?? 0 } })} />
+            <NumberField key={`cm-bf-${strategy.id}-${strategy.costPreset}`} label="Flat brokerage / order, ₹" value={strategy.costModel.brokerageFlatPerOrder} field="rules.costModel.brokerageFlatPerOrder" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), brokerageFlatPerOrder: v ?? 0 } })} />
+            <NumberField key={`cm-bc-${strategy.id}-${strategy.costPreset}`} label="Brokerage cap / order, ₹" value={strategy.costModel.brokerageCapPerOrder ?? null} field="rules.costModel.brokerageCapPerOrder" refusals={refusals} placeholder="None" onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), ...(v === null ? { brokerageCapPerOrder: undefined } : { brokerageCapPerOrder: v }) } })} />
+            <NumberField key={`cm-sttb-${strategy.id}-${strategy.costPreset}`} label="STT buy, %" value={strategy.costModel.sttBuyPct} field="rules.costModel.sttBuyPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sttBuyPct: v ?? 0 } })} />
+            <NumberField key={`cm-stts-${strategy.id}-${strategy.costPreset}`} label="STT sell, %" value={strategy.costModel.sttSellPct} field="rules.costModel.sttSellPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sttSellPct: v ?? 0 } })} />
+            <NumberField key={`cm-txn-${strategy.id}-${strategy.costPreset}`} label="Exchange txn, %" value={strategy.costModel.exchangeTxnPct} field="rules.costModel.exchangeTxnPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), exchangeTxnPct: v ?? 0 } })} />
+            <NumberField key={`cm-sebi-${strategy.id}-${strategy.costPreset}`} label="SEBI, %" value={strategy.costModel.sebiPct} field="rules.costModel.sebiPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sebiPct: v ?? 0 } })} />
+            <NumberField key={`cm-stamp-${strategy.id}-${strategy.costPreset}`} label="Stamp duty buy, %" value={strategy.costModel.stampBuyPct} field="rules.costModel.stampBuyPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), stampBuyPct: v ?? 0 } })} />
+            <NumberField key={`cm-gst-${strategy.id}-${strategy.costPreset}`} label="GST, % (brok+txn+SEBI)" value={strategy.costModel.gstPct} field="rules.costModel.gstPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), gstPct: v ?? 0 } })} />
+            <NumberField key={`cm-dp-${strategy.id}-${strategy.costPreset}`} label="DP charge / sell, ₹" value={strategy.costModel.dpChargePerSell} field="rules.costModel.dpChargePerSell" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), dpChargePerSell: v ?? 0 } })} />
+          </div>
+          <div style={{ ...hintStyle, marginTop: 4 }}>Editable preset — confirm rates against your broker contract note.</div>
+        </details>
+      ) : null}
       <label style={checkboxRowStyle}>
         <input
           type="checkbox"

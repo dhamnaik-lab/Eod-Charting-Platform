@@ -17,6 +17,8 @@ const PLAIN: SimRules = SimRules {
     atr_trailing_mult: None,
     breakeven_trigger_pct: None,
     breakeven_offset_pct: None,
+    cost_model: None,
+    slippage_pct_per_side: None,
 };
 
 /// Open, high, low and close of each bar.
@@ -1035,4 +1037,86 @@ fn v3_all_dynamic_stops_are_12_cut_invariant() {
         };
         assert_eq!(closed(&short), closed(&full), "cut {cut}");
     }
+}
+
+#[test]
+fn v4_nse_delivery_and_intraday_contract_notes_and_slippage() {
+    // NSE Equity Delivery (CNC): ₹1,00,000 buy at 100, sell at 110 -> gross ₹10,000, sell_turnover ₹1,10,000
+    let cnc = SimRules {
+        cost_model: Some(CostModel::Itemized {
+            brokerage_pct: 0.0,
+            brokerage_flat_per_order: 0.0,
+            brokerage_cap_per_order: None,
+            stt_buy_pct: 0.1,
+            stt_sell_pct: 0.1,
+            exchange_txn_pct: 0.00297,
+            sebi_pct: 0.0001,
+            stamp_buy_pct: 0.015,
+            gst_pct: 18.0,
+            dp_charge_per_sell: 15.93,
+            slippage_pct_per_side: 0.0,
+        }),
+        ..PLAIN
+    };
+    let bd = gain_breakdown(100.0, 110.0, &cnc);
+    let stt = 100_000.0 * 0.001 + 110_000.0 * 0.001; // 210.0
+    let txn = 210_000.0 * 0.0000297; // 6.237
+    let sebi = 210_000.0 * 0.000001; // 0.21
+    let stamp = 100_000.0 * 0.00015; // 15.0 (buy only)
+    let gst = (0.0 + txn + sebi) * 0.18; // ONLY brok + txn + sebi (never STT or stamp!)
+    let expected_charges = stt + txn + sebi + stamp + gst + 15.93;
+    assert!((bd.gross_profit - 10_000.0).abs() < 1e-6);
+    assert!((bd.slippage_cost - 0.0).abs() < 1e-9);
+    assert!((bd.charges_paid - expected_charges).abs() < 1e-6);
+    assert!((bd.profit - (10_000.0 - expected_charges)).abs() < 1e-6);
+    assert!((bd.gross_profit - bd.slippage_cost - bd.charges_paid - bd.profit).abs() < 1e-9);
+
+    // NSE Equity Intraday (MIS): 0.03% capped at ₹20/order; buy=₹1,00,000 -> cap ₹20, sell=₹1,10,000 -> cap ₹20.
+    let mis = SimRules {
+        cost_model: Some(CostModel::Itemized {
+            brokerage_pct: 0.03,
+            brokerage_flat_per_order: 0.0,
+            brokerage_cap_per_order: Some(20.0),
+            stt_buy_pct: 0.0,
+            stt_sell_pct: 0.025,
+            exchange_txn_pct: 0.00297,
+            sebi_pct: 0.0001,
+            stamp_buy_pct: 0.003,
+            gst_pct: 18.0,
+            dp_charge_per_sell: 0.0,
+            slippage_pct_per_side: 0.05,
+        }),
+        ..PLAIN
+    };
+    let mbd = gain_breakdown(100.0, 110.0, &mis);
+    let eff_buy = 100.0 * 1.0005;
+    let eff_sell = 110.0 * 0.9995;
+    let sell_turn = (100_000.0 / eff_buy) * eff_sell;
+    let m_brok = 40.0; // capped ₹20 each side
+    let m_stt = sell_turn * 0.00025;
+    let m_txn = (100_000.0 + sell_turn) * 0.0000297;
+    let m_sebi = (100_000.0 + sell_turn) * 0.000001;
+    let m_stamp = 100_000.0 * 0.00003;
+    let m_gst = (m_brok + m_txn + m_sebi) * 0.18;
+    let m_charges = m_brok + m_stt + m_txn + m_sebi + m_stamp + m_gst;
+    assert!(mbd.slippage_cost > 0.0);
+    assert!((mbd.charges_paid - m_charges).abs() < 1e-6);
+    assert!((mbd.gross_profit - mbd.slippage_cost - mbd.charges_paid - mbd.profit).abs() < 1e-9);
+
+    // Slippage-only on Flat costs: buy fills worse upward, sell fills worse downward.
+    let slipped = SimRules {
+        cost_pct_per_side: 0.0,
+        slippage_pct_per_side: Some(0.10),
+        ..PLAIN
+    };
+    let sbd = gain_breakdown(100.0, 100.0, &slipped);
+    assert!((sbd.gross_profit - 0.0).abs() < 1e-9);
+    assert!(sbd.slippage_cost > 199.0 && sbd.slippage_cost < 201.0);
+    assert!((sbd.charges_paid - 0.0).abs() < 1e-9);
+    assert!((sbd.profit + sbd.slippage_cost).abs() < 1e-9);
+
+    // Legacy Flat parity when slippage is None.
+    let g_plain = gain_between(100.0, 110.0, &PLAIN);
+    let legacy_ret = ((110.0 * 0.999) / (100.0 * 1.001) - 1.0) * 100.0;
+    assert_eq!(g_plain.return_pct, legacy_ret);
 }

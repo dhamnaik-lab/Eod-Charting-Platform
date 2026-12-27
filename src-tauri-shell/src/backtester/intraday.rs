@@ -8,10 +8,11 @@ use super::contract::{
 use super::figures::{ClosedTrade, Counts, Tally};
 use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::run::{
-    exit_kind_from_v1, figures_to_v1, what_is_wrong, BacktestSource, SymbolFacts, SymbolRun,
+    exit_kind_from_v1, figures_to_v1, what_is_wrong, BacktestSource, CostTotals, SymbolFacts,
+    SymbolRun,
 };
 use super::simulator::{
-    gain_between, simulate_unless, ExitReason, SimBar, SimFlags, SimRules, Trade,
+    gain_between, gain_breakdown, simulate_unless, ExitReason, SimBar, SimFlags, SimRules, Trade,
 };
 use crate::database::intraday_bar_build::SpikeFilter;
 use crate::database::intraday_bar_refresh::read_spike_filter;
@@ -409,7 +410,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
         buy_and_hold: None,
     };
     match test_intraday_symbol(source, request, intraday, target, cancel, &mut result) {
-        Ok(tested) => tested.map(|(tally, trades)| SymbolRun {
+        Ok(tested) => tested.map(|(tally, trades, cost_totals)| SymbolRun {
             result,
             tally,
             trades,
@@ -419,6 +420,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
             stopped_trading_profit: 0.0,
             price_only_return_sum: 0.0,
             price_only_closed_count: 0,
+            cost_totals,
         }),
         Err((status, message)) => {
             result.status = status;
@@ -433,6 +435,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
                 stopped_trading_profit: 0.0,
                 price_only_return_sum: 0.0,
                 price_only_closed_count: 0,
+                cost_totals: CostTotals::default(),
             })
         }
     }
@@ -445,7 +448,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     target: &ScanTarget,
     cancel: &AtomicBool,
     result: &mut SymbolResultV1,
-) -> Result<Option<(Tally, Vec<TradeV1>)>, (SymbolStatusV1, String)> {
+) -> Result<Option<(Tally, Vec<TradeV1>, CostTotals)>, (SymbolStatusV1, String)> {
     let refused = |message: String| (SymbolStatusV1::Refused, message);
     let stopped = || cancel.load(Ordering::SeqCst);
     if stopped() {
@@ -499,6 +502,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     let mut entries_after_square_off = 0_u64;
     let mut unclosed_day_trades = 0_u64;
     let mut unclosed_day_value = 0.0_f64;
+    let mut cost_totals = CostTotals::default();
 
     for segment in segments {
         if stopped() {
@@ -589,7 +593,14 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
             counts.signals_on_last_bar += simulated.signals_on_last_bar;
             counts.signals_while_in_position += simulated.signals_while_in_position;
 
+            let track_costs = request.rules.has_detailed_costs();
             for trade in &simulated.trades {
+                if track_costs && trade.gain.is_some() {
+                    let bd = gain_breakdown(trade.entry_price, trade.exit_price, &request.rules);
+                    cost_totals.gross_profit += bd.gross_profit;
+                    cost_totals.charges_paid += bd.charges_paid;
+                    cost_totals.slippage_cost += bd.slippage_cost;
+                }
                 let described = describe_intraday_trade(
                     trade,
                     day_bars,
@@ -615,7 +626,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     result.unclosed_day_value = unclosed_day_value;
     result.figures = Some(figures_to_v1(&tally.figures()));
     result.buy_and_hold = None;
-    Ok(Some((tally, all_trades)))
+    Ok(Some((tally, all_trades, cost_totals)))
 }
 
 fn split_by_price_changes<'a>(

@@ -453,3 +453,72 @@ fn v3_dynamic_stop_rules_validate_all_fields_and_default_atr_period() {
     }));
     assert_eq!(ok.rules.atr_period, Some(14));
 }
+
+#[test]
+fn v4_cost_model_serde_camel_case_and_validation() {
+    use crate::backtester::contract::CostModelV1;
+
+    let camel = r#"{
+        "kind": "itemized",
+        "brokeragePct": 0.03,
+        "brokerageFlatPerOrder": 0.0,
+        "brokerageCapPerOrder": 20.0,
+        "sttBuyPct": 0.0,
+        "sttSellPct": 0.025,
+        "exchangeTxnPct": 0.00297,
+        "sebiPct": 0.0001,
+        "stampBuyPct": 0.003,
+        "gstPct": 18.0,
+        "dpChargePerSell": 0.0,
+        "slippagePctPerSide": 0.05
+    }"#;
+    assert!(serde_json::from_str::<CostModelV1>(camel).is_ok());
+
+    let snake = r#"{
+        "kind": "itemized",
+        "brokerage_pct": 0.03,
+        "brokerage_flat_per_order": 0.0,
+        "stt_buy_pct": 0.0,
+        "stt_sell_pct": 0.025,
+        "exchange_txn_pct": 0.00297,
+        "sebi_pct": 0.0001,
+        "stamp_buy_pct": 0.003,
+        "gst_pct": 18.0,
+        "dp_charge_per_sell": 0.0,
+        "slippage_pct_per_side": 0.05
+    }"#;
+    assert!(serde_json::from_str::<CostModelV1>(snake).is_err());
+
+    let bad = refusals(with(|request| {
+        request["rules"]["slippagePctPerSide"] = json!(50.0);
+        request["rules"]["costModel"] = json!({
+            "kind": "itemized",
+            "brokeragePct": -0.1,
+            "brokerageFlatPerOrder": -1.0,
+            "brokerageCapPerOrder": -5.0,
+            "sttBuyPct": 100.0,
+            "sttSellPct": 0.0,
+            "exchangeTxnPct": 0.0,
+            "sebiPct": 0.0,
+            "stampBuyPct": 0.0,
+            "gstPct": 18.0,
+            "dpChargePerSell": -2.0,
+            "slippagePctPerSide": 60.0
+        });
+    }));
+    let fields: Vec<&str> = bad.iter().map(|r| r.field.as_str()).collect();
+    for expected in [
+        "rules.slippagePctPerSide",
+        "rules.costModel.brokeragePct",
+        "rules.costModel.brokerageFlatPerOrder",
+        "rules.costModel.brokerageCapPerOrder",
+        "rules.costModel.sttBuyPct",
+        "rules.costModel.dpChargePerSell",
+        "rules.costModel.slippagePctPerSide",
+    ] {
+        assert!(
+            fields.contains(&expected),
+            "missing {expected} in {fields:?}"
+        );
+    }
+}

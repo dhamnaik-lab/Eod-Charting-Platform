@@ -295,6 +295,8 @@ mod tests {
             atr_trailing_mult: None,
             breakeven_trigger_pct: None,
             breakeven_offset_pct: None,
+            cost_model: None,
+            slippage_pct_per_side: None,
         }
     }
 

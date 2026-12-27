@@ -3,8 +3,8 @@
 
 import { getPluginScopedConfiguration, readAppSettings, setPluginScopedConfiguration, updateAppSettings } from '@/features/app/appSettingsService';
 import { SIGNAL_SOURCE_NAMES } from '@/features/signals/signalIndicators';
-import type { IntradayOwnRule, IntradayOwnRuleSide } from '@/platform';
-import type { BacktestStrategy, StrategySource } from './strategyRequest';
+import type { BacktestCostModel, IntradayOwnRule, IntradayOwnRuleSide } from '@/platform';
+import type { BacktestCostPreset, BacktestStrategy, StrategySource } from './strategyRequest';
 
 export const BACKTESTER_PLUGIN_ID = 'eod.backtester';
 const STRATEGIES_VERSION = 1;
@@ -56,6 +56,21 @@ async function changeList(change: (list: unknown[]) => unknown[]): Promise<Backt
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const isCostPreset = (value: unknown): value is BacktestCostPreset =>
+  value === 'flat' || value === 'nseDelivery' || value === 'nseIntraday' || value === 'custom';
+function isCostModel(value: unknown): value is BacktestCostModel {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'flat') return typeof value.costPctPerSide === 'number' && Number.isFinite(value.costPctPerSide);
+  if (value.kind !== 'itemized') return false;
+  const nums = [
+    value.brokeragePct, value.brokerageFlatPerOrder, value.sttBuyPct, value.sttSellPct,
+    value.exchangeTxnPct, value.sebiPct, value.stampBuyPct, value.gstPct,
+    value.dpChargePerSell, value.slippagePctPerSide,
+  ];
+  const capOk = value.brokerageCapPerOrder === undefined
+    || (typeof value.brokerageCapPerOrder === 'number' && Number.isFinite(value.brokerageCapPerOrder));
+  return capOk && nums.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
 const idOf = (item: unknown): unknown => (isRecord(item) ? item.id : undefined);
 
 /** Drops what is not a complete strategy instead of guessing what it meant. */
@@ -104,6 +119,11 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
       atrTrailingMult: atrTrailingMult ?? null,
       breakevenTriggerPct: breakevenTriggerPct ?? null,
       breakevenOffsetPct: breakevenOffsetPct ?? null,
+      costPreset: isCostPreset(item.costPreset) ? item.costPreset : 'flat',
+      costModel: isCostModel(item.costModel) ? item.costModel : null,
+      slippagePctPerSide: item.slippagePctPerSide === undefined || item.slippagePctPerSide === null
+        ? null
+        : (typeof item.slippagePctPerSide === 'number' && Number.isFinite(item.slippagePctPerSide) ? item.slippagePctPerSide : null),
     }];
   });
 }

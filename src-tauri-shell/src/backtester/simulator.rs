@@ -26,6 +26,27 @@ pub struct SimFlags<'a> {
     pub atr: Option<&'a [Option<f64>]>,
 }
 
+/// Pure cost model inside `simulator.rs` (Phase V4).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CostModel {
+    Flat {
+        cost_pct_per_side: f64,
+    },
+    Itemized {
+        brokerage_pct: f64,
+        brokerage_flat_per_order: f64,
+        brokerage_cap_per_order: Option<f64>,
+        stt_buy_pct: f64,
+        stt_sell_pct: f64,
+        exchange_txn_pct: f64,
+        sebi_pct: f64,
+        stamp_buy_pct: f64,
+        gst_pct: f64,
+        dp_charge_per_sell: f64,
+        slippage_pct_per_side: f64,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimRules {
     /// Percent below the entry price.
@@ -52,6 +73,10 @@ pub struct SimRules {
     pub breakeven_trigger_pct: Option<f64>,
     /// Offset % from entry price when breakeven stop arms (default 0.0).
     pub breakeven_offset_pct: Option<f64>,
+    /// Optional itemized India statutory cost model (Phase V4, F4).
+    pub cost_model: Option<CostModel>,
+    /// Optional adverse slippage percent per side usable with Flat too (Phase V4).
+    pub slippage_pct_per_side: Option<f64>,
 }
 
 impl SimRules {
@@ -60,6 +85,23 @@ impl SimRules {
         self.atr_stop_mult.is_some()
             || self.atr_target_mult.is_some()
             || self.atr_trailing_mult.is_some()
+    }
+
+    /// Effective adverse slippage % per side across `cost_model` and `slippage_pct_per_side`.
+    pub fn effective_slippage_pct(&self) -> f64 {
+        match self.cost_model {
+            Some(CostModel::Itemized {
+                slippage_pct_per_side,
+                ..
+            }) => slippage_pct_per_side,
+            _ => self.slippage_pct_per_side.unwrap_or(0.0),
+        }
+    }
+
+    /// True when itemized statutory costs or non-zero slippage are active.
+    pub fn has_detailed_costs(&self) -> bool {
+        matches!(self.cost_model, Some(CostModel::Itemized { .. }))
+            || self.effective_slippage_pct() > 0.0
     }
 }
 
@@ -186,14 +228,113 @@ pub struct SimResult {
     pub signals_while_in_position: u32,
 }
 
+/// Detailed P&L decomposition for itemized costs and slippage (Phase V4).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GainBreakdown {
+    pub return_pct: f64,
+    pub profit: f64,
+    pub gross_profit: f64,
+    pub charges_paid: f64,
+    pub slippage_cost: f64,
+}
+
+/// Computes exact net gain, gross P&L, statutory/brokerage charges, and slippage drag.
+/// Legacy `Flat` with `slippage == 0` preserves bit-for-bit B1–B9 math.
+pub fn gain_breakdown(entry_price: f64, exit_price: f64, rules: &SimRules) -> GainBreakdown {
+    let amount = rules.trade_amount;
+    match rules.cost_model {
+        Some(CostModel::Itemized {
+            brokerage_pct,
+            brokerage_flat_per_order,
+            brokerage_cap_per_order,
+            stt_buy_pct,
+            stt_sell_pct,
+            exchange_txn_pct,
+            sebi_pct,
+            stamp_buy_pct,
+            gst_pct,
+            dp_charge_per_sell,
+            slippage_pct_per_side,
+        }) => {
+            let eff_entry = entry_price * (1.0 + slippage_pct_per_side / 100.0);
+            let eff_exit = exit_price * (1.0 - slippage_pct_per_side / 100.0);
+            let buy_turnover = amount;
+            let qty = buy_turnover / eff_entry;
+            let sell_turnover = qty * eff_exit;
+            let gross_profit = amount * (exit_price / entry_price - 1.0);
+            let slipped_profit = sell_turnover - buy_turnover;
+            let slippage_cost = gross_profit - slipped_profit;
+            let brok_side = |turnover: f64| {
+                let raw = brokerage_flat_per_order + turnover * brokerage_pct / 100.0;
+                match brokerage_cap_per_order {
+                    Some(cap) => raw.min(cap),
+                    None => raw,
+                }
+            };
+            let brok = brok_side(buy_turnover) + brok_side(sell_turnover);
+            let stt = buy_turnover * stt_buy_pct / 100.0 + sell_turnover * stt_sell_pct / 100.0;
+            let txn = (buy_turnover + sell_turnover) * exchange_txn_pct / 100.0;
+            let sebi = (buy_turnover + sell_turnover) * sebi_pct / 100.0;
+            let stamp = buy_turnover * stamp_buy_pct / 100.0;
+            // Indian contract-note rule: GST applies ONLY to brokerage + exchange txn + SEBI.
+            let gst = (brok + txn + sebi) * gst_pct / 100.0;
+            let charges_paid = brok + stt + txn + sebi + stamp + gst + dp_charge_per_sell;
+            let profit = slipped_profit - charges_paid;
+            let return_pct = (profit / amount) * 100.0;
+            GainBreakdown {
+                return_pct,
+                profit,
+                gross_profit,
+                charges_paid,
+                slippage_cost,
+            }
+        }
+        _ => {
+            let cost = match rules.cost_model {
+                Some(CostModel::Flat { cost_pct_per_side }) => cost_pct_per_side,
+                _ => rules.cost_pct_per_side,
+            };
+            let slip = rules.slippage_pct_per_side.unwrap_or(0.0);
+            if slip == 0.0 {
+                let buy = entry_price * (1.0 + cost / 100.0);
+                let sell = exit_price * (1.0 - cost / 100.0);
+                let return_pct = (sell / buy - 1.0) * 100.0;
+                let profit = amount * return_pct / 100.0;
+                let gross_profit = amount * (exit_price / entry_price - 1.0);
+                GainBreakdown {
+                    return_pct,
+                    profit,
+                    gross_profit,
+                    charges_paid: gross_profit - profit,
+                    slippage_cost: 0.0,
+                }
+            } else {
+                let eff_entry = entry_price * (1.0 + slip / 100.0);
+                let eff_exit = exit_price * (1.0 - slip / 100.0);
+                let gross_profit = amount * (exit_price / entry_price - 1.0);
+                let slipped_profit = amount * (eff_exit / eff_entry - 1.0);
+                let buy = eff_entry * (1.0 + cost / 100.0);
+                let sell = eff_exit * (1.0 - cost / 100.0);
+                let return_pct = (sell / buy - 1.0) * 100.0;
+                let profit = amount * return_pct / 100.0;
+                GainBreakdown {
+                    return_pct,
+                    profit,
+                    gross_profit,
+                    charges_paid: slipped_profit - profit,
+                    slippage_cost: gross_profit - slipped_profit,
+                }
+            }
+        }
+    }
+}
+
 /// What a trade of `trade_amount` gains between two prices, after the cost on each side.
 pub fn gain_between(entry_price: f64, exit_price: f64, rules: &SimRules) -> Gain {
-    let buy = entry_price * (1.0 + rules.cost_pct_per_side / 100.0);
-    let sell = exit_price * (1.0 - rules.cost_pct_per_side / 100.0);
-    let return_pct = (sell / buy - 1.0) * 100.0;
+    let bd = gain_breakdown(entry_price, exit_price, rules);
     Gain {
-        return_pct,
-        profit: rules.trade_amount * return_pct / 100.0,
+        return_pct: bd.return_pct,
+        profit: bd.profit,
     }
 }
 

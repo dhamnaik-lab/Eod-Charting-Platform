@@ -2,11 +2,11 @@
 //! with the first, and nothing the window checked is trusted.
 
 use super::contract::{
-    BacktestRequestV1, BacktestUniverseV1, EntryFiltersV1, RefusalV1, SignalSourceV1, TradeRulesV1,
-    CONTRACT_VERSION,
+    BacktestRequestV1, BacktestUniverseV1, CostModelV1, EntryFiltersV1, RefusalV1, SignalSourceV1,
+    TradeRulesV1, CONTRACT_VERSION,
 };
 use super::flags::SignalSource;
-use super::simulator::SimRules;
+use super::simulator::{CostModel, SimRules};
 use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
@@ -680,6 +680,109 @@ fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
     } else {
         rules.atr_period
     };
+    let non_negative = |value: f64| value.is_finite() && value >= 0.0;
+    let valid_pct = |value: f64| value.is_finite() && value >= 0.0 && value < 100.0;
+    let valid_slip = |value: f64| value.is_finite() && value >= 0.0 && value < 50.0;
+    if rules
+        .slippage_pct_per_side
+        .is_some_and(|slip| !valid_slip(slip))
+    {
+        refusals.add(
+            "rules.slippagePctPerSide",
+            "out-of-range",
+            "Slippage must be 0% or more, and below 50%.",
+        );
+    }
+    let cost_model = rules.cost_model.map(|model| match model {
+        CostModelV1::Flat { cost_pct_per_side } => {
+            if !valid_pct(cost_pct_per_side) {
+                refusals.add(
+                    "rules.costModel.costPctPerSide",
+                    "out-of-range",
+                    "The cost must be 0% or more, and below 100%.",
+                );
+            }
+            CostModel::Flat { cost_pct_per_side }
+        }
+        CostModelV1::Itemized {
+            brokerage_pct,
+            brokerage_flat_per_order,
+            brokerage_cap_per_order,
+            stt_buy_pct,
+            stt_sell_pct,
+            exchange_txn_pct,
+            sebi_pct,
+            stamp_buy_pct,
+            gst_pct,
+            dp_charge_per_sell,
+            slippage_pct_per_side,
+        } => {
+            for (field, label, val) in [
+                ("rules.costModel.brokeragePct", "Brokerage %", brokerage_pct),
+                ("rules.costModel.sttBuyPct", "Buy STT %", stt_buy_pct),
+                ("rules.costModel.sttSellPct", "Sell STT %", stt_sell_pct),
+                (
+                    "rules.costModel.exchangeTxnPct",
+                    "Exchange txn %",
+                    exchange_txn_pct,
+                ),
+                ("rules.costModel.sebiPct", "SEBI %", sebi_pct),
+                ("rules.costModel.stampBuyPct", "Stamp duty %", stamp_buy_pct),
+                ("rules.costModel.gstPct", "GST %", gst_pct),
+            ] {
+                if !valid_pct(val) {
+                    refusals.add(
+                        field,
+                        "out-of-range",
+                        format!("{label} must be 0% or more, and below 100%."),
+                    );
+                }
+            }
+            for (field, label, val) in [
+                (
+                    "rules.costModel.brokerageFlatPerOrder",
+                    "Flat brokerage per order",
+                    brokerage_flat_per_order,
+                ),
+                (
+                    "rules.costModel.dpChargePerSell",
+                    "DP charge per sell",
+                    dp_charge_per_sell,
+                ),
+            ] {
+                if !non_negative(val) {
+                    refusals.add(field, "out-of-range", format!("{label} must be 0 or more."));
+                }
+            }
+            if brokerage_cap_per_order.is_some_and(|cap| !non_negative(cap)) {
+                refusals.add(
+                    "rules.costModel.brokerageCapPerOrder",
+                    "out-of-range",
+                    "Brokerage cap per order must be 0 or more.",
+                );
+            }
+            if !valid_slip(slippage_pct_per_side) {
+                refusals.add(
+                    "rules.costModel.slippagePctPerSide",
+                    "out-of-range",
+                    "Slippage must be 0% or more, and below 50%.",
+                );
+            }
+            CostModel::Itemized {
+                brokerage_pct,
+                brokerage_flat_per_order,
+                brokerage_cap_per_order,
+                stt_buy_pct,
+                stt_sell_pct,
+                exchange_txn_pct,
+                sebi_pct,
+                stamp_buy_pct,
+                gst_pct,
+                dp_charge_per_sell,
+                slippage_pct_per_side,
+            }
+        }
+    });
     SimRules {
         stop_loss_pct: rules.stop_loss_pct,
         target_pct: rules.target_pct,
@@ -693,6 +796,8 @@ fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
         atr_trailing_mult: rules.atr_trailing_mult,
         breakeven_trigger_pct: rules.breakeven_trigger_pct,
         breakeven_offset_pct: rules.breakeven_offset_pct,
+        cost_model,
+        slippage_pct_per_side: rules.slippage_pct_per_side,
     }
 }
 

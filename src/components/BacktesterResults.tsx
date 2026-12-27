@@ -226,6 +226,9 @@ export const BacktesterResults = memo(function BacktesterResults({
         buyAndHold={singleTarget && run.symbols.length === 1 ? run.symbols[0]!.buyAndHold : null}
         baselines={complete.cancelled ? null : complete.baselines}
         priceOnlyAverageReturnPct={complete.priceOnlyAverageReturnPct}
+        totalGrossProfit={complete.totalGrossProfit}
+        totalChargesPaid={complete.totalChargesPaid}
+        totalSlippageCost={complete.totalSlippageCost}
       />
 
       <BacktesterCharts
@@ -410,11 +413,15 @@ export const BacktesterResults = memo(function BacktesterResults({
 
 function Figures({
   figures, buyAndHold, baselines, priceOnlyAverageReturnPct,
+  totalGrossProfit, totalChargesPaid, totalSlippageCost,
 }: {
   figures: BacktestFigures;
   buyAndHold: BacktestBuyAndHold | null;
   baselines: BacktestBaselines | null;
   priceOnlyAverageReturnPct?: number;
+  totalGrossProfit?: number;
+  totalChargesPaid?: number;
+  totalSlippageCost?: number;
 }) {
   const { rates } = figures;
   const counts: Array<[string, string]> = [
@@ -462,6 +469,13 @@ function Figures({
           </>
         ) : <Figure name="Win rate and averages" text={figures.note ?? 'too few to judge'} />}
       </dl>
+      {totalChargesPaid !== undefined || totalSlippageCost !== undefined ? (
+        <div style={baselinesBoxStyle} data-testid="backtest-cost-breakdown">
+          <div style={noteStyle}>
+            {`Gross P&L: ${moneyText(totalGrossProfit ?? null)} | Charges & brokerage: ${moneyText(totalChargesPaid ?? null)} | Slippage drag: ${moneyText(totalSlippageCost ?? null)} | Net P&L: ${moneyText(figures.totalProfit)}`}
+          </div>
+        </div>
+      ) : null}
       {buyAndHold ? (
         <div style={noteStyle} data-testid="backtest-buy-and-hold">
           {`Buy and hold, after the same costs: ${percentText(buyAndHold.returnPct)}, ${moneyText(buyAndHold.profit)}. `

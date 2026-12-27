@@ -122,6 +122,29 @@ pub enum SignalSourceV1 {
     Pattern { id: String },
 }
 
+/// Cost model for India statutory presets / custom itemized fees (Phase V4, F4).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum CostModelV1 {
+    #[serde(rename_all = "camelCase")]
+    Flat { cost_pct_per_side: f64 },
+    #[serde(rename_all = "camelCase")]
+    Itemized {
+        brokerage_pct: f64,
+        brokerage_flat_per_order: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        brokerage_cap_per_order: Option<f64>,
+        stt_buy_pct: f64,
+        stt_sell_pct: f64,
+        exchange_txn_pct: f64,
+        sebi_pct: f64,
+        stamp_buy_pct: f64,
+        gst_pct: f64,
+        dp_charge_per_sell: f64,
+        slippage_pct_per_side: f64,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TradeRulesV1 {
@@ -161,6 +184,12 @@ pub struct TradeRulesV1 {
     /// Offset % from entry price when breakeven stop arms (default 0.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breakeven_offset_pct: Option<f64>,
+    /// Optional itemized statutory cost model snapshot (Phase V4, F4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_model: Option<CostModelV1>,
+    /// Optional adverse slippage % per side usable with Flat costs too (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slippage_pct_per_side: Option<f64>,
 }
 
 /// One reason a request is refused for, and the field it is about.
@@ -464,6 +493,15 @@ pub struct BacktestCompleteEventV1 {
     /// Total profit if every `stopped-trading` share had become worthless (100% loss of trade amount).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_profit_if_stopped_worthless: Option<f64>,
+    /// Aggregate gross P&L across closed trades when itemized costs or slippage are active (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_gross_profit: Option<f64>,
+    /// Aggregate statutory/brokerage charges across closed trades (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_charges_paid: Option<f64>,
+    /// Aggregate slippage drag across closed trades (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_slippage_cost: Option<f64>,
     pub trade_count: usize,
     pub kept_trades: usize,
     /// The list of trades was cut at its limit. The figures count every trade.

@@ -604,6 +604,15 @@ fn build_tearsheet_html(
         format!("{} / {}", fig.wins, fig.losses),
     );
     card(&mut html, "Total profit", format_money(fig.total_profit));
+    if let Some(gross) = complete.total_gross_profit {
+        card(&mut html, "Gross profit", format_money(gross));
+    }
+    if let Some(charges) = complete.total_charges_paid {
+        card(&mut html, "Charges & brokerage", format_money(charges));
+    }
+    if let Some(slip) = complete.total_slippage_cost {
+        card(&mut html, "Slippage drag", format_money(slip));
+    }
     card(
         &mut html,
         "Avg bars held",
@@ -901,6 +910,8 @@ mod tests {
                 atr_trailing_mult: None,
                 breakeven_trigger_pct: None,
                 breakeven_offset_pct: None,
+                cost_model: None,
+                slippage_pct_per_side: None,
             },
             filters: None,
             time_frame: None,
@@ -983,6 +994,9 @@ mod tests {
             stopped_trading_trades: 0,
             stopped_trading_profit: 0.0,
             total_profit_if_stopped_worthless: None,
+            total_gross_profit: None,
+            total_charges_paid: None,
+            total_slippage_cost: None,
             trade_count: 1,
             kept_trades: 1,
             trades_cut: false,

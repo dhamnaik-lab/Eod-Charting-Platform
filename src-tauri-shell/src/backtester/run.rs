@@ -15,8 +15,8 @@ use super::figures::{ClosedTrade, Counts, ExitKind, Figures, Rates, Tally};
 use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
 use super::simulator::{
-    gain_between, has_range, simulate_unless, ExitReason, Gain, SimBar, SimFlags, SimResult,
-    SimRules, Trade,
+    gain_between, gain_breakdown, has_range, simulate_unless, ExitReason, Gain, SimBar, SimFlags,
+    SimResult, SimRules, Trade,
 };
 use crate::database::adjusted_eod::{CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS};
 use crate::database::{read_backtest_symbol_facts, read_exchange_last_trade_date, DividendFact};
@@ -164,6 +164,14 @@ impl BacktestSource for DatabaseBacktestSource {
 /// Number of bars averaged for the turnover entry filter.
 pub const TURNOVER_FILTER_WINDOW: usize = 20;
 
+/// Aggregate gross/charges/slippage totals across a symbol's closed trades (Phase V4).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct CostTotals {
+    pub gross_profit: f64,
+    pub charges_paid: f64,
+    pub slippage_cost: f64,
+}
+
 /// Everything a run keeps of one symbol.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SymbolRun {
@@ -176,6 +184,7 @@ pub struct SymbolRun {
     pub stopped_trading_profit: f64,
     pub price_only_return_sum: f64,
     pub price_only_closed_count: u64,
+    pub cost_totals: CostTotals,
 }
 
 /// Tests one symbol. `None` when the run was cancelled before it was finished.
@@ -228,6 +237,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                 stopped_trading_profit,
                 price_only_return_sum,
                 price_only_closed_count,
+                cost_totals,
             )| {
                 SymbolRun {
                     result,
@@ -239,6 +249,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                     stopped_trading_profit,
                     price_only_return_sum,
                     price_only_closed_count,
+                    cost_totals,
                 }
             },
         ),
@@ -255,6 +266,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
                 stopped_trading_profit: 0.0,
                 price_only_return_sum: 0.0,
                 price_only_closed_count: 0,
+                cost_totals: CostTotals::default(),
             })
         }
     }
@@ -269,6 +281,7 @@ type Tested = Option<(
     f64,
     f64,
     u64,
+    CostTotals,
 )>;
 
 /// Reads up to `max_bars` in pages of `MAX_WINDOW_BARS`, checking that the shared overlap bar
@@ -539,10 +552,30 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         .sum::<f64>();
     let mut price_only_return_sum = 0.0_f64;
     let mut price_only_closed_count = 0_u64;
+    let mut cost_totals = CostTotals::default();
+    let track_costs = request.rules.has_detailed_costs();
     for trade in &resolved {
         if let Some(gain) = trade.price_only_gain {
             price_only_return_sum += gain.return_pct;
             price_only_closed_count += 1;
+        }
+        if track_costs && trade.gain.is_some() {
+            let bd = gain_breakdown(
+                trade.trade.entry_price,
+                trade.trade.exit_price,
+                &request.rules,
+            );
+            let div_profit = match trade.dividend_cash {
+                Some(cash) => {
+                    let eff_entry = trade.trade.entry_price
+                        * (1.0 + request.rules.effective_slippage_pct() / 100.0);
+                    (request.rules.trade_amount / eff_entry) * cash
+                }
+                None => 0.0,
+            };
+            cost_totals.gross_profit += bd.gross_profit + div_profit;
+            cost_totals.charges_paid += bd.charges_paid;
+            cost_totals.slippage_cost += bd.slippage_cost;
         }
     }
     let tally = tally_of(&simulated, &resolved, &bars, result.test_bars);
@@ -570,6 +603,7 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         stopped_trading_profit,
         price_only_return_sum,
         price_only_closed_count,
+        cost_totals,
     )))
 }
 
@@ -722,6 +756,16 @@ fn gain_with_dividend_cash(
     adjusted_cash: f64,
     rules: &SimRules,
 ) -> Gain {
+    if rules.has_detailed_costs() {
+        let bd = gain_breakdown(entry_price, exit_price, rules);
+        let eff_entry = entry_price * (1.0 + rules.effective_slippage_pct() / 100.0);
+        let div_profit = (rules.trade_amount / eff_entry) * adjusted_cash;
+        let profit = bd.profit + div_profit;
+        return Gain {
+            return_pct: (profit / rules.trade_amount) * 100.0,
+            profit,
+        };
+    }
     let buy = entry_price * (1.0 + rules.cost_pct_per_side / 100.0);
     let sell = exit_price * (1.0 - rules.cost_pct_per_side / 100.0);
     let return_pct = ((sell + adjusted_cash) / buy - 1.0) * 100.0;

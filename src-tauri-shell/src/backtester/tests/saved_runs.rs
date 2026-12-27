@@ -987,3 +987,51 @@ fn v2_compare_runs_input_deserializes_camel_case_saved_and_current_refs() {
     }"#;
     assert!(serde_json::from_str::<CompareBacktestRunsInputV1>(snake_current).is_err());
 }
+
+#[test]
+fn v4_saved_run_preserves_itemized_cost_snapshot_and_trade_size_stays_208() {
+    assert_eq!(std::mem::size_of::<TradeV1>(), 208);
+    let dir = temp_db_folder("backtester_v4_cost_snap_");
+    let src = MadeUp::with(&[("INFY", walk(120, 9))]);
+    let mut req_val = request(&["INFY"]);
+    req_val["rules"]["costModel"] = json!({
+        "kind": "itemized",
+        "brokeragePct": 0.0,
+        "brokerageFlatPerOrder": 0.0,
+        "sttBuyPct": 0.1,
+        "sttSellPct": 0.1,
+        "exchangeTxnPct": 0.00297,
+        "sebiPct": 0.0001,
+        "stampBuyPct": 0.015,
+        "gstPct": 18.0,
+        "dpChargePerSell": 15.93,
+        "slippagePctPerSide": 0.05
+    });
+    let req = admitted(req_val);
+    let (_, kept) = run_symbols(
+        &src,
+        &req,
+        RunLimits {
+            workers: 1,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    assert!(kept.complete.total_charges_paid.is_some());
+    assert!(kept.complete.total_slippage_cost.is_some());
+    let saved = save_run_to_folder(dir.path(), &kept, "CNC Snapshot", None, "NSE:INFY").unwrap();
+    let opened = open_saved_run_in_folder(dir.path(), &saved.id).unwrap();
+    assert_eq!(
+        opened.request.rules.cost_model,
+        req.original_request.rules.cost_model
+    );
+    assert_eq!(
+        opened.complete.total_charges_paid,
+        kept.complete.total_charges_paid
+    );
+    assert_eq!(
+        opened.complete.total_slippage_cost,
+        kept.complete.total_slippage_cost
+    );
+}
