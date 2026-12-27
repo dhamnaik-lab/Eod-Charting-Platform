@@ -1,6 +1,6 @@
 # The broker plugin for DhamTaHub-X — 27 December 2026 IST
 
-The first half of phase 1 of the [SDK design](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), and part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged at the time.
+The first half of phase 1 of the [SDK design](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), and part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged at the time. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
 
 **The application is not changed, and no rebuild is needed. The plugin was tried with a simulated DhamTaHub-X only, not with the real one.**
 

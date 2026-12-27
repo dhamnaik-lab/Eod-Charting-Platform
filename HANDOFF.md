@@ -30,7 +30,7 @@
 
 ## Broker section: step 5, part 2, the plugin for DhamTaHub-X — 27 December 2026 IST
 
-- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged when this was written. Committed, not pushed. Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
+- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged when this was written. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), whose base is the branch of #419. GitHub checks it only once its base is `main`. Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
 - **Built:** `broker-plugins/dhamtahub-x`, which takes symbols, live prices and history from DhamTaHub-X on the same PC. Data only. The first half of phase 1 of the [SDK design](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 - **Not changed:** the application, the contract, the kit and DhamTaHub-X. No library is new. No rebuild is needed.
 - **Affected paths:** `broker-plugins/dhamtahub-x/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, section 10 of the Broker design, and the project notes.
