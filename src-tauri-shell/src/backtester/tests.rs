@@ -9,6 +9,7 @@ mod intraday;
 mod job;
 mod parity;
 mod run;
+mod saved_runs;
 
 use super::admission::{admit_value, AdmittedRequest};
 use super::run::{BacktestSource, SymbolFacts};

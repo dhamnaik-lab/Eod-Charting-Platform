@@ -43,6 +43,9 @@ pub mod codes {
     pub const DATABASE_UNAVAILABLE: &str = "backtest-database-unavailable";
     pub const DATABASE_CHANGED: &str = "backtest-database-changed";
     pub const RUN_NOT_FOUND: &str = "backtest-run-not-found";
+    pub const SAVED_RUN_NOT_FOUND: &str = "backtest-saved-run-not-found";
+    pub const SAVED_RUNS_DAMAGED: &str = "backtest-saved-runs-damaged";
+    pub const SAVED_RUNS_NEWER: &str = "backtest-saved-runs-newer";
     pub const FAILED: &str = "backtest-failed";
 }
 
@@ -203,7 +206,7 @@ pub struct BacktestCapabilitiesV1 {
     pub running: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FiguresV1 {
     pub closed_trades: u64,
@@ -229,7 +232,7 @@ pub struct FiguresV1 {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RatesV1 {
     pub win_rate_pct: f64,
@@ -245,7 +248,7 @@ pub struct RatesV1 {
 
 /// The same symbol, bought at the first possible entry and held to the last bar, after the
 /// same costs.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuyAndHoldV1 {
     pub entry_date: u32,
@@ -256,7 +259,7 @@ pub struct BuyAndHoldV1 {
     pub profit: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SymbolStatusV1 {
     Tested,
@@ -267,7 +270,7 @@ pub enum SymbolStatusV1 {
     Refused,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolResultV1 {
     pub exchange: String,
@@ -308,14 +311,14 @@ pub struct SymbolResultV1 {
     pub buy_and_hold: Option<BuyAndHoldV1>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuyAndHoldBaselineV1 {
     pub average_return_pct: f64,
     pub symbol_count: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SameDaysBaselineV1 {
     pub trade_count: u64,
@@ -326,7 +329,7 @@ pub struct SameDaysBaselineV1 {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BaselinesV1 {
     pub buy_and_hold: Option<BuyAndHoldBaselineV1>,
@@ -344,7 +347,7 @@ pub struct BacktestProgressEventV1 {
     pub total: usize,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolCountsV1 {
     pub requested: usize,
@@ -355,7 +358,7 @@ pub struct SymbolCountsV1 {
 
 /// The end of a run. When it was cancelled, the figures are those of the symbols that were
 /// finished, and they are no result of the run.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BacktestCompleteEventV1 {
     pub version: u32,
@@ -422,7 +425,7 @@ pub struct BacktestErrorEventV1 {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ExitReasonV1 {
     Signal,
@@ -437,7 +440,7 @@ pub enum ExitReasonV1 {
 }
 
 /// Which price of the raw bar stands beside an exit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RawPriceOfV1 {
     Open,
@@ -447,7 +450,7 @@ pub enum RawPriceOfV1 {
 /// Prices are on the basis of the result's label, but for the two raw ones. Those are the
 /// prices as they were traded on that day. They are there to look at and take no part in
 /// any calculation.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TradeV1 {
     pub signal_date: u32,
@@ -574,4 +577,109 @@ pub struct SymbolPageV1 {
     pub symbols: Vec<SymbolResultV1>,
     /// The run was cancelled, so it does not hold every symbol.
     pub cancelled: bool,
+}
+
+// --- Saved runs (Phase B6) ---------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveBacktestRunInputV1 {
+    pub expected_database_path: String,
+    pub run_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    pub scope_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedRunsDatabaseInputV1 {
+    pub expected_database_path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenSavedBacktestRunInputV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RenameSavedBacktestRunInputV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeleteSavedBacktestRunInputV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedSymbolPageRequestV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+    #[serde(default)]
+    pub filter: Option<SymbolFilterV1>,
+    #[serde(default)]
+    pub sort_by: Option<SymbolSortByV1>,
+    #[serde(default)]
+    pub direction: Option<SortDirectionV1>,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedTradePageRequestV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+    #[serde(default)]
+    pub target: Option<TargetV1>,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedBacktestRunSummaryV1 {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    pub saved_at_utc: String,
+    pub scope_text: String,
+    pub engine_version: u32,
+    pub last_price_date: Option<u32>,
+    pub price_label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_frame: Option<String>,
+    pub trade_count: usize,
+    pub saved_trades_count: usize,
+    pub saved_trades_cut: bool,
+    pub closed_trades: u64,
+    pub total_profit: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedSavedBacktestRunV1 {
+    pub summary: SavedBacktestRunSummaryV1,
+    pub request: BacktestRequestV1,
+    pub complete: BacktestCompleteEventV1,
+    pub database_has_newer_prices: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub database_latest_price_date: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedRunDeletedV1 {
+    pub saved_run_id: String,
+    pub deleted: bool,
 }

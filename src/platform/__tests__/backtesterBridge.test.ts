@@ -135,6 +135,11 @@ describe('the types of the contract', () => {
     BacktestCompleteEventV1: 'BacktestCompleteEvent', BacktestErrorEventV1: 'BacktestErrorEvent', TradeV1: 'BacktestTrade',
     TradePageRequestV1: 'BacktestTradePageRequest', TradePageV1: 'BacktestTradePage',
     SymbolPageRequestV1: 'BacktestSymbolPageRequest', SymbolPageV1: 'BacktestSymbolPage',
+    SaveBacktestRunInputV1: 'SaveBacktestRunInput', SavedRunsDatabaseInputV1: 'SavedRunsDatabaseInput',
+    OpenSavedBacktestRunInputV1: 'OpenSavedBacktestRunInput', RenameSavedBacktestRunInputV1: 'RenameSavedBacktestRunInput',
+    DeleteSavedBacktestRunInputV1: 'DeleteSavedBacktestRunInput', SavedSymbolPageRequestV1: 'SavedSymbolPageRequest',
+    SavedTradePageRequestV1: 'SavedTradePageRequest', SavedBacktestRunSummaryV1: 'SavedBacktestRunSummary',
+    OpenedSavedBacktestRunV1: 'OpenedSavedBacktestRun', SavedRunDeletedV1: 'SavedRunDeleted',
   };
 
   it.each(Object.entries(pairs))('%s has the fields of %s', (theirs, ours) => {

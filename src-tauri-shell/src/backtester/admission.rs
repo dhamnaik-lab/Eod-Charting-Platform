@@ -61,6 +61,7 @@ pub struct AdmittedIntraday {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
     pub run_id: String,
+    pub original_request: BacktestRequestV1,
     pub targets: Vec<ScanTarget>,
     pub universe: Option<AdmittedUniverse>,
     pub inactive_without_series_skipped: usize,
@@ -169,6 +170,7 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 .then(|| RSI_NOTE.to_string());
             Ok(AdmittedRequest {
                 run_id: request.run_id.clone(),
+                original_request: request.clone(),
                 targets,
                 universe,
                 inactive_without_series_skipped: 0,

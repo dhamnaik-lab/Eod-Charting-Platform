@@ -40,11 +40,18 @@ interface BacktesterResultsProps {
   onLoadMore: () => void;
   /** The strategy or the dates in the form are not those of this run any more. */
   strategyChanged: boolean;
+  saveRunName?: string;
+  savingRun?: boolean;
+  saveRunMessage?: { text: string; failed: boolean };
+  onSaveRunName?: (name: string) => void;
+  onSaveRun?: () => void;
+  onLoadSavedStrategy?: () => void;
 }
 
 /** The Results section of the Backtester: it shows the engine's answer as it came. */
 export const BacktesterResults = memo(function BacktesterResults({
   run, errorText, strategyChanged, marksShown, marksNote, onShowOnChart, onHideMarks, onLoadMoreSymbols, onSymbolQuery, onLoadMore,
+  saveRunName, savingRun, saveRunMessage, onSaveRunName, onSaveRun, onLoadSavedStrategy,
 }: BacktesterResultsProps) {
   const complete = run?.complete ?? null;
   if (!run || !complete) {
@@ -73,6 +80,46 @@ export const BacktesterResults = memo(function BacktesterResults({
       <div style={labelLineStyle} data-testid="backtest-result-of">
         {`${run.strategyName || 'A strategy without a name'} on ${describeScope(run.scope)}${isIntraday ? ` (${complete.timeFrame}, square off ${minuteText(complete.squareOffMinute ?? null)})` : ''}, from ${run.request.fromDate === undefined ? 'the first bar' : dateText(run.request.fromDate)} to ${run.request.toDate === undefined ? 'the last bar' : dateText(run.request.toDate)}`}
       </div>
+      {run.savedRun ? (
+        <div style={savedBannerStyle} data-testid="backtest-saved-banner">
+          <div style={savedBannerRowStyle}>
+            <span>{`Saved on ${run.savedRun.savedAtUtc.slice(0, 10)}, prices up to ${dateText(run.savedRun.lastPriceDate)}.`}</span>
+            {onLoadSavedStrategy ? (
+              <button type="button" style={smallButtonStyle} onClick={onLoadSavedStrategy}>
+                Load its strategy
+              </button>
+            ) : null}
+          </div>
+          {run.savedRun.databaseHasNewerPrices ? (
+            <div style={warningStyle} data-testid="backtest-saved-newer-prices">
+              {`This database now holds newer prices${run.savedRun.databaseLatestPriceDate !== undefined ? ` (up to ${dateText(run.savedRun.databaseLatestPriceDate)})` : ''}. Run the backtest again to include them.`}
+            </div>
+          ) : null}
+        </div>
+      ) : !complete.cancelled && onSaveRun ? (
+        <div style={saveBarStyle} data-testid="backtest-save-bar">
+          <input
+            style={saveInputStyle}
+            aria-label="Saved run name"
+            placeholder="Name for saved run"
+            value={saveRunName ?? ''}
+            onChange={(event) => onSaveRunName?.(event.target.value)}
+          />
+          <button
+            type="button"
+            style={buttonStyle}
+            disabled={Boolean(savingRun) || !(saveRunName ?? '').trim()}
+            onClick={onSaveRun}
+          >
+            {savingRun ? 'Saving...' : 'Save run'}
+          </button>
+          {saveRunMessage?.text ? (
+            <span role="status" style={saveRunMessage.failed ? errorStyle : dimStyle}>
+              {saveRunMessage.text}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {strategyChanged ? <div role="status" style={warningStyle}>The strategy or the dates have changed since this run. Run it again to see their result.</div> : null}
       {complete.cancelled ? (
         <div role="status" style={warningStyle}>Cancelled. Below is what was finished until then. It is not a result.</div>
@@ -412,6 +459,10 @@ const controlsRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap
 const baselinesBoxStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
 const smallSelectStyle: React.CSSProperties = { height: 26, background: 'var(--bg3)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '0 6px', fontSize: 12 };
 const smallButtonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '2px 6px', fontSize: 11, cursor: 'pointer' };
+const savedBannerStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)', fontSize: 12 };
+const savedBannerRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 };
+const saveBarStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 };
+const saveInputStyle: React.CSSProperties = { height: 28, minWidth: 180, flex: '0 1 260px', boxSizing: 'border-box', background: 'var(--bg3)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '0 8px', fontSize: 12 };
 const moreStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12 };
 const tableWrapStyle: React.CSSProperties = { flex: '0 0 auto', overflow: 'auto', border: '1px solid var(--border)', background: 'var(--bg1)' };
 const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 12 };

@@ -15,6 +15,9 @@ export const BACKTEST_EVENT_NAMES = {
 export const BACKTEST_ERROR_CODES = {
   refused: 'backtest-refused',
   databaseChanged: 'backtest-database-changed',
+  savedRunNotFound: 'backtest-saved-run-not-found',
+  savedRunsDamaged: 'backtest-saved-runs-damaged',
+  savedRunsNewer: 'backtest-saved-runs-newer',
   /** Made here, when the desktop cannot be reached or answers something unknown. */
   bridge: 'backtest-bridge-error',
 } as const;
@@ -333,4 +336,82 @@ export interface BacktestSymbolPage {
   offset: number;
   symbols: BacktestSymbolResult[];
   cancelled: boolean;
+}
+
+// --- Saved runs (Phase B6) -----------------------------------------------------------------
+
+export interface SaveBacktestRunInput {
+  expectedDatabasePath: string;
+  runId: string;
+  name: string;
+  note?: string;
+  scopeText: string;
+}
+
+export interface SavedRunsDatabaseInput {
+  expectedDatabasePath: string;
+}
+
+export interface OpenSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+export interface RenameSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  name: string;
+}
+
+export interface DeleteSavedBacktestRunInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+export interface SavedSymbolPageRequest {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  filter?: BacktestSymbolFilter;
+  sortBy?: BacktestSymbolSortBy;
+  direction?: BacktestSortDirection;
+  offset: number;
+  limit: number;
+}
+
+export interface SavedTradePageRequest {
+  expectedDatabasePath: string;
+  savedRunId: string;
+  target?: BacktestTarget;
+  offset: number;
+  limit: number;
+}
+
+export interface SavedBacktestRunSummary {
+  id: string;
+  name: string;
+  note: string;
+  savedAtUtc: string;
+  scopeText: string;
+  engineVersion: number;
+  lastPriceDate: number | null;
+  priceLabel: string;
+  timeFrame?: string;
+  tradeCount: number;
+  savedTradesCount: number;
+  savedTradesCut: boolean;
+  closedTrades: number;
+  totalProfit: number;
+}
+
+export interface OpenedSavedBacktestRun {
+  summary: SavedBacktestRunSummary;
+  request: BacktestRequest;
+  complete: BacktestCompleteEvent;
+  databaseHasNewerPrices: boolean;
+  databaseLatestPriceDate?: number;
+}
+
+export interface SavedRunDeleted {
+  savedRunId: string;
+  deleted: boolean;
 }

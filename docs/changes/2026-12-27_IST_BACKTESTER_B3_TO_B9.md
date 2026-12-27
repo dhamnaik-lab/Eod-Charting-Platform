@@ -12,8 +12,8 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 | B7 | done | `febb0fc8` | `pre_opencode_changes_20261227_041141_backtester_b7_formulas_indicators` | Rust `backtester::` 82 passed (2 ignored); Rust `native_scanner::` 179 passed (1 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge/parity 151/151 PASS; Vitest `src/features/scanner` 443/443 PASS | None |
 | B8 | done | `561d7555` | `pre_opencode_changes_20261227_043041_backtester_b8_stopped_history` | Rust `backtester::` 85 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
 | B9 | done | `424183dd` | `pre_opencode_changes_20261227_044755_backtester_b9_dividends` | Rust `backtester::` 88 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 148/148 PASS | None |
-| B5 | done | (this commit) | `pre_opencode_changes_20261227_050136_backtester_b5_intraday` | Rust `backtester::` 92 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 150/150 PASS | None |
-| B6 | not started | | | | |
+| B5 | done | `953e500d` | `pre_opencode_changes_20261227_050136_backtester_b5_intraday` | Rust `backtester::` 92 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 150/150 PASS | None |
+| B6 | done | (this commit) | `pre_opencode_changes_20261227_052305_backtester_b6_saved_runs`, `pre_opencode_changes_20261227_053518_backtester_b6_job_test` | Rust `backtester::` 97 passed (2 ignored); `rustfmt --check` PASS; `typecheck:renderer` PASS; Vitest backtester/window/bridge 163/163 PASS | None |
 
 ## Phase B3 — Lists, whole exchange, baselines, turnover filter
 
@@ -98,3 +98,15 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
   - `src-tauri-shell/src/backtester/tests/job.rs`: added `entriesAfterSquareOff`, `unclosedDayTrades`, and `unclosedDayValue` to `the_answers_are_written_as_the_window_reads_them`.
   - `src/components/__tests__/BacktesterWindow.test.tsx`: updated mock symbol/complete fixtures and `RunSection` props with `timeFrame`, `squareOffText`, and B5 counters.
 - **Self-review checks:** No decision depends on knowing which stored bar is the day's last (12-cut test includes mid-day cuts); no price before a corporate action with `factor <> 1` is ever compared with one after it; `simulator.rs` was not modified.
+
+## Phase B6 — Saved runs
+
+- **Built:**
+  - `src-tauri-shell/src/database/storage_paths.rs`: added `backtests_runs_path(root)` -> `<database>/backtests/backtest_runs.sqlite` (outside `cache/`, created only on the first explicit Save command).
+  - `src-tauri-shell/src/backtester/saved_runs.rs`: SQLite persistence (`meta`, `runs`, `run_symbols`, `run_trades`) storing versioned JSON requests, symbol results, trades, and end events; strictly read-only inspection (`open_verified_read_only`) before any write open so damaged or newer-schema files are never emptied or altered byte-for-byte; `MAX_SAVED_TRADES = 200_000` (decision E9) with figures retaining all trades and `saved_trades_cut` flagged; single-transaction atomic save with rollback on mid-save error; refusal to save cancelled runs; read-only check of `market-data.sqlite3` latest price date (`database_has_newer_prices`) on open; `verify_database_path` guard on every command; list, open, rename, delete, and paged symbol/trade reads.
+  - `admission.rs`, `job.rs`, `contract.rs`, `ipc.rs`, `mod.rs`, `main.rs`: stored `request` and `complete` on `KeptRun`; registered 7 Tauri commands (`save_backtest_run`, `list_saved_backtest_runs`, `open_saved_backtest_run`, `rename_saved_backtest_run`, `delete_saved_backtest_run`, `page_saved_backtest_symbols`, `page_saved_backtest_trades`).
+  - Frontend: `backtesterContract.ts`, `backtesterBridge.ts`, `strategyRequest.ts` (`strategyFromRequest` to load a saved run's strategy into the form as unsaved, warning cleanly when a compiled formula AST cannot be turned back into original text), `backtestRun.ts` (`SavedRunMeta`, `openSavedRun`, saved-run symbol/trade paging, live runs still discarded on window close), `backtestActions.ts` (chart marks for opened saved runs), `BacktesterResults.tsx` ("Save run" bar on ended non-cancelled live runs; `"Saved on …, prices up to …"` banner, newer-prices notice, and `"Load its strategy"` button on opened saved runs), and `BacktesterWindow.tsx` (`SavedRunsSection` with Open, inline Rename, and confirm-gated Delete).
+- **Tests changed to match B6 behaviour:**
+  - `src-tauri-shell/src/backtester/tests/job.rs`: in `the_answer_does_not_depend_on_the_number_of_workers`, zeroed `kept.complete.workers_used` and `kept.complete.duration_ms` alongside `complete` because `KeptRun` now retains `complete` for Phase B6 saving.
+  - `src/platform/__tests__/backtesterBridge.test.ts`: added all 10 B6 Rust↔TS contract pairs to the parity check.
+- **Self-review checks:** Verified no code path deletes saved runs without explicit user Delete + confirmation dialog; `market-data.sqlite3` is opened strictly read-only (`open_read_only_connection_for_folder`) and verified byte-for-byte unchanged in tests.

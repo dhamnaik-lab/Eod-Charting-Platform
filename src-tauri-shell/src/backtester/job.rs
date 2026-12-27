@@ -10,9 +10,9 @@ use super::admission::AdmittedRequest;
 use super::baseline::{compute_baselines, SymbolCloses, TradeWindow};
 use super::contract::{
     codes, BacktestCompleteEventV1, BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1,
-    SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
-    SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1, TradePageV1,
-    TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
+    BacktestRequestV1, SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1,
+    SymbolPageV1, SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1,
+    TradePageV1, TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
     BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
@@ -107,32 +107,34 @@ impl Announcer<'_> {
 // --- The memory of the last run ------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
-struct KeptSymbol {
-    target: TargetV1,
-    built_bars: bool,
-    trades: Vec<TradeV1>,
+pub(super) struct KeptSymbol {
+    pub(super) target: TargetV1,
+    pub(super) built_bars: bool,
+    pub(super) trades: Vec<TradeV1>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct KeptSymbolResult {
+pub(super) struct KeptSymbolResult {
     /// Position of the symbol in the run's target list.
-    index: usize,
-    calculated: bool,
-    result: SymbolResultV1,
+    pub(super) index: usize,
+    pub(super) calculated: bool,
+    pub(super) result: SymbolResultV1,
 }
 
 /// The symbol results and trades of a run, in the order of its list and then of time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptRun {
-    run_id: String,
-    database_identity: String,
-    price_label: &'static str,
-    include_dividends: bool,
-    is_intraday: bool,
-    symbol_results: Vec<KeptSymbolResult>,
-    symbols: Vec<KeptSymbol>,
-    trades_cut: bool,
-    cancelled: bool,
+    pub(super) run_id: String,
+    pub(super) database_identity: String,
+    pub(super) price_label: &'static str,
+    pub(super) include_dividends: bool,
+    pub(super) is_intraday: bool,
+    pub(super) request: BacktestRequestV1,
+    pub(super) complete: BacktestCompleteEventV1,
+    pub(super) symbol_results: Vec<KeptSymbolResult>,
+    pub(super) symbols: Vec<KeptSymbol>,
+    pub(super) trades_cut: bool,
+    pub(super) cancelled: bool,
 }
 
 impl KeptRun {
@@ -144,37 +146,16 @@ impl KeptRun {
     }
 
     pub fn page_symbols(&self, request: &SymbolPageRequestV1) -> SymbolPageV1 {
-        let filter = request.filter.unwrap_or_default();
-        let sort_by = request.sort_by.unwrap_or_default();
-        let direction = request.direction.unwrap_or_default();
-        let mut matched: Vec<&KeptSymbolResult> = self
-            .symbol_results
-            .iter()
-            .filter(|entry| match filter {
-                SymbolFilterV1::All => true,
-                SymbolFilterV1::Tested => entry.result.status == SymbolStatusV1::Tested,
-                SymbolFilterV1::NotTested => entry.result.status != SymbolStatusV1::Tested,
-                SymbolFilterV1::BuiltBars => entry.result.built_bars,
-                SymbolFilterV1::Cut => entry.result.cut,
-                SymbolFilterV1::Calculated => entry.calculated,
-            })
-            .collect();
-        matched.sort_by(|left, right| compare_symbol_results(left, right, sort_by, direction));
-        let total = matched.len();
-        let limit = request.limit.clamp(1, MAX_SYMBOL_PAGE_SIZE);
-        let symbols = matched
-            .into_iter()
-            .skip(request.offset)
-            .take(limit)
-            .map(|entry| entry.result.clone())
-            .collect();
-        SymbolPageV1 {
-            run_id: self.run_id.clone(),
-            total,
-            offset: request.offset,
-            symbols,
-            cancelled: self.cancelled,
-        }
+        filter_and_page_symbols(
+            &self.run_id,
+            &self.symbol_results,
+            request.filter.unwrap_or_default(),
+            request.sort_by.unwrap_or_default(),
+            request.direction.unwrap_or_default(),
+            request.offset,
+            request.limit,
+            self.cancelled,
+        )
     }
 
     fn page(&self, request: &TradePageRequestV1) -> TradePageV1 {
@@ -318,6 +299,74 @@ impl BacktestState {
             }
             Ok(kept.page(request))
         })
+    }
+
+    /// Clones the kept run for saving to disk without holding the state mutex across I/O.
+    pub fn snapshot_kept(
+        &self,
+        run_id: &str,
+        active_database: &str,
+    ) -> Result<KeptRun, BacktestErrorV1> {
+        self.with(|memory| {
+            let kept = memory
+                .last
+                .as_ref()
+                .filter(|run| run.run_id == run_id)
+                .ok_or_else(|| {
+                    error(
+                        codes::RUN_NOT_FOUND,
+                        "The results of this run are not kept. Run the backtest again.",
+                    )
+                })?;
+            if active_database != kept.database_identity {
+                memory.last = None;
+                return Err(error(
+                    codes::DATABASE_CHANGED,
+                    "The active database has changed. Run the backtest again.",
+                ));
+            }
+            Ok(kept.clone())
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn filter_and_page_symbols(
+    run_id: &str,
+    symbol_results: &[KeptSymbolResult],
+    filter: SymbolFilterV1,
+    sort_by: SymbolSortByV1,
+    direction: SortDirectionV1,
+    offset: usize,
+    limit: usize,
+    cancelled: bool,
+) -> SymbolPageV1 {
+    let mut matched: Vec<&KeptSymbolResult> = symbol_results
+        .iter()
+        .filter(|entry| match filter {
+            SymbolFilterV1::All => true,
+            SymbolFilterV1::Tested => entry.result.status == SymbolStatusV1::Tested,
+            SymbolFilterV1::NotTested => entry.result.status != SymbolStatusV1::Tested,
+            SymbolFilterV1::BuiltBars => entry.result.built_bars,
+            SymbolFilterV1::Cut => entry.result.cut,
+            SymbolFilterV1::Calculated => entry.calculated,
+        })
+        .collect();
+    matched.sort_by(|left, right| compare_symbol_results(left, right, sort_by, direction));
+    let total = matched.len();
+    let limit = limit.clamp(1, MAX_SYMBOL_PAGE_SIZE);
+    let symbols = matched
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .map(|entry| entry.result.clone())
+        .collect();
+    SymbolPageV1 {
+        run_id: run_id.to_string(),
+        total,
+        offset,
+        symbols,
+        cancelled,
     }
 }
 
@@ -759,6 +808,8 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         price_label,
         include_dividends: request.include_dividends,
         is_intraday,
+        request: request.original_request.clone(),
+        complete: complete.clone(),
         symbol_results: collector.symbol_results,
         symbols: collector.kept,
         trades_cut,

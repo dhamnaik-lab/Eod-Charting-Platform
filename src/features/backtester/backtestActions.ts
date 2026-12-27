@@ -36,7 +36,11 @@ export async function showRunOnChart(shown: BacktestTarget): Promise<string> {
   const { run } = useBacktestRun.getState();
   if (!run) return '';
   try {
-    const trades = await readTradesOf(run.runId, shown);
+    const trades = await readTradesOf(
+      run.savedRun ? run.savedRun.id : run.runId,
+      shown,
+      run.savedRun ? { expectedDatabasePath: run.databasePath ?? '' } : undefined,
+    );
     if (useBacktestRun.getState().run?.runId !== run.runId) return '';
     const timeFrame = run.request.timeFrame;
     useUiStore.getState().setBacktestChartOverlay({

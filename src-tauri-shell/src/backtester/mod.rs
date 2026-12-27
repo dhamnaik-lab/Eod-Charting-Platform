@@ -26,6 +26,7 @@ pub mod intraday;
 pub mod ipc;
 pub mod job;
 pub mod run;
+pub mod saved_runs;
 pub mod simulator;
 
 #[cfg(test)]

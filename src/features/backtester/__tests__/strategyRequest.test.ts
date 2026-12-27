@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
 import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
 import { inPlainWords } from '@/features/backtester/formatBacktest';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
@@ -119,6 +119,41 @@ describe('the request of a strategy', () => {
     expect(refused.refusals.map((r) => r.field)).toEqual(
       expect.arrayContaining(['squareOffMinute', 'universe.exchange', 'entry.id', 'rules.includeDividends', 'filters.minAverageTurnover']),
     );
+  });
+
+  it('reconstructs an unsaved strategy from a saved run request and warns on formula expressions (phase B6)', () => {
+    const req = buildBacktestRequest(
+      strategy({
+        entry: { kind: 'pattern', id: 'chart_double_bottom' },
+        exit: { kind: 'signalRule', ruleId: 'own:r1', rule },
+        stopLossPct: 4,
+        targetPct: 12,
+        maxHoldingBars: 20,
+        includeDividends: true,
+      }),
+      run,
+    ).request!;
+    const fromPattern = strategyFromRequest(req, 'fresh-1', 'Saved pattern run');
+    expect(fromPattern.warnings).toEqual([]);
+    expect(fromPattern.strategy).toMatchObject({
+      id: 'fresh-1',
+      name: 'Saved pattern run',
+      entry: { kind: 'pattern', id: 'chart_double_bottom' },
+      exit: { kind: 'signalRule', ruleId: 'own:r1', rule },
+      stopLossPct: 4,
+      targetPct: 12,
+      maxHoldingBars: 20,
+      includeDividends: true,
+    });
+
+    const formulaReq = buildBacktestRequest(
+      strategy({ entry: { kind: 'formula', formula: 'BUY = close > sma(close, 20)', condition: 'BUY' } }),
+      run,
+    ).request!;
+    const fromFormula = strategyFromRequest(formulaReq, 'fresh-2', 'Saved formula run');
+    expect(fromFormula.warnings).toHaveLength(1);
+    expect(fromFormula.warnings[0]).toContain('entry formula');
+    expect(fromFormula.strategy.entry).toEqual({ kind: 'formula', formula: '', condition: '' });
   });
 
   it('reads the numbers people type', () => {

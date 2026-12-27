@@ -6,24 +6,36 @@ import { useActionConfirmation } from '@/components/common/useActionConfirmation
 import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { isResultOf, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
 import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch } from '@/features/backtester/backtestRun';
-import { countText, inPlainWords, minuteText, parseMinuteInput } from '@/features/backtester/formatBacktest';
+import { countText, dateText, inPlainWords, minuteText, moneyText, parseMinuteInput } from '@/features/backtester/formatBacktest';
 import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
 import {
   defaultSeriesForExchange,
   defaultSquareOffMinuteForExchange,
+  describeScope,
   INTRADAY_TIMEFRAMES,
   parseSeriesInput,
   resolveWatchlistTargets,
   type BacktestScope,
 } from '@/features/backtester/runScope';
 import { BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
+import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestStrategy, type StrategySource } from '@/features/backtester/strategyRequest';
 import { deleteStrategy, readStrategies, saveStrategy } from '@/features/backtester/strategyStore';
 import { tradeMarks } from '@/features/backtester/tradeMarks';
 import { ownIntradayRules, type OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 import { openChartIndicators } from '@/features/signals/signalIndicators';
 import { fetchWatchlists } from '@/features/watchlists/watchlistService';
-import { toBacktestError, type BacktestRefusal, type BacktestTarget, type Watchlist } from '@/platform';
+import {
+  deleteSavedBacktestRun,
+  listSavedBacktestRuns,
+  openSavedBacktestRun,
+  renameSavedBacktestRun,
+  saveBacktestRun,
+  toBacktestError,
+  type BacktestRefusal,
+  type BacktestTarget,
+  type SavedBacktestRunSummary,
+  type Watchlist,
+} from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -40,12 +52,19 @@ export function BacktesterWindow() {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const databasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
-  const { run, error, start, cancel, discard, loadMoreSymbols, setSymbolQuery, loadMoreTrades } = useBacktestRun();
+  const { run, error, start, openSavedRun, cancel, discard, loadMoreSymbols, setSymbolQuery, loadMoreTrades } = useBacktestRun();
   const { confirm, dialog } = useActionConfirmation();
 
   const [strategy, setStrategy] = useState(() => newStrategy(crypto.randomUUID()));
   const [strategies, setStrategies] = useState<BacktestStrategy[]>([]);
   const [strategyMessage, setStrategyMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
+  const [savedRuns, setSavedRuns] = useState<SavedBacktestRunSummary[]>([]);
+  const [savedRunsLoading, setSavedRunsLoading] = useState(false);
+  const [savedRunsError, setSavedRunsError] = useState('');
+  const [saveRunName, setSaveRunName] = useState('');
+  const [savingRun, setSavingRun] = useState(false);
+  const [saveRunMessage, setSaveRunMessage] = useState<{ text: string; failed: boolean }>({ text: '', failed: false });
+  const [turnoverFieldVersion, setTurnoverFieldVersion] = useState(0);
   const [dates, setDates] = useState({ fromDate: '', toDate: '' });
   const [scopeKind, setScopeKind] = useState<BacktestScope['kind']>('chart');
   const [watchlists, setWatchlists] = useState<Watchlist[]>([]);
@@ -103,6 +122,54 @@ export function BacktesterWindow() {
     });
     return () => { open = false; };
   }, [databasePath]);
+
+  const refreshSavedRuns = useCallback(async (dbPath: string | null) => {
+    if (!dbPath) {
+      setSavedRuns([]);
+      setSavedRunsError('');
+      return;
+    }
+    setSavedRunsLoading(true);
+    setSavedRunsError('');
+    try {
+      const items = await listSavedBacktestRuns({ expectedDatabasePath: dbPath });
+      setSavedRuns(items);
+    } catch (reason) {
+      setSavedRuns([]);
+      setSavedRunsError(toBacktestError(reason).message);
+    } finally {
+      setSavedRunsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!databasePath) {
+      setSavedRuns([]);
+      setSavedRunsError('');
+      setSavedRunsLoading(false);
+      return () => { active = false; };
+    }
+    setSavedRunsLoading(true);
+    setSavedRunsError('');
+    listSavedBacktestRuns({ expectedDatabasePath: databasePath })
+      .then((items) => { if (active) setSavedRuns(items); })
+      .catch((reason: unknown) => {
+        if (active) {
+          setSavedRuns([]);
+          setSavedRunsError(toBacktestError(reason).message);
+        }
+      })
+      .finally(() => { if (active) setSavedRunsLoading(false); });
+    return () => { active = false; };
+  }, [databasePath]);
+
+  useEffect(() => {
+    if (run && !run.savedRun && run.phase === 'ended' && run.complete && !run.complete.cancelled) {
+      setSaveRunName(run.strategyName || describeScope(run.scope));
+      setSaveRunMessage({ text: '', failed: false });
+    }
+  }, [run?.runId, run?.phase]);
 
   const activeTab = chartTabs.find((tab) => tab.id === activeChartTabId) ?? null;
   const target = activeTab?.instrument ?? null;
@@ -254,6 +321,95 @@ export function BacktesterWindow() {
     if (await change(deleteStrategy(saved.id), 'Strategy deleted.')) setStrategy(newStrategy(crypto.randomUUID()));
   };
 
+  // --- The saved runs (Phase B6) -----------------------------------------------------------
+
+  const handleSaveRun = useCallback(async () => {
+    if (!run || !run.complete || run.complete.cancelled || run.savedRun || !databasePath || savingRun) return;
+    const trimmed = saveRunName.trim();
+    if (!trimmed) return;
+    setSavingRun(true);
+    setSaveRunMessage({ text: '', failed: false });
+    try {
+      await saveBacktestRun({
+        expectedDatabasePath: databasePath,
+        runId: run.runId,
+        name: trimmed,
+        scopeText: describeScope(run.scope),
+      });
+      setSaveRunMessage({ text: 'Run saved.', failed: false });
+      await refreshSavedRuns(databasePath);
+    } catch (reason) {
+      setSaveRunMessage({ text: toBacktestError(reason).message, failed: true });
+    } finally {
+      setSavingRun(false);
+    }
+  }, [run, databasePath, savingRun, saveRunName, refreshSavedRuns]);
+
+  const handleOpenSavedRun = useCallback(async (savedRunId: string) => {
+    if (!databasePath || running) return;
+    setChartError('');
+    setSavedRunsError('');
+    try {
+      const opened = await openSavedBacktestRun({ expectedDatabasePath: databasePath, savedRunId });
+      openSavedRun(opened, databasePath);
+    } catch (reason) {
+      setSavedRunsError(toBacktestError(reason).message);
+    }
+  }, [databasePath, running, openSavedRun]);
+
+  const handleRenameSavedRun = useCallback(async (savedRunId: string, nextName: string) => {
+    if (!databasePath) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    setSavedRunsError('');
+    try {
+      await renameSavedBacktestRun({ expectedDatabasePath: databasePath, savedRunId, name: trimmed });
+      await refreshSavedRuns(databasePath);
+      if (run?.savedRun?.id === savedRunId) {
+        const opened = await openSavedBacktestRun({ expectedDatabasePath: databasePath, savedRunId });
+        openSavedRun(opened, databasePath);
+      }
+    } catch (reason) {
+      setSavedRunsError(toBacktestError(reason).message);
+    }
+  }, [databasePath, refreshSavedRuns, run?.savedRun?.id, openSavedRun]);
+
+  const handleDeleteSavedRun = useCallback(async (summary: SavedBacktestRunSummary) => {
+    if (!databasePath) return;
+    if (!(await confirm(`Delete the saved run "${summary.name}"?`))) return;
+    setSavedRunsError('');
+    try {
+      await deleteSavedBacktestRun({ expectedDatabasePath: databasePath, savedRunId: summary.id });
+      if (run?.savedRun?.id === summary.id) discard();
+      await refreshSavedRuns(databasePath);
+    } catch (reason) {
+      setSavedRunsError(toBacktestError(reason).message);
+    }
+  }, [databasePath, confirm, run?.savedRun?.id, discard, refreshSavedRuns]);
+
+  const handleLoadSavedStrategy = async () => {
+    if (!run?.savedRun) return;
+    if (!(await mayLeave())) return;
+    const { strategy: loaded, warnings } = strategyFromRequest(
+      run.request,
+      crypto.randomUUID(),
+      run.savedRun.name,
+    );
+    setStrategy(loaded);
+    setDates({
+      fromDate: run.request.fromDate !== undefined ? dateText(run.request.fromDate) : '',
+      toDate: run.request.toDate !== undefined ? dateText(run.request.toDate) : '',
+    });
+    setTimeFrame(run.request.timeFrame ?? 'D');
+    setSquareOffText(minuteText(run.request.squareOffMinute ?? null));
+    setMinAverageTurnover(run.request.filters?.minAverageTurnover ?? null);
+    setTurnoverFieldVersion((value) => value + 1);
+    setStrategyMessage({
+      text: warnings.length > 0 ? warnings.join(' ') : 'Loaded strategy from saved run (not saved yet).',
+      failed: false,
+    });
+  };
+
   return (
     <FloatingWindow id={WINDOW_ID} onClose={() => void close()}>
       <div style={shellStyle}>
@@ -271,6 +427,16 @@ export function BacktesterWindow() {
               onSave={() => void save()}
               onDelete={() => void remove()}
             />
+            <SavedRunsSection
+              runs={savedRuns}
+              activeSavedRunId={run?.savedRun?.id ?? null}
+              errorText={savedRunsError}
+              loading={savedRunsLoading}
+              disabled={running || !databasePath}
+              onOpen={(id) => void handleOpenSavedRun(id)}
+              onRename={handleRenameSavedRun}
+              onDelete={(summary) => void handleDeleteSavedRun(summary)}
+            />
           </div>
           <RunSection
             scope={scope}
@@ -283,6 +449,7 @@ export function BacktesterWindow() {
             seriesText={seriesText}
             includeInactive={includeInactive}
             minAverageTurnover={minAverageTurnover}
+            turnoverFieldVersion={turnoverFieldVersion}
             timeFrame={timeFrame}
             squareOffText={squareOffText}
             dates={dates}
@@ -307,7 +474,7 @@ export function BacktesterWindow() {
         <BacktesterResults
           run={run}
           errorText={errorText}
-          strategyChanged={run !== null && !isResultOf(run, strategy, {
+          strategyChanged={run !== null && !run.savedRun && !isResultOf(run, strategy, {
             scope,
             ...dates,
             minAverageTurnover,
@@ -321,6 +488,12 @@ export function BacktesterWindow() {
           onLoadMoreSymbols={() => void loadMoreSymbols()}
           onSymbolQuery={changeSymbolQuery}
           onLoadMore={loadMoreTrades}
+          saveRunName={saveRunName}
+          savingRun={savingRun}
+          saveRunMessage={saveRunMessage}
+          onSaveRunName={setSaveRunName}
+          onSaveRun={() => void handleSaveRun()}
+          onLoadSavedStrategy={() => void handleLoadSavedStrategy()}
         />
       </div>
       {dialog}
@@ -525,6 +698,84 @@ function FormulaFields({ title, source, onChange }: {
   );
 }
 
+// --- Saved runs ------------------------------------------------------------------------------
+
+interface SavedRunsSectionProps {
+  runs: readonly SavedBacktestRunSummary[];
+  activeSavedRunId: string | null;
+  errorText: string;
+  loading: boolean;
+  disabled: boolean;
+  onOpen: (id: string) => void;
+  onRename: (id: string, name: string) => Promise<void>;
+  onDelete: (summary: SavedBacktestRunSummary) => void;
+}
+
+export function SavedRunsSection({
+  runs, activeSavedRunId, errorText, loading, disabled, onOpen, onRename, onDelete,
+}: SavedRunsSectionProps) {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const startRename = (summary: SavedBacktestRunSummary) => {
+    setRenamingId(summary.id);
+    setRenameText(summary.name);
+  };
+  const submitRename = async () => {
+    if (!renamingId || !renameText.trim()) return;
+    const id = renamingId;
+    const next = renameText.trim();
+    setRenamingId(null);
+    await onRename(id, next);
+  };
+  return (
+    <section style={sectionStyle} aria-label="Saved runs">
+      <h3 style={headingStyle}>Saved runs</h3>
+      {errorText ? <div role="alert" style={refusalStyle} data-testid="backtest-saved-runs-error">{errorText}</div> : null}
+      {loading && runs.length === 0 ? <div style={hintStyle}>Loading saved runs...</div> : null}
+      {!loading && !errorText && runs.length === 0 ? <div style={hintStyle}>No saved runs in this database.</div> : null}
+      {runs.length > 0 ? (
+        <div style={savedRunsListStyle}>
+          {runs.map((item) => {
+            const isRenaming = renamingId === item.id;
+            const isActive = activeSavedRunId === item.id;
+            return (
+              <div key={item.id} style={savedRunItemStyle}>
+                {isRenaming ? (
+                  <div style={buttonRowStyle}>
+                    <input
+                      style={{ ...inputStyle, flex: 1 }}
+                      aria-label="New name for saved run"
+                      value={renameText}
+                      onChange={(event) => setRenameText(event.target.value)}
+                    />
+                    <button type="button" style={smallSavedButtonStyle} disabled={!renameText.trim()} onClick={() => void submitRename()}>Save</button>
+                    <button type="button" style={smallSavedButtonStyle} onClick={() => setRenamingId(null)}>Cancel</button>
+                  </div>
+                ) : (
+                  <>
+                    <div style={savedRunTitleRowStyle}>
+                      <strong style={{ fontSize: 12, fontWeight: isActive ? 700 : 600 }}>{item.name}</strong>
+                      <span style={hintStyle}>{item.savedAtUtc.slice(0, 10)}</span>
+                    </div>
+                    <div style={hintStyle}>
+                      {`${item.scopeText} · ${item.timeFrame ?? 'D'} · ${countText(item.closedTrades)} closed · ${moneyText(item.totalProfit)}`}
+                    </div>
+                    <div style={buttonRowStyle}>
+                      <button type="button" style={smallSavedButtonStyle} disabled={disabled} onClick={() => onOpen(item.id)}>Open</button>
+                      <button type="button" style={smallSavedButtonStyle} disabled={disabled} onClick={() => startRename(item)}>Rename</button>
+                      <button type="button" style={smallSavedButtonStyle} disabled={disabled} onClick={() => onDelete(item)}>Delete</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 // --- Run -------------------------------------------------------------------------------------
 
 interface RunSectionProps {
@@ -538,6 +789,7 @@ interface RunSectionProps {
   seriesText: string;
   includeInactive: boolean;
   minAverageTurnover: number | null;
+  turnoverFieldVersion?: number;
   timeFrame: string;
   squareOffText: string;
   dates: { fromDate: string; toDate: string };
@@ -564,7 +816,7 @@ const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'fi
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
-  minAverageTurnover, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
+  minAverageTurnover, turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
   onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover, onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
@@ -659,6 +911,7 @@ export function RunSection({
         </>
       ) : null}
       <NumberField
+        key={`turnover-${turnoverFieldVersion}`}
         label="Min 20-bar average turnover, ₹ (about)"
         value={minAverageTurnover}
         field="filters.minAverageTurnover"
@@ -759,4 +1012,8 @@ const buttonRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap',
 const watchlistBoxStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 110, overflowY: 'auto', padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
 const checkboxRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' };
 const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };
+const smallSavedButtonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '2px 7px', fontSize: 11, cursor: 'pointer' };
+const savedRunsListStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' };
+const savedRunItemStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
+const savedRunTitleRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 };
 const primaryButtonStyle: React.CSSProperties = { ...buttonStyle, border: '1px solid var(--accent)', fontWeight: 700 };

@@ -10,8 +10,10 @@ use super::admission::{
 };
 use super::contract::{
     codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
-    RefusalV1, SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1,
-    CONTRACT_VERSION,
+    DeleteSavedBacktestRunInputV1, OpenSavedBacktestRunInputV1, OpenedSavedBacktestRunV1,
+    RefusalV1, RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1, SavedBacktestRunSummaryV1,
+    SavedRunDeletedV1, SavedRunsDatabaseInputV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1,
+    SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
 use super::intraday::{DatabaseIntradayBacktestSource, MAX_INTRADAY_BARS};
@@ -20,6 +22,11 @@ use super::job::{
     MAX_PAGE_SIZE, MAX_SYMBOL_PAGE_SIZE,
 };
 use super::run::{BacktestSource, DatabaseBacktestSource, MAX_FULL_HISTORY_BARS};
+use super::saved_runs::{
+    delete_saved_run_in_folder, list_saved_runs_in_folder, open_saved_run_in_folder,
+    page_saved_symbols_in_folder, page_saved_trades_in_folder, rename_saved_run_in_folder,
+    save_run_to_folder, verify_database_path,
+};
 use crate::database::database_use::acquire_use;
 use crate::database::{
     read_native_scan_selection, resolve_backtest_universe_with_inactive, NativeScanSelection,
@@ -432,6 +439,150 @@ pub async fn page_backtest_trades(
         error(
             codes::FAILED,
             format!("The trades cannot be read: {reason}"),
+        )
+    })?
+}
+
+fn guarded_selection(
+    app: &AppHandle,
+    expected_database_path: &str,
+) -> Result<NativeScanSelection, BacktestErrorV1> {
+    let active = active_selection(app)?;
+    verify_database_path(&active.folder, expected_database_path)?;
+    Ok(active)
+}
+
+#[tauri::command]
+pub async fn save_backtest_run(
+    app: AppHandle,
+    input: SaveBacktestRunInputV1,
+) -> Result<SavedBacktestRunSummaryV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        let kept = app
+            .state::<BacktestState>()
+            .snapshot_kept(&input.run_id, &active.database_identity)?;
+        save_run_to_folder(
+            &active.folder,
+            &kept,
+            &input.name,
+            input.note.as_deref(),
+            &input.scope_text,
+        )
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The run could not be saved: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn list_saved_backtest_runs(
+    app: AppHandle,
+    input: SavedRunsDatabaseInputV1,
+) -> Result<Vec<SavedBacktestRunSummaryV1>, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        list_saved_runs_in_folder(&active.folder)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("Saved runs could not be listed: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn open_saved_backtest_run(
+    app: AppHandle,
+    input: OpenSavedBacktestRunInputV1,
+) -> Result<OpenedSavedBacktestRunV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        open_saved_run_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be opened: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn rename_saved_backtest_run(
+    app: AppHandle,
+    input: RenameSavedBacktestRunInputV1,
+) -> Result<SavedBacktestRunSummaryV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        rename_saved_run_in_folder(&active.folder, &input.saved_run_id, &input.name)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be renamed: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn delete_saved_backtest_run(
+    app: AppHandle,
+    input: DeleteSavedBacktestRunInputV1,
+) -> Result<SavedRunDeletedV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        delete_saved_run_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run could not be deleted: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn page_saved_backtest_symbols(
+    app: AppHandle,
+    request: SavedSymbolPageRequestV1,
+) -> Result<SymbolPageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &request.expected_database_path)?;
+        page_saved_symbols_in_folder(&active.folder, &request)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run symbols could not be read: {reason}"),
+        )
+    })?
+}
+
+#[tauri::command]
+pub async fn page_saved_backtest_trades(
+    app: AppHandle,
+    request: SavedTradePageRequestV1,
+) -> Result<TradePageV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &request.expected_database_path)?;
+        page_saved_trades_in_folder(&active.folder, &request)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run trades could not be read: {reason}"),
         )
     })?
 }

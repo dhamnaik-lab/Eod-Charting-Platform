@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BacktesterResults } from '@/components/BacktesterResults';
-import { RunSection, StrategySection } from '@/components/BacktesterWindow';
+import { RunSection, SavedRunsSection, StrategySection } from '@/components/BacktesterWindow';
 import type { BacktestRun } from '@/features/backtester/backtestRun';
 import { dateText, moneyText, percentText } from '@/features/backtester/formatBacktest';
 import {
@@ -218,6 +218,92 @@ describe('the results', () => {
     expect(results({ run: null, errorText: 'The Scanner is running a scan.' })).toContain('|The Scanner is running a scan.|');
   });
 
+  it('shows Save run bar for ended non-cancelled live runs, and Saved on banner + newer prices notice + Load its strategy for saved runs (phase B6)', () => {
+    const liveHtml = results({
+      saveRunName: 'My saved run',
+      onSaveRunName: nothing,
+      onSaveRun: nothing,
+      onLoadSavedStrategy: nothing,
+    });
+    expect(liveHtml).toContain('|Save run|');
+    expect(liveHtml).not.toContain('Saved on ');
+
+    const cancelledHtml = results({
+      run: run({}, { cancelled: true }),
+      saveRunName: 'My saved run',
+      onSaveRunName: nothing,
+      onSaveRun: nothing,
+    });
+    expect(cancelledHtml).not.toContain('|Save run|');
+
+    const savedHtml = results({
+      run: run({
+        savedRun: {
+          id: 'saved-1',
+          name: 'EMA cross',
+          savedAtUtc: '2026-12-27T05:00:00Z',
+          scopeText: 'NSE:TCS',
+          lastPriceDate: 20260112,
+          databaseHasNewerPrices: true,
+          databaseLatestPriceDate: 20260201,
+        },
+      }),
+      onSaveRun: nothing,
+      onLoadSavedStrategy: nothing,
+    });
+    expect(savedHtml).toContain('Saved on 2026-12-27, prices up to 2026-01-12.');
+    expect(savedHtml).toContain('This database now holds newer prices (up to 2026-02-01). Run the backtest again to include them.');
+    expect(savedHtml).toContain('|Load its strategy|');
+    expect(savedHtml).not.toContain('|Save run|');
+  });
+
+  it('lists saved runs with Open, Rename, Delete and shows errors for damaged or newer files (phase B6)', () => {
+    const listHtml = text(renderToStaticMarkup(
+      <SavedRunsSection
+        runs={[{
+          id: 'sr-1',
+          name: 'Weekly NSE study',
+          note: '',
+          savedAtUtc: '2026-12-27T04:15:00Z',
+          scopeText: 'NSE (EQ)',
+          engineVersion: 1,
+          lastPriceDate: 20261224,
+          priceLabel: label,
+          tradeCount: 150,
+          savedTradesCount: 150,
+          savedTradesCut: false,
+          closedTrades: 148,
+          totalProfit: 45_000,
+        }]}
+        activeSavedRunId="sr-1"
+        errorText=""
+        loading={false}
+        disabled={false}
+        onOpen={nothing}
+        onRename={async () => undefined}
+        onDelete={nothing}
+      />,
+    ));
+    expect(listHtml).toContain('Weekly NSE study');
+    expect(listHtml).toContain('2026-12-27');
+    expect(listHtml).toContain('NSE (EQ) · D · 148 closed · ₹45,000.00');
+    expect(listHtml).toContain('|Open|Rename|Delete|');
+
+    const errorHtml = text(renderToStaticMarkup(
+      <SavedRunsSection
+        runs={[]}
+        activeSavedRunId={null}
+        errorText="The saved backtest runs file is damaged and was left untouched."
+        loading={false}
+        disabled={false}
+        onOpen={nothing}
+        onRename={async () => undefined}
+        onDelete={nothing}
+      />,
+    ));
+    expect(errorHtml).toContain('The saved backtest runs file is damaged and was left untouched.');
+  });
+
   it('write numbers as text without changing them', () => {
     expect([moneyText(-0.001), moneyText(null), percentText(-0.004), percentText(1234.567), dateText(20260112), dateText(null)])
       .toEqual(['₹0.00', '–', '0.00%', '1,234.57%', '2026-01-12', '–']);
@@ -381,6 +467,7 @@ describe('the wiring of the window', () => {
     expect(source).toContain('void start({ ...built.request, runId: crypto.randomUUID() }, databasePath, strategy.name.trim(), scope);');
     expect(source).toContain('cancelling={running && run.cancelRequested}');
     expect(source).toContain('void showRunOnChart(shown).then(setChartError);');
+    expect(source).toContain('if (!(await confirm(`Delete the saved run "${summary.name}"?`))) return;');
   });
 
   it('keeps the results of the last scan when a backtest keeps a scan out', () => {

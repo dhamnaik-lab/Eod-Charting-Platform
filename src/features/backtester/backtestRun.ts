@@ -9,6 +9,8 @@ import {
   cancelBacktest,
   pageBacktestSymbols,
   pageBacktestTrades,
+  pageSavedBacktestSymbols,
+  pageSavedBacktestTrades,
   startBacktest,
   subscribeToBacktest,
   toBacktestError,
@@ -22,6 +24,7 @@ import {
   type BacktestTarget,
   type BacktestTradePage,
   type BacktestTradeRow,
+  type OpenedSavedBacktestRun,
 } from '@/platform';
 import type { ScanDatabaseStore } from '@/features/scanner/scanDatabaseGuard';
 import { useUiStore } from '@/store/uiStore';
@@ -37,14 +40,26 @@ export interface SymbolQueryPatch {
   direction?: BacktestSortDirection;
 }
 
+export interface SavedRunMeta {
+  id: string;
+  name: string;
+  savedAtUtc: string;
+  scopeText: string;
+  lastPriceDate: number | null;
+  databaseHasNewerPrices: boolean;
+  databaseLatestPriceDate?: number;
+}
+
 export interface BacktestRun {
   runId: string;
-  /** The database that was active when the run was started. */
+  /** The database that was active when the run was started or opened. */
   databasePath: string | null;
   scope: BacktestScope;
   /** What was run, so that the result can say what it is the result of. */
   request: BacktestRequest;
   strategyName: string;
+  /** Present when viewing a saved run opened from `backtest_runs.sqlite` (Phase B6). */
+  savedRun?: SavedRunMeta;
   phase: 'running' | 'ended';
   cancelRequested: boolean;
   progress: { completed: number; total: number } | null;
@@ -68,12 +83,34 @@ interface BacktestRunStore {
   /** Why the last start or run ended without a result. */
   error: BacktestError | null;
   start: (request: BacktestRequest, databasePath: string | null, strategyName: string, scope: BacktestScope) => Promise<void>;
+  openSavedRun: (opened: OpenedSavedBacktestRun, databasePath: string | null) => void;
   cancel: () => void;
   /** Lets go of the run, in the engine too. The window calls it when it closes. */
   discard: (reason?: string) => void;
   loadMoreSymbols: () => Promise<void>;
   setSymbolQuery: (patch: SymbolQueryPatch) => Promise<void>;
   loadMoreTrades: () => Promise<void>;
+}
+
+function scopeFromRequest(request: BacktestRequest, scopeText: string): BacktestScope {
+  if (request.universe) {
+    return {
+      kind: 'exchange',
+      exchange: request.universe.exchange,
+      seriesIn: request.universe.seriesIn && request.universe.seriesIn.length > 0 ? request.universe.seriesIn : null,
+      includeInactive: request.universe.includeInactive === true,
+    };
+  }
+  const targets = request.targets ?? [];
+  if (targets.length === 1 && !scopeText.startsWith('watchlists')) {
+    return { kind: 'chart', target: targets[0]! };
+  }
+  return {
+    kind: 'watchlists',
+    watchlistIds: [],
+    watchlistNames: scopeText ? [scopeText.replace(/^watchlists \((.*)\)$/, '$1')] : [],
+    targets,
+  };
 }
 
 function ask(runId: string, discard: boolean): void {
@@ -152,6 +189,53 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
       }
     },
 
+    openSavedRun: (opened, databasePath) => {
+      const current = get().run;
+      if (current?.phase === 'running') return;
+      if (current && !current.savedRun) ask(current.runId, true);
+      stopListening();
+      symbolQueryEpoch += 1;
+      useUiStore.getState().setBacktestChartOverlay(null);
+      const { summary, request, complete, databaseHasNewerPrices, databaseLatestPriceDate } = opened;
+      set({
+        error: null,
+        run: {
+          runId: summary.id,
+          databasePath,
+          scope: scopeFromRequest(request, summary.scopeText),
+          request,
+          strategyName: summary.name,
+          savedRun: {
+            id: summary.id,
+            name: summary.name,
+            savedAtUtc: summary.savedAtUtc,
+            scopeText: summary.scopeText,
+            lastPriceDate: summary.lastPriceDate,
+            databaseHasNewerPrices,
+            databaseLatestPriceDate,
+          },
+          phase: 'ended',
+          cancelRequested: false,
+          progress: null,
+          notes: complete.notes,
+          symbols: [],
+          symbolTotal: 0,
+          symbolFilter: 'all',
+          symbolSortBy: 'listOrder',
+          symbolDirection: 'asc',
+          symbolsLoading: false,
+          symbolsError: '',
+          complete,
+          trades: [],
+          tradeTotal: complete.keptTrades,
+          tradesLoading: false,
+          tradesError: '',
+        },
+      });
+      void get().loadMoreSymbols();
+      if (complete.keptTrades > 0) void get().loadMoreTrades();
+    },
+
     cancel: () => {
       const { run } = get();
       if (run?.phase !== 'running') return;
@@ -167,25 +251,35 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
       useUiStore.getState().setBacktestChartOverlay(null);
       if (!run) return;
       stopListening();
-      ask(run.runId, true);
+      if (!run.savedRun) ask(run.runId, true);
     },
 
     loadMoreSymbols: async () => {
       const { run } = get();
       if (!run?.complete || run.symbolsLoading || (run.symbols.length > 0 && run.symbols.length >= run.symbolTotal)) return;
-      const { runId, symbolFilter, symbolSortBy, symbolDirection } = run;
+      const { runId, symbolFilter, symbolSortBy, symbolDirection, savedRun, databasePath } = run;
       const offset = run.symbols.length;
       const epoch = symbolQueryEpoch;
       change(runId, () => ({ symbolsLoading: true, symbolsError: '' }));
       try {
-        const page = await pageBacktestSymbols({
-          runId,
-          filter: symbolFilter,
-          sortBy: symbolSortBy,
-          direction: symbolDirection,
-          offset,
-          limit: SYMBOL_PAGE_SIZE,
-        });
+        const page = savedRun
+          ? await pageSavedBacktestSymbols({
+            expectedDatabasePath: databasePath ?? '',
+            savedRunId: savedRun.id,
+            filter: symbolFilter,
+            sortBy: symbolSortBy,
+            direction: symbolDirection,
+            offset,
+            limit: SYMBOL_PAGE_SIZE,
+          })
+          : await pageBacktestSymbols({
+            runId,
+            filter: symbolFilter,
+            sortBy: symbolSortBy,
+            direction: symbolDirection,
+            offset,
+            limit: SYMBOL_PAGE_SIZE,
+          });
         if (epoch !== symbolQueryEpoch) return;
         change(runId, ({ symbols }) => (symbols.length !== offset ? {} : {
           symbols: [...symbols, ...page.symbols],
@@ -218,11 +312,18 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
     loadMoreTrades: async () => {
       const { run } = get();
       if (!run?.complete || run.tradesLoading || (run.trades.length > 0 && run.trades.length >= run.tradeTotal)) return;
-      const { runId } = run;
+      const { runId, savedRun, databasePath } = run;
       change(runId, () => ({ tradesLoading: true, tradesError: '' }));
       try {
         const offset = run.trades.length;
-        const page = await pageBacktestTrades({ runId, offset, limit: TRADE_PAGE_SIZE });
+        const page = savedRun
+          ? await pageSavedBacktestTrades({
+            expectedDatabasePath: databasePath ?? '',
+            savedRunId: savedRun.id,
+            offset,
+            limit: TRADE_PAGE_SIZE,
+          })
+          : await pageBacktestTrades({ runId, offset, limit: TRADE_PAGE_SIZE });
         change(runId, ({ trades }) => (trades.length !== offset ? {} : { trades: [...trades, ...page.trades], tradeTotal: page.total, tradesLoading: false }));
       } catch (error) {
         change(runId, () => ({ tradesLoading: false, tradesError: toBacktestError(error).message }));
@@ -239,12 +340,24 @@ export function discardOnDatabaseChange(charts: ScanDatabaseStore): () => void {
   });
 }
 
-/** Every kept trade of one symbol of a run, page after page. */
-export async function readTradesOf(runId: string, target: BacktestTarget): Promise<BacktestTradeRow[]> {
+/** Every kept trade of one symbol of a live or saved run, page after page. */
+export async function readTradesOf(
+  runId: string,
+  target: BacktestTarget,
+  savedContext?: { expectedDatabasePath: string },
+): Promise<BacktestTradeRow[]> {
   const trades: BacktestTradeRow[] = [];
   let page: BacktestTradePage;
   do {
-    page = await pageBacktestTrades({ runId, target, offset: trades.length, limit: 1_000 });
+    page = savedContext
+      ? await pageSavedBacktestTrades({
+        expectedDatabasePath: savedContext.expectedDatabasePath,
+        savedRunId: runId,
+        target,
+        offset: trades.length,
+        limit: 1_000,
+      })
+      : await pageBacktestTrades({ runId, target, offset: trades.length, limit: 1_000 });
     trades.push(...page.trades);
   } while (page.trades.length > 0 && trades.length < page.total);
   return trades;

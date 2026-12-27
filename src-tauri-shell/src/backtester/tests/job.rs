@@ -220,7 +220,7 @@ fn the_answer_does_not_depend_on_the_number_of_workers() {
         let request = admitted(strategy);
         let run = |workers| {
             let mut done = Vec::new();
-            let (mut complete, kept) = run_symbols(
+            let (mut complete, mut kept) = run_symbols(
                 &source,
                 &request,
                 limits(workers),
@@ -234,6 +234,8 @@ fn the_answer_does_not_depend_on_the_number_of_workers() {
             // The two things that may differ.
             complete.workers_used = 0;
             complete.duration_ms = 0;
+            kept.complete.workers_used = 0;
+            kept.complete.duration_ms = 0;
             (kept.symbol_results(), complete, kept)
         };
         let one = run(1);

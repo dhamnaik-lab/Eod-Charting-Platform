@@ -57,6 +57,44 @@ export function newStrategy(id: string): BacktestStrategy {
   };
 }
 
+/**
+ * Reconstructs an unsaved strategy from a saved run's request where possible (Phase B6).
+ * Compiled expression ASTs cannot always be turned back into original formula text, so a clear
+ * note is returned when an entry or exit came from a formula.
+ */
+export function strategyFromRequest(
+  request: BacktestRequest,
+  id: string,
+  name = '',
+): { strategy: BacktestStrategy; warnings: string[] } {
+  const warnings: string[] = [];
+  const convert = (source: BacktestSignalSource, label: 'entry' | 'exit'): StrategySource => {
+    if (source.kind === 'signalRule') {
+      return { kind: 'signalRule', ruleId: source.rule.id, rule: source.rule };
+    }
+    if (source.kind === 'pattern') {
+      return { kind: 'pattern', id: source.id };
+    }
+    warnings.push(`The ${label} formula text cannot be restored from a saved run; re-enter the formula to edit or re-run it.`);
+    return { kind: 'formula', formula: '', condition: '' };
+  };
+  return {
+    warnings,
+    strategy: {
+      id,
+      name,
+      entry: convert(request.entry, 'entry'),
+      exit: request.exit ? convert(request.exit, 'exit') : null,
+      stopLossPct: request.rules.stopLossPct ?? null,
+      targetPct: request.rules.targetPct ?? null,
+      maxHoldingBars: request.rules.maxHoldingBars ?? null,
+      costPctPerSide: request.rules.costPctPerSide,
+      tradeAmount: request.rules.tradeAmount,
+      includeDividends: request.rules.includeDividends === true,
+    },
+  };
+}
+
 /** A typed text that is no number counts as a change of an empty field. */
 export function isSameStrategy(a: BacktestStrategy, b: BacktestStrategy): boolean {
   const textOf = (strategy: BacktestStrategy) => JSON.stringify(strategy, (_key, value: unknown) => (Number.isNaN(value) ? 'not a number' : value));
