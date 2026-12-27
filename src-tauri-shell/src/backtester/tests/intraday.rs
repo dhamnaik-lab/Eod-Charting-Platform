@@ -546,3 +546,75 @@ fn b5_database_source_reads_over_4096_bars_in_pages_and_in_order() {
     assert_eq!(loaded.bars[5_249].start_us, records[5_249].start_us);
     assert!((loaded.bars[0].bar.open - 100.0).abs() < 1e-12);
 }
+
+#[test]
+fn v3_intraday_atr_stops_are_ca_segmented_and_cut_invariant() {
+    let sq = 915_u32;
+    let mut bars = Vec::new();
+    let mut state = 13_371_u64;
+    let mut next_rand = |max: i64| -> i64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        ((state >> 33) as i64) % max
+    };
+    let mut price_step = 4_000_i64;
+    for day in 0..16_i64 {
+        for slot in 0..30_u32 {
+            let start_min = 555 + slot * 5;
+            let end_min = start_min + 5;
+            let open = (price_step + next_rand(41) - 20).max(500);
+            let close = (open + next_rand(61) - 30).max(500);
+            let high = open.max(close) + 1 + next_rand(20);
+            let low = open.min(close) - 1 - next_rand(20);
+            price_step = close;
+            bars.push(mk_bar(
+                day,
+                start_min,
+                end_min,
+                sq,
+                open as f64 / 20.0,
+                high as f64 / 20.0,
+                low as f64 / 20.0,
+                close as f64 / 20.0,
+            ));
+        }
+    }
+    let split_day = bars[240].trading_day;
+    let mut req_val = intraday_request(&["INFY"], "5m", sq);
+    req_val["rules"]["trailingStopPct"] = json!(3.0);
+    req_val["rules"]["atrPeriod"] = json!(5);
+    req_val["rules"]["atrStopMult"] = json!(1.5);
+    req_val["rules"]["atrTargetMult"] = json!(2.5);
+    req_val["rules"]["atrTrailingMult"] = json!(2.0);
+    req_val["rules"]["breakevenTriggerPct"] = json!(1.5);
+    req_val["rules"]["breakevenOffsetPct"] = json!(0.1);
+    let req = admitted(req_val);
+    let mut src = MadeUpIntraday::default();
+    src.bars.insert("INFY".to_string(), bars.clone());
+    src.price_changes
+        .insert("INFY".to_string(), vec![split_day]);
+    let full = run_symbol(&src, &req, &target("INFY"), &AtomicBool::new(false)).unwrap();
+    assert_eq!(full.result.status, SymbolStatusV1::Tested);
+    let cuts = [25, 60, 95, 140, 180, 220, 250, 285, 320, 360, 410, 455];
+    for cut in cuts {
+        let mut cut_src = MadeUpIntraday::default();
+        cut_src
+            .bars
+            .insert("INFY".to_string(), bars[..cut].to_vec());
+        cut_src
+            .price_changes
+            .insert("INFY".to_string(), vec![split_day]);
+        let cut_run = run_symbol(&cut_src, &req, &target("INFY"), &AtomicBool::new(false)).unwrap();
+        let cut_last_us = bars[cut - 1].start_us;
+        let expected: Vec<&TradeV1> = full
+            .trades
+            .iter()
+            .filter(|t| t.return_pct.is_some() && t.exit_time_us.unwrap() <= cut_last_us)
+            .collect();
+        let got: Vec<&TradeV1> = cut_run
+            .trades
+            .iter()
+            .filter(|t| t.return_pct.is_some())
+            .collect();
+        assert_eq!(got, expected, "intraday V3 cut {cut}");
+    }
+}

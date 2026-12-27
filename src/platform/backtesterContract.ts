@@ -59,6 +59,20 @@ export interface BacktestTradeRules {
   tradeAmount: number;
   /** Include dividend cash (before tax, not reinvested) in returns. Off by default. */
   includeDividends?: boolean;
+  /** Optional trailing stop % below highest high seen through prior bar close (F2). */
+  trailingStopPct?: number;
+  /** Shared Wilder ATR period (1..=200, default 14 when any ATR mult is set). */
+  atrPeriod?: number;
+  /** Initial ATR stop multiplier (`entry - mult * atr[signal_bar]`). */
+  atrStopMult?: number;
+  /** Initial ATR target multiplier (`entry + mult * atr[signal_bar]`). */
+  atrTargetMult?: number;
+  /** ATR trailing stop multiplier (`highest_high - mult * atr[i]`, active next bar, F2). */
+  atrTrailingMult?: number;
+  /** Profit % above entry to arm breakeven stop at bar close (active next bar, F2). */
+  breakevenTriggerPct?: number;
+  /** Offset % from entry price when breakeven stop arms (default 0.0). */
+  breakevenOffsetPct?: number;
 }
 
 export interface BacktestRequest {
@@ -197,6 +211,7 @@ export interface BacktestSymbolResult {
   testBars: number;
   tradeCount: number;
   entriesUnderTurnover: number;
+  entriesMissingAtr?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -249,6 +264,7 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   figures: BacktestFigures;
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
+  entriesMissingAtr?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -281,6 +297,14 @@ export type BacktestExitReason =
   | 'stop-gap'
   | 'target'
   | 'target-gap'
+  | 'trailing-stop'
+  | 'trailing-stop-gap'
+  | 'breakeven-stop'
+  | 'breakeven-stop-gap'
+  | 'atr-stop'
+  | 'atr-stop-gap'
+  | 'atr-target'
+  | 'atr-target-gap'
   | 'open-at-end'
   | 'stopped-trading'
   | 'day-end';

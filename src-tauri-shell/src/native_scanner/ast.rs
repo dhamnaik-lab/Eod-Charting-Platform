@@ -18,6 +18,7 @@ use serde_json::{Map, Value};
 mod backtester_ext;
 mod forward;
 
+pub(crate) use backtester_ext::wilder_atr;
 pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
 
 pub const MAX_AST_DEPTH: usize = 24;

@@ -22,6 +22,8 @@ pub struct SimBar {
 pub struct SimFlags<'a> {
     pub entry: &'a [Option<bool>],
     pub exit: &'a [Option<bool>],
+    /// Optional precomputed Wilder ATR aligned with `bars` (Phase V3).
+    pub atr: Option<&'a [Option<f64>]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,6 +38,69 @@ pub struct SimRules {
     pub cost_pct_per_side: f64,
     /// The same amount for each trade.
     pub trade_amount: f64,
+    /// Optional trailing stop percent below highest high seen through prior bar close (F2).
+    pub trailing_stop_pct: Option<f64>,
+    /// Shared Wilder ATR period for ATR stop/target/trailing rules (defaults to 14 when omitted).
+    pub atr_period: Option<u32>,
+    /// Initial stop at `entry_price - mult * atr[signal_bar]`.
+    pub atr_stop_mult: Option<f64>,
+    /// Initial target at `entry_price + mult * atr[signal_bar]`.
+    pub atr_target_mult: Option<f64>,
+    /// Trailing stop at `highest_high_to_bar_i - mult * atr[i]`, active on bar `i + 1` (F2).
+    pub atr_trailing_mult: Option<f64>,
+    /// Profit % above entry reached at/before bar close to arm the breakeven stop (F2).
+    pub breakeven_trigger_pct: Option<f64>,
+    /// Offset % from entry price when breakeven stop arms (default 0.0).
+    pub breakeven_offset_pct: Option<f64>,
+}
+
+impl SimRules {
+    /// True when any ATR-based dynamic stop or target rule is enabled.
+    pub fn has_atr_rule(&self) -> bool {
+        self.atr_stop_mult.is_some()
+            || self.atr_target_mult.is_some()
+            || self.atr_trailing_mult.is_some()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StopKind {
+    Fixed,
+    Atr,
+    Trailing,
+    Breakeven,
+}
+
+impl StopKind {
+    fn reason(self, is_gap: bool) -> ExitReason {
+        match (self, is_gap) {
+            (Self::Fixed, false) => ExitReason::Stop,
+            (Self::Fixed, true) => ExitReason::StopGap,
+            (Self::Atr, false) => ExitReason::AtrStop,
+            (Self::Atr, true) => ExitReason::AtrStopGap,
+            (Self::Trailing, false) => ExitReason::TrailingStop,
+            (Self::Trailing, true) => ExitReason::TrailingStopGap,
+            (Self::Breakeven, false) => ExitReason::BreakevenStop,
+            (Self::Breakeven, true) => ExitReason::BreakevenStopGap,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TargetKind {
+    Fixed,
+    Atr,
+}
+
+impl TargetKind {
+    fn reason(self, is_gap: bool) -> ExitReason {
+        match (self, is_gap) {
+            (Self::Fixed, false) => ExitReason::Target,
+            (Self::Fixed, true) => ExitReason::TargetGap,
+            (Self::Atr, false) => ExitReason::AtrTarget,
+            (Self::Atr, true) => ExitReason::AtrTargetGap,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +111,14 @@ pub enum ExitReason {
     StopGap,
     Target,
     TargetGap,
+    TrailingStop,
+    TrailingStopGap,
+    BreakevenStop,
+    BreakevenStopGap,
+    AtrStop,
+    AtrStopGap,
+    AtrTarget,
+    AtrTargetGap,
     OpenAtEnd,
 }
 
@@ -54,7 +127,14 @@ impl ExitReason {
     pub fn is_at_the_open(self) -> bool {
         matches!(
             self,
-            Self::Signal | Self::Time | Self::StopGap | Self::TargetGap
+            Self::Signal
+                | Self::Time
+                | Self::StopGap
+                | Self::TargetGap
+                | Self::TrailingStopGap
+                | Self::BreakevenStopGap
+                | Self::AtrStopGap
+                | Self::AtrTargetGap
         )
     }
 }
@@ -98,6 +178,8 @@ pub struct SimResult {
     pub trades: Vec<Trade>,
     /// Entries dropped because their bar had no range.
     pub entries_without_range: u32,
+    /// Entries skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
+    pub entries_missing_atr: u32,
     /// An entry signal on the last bar. There is no next bar to fill it.
     pub signals_on_last_bar: u32,
     /// Entry signals on a bar on which a position was held.
@@ -119,8 +201,11 @@ struct Position {
     signal_bar: usize,
     entry_bar: usize,
     entry_price: f64,
-    stop: Option<f64>,
-    target: Option<f64>,
+    stop: Option<(f64, StopKind)>,
+    target: Option<(f64, TargetKind)>,
+    /// Highest high reached from entry fill through the prior finished bar close (F2).
+    highest_high_since_entry: f64,
+    breakeven_armed: bool,
     /// The bar an exit was decided on, and why. It fills at the next open that can fill.
     leaving: Option<(usize, ExitReason)>,
     waited_bars: u32,
@@ -129,20 +214,64 @@ struct Position {
     max_price_seen: f64,
 }
 
+fn tighten_stop(current: &mut Option<(f64, StopKind)>, level: f64, kind: StopKind) {
+    if !level.is_finite() {
+        return;
+    }
+    if current.is_none_or(|(existing, _)| level > existing) {
+        *current = Some((level, kind));
+    }
+}
+
+fn tighten_target(current: &mut Option<(f64, TargetKind)>, level: f64, kind: TargetKind) {
+    if !level.is_finite() {
+        return;
+    }
+    if current.is_none_or(|(existing, _)| level < existing) {
+        *current = Some((level, kind));
+    }
+}
+
 impl Position {
-    fn enter(signal_bar: usize, entry_bar: usize, entry_price: f64, rules: &SimRules) -> Self {
+    fn enter(
+        signal_bar: usize,
+        entry_bar: usize,
+        entry_price: f64,
+        signal_atr: Option<f64>,
+        rules: &SimRules,
+    ) -> Self {
+        let mut stop = None;
+        if let Some(percent) = rules.stop_loss_pct {
+            // Multiplied before divided, so that 10% above 100 is 110 and not a hair more:
+            // a bar that touches the price must reach it.
+            tighten_stop(
+                &mut stop,
+                entry_price * (100.0 - percent) / 100.0,
+                StopKind::Fixed,
+            );
+        }
+        if let (Some(mult), Some(atr)) = (rules.atr_stop_mult, signal_atr) {
+            tighten_stop(&mut stop, entry_price - mult * atr, StopKind::Atr);
+        }
+        let mut target = None;
+        if let Some(percent) = rules.target_pct {
+            tighten_target(
+                &mut target,
+                entry_price * (100.0 + percent) / 100.0,
+                TargetKind::Fixed,
+            );
+        }
+        if let (Some(mult), Some(atr)) = (rules.atr_target_mult, signal_atr) {
+            tighten_target(&mut target, entry_price + mult * atr, TargetKind::Atr);
+        }
         Self {
             signal_bar,
             entry_bar,
             entry_price,
-            // Multiplied before divided, so that 10% above 100 is 110 and not a hair more:
-            // a bar that touches the price must reach it.
-            stop: rules
-                .stop_loss_pct
-                .map(|percent| entry_price * (100.0 - percent) / 100.0),
-            target: rules
-                .target_pct
-                .map(|percent| entry_price * (100.0 + percent) / 100.0),
+            stop,
+            target,
+            highest_high_since_entry: entry_price,
+            breakeven_armed: false,
             leaving: None,
             waited_bars: 0,
             min_price_seen: entry_price,
@@ -156,8 +285,9 @@ impl Position {
         &mut self,
         index: usize,
         bar: &SimBar,
+        bar_atr: Option<f64>,
         exit_value: Option<bool>,
-        max_holding_bars: Option<u32>,
+        rules: &SimRules,
     ) -> Option<(f64, ExitReason)> {
         // 1. Nothing fills on a bar without a range. An exit can still be decided on its close.
         if !has_range(bar) {
@@ -171,13 +301,37 @@ impl Position {
         // Position stayed open through this bar; include its full low/high range.
         self.min_price_seen = self.min_price_seen.min(bar.low);
         self.max_price_seen = self.max_price_seen.max(bar.high);
+        self.highest_high_since_entry = self.highest_high_since_entry.max(bar.high);
+
+        // Decision F2: ratchet dynamic stops at bar `index`'s CLOSE (active starting bar `index + 1`).
+        if let Some(pct) = rules.trailing_stop_pct {
+            let level = self.highest_high_since_entry * (100.0 - pct) / 100.0;
+            tighten_stop(&mut self.stop, level, StopKind::Trailing);
+        }
+        if let (Some(mult), Some(atr)) = (rules.atr_trailing_mult, bar_atr) {
+            let level = self.highest_high_since_entry - mult * atr;
+            tighten_stop(&mut self.stop, level, StopKind::Trailing);
+        }
+        if let Some(trigger_pct) = rules.breakeven_trigger_pct {
+            let trigger_price = self.entry_price * (100.0 + trigger_pct) / 100.0;
+            if !self.breakeven_armed && self.highest_high_since_entry >= trigger_price {
+                self.breakeven_armed = true;
+                let offset = rules.breakeven_offset_pct.unwrap_or(0.0);
+                let level = self.entry_price * (100.0 + offset) / 100.0;
+                tighten_stop(&mut self.stop, level, StopKind::Breakeven);
+            }
+        }
+
         // 6. and 7. are decided on the close, so they wait for the next open that can fill.
         //    What was decided first stays.
         if self.leaving.is_none() {
             let held = index - self.entry_bar + 1;
             if exit_value == Some(true) {
                 self.leaving = Some((index, ExitReason::Signal));
-            } else if max_holding_bars.is_some_and(|most| held >= most as usize) {
+            } else if rules
+                .max_holding_bars
+                .is_some_and(|most| held >= most as usize)
+            {
                 self.leaving = Some((index, ExitReason::Time));
             }
         }
@@ -193,20 +347,22 @@ impl Position {
         // 3. A gap past the stop or the target fills at the open. The entry itself was at
         //    the open of its bar, so there is no gap on that one.
         if index > self.entry_bar {
-            if self.stop.is_some_and(|stop| bar.open <= stop) {
-                return Some((bar.open, ExitReason::StopGap));
+            if let Some((stop, kind)) = self.stop.filter(|(stop, _)| bar.open <= *stop) {
+                let _ = stop;
+                return Some((bar.open, kind.reason(true)));
             }
-            if self.target.is_some_and(|target| bar.open >= target) {
-                return Some((bar.open, ExitReason::TargetGap));
+            if let Some((target, kind)) = self.target.filter(|(target, _)| bar.open >= *target) {
+                let _ = target;
+                return Some((bar.open, kind.reason(true)));
             }
         }
         // 4. The stop comes before the target: a bar does not say which came first.
-        if let Some(stop) = self.stop.filter(|stop| bar.low <= *stop) {
-            return Some((stop, ExitReason::Stop));
+        if let Some((stop, kind)) = self.stop.filter(|(stop, _)| bar.low <= *stop) {
+            return Some((stop, kind.reason(false)));
         }
         // 5.
-        if let Some(target) = self.target.filter(|target| bar.high >= *target) {
-            return Some((target, ExitReason::Target));
+        if let Some((target, kind)) = self.target.filter(|(target, _)| bar.high >= *target) {
+            return Some((target, kind.reason(false)));
         }
         None
     }
@@ -239,8 +395,8 @@ impl Position {
 
 enum State {
     Flat,
-    /// An entry decided on the close of this bar waits for the next open.
-    EntryWaits(usize),
+    /// An entry decided on the close of this bar waits for the next open (carrying its signal ATR).
+    EntryWaits(usize, Option<f64>),
     Held(Position),
 }
 
@@ -270,6 +426,13 @@ pub fn simulate_unless(
     stopped: impl Fn() -> bool,
 ) -> Option<SimResult> {
     let value = |values: &[Option<bool>], index: usize| values.get(index).copied().flatten();
+    let atr_value = |index: usize| {
+        flags
+            .atr
+            .and_then(|series| series.get(index).copied().flatten())
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
+    let need_atr = rules.has_atr_rule();
     let mut result = SimResult::default();
     let mut state = State::Flat;
     for (index, bar) in bars.iter().enumerate() {
@@ -280,7 +443,12 @@ pub fn simulate_unless(
         let mut position = match state {
             State::Flat => {
                 if signal && index + 1 < bars.len() {
-                    state = State::EntryWaits(index);
+                    let sig_atr = atr_value(index);
+                    if need_atr && sig_atr.is_none() {
+                        result.entries_missing_atr += 1;
+                    } else {
+                        state = State::EntryWaits(index, sig_atr);
+                    }
                 } else if signal {
                     result.signals_on_last_bar += 1;
                 }
@@ -288,17 +456,25 @@ pub fn simulate_unless(
             }
             // The flags give an entry on the bar a condition becomes true, so the bar after
             // a signal never has one of its own that this could lose.
-            State::EntryWaits(_) if !has_range(bar) => {
+            State::EntryWaits(_, _) if !has_range(bar) => {
                 result.entries_without_range += 1;
                 state = State::Flat;
                 continue;
             }
-            State::EntryWaits(signal_bar) => Position::enter(signal_bar, index, bar.open, rules),
+            State::EntryWaits(signal_bar, sig_atr) => {
+                Position::enter(signal_bar, index, bar.open, sig_atr, rules)
+            }
             State::Held(position) => position,
         };
         // 8. No second position, and no new entry on the bar on which one was left.
         result.signals_while_in_position += u32::from(signal);
-        let left = position.hold(index, bar, value(flags.exit, index), rules.max_holding_bars);
+        let left = position.hold(
+            index,
+            bar,
+            atr_value(index),
+            value(flags.exit, index),
+            rules,
+        );
         state = match left {
             Some((price, reason)) => {
                 result

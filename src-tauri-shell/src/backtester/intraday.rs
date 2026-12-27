@@ -6,7 +6,7 @@ use super::contract::{
     ExitReasonV1, RawPriceOfV1, SymbolResultV1, SymbolStatusV1, TradeV1, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{ClosedTrade, Counts, Tally};
-use super::flags::{flags_for, FlagContext};
+use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::run::{
     exit_kind_from_v1, figures_to_v1, what_is_wrong, BacktestSource, SymbolFacts, SymbolRun,
 };
@@ -398,6 +398,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
         test_bars: 0,
         trade_count: 0,
         entries_under_turnover: 0,
+        entries_missing_atr: 0,
         entries_after_square_off: 0,
         unclosed_day_trades: 0,
         unclosed_day_value: 0.0,
@@ -523,6 +524,9 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
         else {
             return Ok(None);
         };
+        let seg_atr = request.rules.has_atr_rule().then(|| {
+            wilder_atr_for_bars(&seg_native, request.rules.atr_period.unwrap_or(14) as usize)
+        });
 
         // Group bars within this segment by trading_day and simulate each day in isolation.
         let mut day_start = first_entry_in_seg;
@@ -571,6 +575,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
                 SimFlags {
                     entry: &day_entry,
                     exit: &day_exit,
+                    atr: seg_atr.as_deref().map(|s| &s[day_start..day_end]),
                 },
                 &request.rules,
                 0,
@@ -579,6 +584,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
                 return Ok(None);
             };
 
+            result.entries_missing_atr += simulated.entries_missing_atr;
             counts.entries_without_range += simulated.entries_without_range;
             counts.signals_on_last_bar += simulated.signals_on_last_bar;
             counts.signals_while_in_position += simulated.signals_while_in_position;
@@ -677,6 +683,14 @@ fn describe_intraday_trade(
                 ExitReason::StopGap => ExitReasonV1::StopGap,
                 ExitReason::Target => ExitReasonV1::Target,
                 ExitReason::TargetGap => ExitReasonV1::TargetGap,
+                ExitReason::TrailingStop => ExitReasonV1::TrailingStop,
+                ExitReason::TrailingStopGap => ExitReasonV1::TrailingStopGap,
+                ExitReason::BreakevenStop => ExitReasonV1::BreakevenStop,
+                ExitReason::BreakevenStopGap => ExitReasonV1::BreakevenStopGap,
+                ExitReason::AtrStop => ExitReasonV1::AtrStop,
+                ExitReason::AtrStopGap => ExitReasonV1::AtrStopGap,
+                ExitReason::AtrTarget => ExitReasonV1::AtrTarget,
+                ExitReason::AtrTargetGap => ExitReasonV1::AtrTargetGap,
                 ExitReason::OpenAtEnd => ExitReasonV1::OpenAtEnd,
             }
         };

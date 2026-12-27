@@ -181,7 +181,7 @@ impl WilderSumState {
 
 /// Chart ATR (`src/indicators/standard/volatility/atr.ts`):
 /// `TrueRange` skips bar 0; `WEMA` emits its first value at bar index `period`.
-pub(super) fn wilder_atr(bars: &[EvalBar], period: usize) -> Series {
+pub(crate) fn wilder_atr(bars: &[EvalBar], period: usize) -> Series {
     let mut out = vec![None; bars.len()];
     if period == 0 || bars.len() <= period {
         return out;

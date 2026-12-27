@@ -600,12 +600,99 @@ fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
             "The amount for each trade must be above 0.",
         );
     }
+    if rules
+        .trailing_stop_pct
+        .is_some_and(|stop| !(stop.is_finite() && stop > 0.0 && stop < 100.0))
+    {
+        refusals.add(
+            "rules.trailingStopPct",
+            "out-of-range",
+            "The trailing stop must be above 0% and below 100%.",
+        );
+    }
+    if rules
+        .atr_period
+        .is_some_and(|period| period == 0 || period > 200)
+    {
+        refusals.add(
+            "rules.atrPeriod",
+            "out-of-range",
+            "The ATR period must be between 1 and 200.",
+        );
+    }
+    for (field, label, value) in [
+        (
+            "rules.atrStopMult",
+            "ATR stop multiplier",
+            rules.atr_stop_mult,
+        ),
+        (
+            "rules.atrTargetMult",
+            "ATR target multiplier",
+            rules.atr_target_mult,
+        ),
+        (
+            "rules.atrTrailingMult",
+            "ATR trailing multiplier",
+            rules.atr_trailing_mult,
+        ),
+    ] {
+        if value.is_some_and(|mult| !above_zero(mult)) {
+            refusals.add(
+                field,
+                "out-of-range",
+                format!("The {label} must be above 0."),
+            );
+        }
+    }
+    if rules
+        .breakeven_trigger_pct
+        .is_some_and(|trigger| !above_zero(trigger))
+    {
+        refusals.add(
+            "rules.breakevenTriggerPct",
+            "out-of-range",
+            "The breakeven trigger must be above 0%.",
+        );
+    }
+    if let Some(offset) = rules.breakeven_offset_pct {
+        if !(offset.is_finite() && offset > -100.0 && offset < 100.0) {
+            refusals.add(
+                "rules.breakevenOffsetPct",
+                "out-of-range",
+                "The breakeven offset must be between -100% and 100%.",
+            );
+        } else if let Some(trigger) = rules.breakeven_trigger_pct.filter(|t| above_zero(*t)) {
+            if offset >= trigger {
+                refusals.add(
+                    "rules.breakevenOffsetPct",
+                    "out-of-range",
+                    "The breakeven offset must be below the breakeven trigger.",
+                );
+            }
+        }
+    }
+    let has_atr_mult = rules.atr_stop_mult.is_some()
+        || rules.atr_target_mult.is_some()
+        || rules.atr_trailing_mult.is_some();
+    let atr_period = if has_atr_mult {
+        Some(rules.atr_period.unwrap_or(14))
+    } else {
+        rules.atr_period
+    };
     SimRules {
         stop_loss_pct: rules.stop_loss_pct,
         target_pct: rules.target_pct,
         max_holding_bars: rules.max_holding_bars,
         cost_pct_per_side: rules.cost_pct_per_side,
         trade_amount: rules.trade_amount,
+        trailing_stop_pct: rules.trailing_stop_pct,
+        atr_period,
+        atr_stop_mult: rules.atr_stop_mult,
+        atr_target_mult: rules.atr_target_mult,
+        atr_trailing_mult: rules.atr_trailing_mult,
+        breakeven_trigger_pct: rules.breakeven_trigger_pct,
+        breakeven_offset_pct: rules.breakeven_offset_pct,
     }
 }
 

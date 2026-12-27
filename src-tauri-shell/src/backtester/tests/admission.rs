@@ -413,3 +413,43 @@ fn a_formula_with_rsi_carries_a_note() {
     assert!(admitted(rules).notes.is_empty());
     assert_eq!(admitted(formulas).notes, [RSI_NOTE]);
 }
+
+#[test]
+fn v3_dynamic_stop_rules_validate_all_fields_and_default_atr_period() {
+    let bad = refusals(with(|request| {
+        request["rules"]["trailingStopPct"] = json!(100.0);
+        request["rules"]["atrPeriod"] = json!(0);
+        request["rules"]["atrStopMult"] = json!(-1.0);
+        request["rules"]["atrTargetMult"] = json!(0.0);
+        request["rules"]["atrTrailingMult"] = json!(-0.5);
+        request["rules"]["breakevenTriggerPct"] = json!(0.0);
+        request["rules"]["breakevenOffsetPct"] = json!(100.0);
+    }));
+    let fields: Vec<&str> = bad.iter().map(|r| r.field.as_str()).collect();
+    assert_eq!(
+        fields,
+        [
+            "rules.trailingStopPct",
+            "rules.atrPeriod",
+            "rules.atrStopMult",
+            "rules.atrTargetMult",
+            "rules.atrTrailingMult",
+            "rules.breakevenTriggerPct",
+            "rules.breakevenOffsetPct",
+        ]
+    );
+
+    assert_reason(
+        with(|request| {
+            request["rules"]["breakevenTriggerPct"] = json!(2.0);
+            request["rules"]["breakevenOffsetPct"] = json!(2.0);
+        }),
+        "rules.breakevenOffsetPct",
+        "out-of-range",
+    );
+
+    let ok = admitted(with(|request| {
+        request["rules"]["atrStopMult"] = json!(2.0);
+    }));
+    assert_eq!(ok.rules.atr_period, Some(14));
+}

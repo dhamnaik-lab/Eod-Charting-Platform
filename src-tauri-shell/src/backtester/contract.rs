@@ -140,6 +140,27 @@ pub struct TradeRulesV1 {
     /// Include dividend cash (before tax, not reinvested) in returns. Off by default (E7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_dividends: Option<bool>,
+    /// Optional trailing stop percent below highest high seen through prior bar close (Phase V3, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailing_stop_pct: Option<f64>,
+    /// Shared Wilder ATR period for ATR stop/target/trailing rules (`1..=200`, default 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_period: Option<u32>,
+    /// Initial ATR stop multiplier (`entry - mult * atr[signal_bar]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_stop_mult: Option<f64>,
+    /// Initial ATR target multiplier (`entry + mult * atr[signal_bar]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_target_mult: Option<f64>,
+    /// ATR trailing stop multiplier (`highest_high - mult * atr[i]`, active bar `i + 1`, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_trailing_mult: Option<f64>,
+    /// Profit % above entry to arm breakeven stop at bar close (active next bar, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breakeven_trigger_pct: Option<f64>,
+    /// Offset % from entry price when breakeven stop arms (default 0.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breakeven_offset_pct: Option<f64>,
 }
 
 /// One reason a request is refused for, and the field it is about.
@@ -323,6 +344,9 @@ pub struct SymbolResultV1 {
     pub trade_count: usize,
     /// Entry signals dropped because the 20-bar average turnover was below the filter.
     pub entries_under_turnover: u64,
+    /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
+    #[serde(default)]
+    pub entries_missing_atr: u32,
     /// Intraday entry signals dropped because the bar ended at or after square-off time.
     pub entries_after_square_off: u64,
     /// Intraday positions that could not be closed on their day (not counted in figures).
@@ -408,6 +432,9 @@ pub struct BacktestCompleteEventV1 {
     /// `None` when the run was cancelled or intraday.
     pub baselines: Option<BaselinesV1>,
     pub entries_under_turnover: u64,
+    /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
+    #[serde(default)]
+    pub entries_missing_atr: u64,
     pub entries_after_square_off: u64,
     pub unclosed_day_trades: u64,
     pub unclosed_day_value: f64,
@@ -463,6 +490,14 @@ pub enum ExitReasonV1 {
     StopGap,
     Target,
     TargetGap,
+    TrailingStop,
+    TrailingStopGap,
+    BreakevenStop,
+    BreakevenStopGap,
+    AtrStop,
+    AtrStopGap,
+    AtrTarget,
+    AtrTargetGap,
     OpenAtEnd,
     StoppedTrading,
     DayEnd,

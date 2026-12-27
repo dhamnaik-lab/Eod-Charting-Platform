@@ -12,7 +12,7 @@ use super::contract::{
     ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
 };
 use super::figures::{ClosedTrade, Counts, ExitKind, Figures, Rates, Tally};
-use super::flags::{flags_for, FlagContext};
+use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
 use super::simulator::{
     gain_between, has_range, simulate_unless, ExitReason, Gain, SimBar, SimFlags, SimResult,
@@ -207,6 +207,7 @@ pub fn run_symbol<S: BacktestSource + ?Sized>(
         test_bars: 0,
         trade_count: 0,
         entries_under_turnover: 0,
+        entries_missing_atr: 0,
         entries_after_square_off: 0,
         unclosed_day_trades: 0,
         unclosed_day_value: 0.0,
@@ -435,12 +436,17 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         dates: bars.iter().map(|bar| bar.date).collect(),
         closes: bars.iter().map(|bar| bar.close as f32).collect(),
     };
+    let atr_values = request
+        .rules
+        .has_atr_rule()
+        .then(|| wilder_atr_for_bars(&bars, request.rules.atr_period.unwrap_or(14) as usize));
     let bars: Vec<SimBar> = bars.iter().map(sim_bar).collect();
     let Some(simulated) = simulate_unless(
         &bars,
         SimFlags {
             entry: &flags.entry,
             exit: &flags.exit,
+            atr: atr_values.as_deref(),
         },
         &request.rules,
         first_entry_index,
@@ -448,6 +454,7 @@ fn test_symbol<S: BacktestSource + ?Sized>(
     ) else {
         return Ok(None);
     };
+    result.entries_missing_atr = simulated.entries_missing_atr;
 
     let include_dividends = request.include_dividends && !facts.built_bars;
 
@@ -752,6 +759,14 @@ fn resolve_trades<'a>(
                             ExitReason::StopGap => ExitReasonV1::StopGap,
                             ExitReason::Target => ExitReasonV1::Target,
                             ExitReason::TargetGap => ExitReasonV1::TargetGap,
+                            ExitReason::TrailingStop => ExitReasonV1::TrailingStop,
+                            ExitReason::TrailingStopGap => ExitReasonV1::TrailingStopGap,
+                            ExitReason::BreakevenStop => ExitReasonV1::BreakevenStop,
+                            ExitReason::BreakevenStopGap => ExitReasonV1::BreakevenStopGap,
+                            ExitReason::AtrStop => ExitReasonV1::AtrStop,
+                            ExitReason::AtrStopGap => ExitReasonV1::AtrStopGap,
+                            ExitReason::AtrTarget => ExitReasonV1::AtrTarget,
+                            ExitReason::AtrTargetGap => ExitReasonV1::AtrTargetGap,
                             ExitReason::OpenAtEnd => ExitReasonV1::OpenAtEnd,
                         },
                         trade.gain,
@@ -850,6 +865,14 @@ pub(super) fn exit_kind_from_v1(reason: ExitReasonV1) -> ExitKind {
         ExitReasonV1::StopGap => ExitKind::StopGap,
         ExitReasonV1::Target => ExitKind::Target,
         ExitReasonV1::TargetGap => ExitKind::TargetGap,
+        ExitReasonV1::TrailingStop => ExitKind::TrailingStop,
+        ExitReasonV1::TrailingStopGap => ExitKind::TrailingStopGap,
+        ExitReasonV1::BreakevenStop => ExitKind::BreakevenStop,
+        ExitReasonV1::BreakevenStopGap => ExitKind::BreakevenStopGap,
+        ExitReasonV1::AtrStop => ExitKind::AtrStop,
+        ExitReasonV1::AtrStopGap => ExitKind::AtrStopGap,
+        ExitReasonV1::AtrTarget => ExitKind::AtrTarget,
+        ExitReasonV1::AtrTargetGap => ExitKind::AtrTargetGap,
         ExitReasonV1::OpenAtEnd => ExitKind::OpenAtEnd,
         ExitReasonV1::StoppedTrading => ExitKind::StoppedTrading,
         ExitReasonV1::DayEnd => ExitKind::DayEnd,
@@ -864,6 +887,14 @@ fn exit_reason_from_kind(kind: ExitKind) -> ExitReasonV1 {
         ExitKind::StopGap => ExitReasonV1::StopGap,
         ExitKind::Target => ExitReasonV1::Target,
         ExitKind::TargetGap => ExitReasonV1::TargetGap,
+        ExitKind::TrailingStop => ExitReasonV1::TrailingStop,
+        ExitKind::TrailingStopGap => ExitReasonV1::TrailingStopGap,
+        ExitKind::BreakevenStop => ExitReasonV1::BreakevenStop,
+        ExitKind::BreakevenStopGap => ExitReasonV1::BreakevenStopGap,
+        ExitKind::AtrStop => ExitReasonV1::AtrStop,
+        ExitKind::AtrStopGap => ExitReasonV1::AtrStopGap,
+        ExitKind::AtrTarget => ExitReasonV1::AtrTarget,
+        ExitKind::AtrTargetGap => ExitReasonV1::AtrTargetGap,
         ExitKind::OpenAtEnd => ExitReasonV1::OpenAtEnd,
         ExitKind::StoppedTrading => ExitReasonV1::StoppedTrading,
         ExitKind::DayEnd => ExitReasonV1::DayEnd,

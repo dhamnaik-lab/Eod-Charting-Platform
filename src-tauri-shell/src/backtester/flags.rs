@@ -6,7 +6,9 @@
 //! never on the pattern's start or end dates. A value never depends on a later bar.
 
 use crate::database::intraday_scan_own_signals::OwnRule;
-use crate::native_scanner::ast::{evaluate_expression, EvalBar, EvalValue, ExprV1, RuleV1};
+use crate::native_scanner::ast::{
+    evaluate_expression, wilder_atr, EvalBar, EvalValue, ExprV1, RuleV1,
+};
 use crate::native_scanner::candlestick_patterns::{
     candlestick_meta, detect_at, is_candlestick_pattern_id, CandleProps,
 };
@@ -177,6 +179,12 @@ fn becomes_true(states: &[Option<bool>]) -> Values {
             event
         })
         .collect()
+}
+
+/// Wilder ATR values aligned to `bars`, reusing the exact Backtester/chart formula.
+pub fn wilder_atr_for_bars(bars: &[NativeBar], period: usize) -> Vec<Option<f64>> {
+    let eval: Vec<EvalBar> = bars.iter().map(eval_bar).collect();
+    wilder_atr(&eval, period)
 }
 
 fn eval_bar(bar: &NativeBar) -> EvalBar {

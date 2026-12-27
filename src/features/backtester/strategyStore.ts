@@ -73,11 +73,37 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
     if (!numbers.every((number) => number === null || (typeof number === 'number' && Number.isFinite(number)))) return [];
     if (item.includeDividends !== undefined && typeof item.includeDividends !== 'boolean') return [];
     const [stopLossPct, targetPct, maxHoldingBars, costPctPerSide, tradeAmount] = numbers as Array<number | null>;
+    const optionalNumbers = [
+      item.trailingStopPct,
+      item.atrPeriod,
+      item.atrStopMult,
+      item.atrTargetMult,
+      item.atrTrailingMult,
+      item.breakevenTriggerPct,
+      item.breakevenOffsetPct,
+    ];
+    if (!optionalNumbers.every((value) => value === undefined || value === null || (typeof value === 'number' && Number.isFinite(value)))) return [];
+    const [
+      trailingStopPct,
+      atrPeriod,
+      atrStopMult,
+      atrTargetMult,
+      atrTrailingMult,
+      breakevenTriggerPct,
+      breakevenOffsetPct,
+    ] = optionalNumbers as Array<number | null | undefined>;
     ids.add(id);
     return [{
       id, name, entry, exit,
       stopLossPct: stopLossPct!, targetPct: targetPct!, maxHoldingBars: maxHoldingBars!, costPctPerSide: costPctPerSide!, tradeAmount: tradeAmount!,
       includeDividends: item.includeDividends === true,
+      trailingStopPct: trailingStopPct ?? null,
+      atrPeriod: atrPeriod ?? null,
+      atrStopMult: atrStopMult ?? null,
+      atrTargetMult: atrTargetMult ?? null,
+      atrTrailingMult: atrTrailingMult ?? null,
+      breakevenTriggerPct: breakevenTriggerPct ?? null,
+      breakevenOffsetPct: breakevenOffsetPct ?? null,
     }];
   });
 }

@@ -178,6 +178,9 @@ export const BacktesterResults = memo(function BacktesterResults({
       {complete.entriesUnderTurnover > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped by the 20-bar turnover filter (about): ${countText(complete.entriesUnderTurnover)}.`}</div>
       ) : null}
+      {(complete.entriesMissingAtr ?? 0) > 0 ? (
+        <div style={noteStyle}>{`Entry signals skipped because ATR was not yet known: ${countText(complete.entriesMissingAtr ?? 0)}.`}</div>
+      ) : null}
       {complete.entriesAfterSquareOff > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped at or after square-off time: ${countText(complete.entriesAfterSquareOff)}.`}</div>
       ) : null}

@@ -36,6 +36,14 @@ export interface BacktestStrategy {
   tradeAmount: number | null;
   /** Include dividend cash (before tax) in returns. Off by default (E7). */
   includeDividends?: boolean;
+  /** Optional Phase V3 dynamic stop / target rules (F2: ratchet at close, active next bar). */
+  trailingStopPct?: number | null;
+  atrPeriod?: number | null;
+  atrStopMult?: number | null;
+  atrTargetMult?: number | null;
+  atrTrailingMult?: number | null;
+  breakevenTriggerPct?: number | null;
+  breakevenOffsetPct?: number | null;
 }
 
 /** Decisions D4 and D5 of the plan. */
@@ -54,6 +62,13 @@ export function newStrategy(id: string): BacktestStrategy {
     costPctPerSide: DEFAULT_COST_PCT_PER_SIDE,
     tradeAmount: DEFAULT_TRADE_AMOUNT,
     includeDividends: false,
+    trailingStopPct: null,
+    atrPeriod: null,
+    atrStopMult: null,
+    atrTargetMult: null,
+    atrTrailingMult: null,
+    breakevenTriggerPct: null,
+    breakevenOffsetPct: null,
   };
 }
 
@@ -91,6 +106,13 @@ export function strategyFromRequest(
       costPctPerSide: request.rules.costPctPerSide,
       tradeAmount: request.rules.tradeAmount,
       includeDividends: request.rules.includeDividends === true,
+      trailingStopPct: request.rules.trailingStopPct ?? null,
+      atrPeriod: request.rules.atrPeriod ?? null,
+      atrStopMult: request.rules.atrStopMult ?? null,
+      atrTargetMult: request.rules.atrTargetMult ?? null,
+      atrTrailingMult: request.rules.atrTrailingMult ?? null,
+      breakevenTriggerPct: request.rules.breakevenTriggerPct ?? null,
+      breakevenOffsetPct: request.rules.breakevenOffsetPct ?? null,
     },
   };
 }
@@ -167,6 +189,16 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const maxHoldingBars = number(strategy.maxHoldingBars, 'rules.maxHoldingBars', (value) => Number.isInteger(value) && value >= 1 && value <= 0xffff_ffff, 'The maximum number of bars must be a whole number, 1 or more.');
   const costPctPerSide = needed(strategy.costPctPerSide, 'rules.costPctPerSide', (value) => value >= 0 && value < 100, 'The cost must be 0% or more, and below 100%.');
   const tradeAmount = needed(strategy.tradeAmount, 'rules.tradeAmount', (value) => value > 0, 'The amount for each trade must be above 0.');
+  const trailingStopPct = number(strategy.trailingStopPct ?? null, 'rules.trailingStopPct', (value) => value > 0 && value < 100, 'The trailing stop must be above 0% and below 100%.');
+  const atrPeriod = number(strategy.atrPeriod ?? null, 'rules.atrPeriod', (value) => Number.isInteger(value) && value >= 1 && value <= 200, 'The ATR period must be between 1 and 200.');
+  const atrStopMult = number(strategy.atrStopMult ?? null, 'rules.atrStopMult', (value) => value > 0, 'The ATR stop multiplier must be above 0.');
+  const atrTargetMult = number(strategy.atrTargetMult ?? null, 'rules.atrTargetMult', (value) => value > 0, 'The ATR target multiplier must be above 0.');
+  const atrTrailingMult = number(strategy.atrTrailingMult ?? null, 'rules.atrTrailingMult', (value) => value > 0, 'The ATR trailing multiplier must be above 0.');
+  const breakevenTriggerPct = number(strategy.breakevenTriggerPct ?? null, 'rules.breakevenTriggerPct', (value) => value > 0, 'The breakeven trigger must be above 0%.');
+  const breakevenOffsetPct = number(strategy.breakevenOffsetPct ?? null, 'rules.breakevenOffsetPct', (value) => value > -100 && value < 100, 'The breakeven offset must be between -100% and 100%.');
+  if (breakevenOffsetPct !== undefined && breakevenTriggerPct !== undefined && breakevenOffsetPct >= breakevenTriggerPct) {
+    refuse('rules.breakevenOffsetPct', 'The breakeven offset must be below the breakeven trigger.');
+  }
   const minAverageTurnover = number(
     run.minAverageTurnover ?? null,
     'filters.minAverageTurnover',
@@ -257,6 +289,13 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         costPctPerSide,
         tradeAmount,
         ...(strategy.includeDividends ? { includeDividends: true } : {}),
+        ...(trailingStopPct === undefined ? {} : { trailingStopPct }),
+        ...(atrPeriod === undefined ? {} : { atrPeriod }),
+        ...(atrStopMult === undefined ? {} : { atrStopMult }),
+        ...(atrTargetMult === undefined ? {} : { atrTargetMult }),
+        ...(atrTrailingMult === undefined ? {} : { atrTrailingMult }),
+        ...(breakevenTriggerPct === undefined ? {} : { breakevenTriggerPct }),
+        ...(breakevenOffsetPct === undefined ? {} : { breakevenOffsetPct }),
       },
       ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
       ...(timeFrame === undefined ? {} : { timeFrame }),

@@ -677,6 +677,7 @@ struct BasisBucket {
     trades_with_dividend: usize,
     dividends_unpriced: usize,
     entries_under_turnover: u64,
+    entries_missing_atr: u64,
     entries_after_square_off: u64,
     unclosed_day_trades: u64,
     unclosed_day_value: f64,
@@ -767,6 +768,7 @@ impl Collector {
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;
+            bucket.entries_missing_atr += u64::from(result.entries_missing_atr);
             bucket.entries_after_square_off += result.entries_after_square_off;
             bucket.unclosed_day_trades += result.unclosed_day_trades;
             bucket.unclosed_day_value += result.unclosed_day_value;
@@ -966,6 +968,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         figures,
         baselines,
         entries_under_turnover: counted.entries_under_turnover,
+        entries_missing_atr: counted.entries_missing_atr,
         entries_after_square_off: counted.entries_after_square_off,
         unclosed_day_trades: counted.unclosed_day_trades,
         unclosed_day_value: counted.unclosed_day_value,

@@ -10,6 +10,13 @@ const PLAIN: SimRules = SimRules {
     max_holding_bars: None,
     cost_pct_per_side: 0.10,
     trade_amount: 100_000.0,
+    trailing_stop_pct: None,
+    atr_period: None,
+    atr_stop_mult: None,
+    atr_target_mult: None,
+    atr_trailing_mult: None,
+    breakeven_trigger_pct: None,
+    breakeven_offset_pct: None,
 };
 
 /// Open, high, low and close of each bar.
@@ -39,6 +46,7 @@ fn run(bars: &[SimBar], entries: &[usize], exits: &[usize], rules: SimRules) -> 
     let flags = SimFlags {
         entry: &entry,
         exit: &exit,
+        atr: None,
     };
     simulate(bars, flags, &rules, 0)
 }
@@ -561,6 +569,7 @@ fn no_signal_before_the_first_entry_bar_counts() {
     let flags = SimFlags {
         entry: &entry,
         exit: &exit,
+        atr: None,
     };
     let found = simulate(&bars, flags, &PLAIN, 2);
     assert_eq!(found.trades.len(), 1);
@@ -574,6 +583,7 @@ fn no_signal_before_the_first_entry_bar_counts() {
     let flags = SimFlags {
         entry: &unknown,
         exit: &unknown,
+        atr: None,
     };
     assert_eq!(simulate(&bars, flags, &PLAIN, 0), SimResult::default());
 }
@@ -584,6 +594,7 @@ fn a_stopped_run_has_no_result_and_no_bars_have_no_trades() {
     let flags = SimFlags {
         entry: &[],
         exit: &[],
+        atr: None,
     };
     assert_eq!(simulate_unless(&bars, flags, &PLAIN, 0, || true), None);
     assert_eq!(simulate(&[], flags, &PLAIN, 0), SimResult::default());
@@ -631,6 +642,7 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
         let flags = SimFlags {
             entry: &entry,
             exit: &exit,
+            atr: None,
         };
         let rules = SimRules {
             stop_loss_pct: (seed % 2 == 0).then_some(3.0),
@@ -701,6 +713,7 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
             let flags = SimFlags {
                 entry: &entry[..=cut],
                 exit: &exit[..=cut],
+                atr: None,
             };
             let shorter = simulate(&bars[..=cut], flags, &rules, first);
             let closed = |result: &SimResult| -> Vec<Trade> {
@@ -802,4 +815,224 @@ fn mae_mfe_open_at_end_includes_last_bar_range() {
     assert_eq!(found.trades.len(), 1);
     assert_eq!(found.trades[0].reason, OpenAtEnd);
     assert_excursion(&found.trades[0], -4.0, 12.0);
+}
+
+fn run_with_atr(
+    bars: &[SimBar],
+    entries: &[usize],
+    exits: &[usize],
+    atr: &[Option<f64>],
+    rules: SimRules,
+) -> SimResult {
+    let (entry, exit) = (on(bars.len(), entries), on(bars.len(), exits));
+    let flags = SimFlags {
+        entry: &entry,
+        exit: &exit,
+        atr: Some(atr),
+    };
+    simulate(bars, flags, &rules, 0)
+}
+
+#[test]
+fn v3_trailing_stop_ratchets_at_close_and_never_triggers_same_bar_f2() {
+    let rules = SimRules {
+        trailing_stop_pct: Some(5.0),
+        ..PLAIN
+    };
+    // Bar 1: enter 100. High 120, low 105 (a 5% trail from 120 would be 114, which is ABOVE low 105!).
+    // Per F2, bar 1's own high MUST NOT stop out bar 1's low. Trail of 114 activates on bar 2!
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 120.0, 105.0, 118.0), // 1: enter 100, held through; close ratchets trail -> 114
+        (117.0, 119.0, 114.5, 118.0), // 2: low 114.5 > 114, holds
+        (118.0, 118.5, 113.0, 115.0), // 3: hits 114 intrabar -> TrailingStop @ 114
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, TrailingStop);
+    assert_eq!(found.trades[0].exit_bar, 3);
+    assert!((found.trades[0].exit_price - 114.0).abs() < 1e-9);
+
+    // Gap below trailing stop fills at open with TrailingStopGap.
+    let gap_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 120.0, 105.0, 118.0), // 1: trail -> 114 on close
+        (110.0, 115.0, 109.0, 112.0), // 2: gap down to 110 <= 114 -> TrailingStopGap @ 110
+    ]);
+    let gapped = run(&gap_data, &[0], &[], rules);
+    assert_eq!(gapped.trades[0].reason, TrailingStopGap);
+    assert_eq!(gapped.trades[0].exit_price, 110.0);
+}
+
+#[test]
+fn v3_atr_initial_stop_target_uses_signal_bar_and_skips_missing_atr() {
+    let rules = SimRules {
+        atr_period: Some(14),
+        atr_stop_mult: Some(2.0),
+        atr_target_mult: Some(3.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: signal with missing ATR -> skipped
+        (100.0, 101.0, 99.0, 100.0), // 1: skipped entry bar
+        (100.0, 101.0, 99.0, 100.0), // 2: signal with ATR=4.0 (stop=92, target=112)
+        (100.0, 105.0, 98.0, 104.0), // 3: enter 100 (entry ATR=50 must NOT be used!)
+        (104.0, 106.0, 91.5, 95.0),  // 4: hits AtrStop @ 92
+    ]);
+    let atr = [None, Some(4.0), Some(4.0), Some(50.0), Some(4.0)];
+    let found = run_with_atr(&data, &[0, 2], &[], &atr, rules);
+    assert_eq!(found.entries_missing_atr, 1);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].entry_bar, 3);
+    assert_eq!(found.trades[0].reason, AtrStop);
+    assert!((found.trades[0].exit_price - 92.0).abs() < 1e-9);
+
+    // Target hit using signal bar ATR=4.0 -> target 112.
+    let target_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal ATR=4.0
+        (100.0, 106.0, 98.0, 105.0),  // 1: enter 100
+        (106.0, 113.0, 105.0, 111.0), // 2: hits AtrTarget @ 112
+    ]);
+    let hit_target = run_with_atr(
+        &target_data,
+        &[0],
+        &[],
+        &[Some(4.0), Some(20.0), Some(20.0)],
+        rules,
+    );
+    assert_eq!(hit_target.trades[0].reason, AtrTarget);
+    assert!((hit_target.trades[0].exit_price - 112.0).abs() < 1e-9);
+}
+
+#[test]
+fn v3_atr_trailing_stop_never_moves_downward() {
+    let rules = SimRules {
+        atr_period: Some(14),
+        atr_trailing_mult: Some(2.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal (ATR=2)
+        (100.0, 110.0, 99.0, 109.0),  // 1: enter 100; close trail = 110 - 2*2 = 106
+        (109.0, 110.0, 107.0, 108.0), // 2: ATR explodes to 10 -> 110 - 20 = 90 (MUST keep 106!)
+        (108.0, 109.0, 105.5, 106.5), // 3: hits 106 -> TrailingStop @ 106
+    ]);
+    let atr = [Some(2.0), Some(2.0), Some(10.0), Some(10.0)];
+    let found = run_with_atr(&data, &[0], &[], &atr, rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, TrailingStop);
+    assert!((found.trades[0].exit_price - 106.0).abs() < 1e-9);
+}
+
+#[test]
+fn v3_breakeven_arms_at_close_with_offset_and_tightest_stop_wins() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),         // fixed stop 95
+        breakeven_trigger_pct: Some(4.0), // trigger 104
+        breakeven_offset_pct: Some(0.5),  // armed stop 100.5
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: signal
+        (100.0, 105.0, 99.0, 103.0), // 1: high 105 >= 104, low 99 does NOT hit BE on same bar (F2)! close arms 100.5
+        (102.0, 103.0, 100.0, 101.0), // 2: low 100 <= 100.5 -> BreakevenStop @ 100.5
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, BreakevenStop);
+    assert!((found.trades[0].exit_price - 100.5).abs() < 1e-9);
+    assert_eq!(found.trades[0].exit_bar, 2);
+
+    // Tightest stop wins: fixed 95 vs ATR 96 (ATR=2*2) vs BE 100.5 vs Trailing 107.8 (high 110, 2%).
+    let combo = SimRules {
+        stop_loss_pct: Some(5.0),
+        trailing_stop_pct: Some(2.0),
+        atr_period: Some(14),
+        atr_stop_mult: Some(2.0),
+        breakeven_trigger_pct: Some(4.0),
+        breakeven_offset_pct: Some(0.5),
+        ..PLAIN
+    };
+    let combo_data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: signal ATR=2 (fixed 95, ATR 96 -> ATR tighter)
+        (100.0, 110.0, 98.0, 109.0), // 1: enter 100; close trail=107.8, BE=100.5 -> trail 107.8 wins
+        (108.0, 109.0, 107.0, 107.5), // 2: hits 107.8 -> TrailingStop @ 107.8
+    ]);
+    let combo_found = run_with_atr(
+        &combo_data,
+        &[0],
+        &[],
+        &[Some(2.0), Some(2.0), Some(2.0)],
+        combo,
+    );
+    assert_eq!(combo_found.trades[0].reason, TrailingStop);
+    assert!((combo_found.trades[0].exit_price - 107.8).abs() < 1e-9);
+}
+
+#[test]
+fn v3_all_dynamic_stops_are_12_cut_invariant() {
+    let rules = SimRules {
+        stop_loss_pct: Some(6.0),
+        target_pct: Some(12.0),
+        trailing_stop_pct: Some(4.0),
+        atr_period: Some(5),
+        atr_stop_mult: Some(2.0),
+        atr_target_mult: Some(3.5),
+        atr_trailing_mult: Some(2.5),
+        breakeven_trigger_pct: Some(3.0),
+        breakeven_offset_pct: Some(0.2),
+        max_holding_bars: Some(15),
+        ..PLAIN
+    };
+    let mut rng = random(42_424_242);
+    let mut close = 100.0_f64;
+    let data: Vec<SimBar> = (0..260)
+        .map(|i| {
+            let open = (close + rng(9) as f64 - 4.0).max(20.0);
+            close = (open + rng(11) as f64 - 5.0).max(20.0);
+            SimBar {
+                date: i,
+                open,
+                high: open.max(close) + rng(5) as f64,
+                low: (open.min(close) - rng(5) as f64).max(1.0),
+                close,
+            }
+        })
+        .collect();
+    let atr: Vec<Option<f64>> = (0..260)
+        .map(|i| (i >= 10).then(|| 1.5 + (rng(30) as f64) / 10.0))
+        .collect();
+    let entry: Vec<Option<bool>> = (0..260).map(|_| Some(rng(7) == 0)).collect();
+    let exit: Vec<Option<bool>> = (0..260).map(|_| Some(rng(17) == 0)).collect();
+    let full = simulate(
+        &data,
+        SimFlags {
+            entry: &entry,
+            exit: &exit,
+            atr: Some(&atr),
+        },
+        &rules,
+        0,
+    );
+    assert!(full.trades.len() >= 10);
+    for cut in (20..260).step_by(20).take(12) {
+        let short = simulate(
+            &data[..=cut],
+            SimFlags {
+                entry: &entry[..=cut],
+                exit: &exit[..=cut],
+                atr: Some(&atr[..=cut]),
+            },
+            &rules,
+            0,
+        );
+        let closed = |r: &SimResult| -> Vec<Trade> {
+            r.trades
+                .iter()
+                .filter(|t| t.gain.is_some() && t.exit_bar <= cut)
+                .copied()
+                .collect()
+        };
+        assert_eq!(closed(&short), closed(&full), "cut {cut}");
+    }
 }

@@ -653,6 +653,19 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
         />
         <span>Include dividends as cash (before tax)</span>
       </label>
+      <details style={fieldsetStyle}>
+        <summary style={{ ...legendStyle, cursor: 'pointer' }}>Advanced stops (optional)</summary>
+        <div style={{ ...gridStyle, marginTop: 6 }}>
+          <NumberField key={`trail-${strategy.id}`} label="Trailing stop, %" value={strategy.trailingStopPct ?? null} field="rules.trailingStopPct" refusals={refusals} placeholder="None" onChange={(trailingStopPct) => onChange({ trailingStopPct })} />
+          <NumberField key={`be-trig-${strategy.id}`} label="Breakeven trigger, %" value={strategy.breakevenTriggerPct ?? null} field="rules.breakevenTriggerPct" refusals={refusals} placeholder="None" onChange={(breakevenTriggerPct) => onChange({ breakevenTriggerPct })} />
+          <NumberField key={`be-off-${strategy.id}`} label="Breakeven offset, %" value={strategy.breakevenOffsetPct ?? null} field="rules.breakevenOffsetPct" refusals={refusals} placeholder="0" onChange={(breakevenOffsetPct) => onChange({ breakevenOffsetPct })} />
+          <NumberField key={`atr-per-${strategy.id}`} label="ATR period" value={strategy.atrPeriod ?? null} field="rules.atrPeriod" refusals={refusals} placeholder="14" onChange={(atrPeriod) => onChange({ atrPeriod })} />
+          <NumberField key={`atr-stop-${strategy.id}`} label="ATR stop mult" value={strategy.atrStopMult ?? null} field="rules.atrStopMult" refusals={refusals} placeholder="None" onChange={(atrStopMult) => onChange({ atrStopMult })} />
+          <NumberField key={`atr-tgt-${strategy.id}`} label="ATR target mult" value={strategy.atrTargetMult ?? null} field="rules.atrTargetMult" refusals={refusals} placeholder="None" onChange={(atrTargetMult) => onChange({ atrTargetMult })} />
+          <NumberField key={`atr-trail-${strategy.id}`} label="ATR trailing mult" value={strategy.atrTrailingMult ?? null} field="rules.atrTrailingMult" refusals={refusals} placeholder="None" onChange={(atrTrailingMult) => onChange({ atrTrailingMult })} />
+        </div>
+        <div style={{ ...hintStyle, marginTop: 4 }}>Updated at bar close; active from next bar.</div>
+      </details>
       <div style={hintStyle}>Buys at the next day&apos;s open. When a stop and a target lie in one bar, the stop counts.</div>
     </section>
   );
