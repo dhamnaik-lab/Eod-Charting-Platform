@@ -1,3 +1,15 @@
+## Continue here: brokers — 27 December 2026 IST
+
+- **Decided by the owner:** EOD Chart is standalone, and each broker is connected directly by a plugin of its own. DhamTaHub-X is a separate application; the plugin for its API is an optional extra.
+- **Merged:** the guide, starter and checking tool ([PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419)) and three clearer texts ([PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423)), `main @ 0b9ee7e3`. The eleven checks of step 4 [pass in the application](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md) with the sample broker.
+- **Open:** [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), the optional plugin for DhamTaHub-X and these notes. A draft; all GitHub checks pass.
+- **Next:**
+  1. The owner chooses the first direct broker. Proposed: Definedge, because the login is there and its names are compared. Dhan needs its paid Data API, and would let AmiBroker (on Definedge) and this app be live together.
+  2. A short plan for it: login, limits, history, terms, and whether a library is needed. **Nothing is built before the owner's yes.**
+  3. The owner's live test of the DhamTaHub-X plugin, on a trading day after 28 December 2026: eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Then the merge of PR #422 on the owner's word.
+  4. After the first real broker: step 6, loading missing bars. A click on the status label that opens the broker's details was suggested, not decided.
+- **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.
+
 ## A delete by date asks first — 27 December 2026 IST
 
 - **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), merged as [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), `main @ f4b4ec29`. See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
@@ -6,9 +18,9 @@
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
-- **Completed:** the texts and their tests, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
+- **Completed:** the texts and their tests, merged in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), `main @ 0b9ee7e3` ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
 - **Running:** nothing.
-- **Next:** the merge on the owner's word. The owner's next rebuild shows them.
+- **Next:** nothing. The owner's next rebuild shows them.
 
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
@@ -132,12 +144,12 @@
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
 - **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
-- **Completed:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), merged on `main @ 18a73ea9`; all GitHub checks pass. Tested with the sample broker and made-up data; not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
+- **Completed:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), merged on `main @ 18a73ea9`; all GitHub checks pass. Tested with the sample broker and made-up data, also in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
 - **Completed,** merged in [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), `main @ 75a9da52`: the first part of step 5, on 27 December 2026: the guide [Add a broker](docs/ADD_A_BROKER.md), a starter plugin, a kit and a checking tool ([change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)). **Owner's decision:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application; a plugin for its API is an optional extra.
 - **Completed, in the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), not merged when this was written:** that optional plugin ([change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)), on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of PR #419. Tested with a simulated DhamTaHub-X only.
 - **Running:** nothing.
 - **Next:**
-  1. Step 4: the eleven checks pass in the application, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Three small texts are named there. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
+  1. Step 4: the eleven checks pass in the application, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Three small texts from it are corrected. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
   2. The [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) is accepted by the owner (27 December 2026). Each of its eight phases needs its own yes before anything is built. Open: the licence of the SDK. Phase 1 is the next point.
   3. Step 5, on the owner's word for each plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: Definedge first, then Dhan, FYERS and Upstox, each directly.
      - The optional plugin for DhamTaHub-X: the owner's live test, eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Not on Monday, 28 December 2026. Five points for later are under "Found on the way" there.

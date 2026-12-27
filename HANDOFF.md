@@ -10,12 +10,12 @@
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
-- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
+- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, merged in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), `main @ 0b9ee7e3`. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
 - **Built:** texts only, in **Chart > Live Feed and Replay** and **Settings > Brokers**. They were found in the test of Broker step 4 in the application.
 - **Affected paths:** `src/components/LiveFeedSection.tsx`, `src/features/intraday/liveFeed.ts`, `src/features/brokers/brokerTexts.ts` and three tests.
 - **Checks:** renderer typecheck PASS; 169 tests of these parts PASS. No Rust changed.
 - **Backup:** see the change record.
-- **Remaining:** the merge on the owner's word, and a look at the texts after the next rebuild.
+- **Remaining:** a look at the texts after the owner's next rebuild.
 
 ## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
@@ -43,7 +43,7 @@
 - **Built:** `broker-plugins/dhamtahub-x`, which takes symbols, live prices and history from DhamTaHub-X on the same PC. Data only. **An optional extra, by the owner's decision of 27 December 2026:** EOD Chart is standalone and its direct broker plugins are the main way. It lets one login in DhamTaHub-X serve AmiBroker and this app.
 - **Not changed:** the application, the contract, the kit and DhamTaHub-X. No library is new. No rebuild is needed.
 - **Affected paths:** `broker-plugins/dhamtahub-x/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, section 10 of the Broker design, and the project notes.
-- **Checks:** 32 tests PASS, among them all 14 points of the checking tool with a simulated DhamTaHub-X; the checking tool on the built plugin without a login PASS; Rustfmt PASS. **Not tested with the real DhamTaHub-X, real prices or in the application.**
+- **Checks:** 32 tests PASS, among them all 14 points of the checking tool with a simulated DhamTaHub-X; the checking tool on the built plugin without a login PASS; Rustfmt PASS. All eight GitHub checks PASS on 27 December 2026, also on Linux and macOS. **Not tested with the real DhamTaHub-X, real prices or in the application.**
 - **Built plugin (in this worktree):** `release/broker-plugins/dhamtahub-x`, version 0.1.0.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_162209_dhamtahub-x-plugin`.
 - **Remaining:** the owner's live test, eight steps in the change record, on a trading day after 28 December 2026. Then Definedge directly, on the owner's word.

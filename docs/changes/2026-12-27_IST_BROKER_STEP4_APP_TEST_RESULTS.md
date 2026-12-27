@@ -24,7 +24,9 @@ The eleven checks of [a broker as live feed](2026-12-26_IST_BROKER_LIVE_FEED.md)
 | 10 | Change `broker.json` while connected, and end the program | It is not started again: "Its files have changed since you approved it". After 5 failures in about two minutes the app stops trying | PASS |
 | 11 | A daily chart of NSE | Shown. The raw and adjusted price files of the three symbols are byte for byte those of the owner's database | PASS |
 
-## Found, not changed
+## Found
+
+Points 1 to 3 are corrected in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), merged on `main @ 0b9ee7e3` ([change record](2026-12-27_IST_LIVE_FEED_TEXTS.md)). Point 4 is left as it is.
 
 1. **The Live Feed and Replay window says "No broker is connected"** also while one is connected. The sentence is about replays.
 2. **After a normal close while connected,** the next start says that a feed "was cut off before its last ticks were saved", although all were saved. It is harmless but worries.

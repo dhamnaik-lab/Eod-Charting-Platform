@@ -1,6 +1,6 @@
 # The broker plugin for DhamTaHub-X — 27 December 2026 IST
 
-Part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). **It is an optional extra, by the owner's decision of 27 December 2026.** EOD Chart is standalone, and its direct broker plugins are the main way. This plugin lets one login in DhamTaHub-X serve AmiBroker and this app at the same time. Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged at the time. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
+Part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). **It is an optional extra, by the owner's decision of 27 December 2026.** EOD Chart is standalone, and its direct broker plugins are the main way. This plugin lets one login in DhamTaHub-X serve AmiBroker and this app at the same time. Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which is merged by now, `main @ 75a9da52`. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
 
 **The application is not changed, and no rebuild is needed. The plugin was tried with a simulated DhamTaHub-X only, not with the real one.**
 
@@ -56,7 +56,8 @@ On the owner's PC:
 - The web server that DhamTaHub-X uses (Kestrel), in a small program outside the repository with the same settings: a wrong key, 9,000 symbols, one request for 5,000 symbols, live lines and 40,000 bars came through.
 - `rustfmt --edition 2021 --check` on the 7 Rust files: PASS. Clippy: no warning.
 - `scripts/validate-change.ps1 -Profile docs`: FAIL, for an older reason only. `HANDOFF.md` names a file under `tmp/` that exists only in the main folder, not in a worktree.
-- **Not tested:** the real DhamTaHub-X, a real key, real prices, the application, Linux, macOS, and GitHub. The new line in `.github/workflows/rust-cargo-ci.yml` runs with a pull request.
+- GitHub, on 27 December 2026: all eight checks PASS, with the tests of this plugin on Linux, Windows and macOS.
+- **Not tested:** the real DhamTaHub-X, a real key, real prices, and this plugin in the application.
 
 ## Found on the way, not changed
 
