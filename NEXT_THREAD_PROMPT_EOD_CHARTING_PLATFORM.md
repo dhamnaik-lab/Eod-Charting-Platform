@@ -4,6 +4,12 @@
 - **Running:** nothing.
 - **Next:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
 
+## Three clearer texts for live feeds — 27 December 2026 IST
+
+- **Completed:** the texts and their tests, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word. The owner's next rebuild shows them.
+
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.
