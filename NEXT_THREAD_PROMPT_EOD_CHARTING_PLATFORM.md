@@ -6,7 +6,7 @@
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
-- **Completed:** the texts and their tests, on the branch `claude/live-feed-texts` ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
+- **Completed:** the texts and their tests, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
 - **Running:** nothing.
 - **Next:** the merge on the owner's word. The owner's next rebuild shows them.
 

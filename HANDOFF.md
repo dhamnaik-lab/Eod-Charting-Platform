@@ -10,7 +10,7 @@
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
-- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`. Committed, not pushed when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
+- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
 - **Built:** texts only, in **Chart > Live Feed and Replay** and **Settings > Brokers**. They were found in the test of Broker step 4 in the application.
 - **Affected paths:** `src/components/LiveFeedSection.tsx`, `src/features/intraday/liveFeed.ts`, `src/features/brokers/brokerTexts.ts` and three tests.
 - **Checks:** renderer typecheck PASS; 169 tests of these parts PASS. No Rust changed.
