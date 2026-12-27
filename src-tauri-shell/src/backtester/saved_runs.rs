@@ -8,13 +8,18 @@
 //! - Saves at most `MAX_SAVED_TRADES` (200,000, decision E9) trades per run inside a single
 //!   SQLite transaction; figures keep all trades and `saved_trades_cut` records any truncation.
 
+use super::analytics::AnalyticsBuilder;
 use super::contract::{
-    codes, BacktestCompleteEventV1, BacktestErrorV1, BacktestRequestV1, OpenedSavedBacktestRunV1,
+    codes, BacktestAnalyticsV1, BacktestComparisonV1, BacktestCompleteEventV1, BacktestErrorV1,
+    BacktestRequestV1, CompareDeltasV1, CompareRunSideV1, OpenedSavedBacktestRunV1,
     SavedBacktestRunSummaryV1, SavedRunDeletedV1, SavedSymbolPageRequestV1,
-    SavedTradePageRequestV1, SymbolPageV1, SymbolResultV1, TradePageV1, TradeRowV1, TradeV1,
-    CONTRACT_VERSION,
+    SavedTradePageRequestV1, SortDirectionV1, SymbolPageV1, SymbolResultV1, TradeFilterV1,
+    TradePageV1, TradeRowV1, TradeSortByV1, TradeV1, CONTRACT_VERSION,
 };
-use super::job::{error, filter_and_page_symbols, KeptRun, KeptSymbolResult, MAX_PAGE_SIZE};
+use super::job::{
+    error, filter_and_page_symbols, filter_and_page_trades, KeptRun, KeptSymbolResult,
+    MAX_PAGE_SIZE,
+};
 use crate::database::intraday_format::MICROS_PER_DAY;
 use crate::database::open_read_only_connection_for_folder;
 use crate::database::storage_paths::backtests_runs_path;
@@ -71,7 +76,7 @@ pub(crate) fn verify_database_path(active: &Path, expected: &str) -> Result<(), 
     Ok(())
 }
 
-fn runs_file_path(folder: &Path) -> Result<PathBuf, BacktestErrorV1> {
+pub(super) fn runs_file_path(folder: &Path) -> Result<PathBuf, BacktestErrorV1> {
     backtests_runs_path(folder).map_err(|err| error(codes::FAILED, err))
 }
 
@@ -96,7 +101,7 @@ fn newer_version(found: u32) -> BacktestErrorV1 {
 
 /// Inspects an existing `backtest_runs.sqlite` strictly read-only so damaged or newer-schema
 /// files are NEVER altered by a single byte (including SQLite journal header bytes).
-fn open_verified_read_only(path: &Path) -> Result<Connection, BacktestErrorV1> {
+pub(super) fn open_verified_read_only(path: &Path) -> Result<Connection, BacktestErrorV1> {
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -835,6 +840,77 @@ pub fn page_saved_trades_in_folder(
     };
     let complete: BacktestCompleteEventV1 =
         serde_json::from_str(&complete_json).map_err(damaged)?;
+    let filter = request.filter.clone().unwrap_or_default();
+    let sort_by = request.sort_by.unwrap_or_default();
+    let direction = request.direction.unwrap_or_default();
+    let use_fast_sql = matches!(filter, TradeFilterV1::All)
+        && sort_by == TradeSortByV1::Chronological
+        && direction == SortDirectionV1::Asc;
+
+    if !use_fast_sql {
+        let rows: Vec<(String, String, i64, String)> = match &request.target {
+            Some(target) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT exchange, symbol, built_bars, trade_json
+                         FROM run_trades
+                         WHERE run_id = ?1 AND exchange = ?2 AND symbol = ?3
+                         ORDER BY place ASC",
+                    )
+                    .map_err(damaged)?;
+                let mapped = stmt
+                    .query_map(
+                        params![request.saved_run_id, target.exchange, target.symbol],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    )
+                    .map_err(damaged)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(damaged)?;
+                mapped
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT exchange, symbol, built_bars, trade_json
+                         FROM run_trades
+                         WHERE run_id = ?1
+                         ORDER BY place ASC",
+                    )
+                    .map_err(damaged)?;
+                let mapped = stmt
+                    .query_map(params![request.saved_run_id], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })
+                    .map_err(damaged)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(damaged)?;
+                mapped
+            }
+        };
+        let mut trade_rows = Vec::with_capacity(rows.len());
+        for (exchange, symbol, built_bars, trade_json) in rows {
+            let trade: TradeV1 = serde_json::from_str(&trade_json).map_err(damaged)?;
+            trade_rows.push(TradeRowV1 {
+                exchange,
+                symbol,
+                built_bars: built_bars != 0,
+                trade,
+            });
+        }
+        return Ok(filter_and_page_trades(
+            &request.saved_run_id,
+            &complete.price_label,
+            trade_rows,
+            &filter,
+            sort_by,
+            direction,
+            request.offset,
+            request.limit,
+            saved_trades_cut != 0,
+            false,
+        ));
+    }
+
     let limit = request.limit.clamp(1, MAX_PAGE_SIZE);
 
     let (total, rows): (usize, Vec<(String, String, i64, String)>) = match &request.target {
@@ -921,4 +997,267 @@ pub fn page_saved_trades_in_folder(
         trades_cut: saved_trades_cut != 0,
         cancelled: false,
     })
+}
+
+/// Streams saved trades read-only from `run_trades` into [`AnalyticsBuilder`].
+/// Legacy `schema_version = 1` runs lacking `maePct`/`mfePct` work cleanly with empty MAE/MFE.
+pub fn get_saved_analytics_in_folder(
+    folder: &Path,
+    saved_run_id: &str,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    let path = runs_file_path(folder)?;
+    if !path.exists() {
+        return Err(error(
+            codes::SAVED_RUN_NOT_FOUND,
+            "This saved run does not exist.",
+        ));
+    }
+    let conn = open_verified_read_only(&path)?;
+    let run_meta: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT complete_json, saved_trades_cut FROM runs WHERE id = ?1",
+            params![saved_run_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(damaged)?;
+    let Some((complete_json, saved_trades_cut)) = run_meta else {
+        return Err(error(
+            codes::SAVED_RUN_NOT_FOUND,
+            "This saved run does not exist.",
+        ));
+    };
+    let complete: BacktestCompleteEventV1 =
+        serde_json::from_str(&complete_json).map_err(damaged)?;
+    let expected_mae_mfe: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM run_trades
+             WHERE run_id = ?1
+               AND json_extract(trade_json, '$.returnPct') IS NOT NULL
+               AND json_extract(trade_json, '$.profit') IS NOT NULL
+               AND json_extract(trade_json, '$.maePct') IS NOT NULL
+               AND json_extract(trade_json, '$.mfePct') IS NOT NULL",
+            params![saved_run_id],
+            |row| row.get(0),
+        )
+        .map_err(damaged)?;
+    let mut builder = AnalyticsBuilder::new(
+        saved_run_id.to_string(),
+        complete.time_frame.is_some(),
+        expected_mae_mfe.max(0) as usize,
+        saved_trades_cut != 0,
+        false,
+    );
+    let mut stmt = conn
+        .prepare(
+            "SELECT exchange, symbol, trade_json
+             FROM run_trades
+             WHERE run_id = ?1
+             ORDER BY place ASC",
+        )
+        .map_err(damaged)?;
+    let rows = stmt
+        .query_map(params![saved_run_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(damaged)?;
+    for row in rows {
+        let (exchange, symbol, trade_json) = row.map_err(damaged)?;
+        let trade: TradeV1 = serde_json::from_str(&trade_json).map_err(damaged)?;
+        builder.push(&exchange, &symbol, &trade);
+    }
+    Ok(builder.finish())
+}
+
+// --- A/B Comparison (Phase V2) -----------------------------------------------------------
+
+/// Pure helper comparing two run sides (`B - A`) and emitting explicit compatibility warnings.
+pub(crate) fn compare_runs(
+    side_a: (
+        String,
+        bool,
+        String,
+        BacktestRequestV1,
+        BacktestCompleteEventV1,
+        BacktestAnalyticsV1,
+    ),
+    side_b: (
+        String,
+        bool,
+        String,
+        BacktestRequestV1,
+        BacktestCompleteEventV1,
+        BacktestAnalyticsV1,
+    ),
+) -> BacktestComparisonV1 {
+    let (label_a, saved_a, scope_a, req_a, complete_a, analytics_a) = side_a;
+    let (label_b, saved_b, scope_b, req_b, complete_b, analytics_b) = side_b;
+    let mut warnings = Vec::new();
+    let scope_diff =
+        req_a.universe != req_b.universe || req_a.targets != req_b.targets || scope_a != scope_b;
+    if scope_diff {
+        warnings.push(format!(
+            "Different symbol scopes: Run A is \"{scope_a}\", Run B is \"{scope_b}\"."
+        ));
+    }
+    if complete_a.price_label != complete_b.price_label {
+        warnings.push(format!(
+            "Different price bases: Run A uses \"{}\", Run B uses \"{}\".",
+            complete_a.price_label, complete_b.price_label
+        ));
+    }
+    if req_a.from_date != req_b.from_date || req_a.to_date != req_b.to_date {
+        warnings.push(format!(
+            "Different date ranges: Run A ({:?} to {:?}) vs Run B ({:?} to {:?}).",
+            req_a.from_date, req_a.to_date, req_b.from_date, req_b.to_date
+        ));
+    }
+    if req_a.time_frame != req_b.time_frame || req_a.square_off_minute != req_b.square_off_minute {
+        warnings.push(format!(
+            "Different timeframes/square-off: Run A ({:?}, {:?}) vs Run B ({:?}, {:?}).",
+            req_a.time_frame, req_a.square_off_minute, req_b.time_frame, req_b.square_off_minute
+        ));
+    }
+    let div_a = req_a.rules.include_dividends.unwrap_or(false);
+    let div_b = req_b.rules.include_dividends.unwrap_or(false);
+    if div_a != div_b {
+        warnings.push(format!(
+            "Different dividend settings: Run A has dividends {}, Run B has dividends {}.",
+            if div_a { "ON" } else { "OFF" },
+            if div_b { "ON" } else { "OFF" }
+        ));
+    }
+    if (req_a.rules.trade_amount - req_b.rules.trade_amount).abs() > 1e-9
+        || (req_a.rules.cost_pct_per_side - req_b.rules.cost_pct_per_side).abs() > 1e-12
+    {
+        warnings.push(format!(
+            "Different sizing/costs: Run A (₹{:.2}, {:.4}%/side) vs Run B (₹{:.2}, {:.4}%/side).",
+            req_a.rules.trade_amount,
+            req_a.rules.cost_pct_per_side,
+            req_b.rules.trade_amount,
+            req_b.rules.cost_pct_per_side
+        ));
+    }
+    if complete_a.trades_cut || complete_b.trades_cut {
+        warnings.push(
+            "At least one run truncated its kept trade list; overlaid curves reflect kept trades only."
+                .to_string(),
+        );
+    }
+    if complete_a.cancelled || complete_b.cancelled {
+        warnings.push(
+            "At least one run was cancelled; results are partial and not directly comparable."
+                .to_string(),
+        );
+    }
+    let opt_diff = |a: Option<f64>, b: Option<f64>| match (a, b) {
+        (Some(x), Some(y)) => Some(y - x),
+        _ => None,
+    };
+    let (ra, rb) = (complete_a.figures.rates, complete_b.figures.rates);
+    let deltas = CompareDeltasV1 {
+        closed_trades_delta: complete_b.figures.closed_trades as i64
+            - complete_a.figures.closed_trades as i64,
+        total_profit_delta: complete_b.figures.total_profit - complete_a.figures.total_profit,
+        win_rate_pct_delta: match (ra, rb) {
+            (Some(a), Some(b)) => Some(b.win_rate_pct - a.win_rate_pct),
+            _ => None,
+        },
+        expectancy_pct_delta: match (ra, rb) {
+            (Some(a), Some(b)) => Some(b.expectancy_pct - a.expectancy_pct),
+            _ => None,
+        },
+        largest_fall_delta: match (ra, rb) {
+            (Some(a), Some(b)) => Some(b.largest_fall - a.largest_fall),
+            _ => None,
+        },
+        profit_factor_delta: match (ra, rb) {
+            (Some(a), Some(b)) => opt_diff(a.profit_factor, b.profit_factor),
+            _ => None,
+        },
+        payoff_ratio_delta: match (ra, rb) {
+            (Some(a), Some(b)) => opt_diff(a.payoff_ratio, b.payoff_ratio),
+            _ => None,
+        },
+        median_return_pct_delta: match (ra, rb) {
+            (Some(a), Some(b)) => opt_diff(a.median_return_pct, b.median_return_pct),
+            _ => None,
+        },
+        sqn_delta: match (ra, rb) {
+            (Some(a), Some(b)) => opt_diff(a.sqn, b.sqn),
+            _ => None,
+        },
+    };
+    let make_side = |label: String,
+                     is_saved: bool,
+                     scope_text: String,
+                     req: BacktestRequestV1,
+                     complete: BacktestCompleteEventV1,
+                     analytics: BacktestAnalyticsV1| CompareRunSideV1 {
+        label,
+        run_id: complete.run_id,
+        is_saved,
+        scope_text,
+        price_label: complete.price_label,
+        time_frame: complete.time_frame,
+        square_off_minute: complete.square_off_minute,
+        from_date: req.from_date,
+        to_date: req.to_date,
+        include_dividends: req.rules.include_dividends.unwrap_or(false),
+        trade_count: complete.trade_count,
+        kept_trades: complete.kept_trades,
+        trades_cut: complete.trades_cut,
+        figures: complete.figures,
+        analytics,
+    };
+    BacktestComparisonV1 {
+        run_a: make_side(label_a, saved_a, scope_a, req_a, complete_a, analytics_a),
+        run_b: make_side(label_b, saved_b, scope_b, req_b, complete_b, analytics_b),
+        deltas,
+        compatibility_warnings: warnings,
+    }
+}
+
+/// Loads a saved run (strictly read-only) for A/B comparison.
+pub(super) fn load_saved_run_for_compare(
+    folder: &Path,
+    saved_run_id: &str,
+) -> Result<
+    (
+        String,
+        bool,
+        String,
+        BacktestRequestV1,
+        BacktestCompleteEventV1,
+        BacktestAnalyticsV1,
+    ),
+    BacktestErrorV1,
+> {
+    let opened = open_saved_run_in_folder(folder, saved_run_id)?;
+    let analytics = get_saved_analytics_in_folder(folder, saved_run_id)?;
+    let mut complete = opened.complete;
+    complete.run_id = opened.summary.id;
+    Ok((
+        opened.summary.name,
+        true,
+        opened.summary.scope_text,
+        opened.request,
+        complete,
+        analytics,
+    ))
+}
+
+/// Compares two saved runs read-only without touching `market-data.sqlite3` or `backtest_runs.sqlite`.
+pub fn compare_saved_runs_in_folder(
+    folder: &Path,
+    run_id_a: &str,
+    run_id_b: &str,
+) -> Result<BacktestComparisonV1, BacktestErrorV1> {
+    let side_a = load_saved_run_for_compare(folder, run_id_a)?;
+    let side_b = load_saved_run_for_compare(folder, run_id_b)?;
+    Ok(compare_runs(side_a, side_b))
 }

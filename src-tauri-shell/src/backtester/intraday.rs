@@ -7,7 +7,9 @@ use super::contract::{
 };
 use super::figures::{ClosedTrade, Counts, Tally};
 use super::flags::{flags_for, FlagContext};
-use super::run::{figures_to_v1, what_is_wrong, BacktestSource, SymbolFacts, SymbolRun};
+use super::run::{
+    exit_kind_from_v1, figures_to_v1, what_is_wrong, BacktestSource, SymbolFacts, SymbolRun,
+};
 use super::simulator::{
     gain_between, simulate_unless, ExitReason, SimBar, SimFlags, SimRules, Trade,
 };
@@ -661,16 +663,7 @@ fn describe_intraday_trade(
         counts.open_waited_bars += trade.waited_bars;
         ExitReasonV1::OpenAtEnd
     } else {
-        if let Some(gain) = trade.gain {
-            closed_trades.push(ClosedTrade {
-                exit_date: exit_bar.trading_day,
-                return_pct: gain.return_pct,
-                profit: gain.profit,
-                bars_held: trade.bars_held,
-                waited_bars: trade.waited_bars,
-            });
-        }
-        if trade.reason == ExitReason::Signal
+        let resolved_reason = if trade.reason == ExitReason::Signal
             && first_sq.is_some()
             && trade.exit_signal_bar == first_sq
             && !sq_had_own_exit
@@ -686,7 +679,21 @@ fn describe_intraday_trade(
                 ExitReason::TargetGap => ExitReasonV1::TargetGap,
                 ExitReason::OpenAtEnd => ExitReasonV1::OpenAtEnd,
             }
+        };
+        if let Some(gain) = trade.gain {
+            closed_trades.push(ClosedTrade {
+                exit_date: exit_bar.trading_day,
+                exit_time_us: Some(exit_bar.start_us),
+                reason: exit_kind_from_v1(resolved_reason),
+                return_pct: gain.return_pct,
+                profit: gain.profit,
+                bars_held: trade.bars_held,
+                waited_bars: trade.waited_bars,
+                mae_pct: trade.mae_pct,
+                mfe_pct: trade.mfe_pct,
+            });
         }
+        resolved_reason
     };
 
     TradeV1 {
@@ -709,5 +716,7 @@ fn describe_intraday_trade(
         signal_time_us: Some(signal_bar.start_us),
         entry_time_us: Some(entry_bar.start_us),
         exit_time_us: Some(exit_bar.start_us),
+        mae_pct: trade.mae_pct,
+        mfe_pct: trade.mfe_pct,
     }
 }

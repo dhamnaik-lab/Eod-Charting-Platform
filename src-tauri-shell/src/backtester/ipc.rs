@@ -9,11 +9,18 @@ use super::admission::{
     MAX_CHART_PATTERN_TARGETS, MAX_TARGETS,
 };
 use super::contract::{
-    codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
-    DeleteSavedBacktestRunInputV1, OpenSavedBacktestRunInputV1, OpenedSavedBacktestRunV1,
-    RefusalV1, RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1, SavedBacktestRunSummaryV1,
-    SavedRunDeletedV1, SavedRunsDatabaseInputV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1,
+    codes, events, BacktestAnalyticsRequestV1, BacktestAnalyticsV1, BacktestCancelledV1,
+    BacktestCapabilitiesV1, BacktestComparisonV1, BacktestErrorV1, BacktestStartedV1,
+    CompareBacktestRunsInputV1, CompareRunRefV1, DeleteSavedBacktestRunInputV1,
+    ExportBacktestInputV1, ExportBacktestResultV1, OpenSavedBacktestRunInputV1,
+    OpenedSavedBacktestRunV1, RefusalV1, RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1,
+    SavedBacktestAnalyticsInputV1, SavedBacktestRunSummaryV1, SavedRunDeletedV1,
+    SavedRunsDatabaseInputV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1,
     SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
+};
+use super::export::{
+    write_tearsheet_html_from_kept, write_tearsheet_html_from_saved, write_trades_csv_from_kept,
+    write_trades_csv_from_saved,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
 use super::intraday::{DatabaseIntradayBacktestSource, MAX_INTRADAY_BARS};
@@ -23,7 +30,8 @@ use super::job::{
 };
 use super::run::{BacktestSource, DatabaseBacktestSource, MAX_FULL_HISTORY_BARS};
 use super::saved_runs::{
-    delete_saved_run_in_folder, list_saved_runs_in_folder, open_saved_run_in_folder,
+    compare_runs, delete_saved_run_in_folder, get_saved_analytics_in_folder,
+    list_saved_runs_in_folder, load_saved_run_for_compare, open_saved_run_in_folder,
     page_saved_symbols_in_folder, page_saved_trades_in_folder, rename_saved_run_in_folder,
     save_run_to_folder, verify_database_path,
 };
@@ -585,4 +593,206 @@ pub async fn page_saved_backtest_trades(
             format!("The saved run trades could not be read: {reason}"),
         )
     })?
+}
+
+/// Curves, monthly P&L, histogram, and MAE/MFE analytics for the last live run.
+#[tauri::command]
+pub async fn get_backtest_analytics(
+    app: AppHandle,
+    request: BacktestAnalyticsRequestV1,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = active_selection(&app)?;
+        app.state::<BacktestState>()
+            .analytics(&request, &active.database_identity)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The analytics cannot be computed: {reason}"),
+        )
+    })?
+}
+
+/// Curves, monthly P&L, histogram, and MAE/MFE analytics for a saved run.
+#[tauri::command]
+pub async fn get_saved_backtest_analytics(
+    app: AppHandle,
+    input: SavedBacktestAnalyticsInputV1,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        get_saved_analytics_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run analytics could not be computed: {reason}"),
+        )
+    })?
+}
+
+fn pick_export_path(
+    suggested_file_name: &str,
+    filter_label: &str,
+    extension: &str,
+    explicit: Option<&str>,
+) -> Option<std::path::PathBuf> {
+    if let Some(path) = explicit {
+        return Some(std::path::PathBuf::from(path));
+    }
+    let mut picked = rfd::FileDialog::new()
+        .set_file_name(suggested_file_name)
+        .add_filter(filter_label, &[extension])
+        .save_file()?;
+    if picked.extension().is_none() {
+        picked.set_extension(extension);
+    }
+    Some(picked)
+}
+
+#[tauri::command]
+pub async fn export_backtest_trades_csv(
+    app: AppHandle,
+    input: ExportBacktestInputV1,
+) -> Result<ExportBacktestResultV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        let Some(output_path) = pick_export_path(
+            &input.suggested_file_name,
+            "CSV File",
+            "csv",
+            input.output_path.as_deref(),
+        ) else {
+            return Ok(ExportBacktestResultV1 {
+                cancelled: true,
+                file_path: None,
+                exported_rows: 0,
+                trades_cut: false,
+            });
+        };
+        match (input.saved_run_id.as_deref(), input.run_id.as_deref()) {
+            (Some(saved_id), None) => {
+                write_trades_csv_from_saved(&active.folder, saved_id, &output_path)
+            }
+            (None, Some(run_id)) => {
+                let kept = app
+                    .state::<BacktestState>()
+                    .snapshot_kept(run_id, &active.database_identity)?;
+                write_trades_csv_from_kept(&kept, &active.folder, &output_path)
+            }
+            _ => Err(error(
+                codes::REFUSED,
+                "Choose exactly one live run or saved run to export.",
+            )),
+        }
+    })
+    .await
+    .map_err(|reason| error(codes::FAILED, format!("CSV export failed: {reason}")))?
+}
+
+#[tauri::command]
+pub async fn export_backtest_tearsheet_html(
+    app: AppHandle,
+    input: ExportBacktestInputV1,
+) -> Result<ExportBacktestResultV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        let Some(output_path) = pick_export_path(
+            &input.suggested_file_name,
+            "HTML Report",
+            "html",
+            input.output_path.as_deref(),
+        ) else {
+            return Ok(ExportBacktestResultV1 {
+                cancelled: true,
+                file_path: None,
+                exported_rows: 0,
+                trades_cut: false,
+            });
+        };
+        match (input.saved_run_id.as_deref(), input.run_id.as_deref()) {
+            (Some(saved_id), None) => write_tearsheet_html_from_saved(
+                &active.folder,
+                saved_id,
+                &input.strategy_name,
+                &input.scope_text,
+                &output_path,
+            ),
+            (None, Some(run_id)) => {
+                let kept = app
+                    .state::<BacktestState>()
+                    .snapshot_kept(run_id, &active.database_identity)?;
+                write_tearsheet_html_from_kept(
+                    &kept,
+                    &active.folder,
+                    &input.strategy_name,
+                    &input.scope_text,
+                    &output_path,
+                )
+            }
+            _ => Err(error(
+                codes::REFUSED,
+                "Choose exactly one live run or saved run to export.",
+            )),
+        }
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("HTML tearsheet export failed: {reason}"),
+        )
+    })?
+}
+
+fn scope_text_from_kept(kept: &super::job::KeptRun) -> String {
+    if let Some(univ) = &kept.request.universe {
+        return format!("{} exchange", univ.exchange);
+    }
+    match kept.request.targets.len() {
+        0 => "unknown scope".to_string(),
+        1 => {
+            let t = &kept.request.targets[0];
+            format!("{}:{}", t.exchange, t.symbol)
+        }
+        n => format!("{n} symbols"),
+    }
+}
+
+#[tauri::command]
+pub async fn compare_saved_backtest_runs(
+    app: AppHandle,
+    input: CompareBacktestRunsInputV1,
+) -> Result<BacktestComparisonV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        let load = |reference: &CompareRunRefV1| match reference {
+            CompareRunRefV1::Saved { saved_run_id } => {
+                load_saved_run_for_compare(&active.folder, saved_run_id)
+            }
+            CompareRunRefV1::Current { run_id } => {
+                let kept = app
+                    .state::<BacktestState>()
+                    .snapshot_kept(run_id, &active.database_identity)?;
+                let analytics = kept.analytics();
+                let scope_text = scope_text_from_kept(&kept);
+                Ok((
+                    "Current run".to_string(),
+                    false,
+                    scope_text,
+                    kept.request,
+                    kept.complete,
+                    analytics,
+                ))
+            }
+        };
+        let side_a = load(&input.run_a)?;
+        let side_b = load(&input.run_b)?;
+        Ok(compare_runs(side_a, side_b))
+    })
+    .await
+    .map_err(|reason| error(codes::FAILED, format!("Comparison failed: {reason}")))?
 }

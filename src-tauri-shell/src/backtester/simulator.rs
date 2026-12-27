@@ -84,6 +84,10 @@ pub struct Trade {
     pub bars_held: u32,
     /// The bars on which an exit waited because nothing could be filled.
     pub waited_bars: u32,
+    /// Worst adverse price excursion from entry fill while held, in percent (before costs, `<= 0`).
+    pub mae_pct: Option<f64>,
+    /// Best favorable price excursion from entry fill while held, in percent (before costs, `>= 0`).
+    pub mfe_pct: Option<f64>,
     /// `None` while the trade is still open.
     pub gain: Option<Gain>,
 }
@@ -120,6 +124,9 @@ struct Position {
     /// The bar an exit was decided on, and why. It fills at the next open that can fill.
     leaving: Option<(usize, ExitReason)>,
     waited_bars: u32,
+    /// Lowest and highest traded prices seen while the position was held (decision F3).
+    min_price_seen: f64,
+    max_price_seen: f64,
 }
 
 impl Position {
@@ -138,6 +145,8 @@ impl Position {
                 .map(|percent| entry_price * (100.0 + percent) / 100.0),
             leaving: None,
             waited_bars: 0,
+            min_price_seen: entry_price,
+            max_price_seen: entry_price,
         }
     }
 
@@ -153,9 +162,15 @@ impl Position {
         // 1. Nothing fills on a bar without a range. An exit can still be decided on its close.
         if !has_range(bar) {
             self.waited_bars += u32::from(self.leaving.is_some());
-        } else if let Some(exit) = self.fill(index, bar) {
-            return Some(exit);
+        } else if let Some((price, reason)) = self.fill(index, bar) {
+            // Decision F3: on any exit bar, fold only the fill price (never post-fill high/low).
+            self.min_price_seen = self.min_price_seen.min(price);
+            self.max_price_seen = self.max_price_seen.max(price);
+            return Some((price, reason));
         }
+        // Position stayed open through this bar; include its full low/high range.
+        self.min_price_seen = self.min_price_seen.min(bar.low);
+        self.max_price_seen = self.max_price_seen.max(bar.high);
         // 6. and 7. are decided on the close, so they wait for the next open that can fill.
         //    What was decided first stays.
         if self.leaving.is_none() {
@@ -199,6 +214,12 @@ impl Position {
     fn close(self, exit_bar: usize, price: f64, reason: ExitReason, rules: &SimRules) -> Trade {
         let still_open = reason == ExitReason::OpenAtEnd;
         let held = exit_bar - self.entry_bar + usize::from(!reason.is_at_the_open());
+        let raw_mae =
+            ((self.min_price_seen.min(self.entry_price) / self.entry_price) - 1.0) * 100.0;
+        let raw_mfe =
+            ((self.max_price_seen.max(self.entry_price) / self.entry_price) - 1.0) * 100.0;
+        let mae_pct = if raw_mae == 0.0 { 0.0 } else { raw_mae };
+        let mfe_pct = if raw_mfe == 0.0 { 0.0 } else { raw_mfe };
         Trade {
             signal_bar: self.signal_bar,
             entry_bar: self.entry_bar,
@@ -209,6 +230,8 @@ impl Position {
             reason,
             bars_held: held as u32,
             waited_bars: self.waited_bars,
+            mae_pct: Some(mae_pct),
+            mfe_pct: Some(mfe_pct),
             gain: (!still_open).then(|| gain_between(self.entry_price, price, rules)),
         }
     }

@@ -206,6 +206,16 @@ pub struct BacktestCapabilitiesV1 {
     pub running: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExitBreakdownEntryV1 {
+    pub reason: ExitReasonV1,
+    pub count: u64,
+    pub win_count: u64,
+    pub total_profit: f64,
+    pub average_return_pct: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FiguresV1 {
@@ -225,6 +235,9 @@ pub struct FiguresV1 {
     pub total_profit: f64,
     pub average_bars_held: Option<f64>,
     pub bars_in_position_pct: Option<f64>,
+    /// Closed trades grouped by exit reason (always populated, even under 30 trades).
+    #[serde(default)]
+    pub exit_breakdown: Vec<ExitBreakdownEntryV1>,
     /// From 30 closed trades on.
     pub rates: Option<RatesV1>,
     /// Says why there are no rates.
@@ -244,6 +257,22 @@ pub struct RatesV1 {
     pub expectancy_pct: f64,
     /// How far the running profit fell from its highest point, on the fixed amount.
     pub largest_fall: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profit_factor: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payoff_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median_return_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_win_streak: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_loss_streak: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqn: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_mae_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_mfe_pct: Option<f64>,
 }
 
 /// The same symbol, bought at the first possible entry and held to the last bar, after the
@@ -484,6 +513,44 @@ pub struct TradeV1 {
     pub entry_time_us: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_time_us: Option<i64>,
+    /// Worst adverse price excursion from entry fill while held, in percent (before costs, `<= 0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mae_pct: Option<f64>,
+    /// Best favorable price excursion from entry fill while held, in percent (before costs, `>= 0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfe_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum TradeFilterV1 {
+    #[default]
+    All,
+    Wins,
+    Losses,
+    Reason {
+        reason: ExitReasonV1,
+    },
+    Symbol {
+        exchange: String,
+        symbol: String,
+    },
+    Year {
+        year: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TradeSortByV1 {
+    #[default]
+    Chronological,
+    ReturnPct,
+    Profit,
+    BarsHeld,
+    MaePct,
+    MfePct,
+    Symbol,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -493,6 +560,12 @@ pub struct TradePageRequestV1 {
     /// The trades of one symbol. Without it, those of the whole run in the order of its list.
     #[serde(default)]
     pub target: Option<TargetV1>,
+    #[serde(default)]
+    pub filter: Option<TradeFilterV1>,
+    #[serde(default)]
+    pub sort_by: Option<TradeSortByV1>,
+    #[serde(default)]
+    pub direction: Option<SortDirectionV1>,
     pub offset: usize,
     pub limit: usize,
 }
@@ -642,6 +715,12 @@ pub struct SavedTradePageRequestV1 {
     pub saved_run_id: String,
     #[serde(default)]
     pub target: Option<TargetV1>,
+    #[serde(default)]
+    pub filter: Option<TradeFilterV1>,
+    #[serde(default)]
+    pub sort_by: Option<TradeSortByV1>,
+    #[serde(default)]
+    pub direction: Option<SortDirectionV1>,
     pub offset: usize,
     pub limit: usize,
 }
@@ -682,4 +761,178 @@ pub struct OpenedSavedBacktestRunV1 {
 pub struct SavedRunDeletedV1 {
     pub saved_run_id: String,
     pub deleted: bool,
+}
+
+// --- Analytics (Backtester V2, Phase V1) -------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurvePointV1 {
+    pub date: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_us: Option<i64>,
+    pub value: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthlyProfitV1 {
+    pub year: u32,
+    pub month: u32,
+    pub trade_count: u64,
+    pub total_profit: f64,
+    pub avg_return_pct: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistogramBinV1 {
+    pub low_pct: f64,
+    pub high_pct: f64,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaeMfePointV1 {
+    pub exchange: String,
+    pub symbol: String,
+    pub entry_date: u32,
+    pub exit_date: u32,
+    pub mae_pct: f64,
+    pub mfe_pct: f64,
+    pub return_pct: f64,
+    pub is_win: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestAnalyticsV1 {
+    pub run_id: String,
+    pub closed_trades: u64,
+    pub is_intraday: bool,
+    pub equity_curve: Vec<CurvePointV1>,
+    pub drawdown_curve: Vec<CurvePointV1>,
+    pub max_drawdown: f64,
+    pub monthly_returns: Vec<MonthlyProfitV1>,
+    pub return_histogram: Vec<HistogramBinV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median_return_pct: Option<f64>,
+    pub mae_mfe_points: Vec<MaeMfePointV1>,
+    pub mae_mfe_total_count: usize,
+    pub mae_mfe_sampled: bool,
+    pub trades_cut: bool,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BacktestAnalyticsRequestV1 {
+    pub run_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedBacktestAnalyticsInputV1 {
+    pub expected_database_path: String,
+    pub saved_run_id: String,
+}
+
+// --- Export & A/B Comparison (Backtester V2, Phase V2) -----------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExportBacktestInputV1 {
+    pub expected_database_path: String,
+    #[serde(default)]
+    pub run_id: Option<String>,
+    #[serde(default)]
+    pub saved_run_id: Option<String>,
+    pub strategy_name: String,
+    pub scope_text: String,
+    pub suggested_file_name: String,
+    /// When omitted, IPC opens a native Save dialog. When provided, validated strictly.
+    #[serde(default)]
+    pub output_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportBacktestResultV1 {
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
+    pub exported_rows: usize,
+    pub trades_cut: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum CompareRunRefV1 {
+    #[serde(rename_all = "camelCase")]
+    Saved { saved_run_id: String },
+    #[serde(rename_all = "camelCase")]
+    Current { run_id: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompareBacktestRunsInputV1 {
+    pub expected_database_path: String,
+    pub run_a: CompareRunRefV1,
+    pub run_b: CompareRunRefV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareRunSideV1 {
+    pub label: String,
+    pub run_id: String,
+    pub is_saved: bool,
+    pub scope_text: String,
+    pub price_label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_frame: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub square_off_minute: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_date: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_date: Option<u32>,
+    pub include_dividends: bool,
+    pub trade_count: usize,
+    pub kept_trades: usize,
+    pub trades_cut: bool,
+    pub figures: FiguresV1,
+    pub analytics: BacktestAnalyticsV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareDeltasV1 {
+    pub closed_trades_delta: i64,
+    pub total_profit_delta: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub win_rate_pct_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expectancy_pct_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub largest_fall_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profit_factor_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payoff_ratio_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median_return_pct_delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sqn_delta: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestComparisonV1 {
+    pub run_a: CompareRunSideV1,
+    pub run_b: CompareRunSideV1,
+    pub deltas: CompareDeltasV1,
+    pub compatibility_warnings: Vec<String>,
 }

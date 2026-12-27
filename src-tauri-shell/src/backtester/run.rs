@@ -7,11 +7,11 @@
 use super::admission::{calendar_date, AdmittedRequest};
 use super::baseline::{SymbolCloses, TradeWindow};
 use super::contract::{
-    BuyAndHoldV1, ExitReasonV1, FiguresV1, RatesV1, RawPriceOfV1, SymbolResultV1, SymbolStatusV1,
-    TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL,
-    TOO_FEW_TO_JUDGE,
+    BuyAndHoldV1, ExitBreakdownEntryV1, ExitReasonV1, FiguresV1, RatesV1, RawPriceOfV1,
+    SymbolResultV1, SymbolStatusV1, TradeV1, ADJUSTED_PRICE_LABEL,
+    ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
 };
-use super::figures::{ClosedTrade, Counts, Figures, Rates, Tally};
+use super::figures::{ClosedTrade, Counts, ExitKind, Figures, Rates, Tally};
 use super::flags::{flags_for, FlagContext};
 use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
 use super::simulator::{
@@ -837,6 +837,36 @@ fn describe_trade(
         signal_time_us: None,
         entry_time_us: None,
         exit_time_us: None,
+        mae_pct: trade.mae_pct,
+        mfe_pct: trade.mfe_pct,
+    }
+}
+
+pub(super) fn exit_kind_from_v1(reason: ExitReasonV1) -> ExitKind {
+    match reason {
+        ExitReasonV1::Signal => ExitKind::Signal,
+        ExitReasonV1::Time => ExitKind::Time,
+        ExitReasonV1::Stop => ExitKind::Stop,
+        ExitReasonV1::StopGap => ExitKind::StopGap,
+        ExitReasonV1::Target => ExitKind::Target,
+        ExitReasonV1::TargetGap => ExitKind::TargetGap,
+        ExitReasonV1::OpenAtEnd => ExitKind::OpenAtEnd,
+        ExitReasonV1::StoppedTrading => ExitKind::StoppedTrading,
+        ExitReasonV1::DayEnd => ExitKind::DayEnd,
+    }
+}
+
+fn exit_reason_from_kind(kind: ExitKind) -> ExitReasonV1 {
+    match kind {
+        ExitKind::Signal => ExitReasonV1::Signal,
+        ExitKind::Time => ExitReasonV1::Time,
+        ExitKind::Stop => ExitReasonV1::Stop,
+        ExitKind::StopGap => ExitReasonV1::StopGap,
+        ExitKind::Target => ExitReasonV1::Target,
+        ExitKind::TargetGap => ExitReasonV1::TargetGap,
+        ExitKind::OpenAtEnd => ExitReasonV1::OpenAtEnd,
+        ExitKind::StoppedTrading => ExitReasonV1::StoppedTrading,
+        ExitKind::DayEnd => ExitReasonV1::DayEnd,
     }
 }
 
@@ -860,10 +890,14 @@ fn tally_of(
     let closed = resolved.iter().filter_map(|trade| {
         trade.gain.map(|gain| ClosedTrade {
             exit_date: bars[trade.trade.exit_bar].date,
+            exit_time_us: None,
+            reason: exit_kind_from_v1(trade.reason),
             return_pct: gain.return_pct,
             profit: gain.profit,
             bars_held: trade.trade.bars_held,
             waited_bars: trade.trade.waited_bars,
+            mae_pct: trade.trade.mae_pct,
+            mfe_pct: trade.trade.mfe_pct,
         })
     });
     Tally::of(closed, counts)
@@ -920,6 +954,17 @@ pub(super) fn figures_to_v1(figures: &Figures) -> FiguresV1 {
         total_profit: figures.total_profit,
         average_bars_held: figures.average_bars_held,
         bars_in_position_pct: figures.bars_in_position_pct,
+        exit_breakdown: figures
+            .exit_breakdown
+            .iter()
+            .map(|entry| ExitBreakdownEntryV1 {
+                reason: exit_reason_from_kind(entry.reason),
+                count: entry.count,
+                win_count: entry.win_count,
+                total_profit: entry.total_profit,
+                average_return_pct: entry.average_return_pct,
+            })
+            .collect(),
         rates: figures.rates.as_ref().map(rates_to_v1),
         note: figures
             .rates
@@ -937,5 +982,13 @@ fn rates_to_v1(rates: &Rates) -> RatesV1 {
         average_loss_pct: rates.average_loss_pct,
         expectancy_pct: rates.expectancy_pct,
         largest_fall: rates.largest_fall,
+        profit_factor: rates.profit_factor,
+        payoff_ratio: rates.payoff_ratio,
+        median_return_pct: rates.median_return_pct,
+        max_win_streak: Some(rates.max_win_streak),
+        max_loss_streak: Some(rates.max_loss_streak),
+        sqn: rates.sqn,
+        average_mae_pct: rates.average_mae_pct,
+        average_mfe_pct: rates.average_mfe_pct,
     }
 }

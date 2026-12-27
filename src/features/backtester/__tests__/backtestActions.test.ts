@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OHLCBar } from '@/engine/types';
-import { isResultOf, showRunOnChart } from '@/features/backtester/backtestActions';
+import { focusTradeOnChart, isResultOf, showRunOnChart } from '@/features/backtester/backtestActions';
 import { useBacktestRun, type BacktestRun } from '@/features/backtester/backtestRun';
 import { buildBacktestRequest, newStrategy } from '@/features/backtester/strategyRequest';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
@@ -27,6 +27,7 @@ const chart = {
   setTimeframe: vi.fn((timeframe: string) => useChartStore.setState(({ chartTabs }) => ({ chartTabs: chartTabs.map((tab) => ({ ...tab, timeframe: timeframe as never })) }))),
   loadInstrument: vi.fn(async () => undefined),
   scrollToViewportStart: vi.fn(),
+  setVisibleBarCount: vi.fn(),
 };
 const open = (patch: object = {}) => {
   const tab = {
@@ -75,6 +76,60 @@ describe('show on chart', () => {
     engine.page.mockImplementationOnce(async () => { useBacktestRun.setState({ run: null }); return page; });
     expect(await showRunOnChart(target)).toBe('');
     expect(useUiStore.getState().backtestChartOverlay).toBeNull();
+  });
+});
+
+describe('focusTradeOnChart (Phase V2)', () => {
+  it('centers viewport around daily trade with minimum 60 bars and highlights it', async () => {
+    const row = { exchange: 'NSE', symbol: 'TCS', builtBars: false, entryDate: 20250151, exitDate: 20250161, entryPrice: 100, exitPrice: 101, reason: 'signal' } as never;
+    const dailyBars: OHLCBar[] = Array.from({ length: 300 }, (_, i) => ({
+      date: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), timestamp: i, open: 100, high: 102, low: 99, close: 101, volume: 1,
+    }));
+    const targetDay = (idx: number) => Number(dailyBars[idx]!.date.slice(0, 10).replaceAll('-', ''));
+    const tradeRow = {
+      exchange: 'NSE', symbol: 'TCS', builtBars: false,
+      signalDate: targetDay(99), entryDate: targetDay(100), exitDate: targetDay(110),
+      entryPrice: 100, exitPrice: 101, reason: 'signal', barsHeld: 10, waitedBars: 0,
+      entryRawPrice: null, exitRawPrice: null, exitRawPriceOf: 'open', exitSignalDate: null,
+      returnPct: 1, profit: 1000, dividendCash: null, dividendDuringTrade: false,
+    } as const;
+    const _unused = row;
+    void _unused;
+    open({ displayBars: dailyBars, rawBars: dailyBars });
+    engine.page.mockResolvedValue({ trades: [tradeRow], total: 1 });
+    expect(await focusTradeOnChart(tradeRow)).toBe('');
+    expect(useUiStore.getState().backtestChartOverlay?.selectedTrade).toEqual(tradeRow);
+    expect(chart.setVisibleBarCount).toHaveBeenCalledWith(60);
+    // Center of [100, 110] is 105; start = 105 - 30 = 75.
+    expect(chart.scrollToViewportStart).toHaveBeenCalledWith(75);
+  });
+
+  it('centers viewport around intraday timestamp trade and reuses overlay trades for same symbol', async () => {
+    const baseMs = Date.UTC(2026, 0, 5, 3, 45, 0);
+    const intraBars: OHLCBar[] = Array.from({ length: 200 }, (_, i) => ({
+      date: '2026-01-05', timestamp: baseMs + i * 5 * 60_000, open: 100, high: 102, low: 99, close: 101, volume: 10,
+    }));
+    const intraTrade = {
+      exchange: 'NSE', symbol: 'TCS', builtBars: false,
+      signalDate: 20260105, entryDate: 20260105, exitDate: 20260105,
+      entryTimeUs: (baseMs + 80 * 5 * 60_000) * 1_000,
+      exitTimeUs: (baseMs + 90 * 5 * 60_000) * 1_000,
+      entryPrice: 100, exitPrice: 101, reason: 'day-end', barsHeld: 10, waitedBars: 0,
+      entryRawPrice: null, exitRawPrice: null, exitRawPriceOf: 'open', exitSignalDate: null,
+      returnPct: 1, profit: 1000, dividendCash: null, dividendDuringTrade: false,
+    } as const;
+    useBacktestRun.setState({
+      run: { ...run, request: { ...request, timeFrame: '5m' } } as BacktestRun,
+    });
+    useUiStore.getState().setBacktestChartOverlay({
+      runId: 'run', instrument: target, databasePath: 'E:\\DB', timeFrame: '5m', trades: [intraTrade],
+    });
+    open({ timeframe: '5m', displayBars: intraBars, rawBars: intraBars, loadedAdjusted: false, loadedRightsAdjusted: false });
+    expect(await focusTradeOnChart(intraTrade)).toBe('');
+    expect(engine.page).not.toHaveBeenCalled();
+    expect(chart.setVisibleBarCount).toHaveBeenCalledWith(60);
+    // Center of [80, 90] is 85; start = 85 - 30 = 55.
+    expect(chart.scrollToViewportStart).toHaveBeenCalledWith(55);
   });
 });
 

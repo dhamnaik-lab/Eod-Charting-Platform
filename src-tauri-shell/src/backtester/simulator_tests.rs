@@ -65,6 +65,8 @@ fn trade(
         reason,
         bars_held,
         waited_bars,
+        mae_pct: None,
+        mfe_pct: None,
         gain: return_pct.map(|return_pct| Gain {
             return_pct,
             profit: return_pct * 1_000.0,
@@ -73,16 +75,21 @@ fn trade(
 }
 
 /// Everything is exact but the return and the profit, which are written with ten digits.
+/// Pre-V1 hand-calculated fixtures omit `mae_pct`/`mfe_pct`, which have dedicated tests below.
 fn assert_trades(found: &SimResult, expected: &[Trade]) {
     assert_eq!(found.trades.len(), expected.len(), "{found:#?}");
     for (found, expected) in found.trades.iter().zip(expected) {
         assert_eq!(
             Trade {
                 gain: None,
+                mae_pct: None,
+                mfe_pct: None,
                 ..*found
             },
             Trade {
                 gain: None,
+                mae_pct: None,
+                mfe_pct: None,
                 ..*expected
             }
         );
@@ -709,4 +716,90 @@ fn every_trade_of_many_made_up_runs_could_have_been_made() {
     }
     assert!(trades > 1_000, "only {trades} trades");
     assert_eq!(reasons.len(), 7, "{reasons:?}");
+}
+
+fn assert_excursion(trade: &Trade, expected_mae: f64, expected_mfe: f64) {
+    let mae = trade.mae_pct.expect("mae_pct must be populated");
+    let mfe = trade.mfe_pct.expect("mfe_pct must be populated");
+    assert!(
+        (mae - expected_mae).abs() < 1e-9,
+        "mae {mae} != {expected_mae}"
+    );
+    assert!(
+        (mfe - expected_mfe).abs() < 1e-9,
+        "mfe {mfe} != {expected_mfe}"
+    );
+}
+
+#[test]
+fn mae_mfe_immediate_stop_uses_fill_price_only() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 102.0, 99.0, 101.0), // 0: entry signal
+        (100.0, 103.0, 92.0, 96.0), // 1: enter 100, stop 95 hit intrabar (low 92 & high 103 ignored)
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Stop);
+    assert_excursion(&found.trades[0], -5.0, 0.0);
+}
+
+#[test]
+fn mae_mfe_gap_down_exit_ignores_exit_bar_low_and_high() {
+    let rules = SimRules {
+        stop_loss_pct: Some(5.0),
+        ..PLAIN
+    };
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 102.0, 98.0, 101.0), // 1: enter 100, held through full bar -> [-2%, +2%]
+        (90.0, 115.0, 70.0, 95.0),   // 2: gap down to 90 -> exit at open, ignore low 70 & high 115
+    ]);
+    let found = run(&data, &[0], &[], rules);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, StopGap);
+    assert_excursion(&found.trades[0], -10.0, 2.0);
+}
+
+#[test]
+fn mae_mfe_signal_exit_at_open_ignores_exit_bar_extremes() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 104.0, 97.0, 103.0), // 1: enter 100, exit signal on close -> [-3%, +4%]
+        (106.0, 130.0, 80.0, 105.0), // 2: exit at open 106, ignore low 80 & high 130
+    ]);
+    let found = run(&data, &[0], &[1], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Signal);
+    assert_excursion(&found.trades[0], -3.0, 6.0);
+}
+
+#[test]
+fn mae_mfe_entry_bar_dip_then_profit() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0),  // 0: entry signal
+        (100.0, 102.0, 95.0, 101.0),  // 1: enter 100, dips to 95 then closes 101
+        (101.0, 110.0, 99.0, 109.0),  // 2: peaks 110, exit signal on close
+        (108.0, 120.0, 100.0, 105.0), // 3: exit at open 108 (high 120 ignored)
+    ]);
+    let found = run(&data, &[0], &[2], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, Signal);
+    assert_excursion(&found.trades[0], -5.0, 10.0);
+}
+
+#[test]
+fn mae_mfe_open_at_end_includes_last_bar_range() {
+    let data = bars(&[
+        (100.0, 101.0, 99.0, 100.0), // 0: entry signal
+        (100.0, 105.0, 96.0, 103.0), // 1: enter 100
+        (102.0, 112.0, 99.0, 107.0), // 2: last bar, still held
+    ]);
+    let found = run(&data, &[0], &[], PLAIN);
+    assert_eq!(found.trades.len(), 1);
+    assert_eq!(found.trades[0].reason, OpenAtEnd);
+    assert_excursion(&found.trades[0], -4.0, 12.0);
 }

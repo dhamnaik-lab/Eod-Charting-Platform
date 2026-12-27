@@ -175,6 +175,10 @@ export function FAQDialog() {
             question="Where are saved strategies and saved runs kept?"
             answer="Saved strategies live in your application profile settings. Saved runs are stored per database in <database>/backtests/backtest_runs.sqlite (up to 200,000 trades per run; figures count every trade) without modifying market-data.sqlite3 or price files."
           />
+          <Item
+            question="What analytics, exports, and comparisons does the Backtester provide?"
+            answer="Results include Profit Factor, Payoff Ratio, Median return, Streaks, SQN, Exit-reason breakdown, before-cost MAE/MFE, and pure SVG Running Profit / Underwater Drawdown curves, Monthly P&L heatmap, Return histogram, and MAE vs MFE scatter (fixed-amount closed trades, not compounded portfolio equity). Filter/sort trades, click any trade to jump to it on the chart, export RFC-4180 CSV or standalone offline HTML tearsheets outside the database folder, and check saved runs to compare A/B with compatibility warnings."
+          />
         </Section>
 
         <Section title="Bhavcopy Downloads">

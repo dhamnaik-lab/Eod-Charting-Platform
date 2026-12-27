@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
-import { ENTRY_COLOR, EXIT_COLOR, isBacktestMarkId, tradeMarks, type BacktestChartOverlay, type MarkedChart } from '@/features/backtester/tradeMarks';
+import { ENTRY_COLOR, EXIT_COLOR, isBacktestMarkId, SELECTED_TRADE_COLOR, tradeMarks, type BacktestChartOverlay, type MarkedChart } from '@/features/backtester/tradeMarks';
 import { buildChartDisplayBars, DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import { stringifyWorkspaceState } from '@/features/workspace/workspacePersistence';
@@ -126,6 +126,19 @@ describe('the marks of a backtest', () => {
     const wrongDaily = tradeMarks(intradayOverlay, chart());
     expect(wrongDaily.drawings).toEqual([]);
     expect(wrongDaily.refusal).toContain('Switch the chart to 5m');
+  });
+
+  it('highlights the selected trade with a non-persisted dashed link line', () => {
+    const first = trade(20260102, 20260104);
+    const second = trade(20260106, 20260108);
+    const { drawings } = tradeMarks({ ...overlay([first, second]), selectedTrade: first }, chart());
+    expect(drawings).toHaveLength(5);
+    expect(drawings.every(({ id, locked }) => isBacktestMarkId(id) && locked)).toBe(true);
+    expect(drawings[0]).toMatchObject({ kind: 'arrowUp', barIndex: 1, color: SELECTED_TRADE_COLOR, lineWidth: 3 });
+    expect(drawings[1]).toMatchObject({ kind: 'arrowDown', barIndex: 3, color: SELECTED_TRADE_COLOR, lineWidth: 3 });
+    expect(drawings[2]).toMatchObject({ kind: 'trendline', startIndex: 1, endIndex: 3, color: SELECTED_TRADE_COLOR, lineStyle: 'dashed' });
+    expect(drawings[3]).toMatchObject({ kind: 'arrowUp', barIndex: 5, color: ENTRY_COLOR });
+    expect(drawings[4]).toMatchObject({ kind: 'arrowDown', barIndex: 7, color: EXIT_COLOR });
   });
 });
 

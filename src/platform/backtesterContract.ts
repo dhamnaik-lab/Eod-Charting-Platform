@@ -134,6 +134,22 @@ export interface BacktestRates {
   averageLossPct: number | null;
   expectancyPct: number;
   largestFall: number;
+  profitFactor?: number | null;
+  payoffRatio?: number | null;
+  medianReturnPct?: number | null;
+  maxWinStreak?: number;
+  maxLossStreak?: number;
+  sqn?: number | null;
+  averageMaePct?: number | null;
+  averageMfePct?: number | null;
+}
+
+export interface BacktestExitBreakdownEntry {
+  reason: BacktestExitReason;
+  count: number;
+  winCount: number;
+  totalProfit: number;
+  averageReturnPct: number;
 }
 
 export interface BacktestFigures {
@@ -150,6 +166,7 @@ export interface BacktestFigures {
   totalProfit: number;
   averageBarsHeld: number | null;
   barsInPositionPct: number | null;
+  exitBreakdown: BacktestExitBreakdownEntry[];
   /** From 30 closed trades on. */
   rates: BacktestRates | null;
   /** Says why there are no rates. */
@@ -291,6 +308,10 @@ export interface BacktestTrade {
   signalTimeUs?: number;
   entryTimeUs?: number;
   exitTimeUs?: number;
+  /** Worst adverse price excursion from entry fill while held, in percent (before costs, `<= 0`). */
+  maePct?: number;
+  /** Best favorable price excursion from entry fill while held, in percent (before costs, `>= 0`). */
+  mfePct?: number;
 }
 
 export interface BacktestTradeRow extends BacktestTrade {
@@ -299,10 +320,23 @@ export interface BacktestTradeRow extends BacktestTrade {
   builtBars: boolean;
 }
 
+export type BacktestTradeFilter =
+  | { kind: 'all' }
+  | { kind: 'wins' }
+  | { kind: 'losses' }
+  | { kind: 'reason'; reason: BacktestExitReason }
+  | { kind: 'symbol'; exchange: string; symbol: string }
+  | { kind: 'year'; year: number };
+
+export type BacktestTradeSortBy = 'chronological' | 'returnPct' | 'profit' | 'barsHeld' | 'maePct' | 'mfePct' | 'symbol';
+
 export interface BacktestTradePageRequest {
   runId: string;
   /** The trades of one symbol. Without it, those of the whole run. */
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -382,6 +416,9 @@ export interface SavedTradePageRequest {
   expectedDatabasePath: string;
   savedRunId: string;
   target?: BacktestTarget;
+  filter?: BacktestTradeFilter;
+  sortBy?: BacktestTradeSortBy;
+  direction?: BacktestSortDirection;
   offset: number;
   limit: number;
 }
@@ -414,4 +451,129 @@ export interface OpenedSavedBacktestRun {
 export interface SavedRunDeleted {
   savedRunId: string;
   deleted: boolean;
+}
+
+// --- Analytics (Backtester V2, Phase V1) ---------------------------------------------------
+
+export interface BacktestCurvePoint {
+  date: number;
+  timeUs?: number;
+  value: number;
+}
+
+export interface BacktestMonthlyProfit {
+  year: number;
+  month: number;
+  tradeCount: number;
+  totalProfit: number;
+  avgReturnPct: number;
+}
+
+export interface BacktestHistogramBin {
+  lowPct: number;
+  highPct: number;
+  count: number;
+}
+
+export interface BacktestMaeMfePoint {
+  exchange: string;
+  symbol: string;
+  entryDate: number;
+  exitDate: number;
+  maePct: number;
+  mfePct: number;
+  returnPct: number;
+  isWin: boolean;
+}
+
+export interface BacktestAnalytics {
+  runId: string;
+  closedTrades: number;
+  isIntraday: boolean;
+  equityCurve: BacktestCurvePoint[];
+  drawdownCurve: BacktestCurvePoint[];
+  maxDrawdown: number;
+  monthlyReturns: BacktestMonthlyProfit[];
+  returnHistogram: BacktestHistogramBin[];
+  medianReturnPct?: number;
+  maeMfePoints: BacktestMaeMfePoint[];
+  maeMfeTotalCount: number;
+  maeMfeSampled: boolean;
+  tradesCut: boolean;
+  cancelled: boolean;
+}
+
+export interface BacktestAnalyticsRequest {
+  runId: string;
+}
+
+export interface SavedBacktestAnalyticsInput {
+  expectedDatabasePath: string;
+  savedRunId: string;
+}
+
+// --- Export & A/B Comparison (Backtester V2, Phase V2) -------------------------------------
+
+export interface ExportBacktestInput {
+  expectedDatabasePath: string;
+  runId?: string;
+  savedRunId?: string;
+  strategyName: string;
+  scopeText: string;
+  suggestedFileName: string;
+  outputPath?: string;
+}
+
+export interface ExportBacktestResult {
+  cancelled: boolean;
+  filePath?: string;
+  exportedRows: number;
+  tradesCut: boolean;
+}
+
+export type CompareRunRef =
+  | { kind: 'saved'; savedRunId: string }
+  | { kind: 'current'; runId: string };
+
+export interface CompareBacktestRunsInput {
+  expectedDatabasePath: string;
+  runA: CompareRunRef;
+  runB: CompareRunRef;
+}
+
+export interface CompareRunSide {
+  label: string;
+  runId: string;
+  isSaved: boolean;
+  scopeText: string;
+  priceLabel: string;
+  timeFrame?: string;
+  squareOffMinute?: number;
+  fromDate?: number;
+  toDate?: number;
+  includeDividends: boolean;
+  tradeCount: number;
+  keptTrades: number;
+  tradesCut: boolean;
+  figures: BacktestFigures;
+  analytics: BacktestAnalytics;
+}
+
+export interface CompareDeltas {
+  closedTradesDelta: number;
+  totalProfitDelta: number;
+  winRatePctDelta?: number;
+  expectancyPctDelta?: number;
+  largestFallDelta?: number;
+  profitFactorDelta?: number;
+  payoffRatioDelta?: number;
+  medianReturnPctDelta?: number;
+  sqnDelta?: number;
+}
+
+export interface BacktestComparison {
+  runA: CompareRunSide;
+  runB: CompareRunSide;
+  deltas: CompareDeltas;
+  compatibilityWarnings: string[];
 }

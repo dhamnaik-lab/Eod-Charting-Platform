@@ -7,13 +7,15 @@
 //! - The trades stay here. The window asks for a page of them.
 
 use super::admission::AdmittedRequest;
+use super::analytics::build_analytics_for_kept;
 use super::baseline::{compute_baselines, SymbolCloses, TradeWindow};
 use super::contract::{
-    codes, BacktestCompleteEventV1, BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1,
-    BacktestRequestV1, SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1,
-    SymbolPageV1, SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1,
-    TradePageV1, TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
-    BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
+    codes, BacktestAnalyticsRequestV1, BacktestAnalyticsV1, BacktestCompleteEventV1,
+    BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1, BacktestRequestV1,
+    SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
+    SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradeFilterV1, TradePageRequestV1,
+    TradePageV1, TradeRowV1, TradeSortByV1, TradeV1, ADJUSTED_PRICE_LABEL,
+    ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
 use super::run::{figures_to_v1, run_symbol, BacktestSource, SymbolRun};
@@ -158,6 +160,14 @@ impl KeptRun {
         )
     }
 
+    pub fn analytics(&self) -> BacktestAnalyticsV1 {
+        build_analytics_for_kept(self)
+    }
+
+    pub fn page_trades(&self, request: &TradePageRequestV1) -> TradePageV1 {
+        self.page(request)
+    }
+
     fn page(&self, request: &TradePageRequestV1) -> TradePageV1 {
         let wanted = |symbol: &&KeptSymbol| {
             request
@@ -173,25 +183,54 @@ impl KeptRun {
         .map_or(self.price_label, |built| {
             price_label_of(built, self.include_dividends, self.is_intraday)
         });
-        TradePageV1 {
-            run_id: self.run_id.clone(),
-            price_label: price_label.to_string(),
-            total: symbols().map(|symbol| symbol.trades.len()).sum(),
-            offset: request.offset,
-            trades: symbols()
-                .flat_map(|symbol| symbol.trades.iter().map(move |trade| (symbol, trade)))
-                .skip(request.offset)
-                .take(request.limit.clamp(1, MAX_PAGE_SIZE))
-                .map(|(symbol, trade)| TradeRowV1 {
-                    exchange: symbol.target.exchange.clone(),
-                    symbol: symbol.target.symbol.clone(),
-                    built_bars: symbol.built_bars,
-                    trade: *trade,
-                })
-                .collect(),
-            trades_cut: self.trades_cut,
-            cancelled: self.cancelled,
+        let filter = request.filter.clone().unwrap_or_default();
+        let sort_by = request.sort_by.unwrap_or_default();
+        let direction = request.direction.unwrap_or_default();
+        if matches!(filter, TradeFilterV1::All)
+            && sort_by == TradeSortByV1::Chronological
+            && direction == SortDirectionV1::Asc
+        {
+            return TradePageV1 {
+                run_id: self.run_id.clone(),
+                price_label: price_label.to_string(),
+                total: symbols().map(|symbol| symbol.trades.len()).sum(),
+                offset: request.offset,
+                trades: symbols()
+                    .flat_map(|symbol| symbol.trades.iter().map(move |trade| (symbol, trade)))
+                    .skip(request.offset)
+                    .take(request.limit.clamp(1, MAX_PAGE_SIZE))
+                    .map(|(symbol, trade)| TradeRowV1 {
+                        exchange: symbol.target.exchange.clone(),
+                        symbol: symbol.target.symbol.clone(),
+                        built_bars: symbol.built_bars,
+                        trade: *trade,
+                    })
+                    .collect(),
+                trades_cut: self.trades_cut,
+                cancelled: self.cancelled,
+            };
         }
+        let rows: Vec<TradeRowV1> = symbols()
+            .flat_map(|symbol| symbol.trades.iter().map(move |trade| (symbol, trade)))
+            .map(|(symbol, trade)| TradeRowV1 {
+                exchange: symbol.target.exchange.clone(),
+                symbol: symbol.target.symbol.clone(),
+                built_bars: symbol.built_bars,
+                trade: *trade,
+            })
+            .collect();
+        filter_and_page_trades(
+            &self.run_id,
+            price_label,
+            rows,
+            &filter,
+            sort_by,
+            direction,
+            request.offset,
+            request.limit,
+            self.trades_cut,
+            self.cancelled,
+        )
     }
 }
 
@@ -301,6 +340,35 @@ impl BacktestState {
         })
     }
 
+    /// Computes analytics (curves, monthly rollup, histogram, MAE/MFE) directly over the kept
+    /// run without keeping a second copy of all trades.
+    pub fn analytics(
+        &self,
+        request: &BacktestAnalyticsRequestV1,
+        active_database: &str,
+    ) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+        self.with(|memory| {
+            let kept = memory
+                .last
+                .as_ref()
+                .filter(|run| run.run_id == request.run_id)
+                .ok_or_else(|| {
+                    error(
+                        codes::RUN_NOT_FOUND,
+                        "The trades of this run are not kept. Run the backtest again.",
+                    )
+                })?;
+            if active_database != kept.database_identity {
+                memory.last = None;
+                return Err(error(
+                    codes::DATABASE_CHANGED,
+                    "The active database has changed. Run the backtest again.",
+                ));
+            }
+            Ok(kept.analytics())
+        })
+    }
+
     /// Clones the kept run for saving to disk without holding the state mutex across I/O.
     pub fn snapshot_kept(
         &self,
@@ -328,6 +396,121 @@ impl BacktestState {
             Ok(kept.clone())
         })
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn filter_and_page_trades(
+    run_id: &str,
+    price_label: &str,
+    rows: Vec<TradeRowV1>,
+    filter: &TradeFilterV1,
+    sort_by: TradeSortByV1,
+    direction: SortDirectionV1,
+    offset: usize,
+    limit: usize,
+    trades_cut: bool,
+    cancelled: bool,
+) -> TradePageV1 {
+    let mut matched: Vec<(usize, TradeRowV1)> = rows
+        .into_iter()
+        .enumerate()
+        .filter(|(_, row)| match filter {
+            TradeFilterV1::All => true,
+            TradeFilterV1::Wins => row.trade.return_pct.is_some_and(|ret| ret > 0.0),
+            TradeFilterV1::Losses => row.trade.return_pct.is_some_and(|ret| ret < 0.0),
+            TradeFilterV1::Reason { reason } => row.trade.reason == *reason,
+            TradeFilterV1::Symbol { exchange, symbol } => {
+                row.exchange.trim().eq_ignore_ascii_case(exchange.trim())
+                    && row.symbol.trim().eq_ignore_ascii_case(symbol.trim())
+            }
+            TradeFilterV1::Year { year } => (row.trade.exit_date / 10_000) == *year,
+        })
+        .collect();
+    matched.sort_by(|left, right| compare_trade_rows(left, right, sort_by, direction));
+    let total = matched.len();
+    let limit = limit.clamp(1, MAX_PAGE_SIZE);
+    let trades = matched
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .map(|(_, row)| row)
+        .collect();
+    TradePageV1 {
+        run_id: run_id.to_string(),
+        price_label: price_label.to_string(),
+        total,
+        offset,
+        trades,
+        trades_cut,
+        cancelled,
+    }
+}
+
+fn trade_chrono_key(entry: &(usize, TradeRowV1)) -> (u32, i64, u32, i64, usize) {
+    let t = &entry.1.trade;
+    (
+        t.entry_date,
+        t.entry_time_us.unwrap_or(0),
+        t.exit_date,
+        t.exit_time_us.unwrap_or(0),
+        entry.0,
+    )
+}
+
+fn compare_trade_rows(
+    left: &(usize, TradeRowV1),
+    right: &(usize, TradeRowV1),
+    sort_by: TradeSortByV1,
+    direction: SortDirectionV1,
+) -> CmpOrdering {
+    let primary = match sort_by {
+        TradeSortByV1::Chronological => {
+            let ord = trade_chrono_key(left).cmp(&trade_chrono_key(right));
+            match direction {
+                SortDirectionV1::Asc => ord,
+                SortDirectionV1::Desc => ord.reverse(),
+            }
+        }
+        TradeSortByV1::ReturnPct => {
+            compare_option_f64(left.1.trade.return_pct, right.1.trade.return_pct, direction)
+        }
+        TradeSortByV1::Profit => {
+            compare_option_f64(left.1.trade.profit, right.1.trade.profit, direction)
+        }
+        TradeSortByV1::BarsHeld => {
+            let ord = left.1.trade.bars_held.cmp(&right.1.trade.bars_held);
+            match direction {
+                SortDirectionV1::Asc => ord,
+                SortDirectionV1::Desc => ord.reverse(),
+            }
+        }
+        TradeSortByV1::MaePct => {
+            compare_option_f64(left.1.trade.mae_pct, right.1.trade.mae_pct, direction)
+        }
+        TradeSortByV1::MfePct => {
+            compare_option_f64(left.1.trade.mfe_pct, right.1.trade.mfe_pct, direction)
+        }
+        TradeSortByV1::Symbol => {
+            let ord = left
+                .1
+                .symbol
+                .to_ascii_uppercase()
+                .cmp(&right.1.symbol.to_ascii_uppercase())
+                .then_with(|| {
+                    left.1
+                        .exchange
+                        .to_ascii_uppercase()
+                        .cmp(&right.1.exchange.to_ascii_uppercase())
+                })
+                .then_with(|| left.1.symbol.cmp(&right.1.symbol))
+                .then_with(|| left.1.exchange.cmp(&right.1.exchange));
+            match direction {
+                SortDirectionV1::Asc => ord,
+                SortDirectionV1::Desc => ord.reverse(),
+            }
+        }
+    };
+    primary.then_with(|| trade_chrono_key(left).cmp(&trade_chrono_key(right)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -580,7 +763,7 @@ impl Collector {
                 &mut self.adjusted
             };
             bucket.tested += 1;
-            bucket.tally.add(&tally);
+            bucket.tally.add_with_symbol_index(&tally, index as u32);
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;
