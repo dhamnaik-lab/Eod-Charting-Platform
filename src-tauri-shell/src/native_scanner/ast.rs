@@ -245,6 +245,13 @@ pub enum StochOutputV1 {
     D,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DonchianOutputV1 {
+    Upper,
+    Mid,
+    Lower,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChartIndicatorV1 {
     WilderAtr {
@@ -278,6 +285,16 @@ pub enum ChartIndicatorV1 {
         smooth_k: usize,
         signal_period: usize,
     },
+    Vwap,
+    Donchian {
+        output: DonchianOutputV1,
+        period: usize,
+    },
+    Roc {
+        period: usize,
+        input: Box<ExprV1>,
+    },
+    Obv,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1304,6 +1321,55 @@ fn parse_chart_indicator(
                 signal_period,
             }
         }
+        "vwap" => {
+            reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
+            ChartIndicatorV1::Vwap
+        }
+        "donchianupper" | "donchianmid" | "donchianlower" => {
+            reject_unknown_keys(object, &["kind", "name", "period"], path, &mut state.issues);
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let output = match name {
+                "donchianupper" => DonchianOutputV1::Upper,
+                "donchianmid" => DonchianOutputV1::Mid,
+                _ => DonchianOutputV1::Lower,
+            };
+            ChartIndicatorV1::Donchian { output, period }
+        }
+        "roc" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "period", "input"],
+                path,
+                &mut state.issues,
+            );
+            let period = as_bounded_integer(
+                object.get("period"),
+                &format!("{path}.period"),
+                1,
+                MAX_INDICATOR_PERIOD,
+                &mut state.issues,
+            )?;
+            let input = parse_expr(
+                object.get("input")?,
+                &format!("{path}.input"),
+                depth + 1,
+                state,
+            )?;
+            ChartIndicatorV1::Roc {
+                period,
+                input: Box::new(input),
+            }
+        }
+        "obv" => {
+            reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
+            ChartIndicatorV1::Obv
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.name"),
@@ -2191,6 +2257,15 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     smooth_k,
                     signal_period,
                 } => backtester_ext::stoch_series(bars, *period, *smooth_k, *signal_period, *output),
+                ChartIndicatorV1::Vwap => backtester_ext::vwap_series(bars),
+                ChartIndicatorV1::Donchian { output, period } => {
+                    backtester_ext::donchian_series(bars, *period, *output)
+                }
+                ChartIndicatorV1::Roc { period, input } => {
+                    let series = evaluate_expression(input, bars)?.numeric();
+                    backtester_ext::roc_series(&series, *period)
+                }
+                ChartIndicatorV1::Obv => backtester_ext::obv_series(bars),
             };
             Ok(EvalValue::Numeric(values))
         }
@@ -2298,6 +2373,10 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
                 signal_period,
                 ..
             } => period + smooth_k.saturating_sub(1) + signal_period.saturating_sub(1),
+            ChartIndicatorV1::Vwap => 1,
+            ChartIndicatorV1::Donchian { period, .. } => *period,
+            ChartIndicatorV1::Roc { period, input } => minimum_bars_for_expression(input) + period,
+            ChartIndicatorV1::Obv => 2,
         },
     }
 }
@@ -2315,9 +2394,9 @@ pub fn contains_pattern(expression: &ExprV1) -> bool {
         | ExprV1::Shift { input, .. } => contains_pattern(input),
         ExprV1::Extrema { args, .. } => args.iter().any(contains_pattern),
         ExprV1::ChartIndicator { indicator } => match indicator {
-            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
-                contains_pattern(input)
-            }
+            ChartIndicatorV1::Macd { input, .. }
+            | ChartIndicatorV1::Bollinger { input, .. }
+            | ChartIndicatorV1::Roc { input, .. } => contains_pattern(input),
             _ => false,
         },
         _ => false,

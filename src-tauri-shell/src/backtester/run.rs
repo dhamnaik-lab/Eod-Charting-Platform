@@ -7,16 +7,16 @@
 use super::admission::{calendar_date, AdmittedRequest};
 use super::baseline::{SymbolCloses, TradeWindow};
 use super::contract::{
-    BuyAndHoldV1, ExitBreakdownEntryV1, ExitReasonV1, FiguresV1, RatesV1, RawPriceOfV1,
-    SymbolResultV1, SymbolStatusV1, TradeV1, ADJUSTED_PRICE_LABEL,
+    BuyAndHoldV1, ExitBreakdownEntryV1, ExitReasonV1, FiguresV1, PositionSideV1, RatesV1,
+    RawPriceOfV1, SymbolResultV1, SymbolStatusV1, TradeV1, ADJUSTED_PRICE_LABEL,
     ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
 };
 use super::figures::{ClosedTrade, Counts, ExitKind, Figures, Rates, Tally};
 use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
 use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
 use super::simulator::{
-    gain_between, gain_breakdown, has_range, simulate_unless, ExitReason, Gain, SimBar, SimFlags,
-    SimResult, SimRules, Trade,
+    gain_between, gain_between_for_side, gain_breakdown_for_side, has_range, simulate_unless,
+    ExitReason, Gain, PositionSide, SimBar, SimFlags, SimResult, SimRules, Trade,
 };
 use crate::database::adjusted_eod::{CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS};
 use crate::database::{read_backtest_symbol_facts, read_exchange_last_trade_date, DividendFact};
@@ -255,6 +255,7 @@ pub(crate) fn run_symbol_with_regime<S: BacktestSource + ?Sized>(
         entries_blocked_by_regime: 0,
         entries_outside_price_filter: 0,
         entries_missing_atr: 0,
+        conflicting_long_short_signals: 0,
         entries_after_square_off: 0,
         unclosed_day_trades: 0,
         unclosed_day_value: 0.0,
@@ -480,13 +481,37 @@ fn test_symbol<S: BacktestSource + ?Sized>(
     else {
         return Ok(None);
     };
+    let mut short_flags = match &request.short_entry {
+        Some(short_entry) => {
+            let Some(sf) = flags_for(
+                short_entry,
+                request.short_exit.as_ref(),
+                &bars,
+                &flag_context,
+            )
+            .map_err(refused)?
+            else {
+                return Ok(None);
+            };
+            Some(sf)
+        }
+        None => None,
+    };
     if let Some(min_turnover) = request.min_average_turnover {
         result.entries_under_turnover =
             apply_turnover_filter(&bars, &mut flags.entry, first_entry_index, min_turnover);
+        if let Some(sf) = short_flags.as_mut() {
+            result.entries_under_turnover +=
+                apply_turnover_filter(&bars, &mut sf.entry, first_entry_index, min_turnover);
+        }
     }
     if let Some(schedule) = regime {
         result.entries_blocked_by_regime =
             apply_daily_regime_filter(&bars, &mut flags.entry, first_entry_index, schedule);
+        if let Some(sf) = short_flags.as_mut() {
+            result.entries_blocked_by_regime +=
+                apply_daily_regime_filter(&bars, &mut sf.entry, first_entry_index, schedule);
+        }
     }
     if request.min_close_price.is_some() || request.max_close_price.is_some() {
         result.entries_outside_price_filter = apply_price_filter(
@@ -496,6 +521,15 @@ fn test_symbol<S: BacktestSource + ?Sized>(
             request.min_close_price,
             request.max_close_price,
         );
+        if let Some(sf) = short_flags.as_mut() {
+            result.entries_outside_price_filter += apply_price_filter(
+                &bars,
+                &mut sf.entry,
+                first_entry_index,
+                request.min_close_price,
+                request.max_close_price,
+            );
+        }
     }
     let closes = SymbolCloses {
         dates: bars.iter().map(|bar| bar.date).collect(),
@@ -511,6 +545,8 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         SimFlags {
             entry: &flags.entry,
             exit: &flags.exit,
+            short_entry: short_flags.as_ref().map(|sf| sf.entry.as_slice()),
+            short_exit: short_flags.as_ref().map(|sf| sf.exit.as_slice()),
             atr: atr_values.as_deref(),
         },
         &request.rules,
@@ -520,6 +556,7 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         return Ok(None);
     };
     result.entries_missing_atr = simulated.entries_missing_atr;
+    result.conflicting_long_short_signals = simulated.conflicting_long_short_signals;
 
     let include_dividends = request.include_dividends && !facts.built_bars;
 
@@ -612,7 +649,8 @@ fn test_symbol<S: BacktestSource + ?Sized>(
             price_only_closed_count += 1;
         }
         if track_costs && trade.gain.is_some() {
-            let bd = gain_breakdown(
+            let bd = gain_breakdown_for_side(
+                trade.trade.side,
                 trade.trade.entry_price,
                 trade.trade.exit_price,
                 &request.rules,
@@ -874,7 +912,7 @@ fn gain_with_dividend_cash(
     rules: &SimRules,
 ) -> Gain {
     if rules.has_detailed_costs() {
-        let bd = gain_breakdown(entry_price, exit_price, rules);
+        let bd = gain_breakdown_for_side(PositionSide::Long, entry_price, exit_price, rules);
         let eff_entry = entry_price * (1.0 + rules.effective_slippage_pct() / 100.0);
         let div_profit = (rules.trade_amount / eff_entry) * adjusted_cash;
         let profit = bd.profit + div_profit;
@@ -909,7 +947,12 @@ fn resolve_trades<'a>(
                 if stopped_trading && trade.reason == ExitReason::OpenAtEnd {
                     (
                         ExitReasonV1::StoppedTrading,
-                        Some(gain_between(trade.entry_price, trade.exit_price, rules)),
+                        Some(gain_between_for_side(
+                            trade.side,
+                            trade.entry_price,
+                            trade.exit_price,
+                            rules,
+                        )),
                     )
                 } else {
                     (
@@ -933,7 +976,10 @@ fn resolve_trades<'a>(
                         trade.gain,
                     )
                 };
-            let (gain, dividend_cash) = if include_dividends && price_only_gain.is_some() {
+            let (gain, dividend_cash) = if include_dividends
+                && trade.side == PositionSide::Long
+                && price_only_gain.is_some()
+            {
                 let entry_date = bars[trade.entry_bar].date;
                 let exit_date = bars[trade.exit_bar].date;
                 let (sum_cash, priced, unpriced) =
@@ -1000,6 +1046,10 @@ fn describe_trade(
         }),
         exit_raw_price_of,
         reason: resolved.reason,
+        side: match trade.side {
+            PositionSide::Long => PositionSideV1::Long,
+            PositionSide::Short => PositionSideV1::Short,
+        },
         bars_held: trade.bars_held,
         waited_bars: trade.waited_bars,
         return_pct: resolved.gain.map(|gain| gain.return_pct),

@@ -686,6 +686,7 @@ struct BasisBucket {
     entries_blocked_by_regime: u64,
     entries_outside_price_filter: u64,
     entries_missing_atr: u64,
+    conflicting_long_short_signals: u64,
     entries_after_square_off: u64,
     unclosed_day_trades: u64,
     unclosed_day_value: f64,
@@ -783,6 +784,7 @@ impl Collector {
             bucket.entries_blocked_by_regime += result.entries_blocked_by_regime;
             bucket.entries_outside_price_filter += result.entries_outside_price_filter;
             bucket.entries_missing_atr += u64::from(result.entries_missing_atr);
+            bucket.conflicting_long_short_signals += result.conflicting_long_short_signals;
             bucket.entries_after_square_off += result.entries_after_square_off;
             bucket.unclosed_day_trades += result.unclosed_day_trades;
             bucket.unclosed_day_value += result.unclosed_day_value;
@@ -986,6 +988,7 @@ fn refused_symbol_run(request: &AdmittedRequest, target: &ScanTarget, message: &
             entries_blocked_by_regime: 0,
             entries_outside_price_filter: 0,
             entries_missing_atr: 0,
+            conflicting_long_short_signals: 0,
             entries_after_square_off: 0,
             unclosed_day_trades: 0,
             unclosed_day_value: 0.0,
@@ -1178,6 +1181,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         entries_blocked_by_regime: counted.entries_blocked_by_regime,
         entries_outside_price_filter: counted.entries_outside_price_filter,
         entries_missing_atr: counted.entries_missing_atr,
+        conflicting_long_short_signals: counted.conflicting_long_short_signals,
         entries_after_square_off: counted.entries_after_square_off,
         unclosed_day_trades: counted.unclosed_day_trades,
         unclosed_day_value: counted.unclosed_day_value,

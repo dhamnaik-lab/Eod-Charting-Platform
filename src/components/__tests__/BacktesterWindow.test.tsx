@@ -98,10 +98,11 @@ describe('the results', () => {
 
   it('renders V5 regime and close price filter notes when entries were blocked', () => {
     const shown = results({
-      run: run({}, { entriesBlockedByRegime: 12, entriesOutsidePriceFilter: 4 }),
+      run: run({}, { entriesBlockedByRegime: 12, entriesOutsidePriceFilter: 4, conflictingLongShortSignals: 2 }),
     });
     expect(shown).toContain('Entry signals blocked by market regime filter (including missing benchmark dates): 12.');
     expect(shown).toContain('Entry signals skipped outside close price filter: 4.');
+    expect(shown).toContain('Simultaneous long and short entry signals skipped: 2.');
   });
 
   it('show no rate under 30 trades, and the rates with the range from there on', () => {

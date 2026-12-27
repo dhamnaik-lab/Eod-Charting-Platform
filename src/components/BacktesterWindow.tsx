@@ -51,6 +51,7 @@ import {
   type BacktestRefusal,
   type BacktestTarget,
   type BacktestTradeRow,
+  type BacktestTradeSide,
   type SavedBacktestRunSummary,
   type Watchlist,
 } from '@/platform';
@@ -550,6 +551,7 @@ export function BacktesterWindow() {
               rules={rules}
               refusals={refusals}
               changed={changed}
+              isIntraday={timeFrame !== 'D'}
               message={strategyMessage}
               onChange={(patch) => setStrategy((current) => ({ ...current, ...patch }))}
               onLoad={(id) => void load(id)}
@@ -661,6 +663,7 @@ interface StrategySectionProps {
   rules: readonly OwnIntradayRule[];
   refusals: readonly BacktestRefusal[];
   changed: boolean;
+  isIntraday?: boolean;
   message: { text: string; failed: boolean };
   onChange: (patch: Partial<BacktestStrategy>) => void;
   /** An empty id asks for a new strategy. */
@@ -670,8 +673,9 @@ interface StrategySectionProps {
   onDelete: () => void;
 }
 
-export function StrategySection({ strategy, strategies, rules, refusals, changed, message, onChange, onLoad, onLoadTemplate, onSave, onDelete }: StrategySectionProps) {
+export function StrategySection({ strategy, strategies, rules, refusals, changed, isIntraday = false, message, onChange, onLoad, onLoadTemplate, onSave, onDelete }: StrategySectionProps) {
   const isSaved = strategies.some(({ id }) => id === strategy.id);
+  const side: BacktestTradeSide = strategy.side ?? 'long';
   return (
     <section style={sectionStyle} aria-label="Strategy">
       <h3 style={headingStyle}>Strategy</h3>
@@ -708,8 +712,46 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
         <span role="status" style={message.failed ? refusalStyle : hintStyle}>{message.text || (isSaved && changed ? 'Not saved yet.' : '')}</span>
       </div>
 
-      <SourceFields title="Buy when" field="entry" source={strategy.entry} rules={rules} refusals={refusals} onChange={(entry) => { if (entry) onChange({ entry }); }} />
-      <SourceFields title="Sell when" field="exit" optional source={strategy.exit} rules={rules} refusals={refusals} onChange={(exit) => onChange({ exit })} />
+      <Field label="Direction">
+        <select
+          style={inputStyle}
+          aria-label="Direction"
+          value={side}
+          onChange={(event) => {
+            const next = event.target.value as BacktestTradeSide;
+            onChange({ side: next });
+          }}
+        >
+          <option value="long">Long only</option>
+          <option value="short">Short only</option>
+          <option value="both">Long &amp; Short</option>
+        </select>
+      </Field>
+      {side !== 'short' ? (
+        <>
+          <SourceFields title="Buy when" field="entry" source={strategy.entry} rules={rules} refusals={refusals} onChange={(entry) => { if (entry) onChange({ entry }); }} />
+          <SourceFields title="Sell when" field="exit" optional source={strategy.exit} rules={rules} refusals={refusals} onChange={(exit) => onChange({ exit })} />
+        </>
+      ) : null}
+      {side !== 'long' ? (
+        <>
+          <SourceFields title="Short when" field="shortEntry" optional={side === 'short'} source={strategy.shortEntry ?? null} rules={rules} refusals={refusals} onChange={(shortEntry) => onChange({ shortEntry })} />
+          <SourceFields title="Cover when" field="shortExit" optional source={strategy.shortExit ?? null} rules={rules} refusals={refusals} onChange={(shortExit) => onChange({ shortExit })} />
+          {!isIntraday ? (
+            <>
+              <label style={checkboxRowStyle}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(strategy.allowDailyCashShort)}
+                  onChange={(event) => onChange({ allowDailyCashShort: event.target.checked })}
+                />
+                <span>Allow daily cash short (theoretical / F&amp;O proxy)</span>
+              </label>
+              <Refusals field="rules.allowDailyCashShort" refusals={refusals} />
+            </>
+          ) : null}
+        </>
+      ) : null}
 
       <div style={gridStyle}>
         <NumberField key={`stop-${strategy.id}`} label="Stop, % below entry" value={strategy.stopLossPct} field="rules.stopLossPct" refusals={refusals} placeholder="None" onChange={(stopLossPct) => onChange({ stopLossPct })} />
@@ -796,7 +838,7 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
 
 interface SourceFieldsProps {
   title: string;
-  field: 'entry' | 'exit';
+  field: 'entry' | 'exit' | 'shortEntry' | 'shortExit';
   optional?: boolean;
   source: StrategySource | null;
   rules: readonly OwnIntradayRule[];
@@ -818,7 +860,7 @@ function SourceFields({ title, field, optional = false, source, rules, refusals,
         {optional ? <option value="">No exit signal</option> : null}
         <option value="signalRule">Signal rule</option>
         <option value="formula">Formula</option>
-        {field === 'entry' ? <option value="pattern">Pattern</option> : null}
+        {field === 'entry' || field === 'shortEntry' ? <option value="pattern">Pattern</option> : null}
       </select>
       {source?.kind === 'signalRule' ? <RuleFields title={title} source={source} rules={rules} onChange={onChange} /> : null}
       {source?.kind === 'formula' ? <FormulaFields title={title} source={source} onChange={onChange} /> : null}

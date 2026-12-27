@@ -16,12 +16,33 @@ pub struct SimBar {
     pub close: f64,
 }
 
+/// Allowed trade direction (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TradeSide {
+    #[default]
+    Long,
+    Short,
+    Both,
+}
+
+/// Direction of an individual executed trade (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PositionSide {
+    #[default]
+    Long,
+    Short,
+}
+
 /// One value for each bar: yes, no, or `None` while it is not known yet.
 /// An entry is an event on one bar, an exit is a state.
 #[derive(Debug, Clone, Copy)]
 pub struct SimFlags<'a> {
     pub entry: &'a [Option<bool>],
     pub exit: &'a [Option<bool>],
+    /// Optional short entry events aligned with `bars` (Phase V6).
+    pub short_entry: Option<&'a [Option<bool>]>,
+    /// Optional short exit states aligned with `bars` (Phase V6).
+    pub short_exit: Option<&'a [Option<bool>]>,
     /// Optional precomputed Wilder ATR aligned with `bars` (Phase V3).
     pub atr: Option<&'a [Option<f64>]>,
 }
@@ -77,6 +98,8 @@ pub struct SimRules {
     pub cost_model: Option<CostModel>,
     /// Optional adverse slippage percent per side usable with Flat too (Phase V4).
     pub slippage_pct_per_side: Option<f64>,
+    /// Allowed trade direction (Phase V6; default Long).
+    pub side: TradeSide,
 }
 
 impl SimRules {
@@ -201,6 +224,8 @@ pub struct Trade {
     /// For a trade that is still open, the last close.
     pub exit_price: f64,
     pub reason: ExitReason,
+    /// Position direction (Long or Short, Phase V6).
+    pub side: PositionSide,
     /// The bars the position was held on, the entry bar among them. A bar at whose open it
     /// was sold does not count.
     pub bars_held: u32,
@@ -226,6 +251,8 @@ pub struct SimResult {
     pub signals_on_last_bar: u32,
     /// Entry signals on a bar on which a position was held.
     pub signals_while_in_position: u32,
+    /// Bars in `Both` mode where both long and short entry triggered simultaneously (skipped).
+    pub conflicting_long_short_signals: u64,
 }
 
 /// Detailed P&L decomposition for itemized costs and slippage (Phase V4).
@@ -238,10 +265,91 @@ pub struct GainBreakdown {
     pub slippage_cost: f64,
 }
 
-/// Computes exact net gain, gross P&L, statutory/brokerage charges, and slippage drag.
-/// Legacy `Flat` with `slippage == 0` preserves bit-for-bit B1–B9 math.
+/// Computes exact net gain, gross P&L, statutory/brokerage charges, and slippage drag
+/// for a long position. Legacy `Flat` with `slippage == 0` preserves bit-for-bit B1–B9 math.
 pub fn gain_breakdown(entry_price: f64, exit_price: f64, rules: &SimRules) -> GainBreakdown {
+    gain_breakdown_for_side(PositionSide::Long, entry_price, exit_price, rules)
+}
+
+/// Side-aware gain breakdown supporting both long and short trades (Phase V6).
+/// Short losses are intentionally uncapped (may exceed 100% of trade amount).
+pub fn gain_breakdown_for_side(
+    side: PositionSide,
+    entry_price: f64,
+    exit_price: f64,
+    rules: &SimRules,
+) -> GainBreakdown {
     let amount = rules.trade_amount;
+    if side == PositionSide::Short {
+        return match rules.cost_model {
+            Some(CostModel::Itemized {
+                brokerage_pct,
+                brokerage_flat_per_order,
+                brokerage_cap_per_order,
+                stt_buy_pct,
+                stt_sell_pct,
+                exchange_txn_pct,
+                sebi_pct,
+                stamp_buy_pct,
+                gst_pct,
+                dp_charge_per_sell,
+                slippage_pct_per_side,
+            }) => {
+                let eff_entry = entry_price * (1.0 - slippage_pct_per_side / 100.0);
+                let eff_exit = exit_price * (1.0 + slippage_pct_per_side / 100.0);
+                let sell_turnover = amount;
+                let qty = sell_turnover / eff_entry;
+                let buy_turnover = qty * eff_exit;
+                let gross_profit = qty * (entry_price - exit_price);
+                let slipped_profit = sell_turnover - buy_turnover;
+                let slippage_cost = gross_profit - slipped_profit;
+                let brok_side = |turnover: f64| {
+                    let raw = brokerage_flat_per_order + turnover * brokerage_pct / 100.0;
+                    match brokerage_cap_per_order {
+                        Some(cap) => raw.min(cap),
+                        None => raw,
+                    }
+                };
+                let brok = brok_side(sell_turnover) + brok_side(buy_turnover);
+                let stt = buy_turnover * stt_buy_pct / 100.0 + sell_turnover * stt_sell_pct / 100.0;
+                let txn = (buy_turnover + sell_turnover) * exchange_txn_pct / 100.0;
+                let sebi = (buy_turnover + sell_turnover) * sebi_pct / 100.0;
+                let stamp = buy_turnover * stamp_buy_pct / 100.0;
+                let gst = (brok + txn + sebi) * gst_pct / 100.0;
+                let charges_paid = brok + stt + txn + sebi + stamp + gst + dp_charge_per_sell;
+                let profit = slipped_profit - charges_paid;
+                GainBreakdown {
+                    return_pct: (profit / amount) * 100.0,
+                    profit,
+                    gross_profit,
+                    charges_paid,
+                    slippage_cost,
+                }
+            }
+            _ => {
+                let cost = match rules.cost_model {
+                    Some(CostModel::Flat { cost_pct_per_side }) => cost_pct_per_side,
+                    _ => rules.cost_pct_per_side,
+                };
+                let slip = rules.slippage_pct_per_side.unwrap_or(0.0);
+                let eff_entry = entry_price * (1.0 - slip / 100.0);
+                let eff_exit = exit_price * (1.0 + slip / 100.0);
+                let qty = amount / eff_entry;
+                let gross_profit = qty * (entry_price - exit_price);
+                let slipped_profit = qty * (eff_entry - eff_exit);
+                let sell_net = eff_entry * (1.0 - cost / 100.0);
+                let buy_gross = eff_exit * (1.0 + cost / 100.0);
+                let profit = qty * (sell_net - buy_gross);
+                GainBreakdown {
+                    return_pct: (profit / amount) * 100.0,
+                    profit,
+                    gross_profit,
+                    charges_paid: slipped_profit - profit,
+                    slippage_cost: gross_profit - slipped_profit,
+                }
+            }
+        };
+    }
     match rules.cost_model {
         Some(CostModel::Itemized {
             brokerage_pct,
@@ -329,9 +437,19 @@ pub fn gain_breakdown(entry_price: f64, exit_price: f64, rules: &SimRules) -> Ga
     }
 }
 
-/// What a trade of `trade_amount` gains between two prices, after the cost on each side.
+/// What a long trade of `trade_amount` gains between two prices, after the cost on each side.
 pub fn gain_between(entry_price: f64, exit_price: f64, rules: &SimRules) -> Gain {
-    let bd = gain_breakdown(entry_price, exit_price, rules);
+    gain_between_for_side(PositionSide::Long, entry_price, exit_price, rules)
+}
+
+/// Side-aware gain calculation after costs and slippage (Phase V6).
+pub fn gain_between_for_side(
+    side: PositionSide,
+    entry_price: f64,
+    exit_price: f64,
+    rules: &SimRules,
+) -> Gain {
+    let bd = gain_breakdown_for_side(side, entry_price, exit_price, rules);
     Gain {
         return_pct: bd.return_pct,
         profit: bd.profit,
@@ -339,13 +457,14 @@ pub fn gain_between(entry_price: f64, exit_price: f64, rules: &SimRules) -> Gain
 }
 
 struct Position {
+    side: PositionSide,
     signal_bar: usize,
     entry_bar: usize,
     entry_price: f64,
     stop: Option<(f64, StopKind)>,
     target: Option<(f64, TargetKind)>,
-    /// Highest high reached from entry fill through the prior finished bar close (F2).
-    highest_high_since_entry: f64,
+    /// Highest high (Long) or lowest low (Short) reached through the prior finished close (F2).
+    extreme_since_entry: f64,
     breakeven_armed: bool,
     /// The bar an exit was decided on, and why. It fills at the next open that can fill.
     leaving: Option<(usize, ExitReason)>,
@@ -355,26 +474,45 @@ struct Position {
     max_price_seen: f64,
 }
 
-fn tighten_stop(current: &mut Option<(f64, StopKind)>, level: f64, kind: StopKind) {
+fn tighten_stop(
+    side: PositionSide,
+    current: &mut Option<(f64, StopKind)>,
+    level: f64,
+    kind: StopKind,
+) {
     if !level.is_finite() {
         return;
     }
-    if current.is_none_or(|(existing, _)| level > existing) {
+    let tighter = match side {
+        PositionSide::Long => current.is_none_or(|(existing, _)| level > existing),
+        PositionSide::Short => current.is_none_or(|(existing, _)| level < existing),
+    };
+    if tighter {
         *current = Some((level, kind));
     }
 }
 
-fn tighten_target(current: &mut Option<(f64, TargetKind)>, level: f64, kind: TargetKind) {
+fn tighten_target(
+    side: PositionSide,
+    current: &mut Option<(f64, TargetKind)>,
+    level: f64,
+    kind: TargetKind,
+) {
     if !level.is_finite() {
         return;
     }
-    if current.is_none_or(|(existing, _)| level < existing) {
+    let tighter = match side {
+        PositionSide::Long => current.is_none_or(|(existing, _)| level < existing),
+        PositionSide::Short => current.is_none_or(|(existing, _)| level > existing),
+    };
+    if tighter {
         *current = Some((level, kind));
     }
 }
 
 impl Position {
     fn enter(
+        side: PositionSide,
         signal_bar: usize,
         entry_bar: usize,
         entry_price: f64,
@@ -385,33 +523,42 @@ impl Position {
         if let Some(percent) = rules.stop_loss_pct {
             // Multiplied before divided, so that 10% above 100 is 110 and not a hair more:
             // a bar that touches the price must reach it.
-            tighten_stop(
-                &mut stop,
-                entry_price * (100.0 - percent) / 100.0,
-                StopKind::Fixed,
-            );
+            let level = match side {
+                PositionSide::Long => entry_price * (100.0 - percent) / 100.0,
+                PositionSide::Short => entry_price * (100.0 + percent) / 100.0,
+            };
+            tighten_stop(side, &mut stop, level, StopKind::Fixed);
         }
         if let (Some(mult), Some(atr)) = (rules.atr_stop_mult, signal_atr) {
-            tighten_stop(&mut stop, entry_price - mult * atr, StopKind::Atr);
+            let level = match side {
+                PositionSide::Long => entry_price - mult * atr,
+                PositionSide::Short => entry_price + mult * atr,
+            };
+            tighten_stop(side, &mut stop, level, StopKind::Atr);
         }
         let mut target = None;
         if let Some(percent) = rules.target_pct {
-            tighten_target(
-                &mut target,
-                entry_price * (100.0 + percent) / 100.0,
-                TargetKind::Fixed,
-            );
+            let level = match side {
+                PositionSide::Long => entry_price * (100.0 + percent) / 100.0,
+                PositionSide::Short => entry_price * (100.0 - percent) / 100.0,
+            };
+            tighten_target(side, &mut target, level, TargetKind::Fixed);
         }
         if let (Some(mult), Some(atr)) = (rules.atr_target_mult, signal_atr) {
-            tighten_target(&mut target, entry_price + mult * atr, TargetKind::Atr);
+            let level = match side {
+                PositionSide::Long => entry_price + mult * atr,
+                PositionSide::Short => entry_price - mult * atr,
+            };
+            tighten_target(side, &mut target, level, TargetKind::Atr);
         }
         Self {
+            side,
             signal_bar,
             entry_bar,
             entry_price,
             stop,
             target,
-            highest_high_since_entry: entry_price,
+            extreme_since_entry: entry_price,
             breakeven_armed: false,
             leaving: None,
             waited_bars: 0,
@@ -442,24 +589,43 @@ impl Position {
         // Position stayed open through this bar; include its full low/high range.
         self.min_price_seen = self.min_price_seen.min(bar.low);
         self.max_price_seen = self.max_price_seen.max(bar.high);
-        self.highest_high_since_entry = self.highest_high_since_entry.max(bar.high);
+        self.extreme_since_entry = match self.side {
+            PositionSide::Long => self.extreme_since_entry.max(bar.high),
+            PositionSide::Short => self.extreme_since_entry.min(bar.low),
+        };
 
         // Decision F2: ratchet dynamic stops at bar `index`'s CLOSE (active starting bar `index + 1`).
         if let Some(pct) = rules.trailing_stop_pct {
-            let level = self.highest_high_since_entry * (100.0 - pct) / 100.0;
-            tighten_stop(&mut self.stop, level, StopKind::Trailing);
+            let level = match self.side {
+                PositionSide::Long => self.extreme_since_entry * (100.0 - pct) / 100.0,
+                PositionSide::Short => self.extreme_since_entry * (100.0 + pct) / 100.0,
+            };
+            tighten_stop(self.side, &mut self.stop, level, StopKind::Trailing);
         }
         if let (Some(mult), Some(atr)) = (rules.atr_trailing_mult, bar_atr) {
-            let level = self.highest_high_since_entry - mult * atr;
-            tighten_stop(&mut self.stop, level, StopKind::Trailing);
+            let level = match self.side {
+                PositionSide::Long => self.extreme_since_entry - mult * atr,
+                PositionSide::Short => self.extreme_since_entry + mult * atr,
+            };
+            tighten_stop(self.side, &mut self.stop, level, StopKind::Trailing);
         }
         if let Some(trigger_pct) = rules.breakeven_trigger_pct {
-            let trigger_price = self.entry_price * (100.0 + trigger_pct) / 100.0;
-            if !self.breakeven_armed && self.highest_high_since_entry >= trigger_price {
+            let triggered = match self.side {
+                PositionSide::Long => {
+                    self.extreme_since_entry >= self.entry_price * (100.0 + trigger_pct) / 100.0
+                }
+                PositionSide::Short => {
+                    self.extreme_since_entry <= self.entry_price * (100.0 - trigger_pct) / 100.0
+                }
+            };
+            if !self.breakeven_armed && triggered {
                 self.breakeven_armed = true;
                 let offset = rules.breakeven_offset_pct.unwrap_or(0.0);
-                let level = self.entry_price * (100.0 + offset) / 100.0;
-                tighten_stop(&mut self.stop, level, StopKind::Breakeven);
+                let level = match self.side {
+                    PositionSide::Long => self.entry_price * (100.0 + offset) / 100.0,
+                    PositionSide::Short => self.entry_price * (100.0 - offset) / 100.0,
+                };
+                tighten_stop(self.side, &mut self.stop, level, StopKind::Breakeven);
             }
         }
 
@@ -479,7 +645,7 @@ impl Position {
         None
     }
 
-    /// What is sold on a bar with a range, if anything.
+    /// What is closed on a bar with a range, if anything.
     fn fill(&self, index: usize, bar: &SimBar) -> Option<(f64, ExitReason)> {
         // 2. An exit decided on an earlier bar fills at the open.
         if let Some((_, reason)) = self.leaving {
@@ -488,21 +654,35 @@ impl Position {
         // 3. A gap past the stop or the target fills at the open. The entry itself was at
         //    the open of its bar, so there is no gap on that one.
         if index > self.entry_bar {
-            if let Some((stop, kind)) = self.stop.filter(|(stop, _)| bar.open <= *stop) {
-                let _ = stop;
+            let gap_stop = self.stop.filter(|(stop, _)| match self.side {
+                PositionSide::Long => bar.open <= *stop,
+                PositionSide::Short => bar.open >= *stop,
+            });
+            if let Some((_, kind)) = gap_stop {
                 return Some((bar.open, kind.reason(true)));
             }
-            if let Some((target, kind)) = self.target.filter(|(target, _)| bar.open >= *target) {
-                let _ = target;
+            let gap_target = self.target.filter(|(target, _)| match self.side {
+                PositionSide::Long => bar.open >= *target,
+                PositionSide::Short => bar.open <= *target,
+            });
+            if let Some((_, kind)) = gap_target {
                 return Some((bar.open, kind.reason(true)));
             }
         }
         // 4. The stop comes before the target: a bar does not say which came first.
-        if let Some((stop, kind)) = self.stop.filter(|(stop, _)| bar.low <= *stop) {
+        let hit_stop = self.stop.filter(|(stop, _)| match self.side {
+            PositionSide::Long => bar.low <= *stop,
+            PositionSide::Short => bar.high >= *stop,
+        });
+        if let Some((stop, kind)) = hit_stop {
             return Some((stop, kind.reason(false)));
         }
         // 5.
-        if let Some((target, kind)) = self.target.filter(|(target, _)| bar.high >= *target) {
+        let hit_target = self.target.filter(|(target, _)| match self.side {
+            PositionSide::Long => bar.high >= *target,
+            PositionSide::Short => bar.low <= *target,
+        });
+        if let Some((target, kind)) = hit_target {
             return Some((target, kind.reason(false)));
         }
         None
@@ -511,10 +691,16 @@ impl Position {
     fn close(self, exit_bar: usize, price: f64, reason: ExitReason, rules: &SimRules) -> Trade {
         let still_open = reason == ExitReason::OpenAtEnd;
         let held = exit_bar - self.entry_bar + usize::from(!reason.is_at_the_open());
-        let raw_mae =
-            ((self.min_price_seen.min(self.entry_price) / self.entry_price) - 1.0) * 100.0;
-        let raw_mfe =
-            ((self.max_price_seen.max(self.entry_price) / self.entry_price) - 1.0) * 100.0;
+        let (raw_mae, raw_mfe) = match self.side {
+            PositionSide::Long => (
+                ((self.min_price_seen.min(self.entry_price) / self.entry_price) - 1.0) * 100.0,
+                ((self.max_price_seen.max(self.entry_price) / self.entry_price) - 1.0) * 100.0,
+            ),
+            PositionSide::Short => (
+                (1.0 - (self.max_price_seen.max(self.entry_price) / self.entry_price)) * 100.0,
+                (1.0 - (self.min_price_seen.min(self.entry_price) / self.entry_price)) * 100.0,
+            ),
+        };
         let mae_pct = if raw_mae == 0.0 { 0.0 } else { raw_mae };
         let mfe_pct = if raw_mfe == 0.0 { 0.0 } else { raw_mfe };
         Trade {
@@ -525,19 +711,21 @@ impl Position {
             exit_bar,
             exit_price: price,
             reason,
+            side: self.side,
             bars_held: held as u32,
             waited_bars: self.waited_bars,
             mae_pct: Some(mae_pct),
             mfe_pct: Some(mfe_pct),
-            gain: (!still_open).then(|| gain_between(self.entry_price, price, rules)),
+            gain: (!still_open)
+                .then(|| gain_between_for_side(self.side, self.entry_price, price, rules)),
         }
     }
 }
 
 enum State {
     Flat,
-    /// An entry decided on the close of this bar waits for the next open (carrying its signal ATR).
-    EntryWaits(usize, Option<f64>),
+    /// An entry decided on the close of this bar waits for the next open (carrying its side and signal ATR).
+    EntryWaits(PositionSide, usize, Option<f64>),
     Held(Position),
 }
 
@@ -580,40 +768,70 @@ pub fn simulate_unless(
         if stopped() {
             return None;
         }
-        let signal = index >= first_entry_index && value(flags.entry, index) == Some(true);
+        let (long_signal, short_signal) = if index < first_entry_index {
+            (false, false)
+        } else {
+            match rules.side {
+                TradeSide::Long => (value(flags.entry, index) == Some(true), false),
+                TradeSide::Short => (
+                    false,
+                    value(flags.short_entry.unwrap_or(flags.entry), index) == Some(true),
+                ),
+                TradeSide::Both => (
+                    value(flags.entry, index) == Some(true),
+                    flags
+                        .short_entry
+                        .is_some_and(|s| value(s, index) == Some(true)),
+                ),
+            }
+        };
+        let any_signal = long_signal || short_signal;
         let mut position = match state {
             State::Flat => {
-                if signal && index + 1 < bars.len() {
+                if long_signal && short_signal {
+                    result.conflicting_long_short_signals += 1;
+                    continue;
+                }
+                if any_signal && index + 1 < bars.len() {
                     let sig_atr = atr_value(index);
                     if need_atr && sig_atr.is_none() {
                         result.entries_missing_atr += 1;
                     } else {
-                        state = State::EntryWaits(index, sig_atr);
+                        let pos_side = if short_signal {
+                            PositionSide::Short
+                        } else {
+                            PositionSide::Long
+                        };
+                        state = State::EntryWaits(pos_side, index, sig_atr);
                     }
-                } else if signal {
+                } else if any_signal {
                     result.signals_on_last_bar += 1;
                 }
                 continue;
             }
             // The flags give an entry on the bar a condition becomes true, so the bar after
             // a signal never has one of its own that this could lose.
-            State::EntryWaits(_, _) if !has_range(bar) => {
+            State::EntryWaits(_, _, _) if !has_range(bar) => {
                 result.entries_without_range += 1;
                 state = State::Flat;
                 continue;
             }
-            State::EntryWaits(signal_bar, sig_atr) => {
-                Position::enter(signal_bar, index, bar.open, sig_atr, rules)
+            State::EntryWaits(pos_side, signal_bar, sig_atr) => {
+                Position::enter(pos_side, signal_bar, index, bar.open, sig_atr, rules)
             }
             State::Held(position) => position,
         };
         // 8. No second position, and no new entry on the bar on which one was left.
-        result.signals_while_in_position += u32::from(signal);
+        result.signals_while_in_position += u32::from(any_signal);
+        let exit_slice = match position.side {
+            PositionSide::Long => flags.exit,
+            PositionSide::Short => flags.short_exit.unwrap_or(flags.exit),
+        };
         let left = position.hold(
             index,
             bar,
             atr_value(index),
-            value(flags.exit, index),
+            value(exit_slice, index),
             rules,
         );
         state = match left {

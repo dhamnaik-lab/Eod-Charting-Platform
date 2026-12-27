@@ -194,6 +194,11 @@ export const BacktesterResults = memo(function BacktesterResults({
       {(complete.entriesOutsidePriceFilter ?? 0) > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped outside close price filter: ${countText(complete.entriesOutsidePriceFilter ?? 0)}.`}</div>
       ) : null}
+      {(complete.conflictingLongShortSignals ?? 0) > 0 ? (
+        <div style={warningStyle} data-testid="backtest-conflict-note">
+          {`Simultaneous long and short entry signals skipped: ${countText(complete.conflictingLongShortSignals ?? 0)}.`}
+        </div>
+      ) : null}
       {(complete.entriesMissingAtr ?? 0) > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped because ATR was not yet known: ${countText(complete.entriesMissingAtr ?? 0)}.`}</div>
       ) : null}
@@ -561,9 +566,11 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
   }
   const offsetOf = (exchange: string, symbol: string): number =>
     symbolOffsets.get(`${exchange}:${symbol}`) ?? intradaySettingsForExchange(exchange).marketUtcOffsetMinutes;
+  const showSide = (run.request.rules?.side ?? 'long') !== 'long'
+    || run.trades.some((trade) => trade.side === 'short');
   const headers = isIntraday
-    ? ['Symbol', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note']
-    : ['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note'];
+    ? ['Symbol', ...(showSide ? ['Side'] : []), 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note']
+    : ['Symbol', ...(showSide ? ['Side'] : []), 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note'];
   return (
     <div style={{ ...tableWrapStyle, maxHeight: 420 }}>
       <table style={tableStyle} aria-label="Trades of this run">
@@ -606,6 +613,7 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
                 } : undefined}
               >
                 <td style={tdStyle}>{`${trade.exchange}:${trade.symbol}`}</td>
+                {showSide ? <td style={tdStyle}>{trade.side === 'short' ? 'Short' : 'Long'}</td> : null}
                 <td style={tdStyle}>{entryWhen}</td>
                 <td style={numberCellStyle}>{priceText(trade.entryPrice)}</td>
                 {!isIntraday ? <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td> : null}

@@ -3,10 +3,10 @@
 
 use super::contract::{
     BacktestRequestV1, BacktestUniverseV1, CostModelV1, EntryFiltersV1, RefusalV1, SignalSourceV1,
-    TradeRulesV1, CONTRACT_VERSION,
+    TradeRulesV1, TradeSideV1, CONTRACT_VERSION,
 };
 use super::flags::SignalSource;
-use super::simulator::{CostModel, SimRules};
+use super::simulator::{CostModel, SimRules, TradeSide};
 use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
@@ -76,6 +76,8 @@ pub struct AdmittedRequest {
     pub to_date: Option<u32>,
     pub entry: SignalSource,
     pub exit: Option<SignalSource>,
+    pub short_entry: Option<SignalSource>,
+    pub short_exit: Option<SignalSource>,
     pub rules: SimRules,
     pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
@@ -141,11 +143,59 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
         refuse_version(&mut refusals);
     }
     let (targets, universe) = admit_scope(request, &mut refusals);
-    let entry = admit_source(&request.entry, "entry", &mut refusals);
+    let side = request.rules.side;
+    let entry = admit_source_for_side(
+        &request.entry,
+        "entry",
+        side == TradeSideV1::Short && request.short_entry.is_none(),
+        &mut refusals,
+    );
     let exit = request
         .exit
         .as_ref()
         .map(|source| admit_source(source, "exit", &mut refusals));
+    let short_entry = match side {
+        TradeSideV1::Long => None,
+        TradeSideV1::Short => request
+            .short_entry
+            .as_ref()
+            .and_then(|source| admit_source_for_side(source, "shortEntry", true, &mut refusals)),
+        TradeSideV1::Both => match &request.short_entry {
+            Some(source) => admit_source_for_side(source, "shortEntry", true, &mut refusals),
+            None => {
+                refusals.add(
+                    "shortEntry",
+                    "missing-short-entry",
+                    "Enter a short entry rule when running Long & Short.",
+                );
+                None
+            }
+        },
+    };
+    let short_exit = match side {
+        TradeSideV1::Long => None,
+        TradeSideV1::Short | TradeSideV1::Both => request
+            .short_exit
+            .as_ref()
+            .and_then(|source| admit_source(source, "shortExit", &mut refusals)),
+    };
+    // Decision F6: daily NSE/BSE cash-equity shorting requires explicit user acknowledgement.
+    if side != TradeSideV1::Long && request.time_frame.is_none() {
+        let is_india_cash = universe
+            .as_ref()
+            .is_some_and(|u| u.exchange == "NSE" || u.exchange == "BSE")
+            || targets.iter().any(|t| {
+                t.exchange.eq_ignore_ascii_case("NSE") || t.exchange.eq_ignore_ascii_case("BSE")
+            });
+        if is_india_cash && request.rules.allow_daily_cash_short != Some(true) {
+            refusals.add(
+                "rules.allowDailyCashShort",
+                "daily-cash-short-not-allowed",
+                "Daily shorting of NSE/BSE cash equities is blocked by default. \
+                 Use an intraday timeframe or explicitly acknowledge theoretical/F&O proxy shorting.",
+            );
+        }
+    }
     if let Some(entry_source) = &entry {
         if is_chart_pattern_source(entry_source) && targets.len() > MAX_CHART_PATTERN_TARGETS {
             refusals.add(
@@ -174,11 +224,24 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     match (entry, exit) {
         (Some(entry), exit) if refusals.0.is_empty() => {
             let exit = exit.flatten();
-            let notes = [Some(&entry), exit.as_ref()]
-                .into_iter()
-                .flatten()
-                .any(|source| uses_indicator(source, IndicatorNameV1::Rsi))
-                .then(|| RSI_NOTE.to_string());
+            let mut notes: Vec<String> = [
+                Some(&entry),
+                exit.as_ref(),
+                short_entry.as_ref(),
+                short_exit.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|source| uses_indicator(source, IndicatorNameV1::Rsi))
+            .then(|| RSI_NOTE.to_string())
+            .into_iter()
+            .collect();
+            if side != TradeSideV1::Long {
+                notes.push(
+                    "Buy-and-hold and same-days baselines measure long-only ownership for comparison."
+                        .to_string(),
+                );
+            }
             Ok(AdmittedRequest {
                 run_id: request.run_id.clone(),
                 original_request: request.clone(),
@@ -189,6 +252,8 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 to_date: request.to_date,
                 entry,
                 exit,
+                short_entry,
+                short_exit,
                 rules,
                 include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
@@ -196,7 +261,7 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 min_close_price,
                 max_close_price,
                 intraday,
-                notes: notes.into_iter().collect(),
+                notes,
             })
         }
         _ => Err(refusals.0),
@@ -576,6 +641,15 @@ fn admit_source(
     field: &str,
     refusals: &mut Refusals,
 ) -> Option<SignalSource> {
+    admit_source_for_side(source, field, false, refusals)
+}
+
+fn admit_source_for_side(
+    source: &SignalSourceV1,
+    field: &str,
+    allow_bearish_pattern: bool,
+    refusals: &mut Refusals,
+) -> Option<SignalSource> {
     match source {
         SignalSourceV1::SignalRule { rule } => {
             let checked = serde_json::from_value::<OwnRule>(rule.clone())
@@ -598,9 +672,9 @@ fn admit_source(
                 .map(SignalSource::Expression)
         }
         SignalSourceV1::Pattern { id } => {
-            if field == "exit" {
+            if field == "exit" || field == "shortExit" {
                 refusals.add(
-                    "exit.id",
+                    format!("{field}.id"),
                     "pattern-not-supported",
                     "A pattern can be used only as an entry, not as an exit.",
                 );
@@ -615,18 +689,32 @@ fn admit_source(
                 return None;
             }
             if let Some(meta) = candlestick_meta(id) {
-                if meta.direction != ScannerDirectionV1::Bullish {
+                let allowed = if allow_bearish_pattern {
+                    meta.direction == ScannerDirectionV1::Bearish
+                } else {
+                    meta.direction == ScannerDirectionV1::Bullish
+                };
+                if !allowed {
                     let kind = match meta.direction {
                         ScannerDirectionV1::Bearish => "bearish",
                         ScannerDirectionV1::Neutral => "neutral",
                         ScannerDirectionV1::Bullish => "bullish",
                     };
+                    let want = if allow_bearish_pattern {
+                        "bearish"
+                    } else {
+                        "bullish"
+                    };
                     refusals.add(
                         format!("{field}.id"),
-                        "non-bullish-pattern",
+                        if allow_bearish_pattern {
+                            "non-bearish-pattern"
+                        } else {
+                            "non-bullish-pattern"
+                        },
                         format!(
-                            "The candlestick pattern \"{}\" is {kind}. Only bullish patterns can \
-                             be used for a buy-side entry.",
+                            "The candlestick pattern \"{}\" is {kind}. Only {want} patterns can \
+                             be used for this entry.",
                             meta.name
                         ),
                     );
@@ -917,6 +1005,11 @@ fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
         breakeven_offset_pct: rules.breakeven_offset_pct,
         cost_model,
         slippage_pct_per_side: rules.slippage_pct_per_side,
+        side: match rules.side {
+            TradeSideV1::Long => TradeSide::Long,
+            TradeSideV1::Short => TradeSide::Short,
+            TradeSideV1::Both => TradeSide::Both,
+        },
     }
 }
 
@@ -966,9 +1059,9 @@ fn names_indicator(expression: &ExprV1, wanted: IndicatorNameV1) -> bool {
         | ExprV1::Shift { input, .. } => names_indicator(input, wanted),
         ExprV1::Extrema { args, .. } => args.iter().any(|arg| names_indicator(arg, wanted)),
         ExprV1::ChartIndicator { indicator } => match indicator {
-            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
-                names_indicator(input, wanted)
-            }
+            ChartIndicatorV1::Macd { input, .. }
+            | ChartIndicatorV1::Bollinger { input, .. }
+            | ChartIndicatorV1::Roc { input, .. } => names_indicator(input, wanted),
             _ => false,
         },
         ExprV1::Number { .. } | ExprV1::Field { .. } | ExprV1::Pattern { .. } => false,

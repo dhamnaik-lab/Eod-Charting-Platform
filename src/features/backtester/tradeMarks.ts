@@ -13,6 +13,7 @@ import type { BacktestTrade, InstrumentKey } from '@/platform';
 const MARK_ID_PREFIX = 'backtest-mark:';
 /** Not green and red: those are the marks of the user's own signal rules, which can be on the same chart. */
 export const ENTRY_COLOR = '#3b82f6';
+export const SHORT_ENTRY_COLOR = '#a855f7';
 export const EXIT_COLOR = '#f97316';
 export const SELECTED_TRADE_COLOR = '#facc15';
 
@@ -163,10 +164,11 @@ export function tradeMarks(overlay: BacktestChartOverlay | null, chart: MarkedCh
     };
     for (const trade of overlay.trades) {
       const hi = matchesSelected(trade);
-      const colorEntry = hi ? SELECTED_TRADE_COLOR : ENTRY_COLOR;
+      const isShort = trade.side === 'short';
+      const colorEntry = hi ? SELECTED_TRADE_COLOR : (isShort ? SHORT_ENTRY_COLOR : ENTRY_COLOR);
       const colorExit = hi ? SELECTED_TRADE_COLOR : EXIT_COLOR;
-      const entryIdx = markIntraday('arrowUp', trade.entryTimeUs, trade.entryPrice, colorEntry, hi);
-      const exitIdx = trade.reason !== 'open-at-end' ? markIntraday('arrowDown', trade.exitTimeUs, trade.exitPrice, colorExit, hi) : undefined;
+      const entryIdx = markIntraday(isShort ? 'arrowDown' : 'arrowUp', trade.entryTimeUs, trade.entryPrice, colorEntry, hi);
+      const exitIdx = trade.reason !== 'open-at-end' ? markIntraday(isShort ? 'arrowUp' : 'arrowDown', trade.exitTimeUs, trade.exitPrice, colorExit, hi) : undefined;
       if (hi && entryIdx !== undefined && exitIdx !== undefined) {
         drawings.push({
           id: `${MARK_ID_PREFIX}${overlay.runId}:selected-link`,
@@ -194,11 +196,12 @@ export function tradeMarks(overlay: BacktestChartOverlay | null, chart: MarkedCh
   };
   for (const trade of overlay.trades) {
     const hi = matchesSelected(trade);
-    const colorEntry = hi ? SELECTED_TRADE_COLOR : ENTRY_COLOR;
+    const isShort = trade.side === 'short';
+    const colorEntry = hi ? SELECTED_TRADE_COLOR : (isShort ? SHORT_ENTRY_COLOR : ENTRY_COLOR);
     const colorExit = hi ? SELECTED_TRADE_COLOR : EXIT_COLOR;
-    const entryIdx = mark('arrowUp', trade.entryDate, trade.entryPrice, colorEntry, hi);
+    const entryIdx = mark(isShort ? 'arrowDown' : 'arrowUp', trade.entryDate, trade.entryPrice, colorEntry, hi);
     // A trade that is still open has a last close, and no exit.
-    const exitIdx = trade.reason !== 'open-at-end' ? mark('arrowDown', trade.exitDate, trade.exitPrice, colorExit, hi) : undefined;
+    const exitIdx = trade.reason !== 'open-at-end' ? mark(isShort ? 'arrowUp' : 'arrowDown', trade.exitDate, trade.exitPrice, colorExit, hi) : undefined;
     if (hi && entryIdx !== undefined && exitIdx !== undefined) {
       drawings.push({
         id: `${MARK_ID_PREFIX}${overlay.runId}:selected-link`,

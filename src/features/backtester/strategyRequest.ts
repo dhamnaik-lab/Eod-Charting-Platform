@@ -16,6 +16,7 @@ import {
   type BacktestRequest,
   type BacktestSignalSource,
   type BacktestTarget,
+  type BacktestTradeSide,
   type IntradayOwnRule,
 } from '@/platform';
 
@@ -88,6 +89,11 @@ export interface BacktestStrategy {
   costPreset?: BacktestCostPreset;
   costModel?: BacktestCostModel | null;
   slippagePctPerSide?: number | null;
+  /** Optional Phase V6 short-selling controls (F6). */
+  side?: BacktestTradeSide;
+  shortEntry?: StrategySource | null;
+  shortExit?: StrategySource | null;
+  allowDailyCashShort?: boolean;
 }
 
 /** Decisions D4 and D5 of the plan. */
@@ -116,6 +122,10 @@ export function newStrategy(id: string): BacktestStrategy {
     costPreset: 'flat',
     costModel: null,
     slippagePctPerSide: null,
+    side: 'long',
+    shortEntry: null,
+    shortExit: null,
+    allowDailyCashShort: false,
   };
 }
 
@@ -147,6 +157,10 @@ export function strategyFromRequest(
       name,
       entry: convert(request.entry, 'entry'),
       exit: request.exit ? convert(request.exit, 'exit') : null,
+      shortEntry: request.shortEntry ? convert(request.shortEntry, 'entry') : null,
+      shortExit: request.shortExit ? convert(request.shortExit, 'exit') : null,
+      side: request.rules.side ?? 'long',
+      allowDailyCashShort: request.rules.allowDailyCashShort === true,
       stopLossPct: request.rules.stopLossPct ?? null,
       targetPct: request.rules.targetPct ?? null,
       maxHoldingBars: request.rules.maxHoldingBars ?? null,
@@ -279,6 +293,25 @@ export const BACKTEST_STARTER_TEMPLATES: readonly BacktestStarterTemplate[] = [
       },
     }),
   },
+  {
+    id: 'intraday-vwap-reclaim',
+    name: 'Intraday VWAP Reclaim',
+    description: 'Buy when close crosses back above session VWAP; exit on crossunder.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Intraday VWAP Reclaim',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = crossover(close, vwap())',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = crossunder(close, vwap())',
+        condition: 'SELL',
+      },
+    }),
+  },
 ];
 
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */
@@ -307,19 +340,19 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const refusals: BacktestRefusal[] = [];
   const refuse = (field: string, message: string) => refusals.push({ field, code: 'not-ready', message });
 
-  const source = (from: StrategySource, field: 'entry' | 'exit'): BacktestSignalSource | undefined => {
+  const source = (from: StrategySource, field: 'entry' | 'exit' | 'shortEntry' | 'shortExit'): BacktestSignalSource | undefined => {
     if (from.kind === 'signalRule') {
       if (from.rule) return { kind: 'signalRule', rule: from.rule };
       refuse(`${field}.rule`, from.ruleId ? 'This signal rule cannot be used in a backtest.' : 'Choose a signal rule.');
       return undefined;
     }
     if (from.kind === 'pattern') {
-      if (field === 'exit') {
-        refuse('exit.id', 'A pattern can be used only as an entry, not as an exit.');
+      if (field === 'exit' || field === 'shortExit') {
+        refuse(`${field}.id`, 'A pattern can be used only as an entry, not as an exit.');
         return undefined;
       }
       if (!from.id.trim()) {
-        refuse('entry.id', 'Choose a pattern.');
+        refuse(`${field}.id`, 'Choose a pattern.');
         return undefined;
       }
       return { kind: 'pattern', id: from.id.trim() };
@@ -346,8 +379,17 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     return undefined;
   };
 
+  const side: BacktestTradeSide = strategy.side ?? 'long';
   const entry = source(strategy.entry, 'entry');
   const exit = strategy.exit ? source(strategy.exit, 'exit') : undefined;
+  const shortEntry = side === 'long'
+    ? undefined
+    : strategy.shortEntry
+      ? source(strategy.shortEntry, 'shortEntry')
+      : side === 'both'
+        ? (refuse('shortEntry', 'Enter a short entry rule when running Long & Short.'), undefined)
+        : undefined;
+  const shortExit = side !== 'long' && strategy.shortExit ? source(strategy.shortExit, 'shortExit') : undefined;
   const stopLossPct = number(strategy.stopLossPct, 'rules.stopLossPct', (value) => value > 0 && value < 100, 'The stop must be above 0% and below 100%.');
   const targetPct = number(strategy.targetPct, 'rules.targetPct', (value) => value > 0, 'The target must be above 0%.');
   const maxHoldingBars = number(strategy.maxHoldingBars, 'rules.maxHoldingBars', (value) => Number.isInteger(value) && value >= 1 && value <= 0xffff_ffff, 'The maximum number of bars must be a whole number, 1 or more.');
@@ -516,6 +558,18 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     }
   }
 
+  if (side !== 'long' && !isIntraday) {
+    const isIndiaCash = (run.scope.kind === 'exchange' && ['NSE', 'BSE'].includes(run.scope.exchange.trim().toUpperCase()))
+      || (run.scope.kind === 'chart' && run.scope.target !== null && ['NSE', 'BSE'].includes(run.scope.target.exchange.toUpperCase()))
+      || (run.scope.kind === 'watchlists' && run.scope.targets.some((t) => ['NSE', 'BSE'].includes(t.exchange.toUpperCase())));
+    if (isIndiaCash && !strategy.allowDailyCashShort) {
+      refuse(
+        'rules.allowDailyCashShort',
+        'Daily shorting of NSE/BSE cash equities is blocked by default. Use an intraday timeframe or acknowledge theoretical/F&O proxy shorting.',
+      );
+    }
+  }
+
   if (refusals.length > 0 || !entry || (!targets && !universe)) return { request: null, refusals };
   return {
     refusals: [],
@@ -528,6 +582,8 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       ...(toDate === undefined ? {} : { toDate }),
       entry,
       ...(exit ? { exit } : {}),
+      ...(shortEntry ? { shortEntry } : {}),
+      ...(shortExit ? { shortExit } : {}),
       rules: {
         ...(stopLossPct === undefined ? {} : { stopLossPct }),
         ...(targetPct === undefined ? {} : { targetPct }),
@@ -546,6 +602,8 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         ...(costModel === undefined && slippagePctPerSide !== undefined && slippagePctPerSide > 0
           ? { slippagePctPerSide }
           : {}),
+        ...(side === 'long' ? {} : { side }),
+        ...(side !== 'long' && strategy.allowDailyCashShort ? { allowDailyCashShort: true } : {}),
       },
       ...(filters === undefined ? {} : { filters }),
       ...(timeFrame === undefined ? {} : { timeFrame }),

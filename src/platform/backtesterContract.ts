@@ -78,6 +78,9 @@ export type BacktestCostModel =
     slippagePctPerSide: number;
   };
 
+export type BacktestTradeSide = 'long' | 'short' | 'both';
+export type BacktestPositionSide = 'long' | 'short';
+
 export interface BacktestTradeRules {
   stopLossPct?: number;
   targetPct?: number;
@@ -106,6 +109,10 @@ export interface BacktestTradeRules {
   costModel?: BacktestCostModel;
   /** Optional adverse slippage % per side usable with Flat costs too (Phase V4). */
   slippagePctPerSide?: number;
+  /** Trade side mode: `'long'` (default), `'short'`, or `'both'` (Phase V6). */
+  side?: BacktestTradeSide;
+  /** Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6). */
+  allowDailyCashShort?: boolean;
 }
 
 export interface BacktestRequest {
@@ -118,6 +125,8 @@ export interface BacktestRequest {
   toDate?: number;
   entry: BacktestSignalSource;
   exit?: BacktestSignalSource;
+  shortEntry?: BacktestSignalSource;
+  shortExit?: BacktestSignalSource;
   rules: BacktestTradeRules;
   filters?: BacktestEntryFilters;
   /** Missing means daily. Intraday accepts `1m` to `4h`. */
@@ -247,6 +256,7 @@ export interface BacktestSymbolResult {
   entriesBlockedByRegime?: number;
   entriesOutsidePriceFilter?: number;
   entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -302,6 +312,7 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   entriesBlockedByRegime?: number;
   entriesOutsidePriceFilter?: number;
   entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -362,6 +373,7 @@ export interface BacktestTrade {
   /** A price inside the bar has no raw price of its own, so the raw close stands there. */
   exitRawPriceOf: 'open' | 'close';
   reason: BacktestExitReason;
+  side?: BacktestPositionSide;
   barsHeld: number;
   waitedBars: number;
   /** `null` while the trade is still open. */

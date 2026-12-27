@@ -606,3 +606,75 @@ fn v5_admission_refuses_invalid_price_bounds_and_regime_expression() {
         "pattern-not-supported",
     );
 }
+
+#[test]
+fn v6_short_side_admission_and_scanner_refusal() {
+    use crate::native_scanner::ast::parse_native_scan_request_v1;
+
+    // Decision F6: daily NSE/BSE short refused without allowDailyCashShort: true.
+    assert_reason(
+        with(|request| request["rules"]["side"] = json!("short")),
+        "rules.allowDailyCashShort",
+        "daily-cash-short-not-allowed",
+    );
+
+    // Admitted when explicitly acknowledged.
+    let daily_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("short");
+        request["rules"]["allowDailyCashShort"] = json!(true);
+    }));
+    assert_eq!(
+        daily_short.rules.side,
+        crate::backtester::simulator::TradeSide::Short
+    );
+    assert!(daily_short
+        .notes
+        .iter()
+        .any(|n| n.contains("long-only ownership")));
+
+    // Intraday short admitted without daily cash short flag.
+    let intraday_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("short");
+        request["timeFrame"] = json!("5m");
+        request["squareOffMinute"] = json!(915);
+    }));
+    assert_eq!(
+        intraday_short.rules.side,
+        crate::backtester::simulator::TradeSide::Short
+    );
+
+    // Both mode requires shortEntry.
+    assert_reason(
+        with(|request| {
+            request["rules"]["side"] = json!("both");
+            request["rules"]["allowDailyCashShort"] = json!(true);
+        }),
+        "shortEntry",
+        "missing-short-entry",
+    );
+
+    // Bearish candlestick pattern admitted as shortEntry.
+    let bearish_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("both");
+        request["rules"]["allowDailyCashShort"] = json!(true);
+        request["shortEntry"] = json!({ "kind": "pattern", "id": "candle_shooting_star_bearish" });
+    }));
+    assert!(bearish_short.short_entry.is_some());
+
+    // Scanner MUST reject all 4 new V6 indicators.
+    for expr in [
+        json!({ "kind": "chartIndicator", "name": "vwap" }),
+        json!({ "kind": "chartIndicator", "name": "donchianupper", "period": 20 }),
+        json!({ "kind": "chartIndicator", "name": "roc", "period": 12, "input": price("close") }),
+        json!({ "kind": "chartIndicator", "name": "obv" }),
+    ] {
+        let env = json!({
+            "schemaVersion": 1,
+            "requestedRunId": "scanner-v6-reject",
+            "universe": { "source": "explicitTargets", "targets": [{ "exchange": "NSE", "symbol": "INFY" }] },
+            "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+            "rules": [{ "id": "r1", "expression": compare("gt", expr, number(0.0)) }],
+        });
+        assert!(parse_native_scan_request_v1(&env).is_err());
+    }
+}

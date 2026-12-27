@@ -617,6 +617,7 @@ fn b6_run_of_250000_trades_saves_200000_and_marks_cut() {
         exit_raw_price: Some(101.0),
         exit_raw_price_of: RawPriceOfV1::Open,
         reason: ExitReasonV1::Signal,
+        side: Default::default(),
         bars_held: 2,
         waited_bars: 0,
         return_pct: Some(1.0),

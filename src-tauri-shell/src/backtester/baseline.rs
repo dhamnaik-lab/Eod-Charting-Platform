@@ -297,6 +297,7 @@ mod tests {
             breakeven_offset_pct: None,
             cost_model: None,
             slippage_pct_per_side: None,
+            side: crate::backtester::simulator::TradeSide::Long,
         }
     }
 

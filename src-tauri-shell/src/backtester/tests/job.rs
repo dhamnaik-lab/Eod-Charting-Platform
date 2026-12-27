@@ -1065,6 +1065,7 @@ fn v2_trade_paging_filters_sorts_and_tie_breaks_deterministically() {
                 exit_raw_price: None,
                 exit_raw_price_of: RawPriceOfV1::Open,
                 reason,
+                side: Default::default(),
                 bars_held: bars,
                 waited_bars: 0,
                 return_pct: ret,

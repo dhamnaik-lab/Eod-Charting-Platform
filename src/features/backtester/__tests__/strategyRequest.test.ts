@@ -202,7 +202,7 @@ describe('a formula', () => {
     ['A = close', '', 'boolean assignment'],
     ['R = close > 1', '', 'Choose which condition'],
     ['R = close > 1', 'S', 'no condition named S'],
-    ['R = close > vwap(close)', 'R', 'Supported functions:'],
+    ['R = close > bogusfn(close)', 'R', 'Supported functions:'],
     ['R = close > ichimoku(close)', 'R', 'changes past values'],
     ['R = close > zigzag(close)', 'R', 'changes past values'],
     ['R = close > fractals(close)', 'R', 'changes past values'],
@@ -323,5 +323,22 @@ describe('V5 starter templates, formula chips, regime and price filters', () => 
     expect(bad.refusals.map((r) => r.field)).toEqual(
       expect.arrayContaining(['filters.maxClosePrice', 'filters.regime.benchmark', 'filters.regime.expression']),
     );
+  });
+
+  it('enforces V6 short-side F6 guardrail and Both shortEntry requirement', () => {
+    const refusedDaily = buildBacktestRequest(strategy({ side: 'short' }), run);
+    expect(refusedDaily.request).toBeNull();
+    expect(refusedDaily.refusals.map((r) => r.field)).toContain('rules.allowDailyCashShort');
+
+    const okDaily = buildBacktestRequest(strategy({ side: 'short', allowDailyCashShort: true }), run);
+    expect(okDaily.refusals).toEqual([]);
+    expect(okDaily.request?.rules.side).toBe('short');
+    expect(okDaily.request?.rules.allowDailyCashShort).toBe(true);
+
+    const okIntraday = buildBacktestRequest(strategy({ side: 'short' }), { ...run, timeFrame: '5m', squareOffMinute: 915 });
+    expect(okIntraday.refusals).toEqual([]);
+
+    const missingShort = buildBacktestRequest(strategy({ side: 'both', allowDailyCashShort: true }), run);
+    expect(missingShort.refusals.map((r) => r.field)).toContain('shortEntry');
   });
 });

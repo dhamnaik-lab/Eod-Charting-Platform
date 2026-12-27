@@ -807,6 +807,8 @@ fn full_history_reads_7900_bars_in_pages_and_refuses_overlap_mismatch() {
         SimFlags {
             entry: &flags.entry,
             exit: &flags.exit,
+            short_entry: None,
+            short_exit: None,
             atr: None,
         },
         &req.rules,

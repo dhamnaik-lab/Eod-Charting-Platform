@@ -70,6 +70,12 @@ pub struct BacktestRequestV1 {
     pub entry: SignalSourceV1,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<SignalSourceV1>,
+    /// Optional short entry source (Phase V6; required when `rules.side == Both`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_entry: Option<SignalSourceV1>,
+    /// Optional short exit/cover source (Phase V6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_exit: Option<SignalSourceV1>,
     pub rules: TradeRulesV1,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filters: Option<EntryFiltersV1>,
@@ -161,6 +167,25 @@ pub enum CostModelV1 {
     },
 }
 
+/// Allowed trade direction for a backtest run (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TradeSideV1 {
+    #[default]
+    Long,
+    Short,
+    Both,
+}
+
+/// Side of an individual executed trade (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PositionSideV1 {
+    #[default]
+    Long,
+    Short,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TradeRulesV1 {
@@ -206,6 +231,12 @@ pub struct TradeRulesV1 {
     /// Optional adverse slippage % per side usable with Flat costs too (Phase V4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slippage_pct_per_side: Option<f64>,
+    /// Trade side mode: `long` (default), `short`, or `both` (Phase V6).
+    #[serde(default)]
+    pub side: TradeSideV1,
+    /// Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_daily_cash_short: Option<bool>,
 }
 
 /// One reason a request is refused for, and the field it is about.
@@ -398,6 +429,9 @@ pub struct SymbolResultV1 {
     /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
     #[serde(default)]
     pub entries_missing_atr: u32,
+    /// Bars in `both` mode where long and short entries triggered simultaneously and both were skipped.
+    #[serde(default)]
+    pub conflicting_long_short_signals: u64,
     /// Intraday entry signals dropped because the bar ended at or after square-off time.
     pub entries_after_square_off: u64,
     /// Intraday positions that could not be closed on their day (not counted in figures).
@@ -492,6 +526,9 @@ pub struct BacktestCompleteEventV1 {
     /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
     #[serde(default)]
     pub entries_missing_atr: u64,
+    /// Bars in `both` mode where long and short entries triggered simultaneously and both were skipped.
+    #[serde(default)]
+    pub conflicting_long_short_signals: u64,
     pub entries_after_square_off: u64,
     pub unclosed_day_trades: u64,
     pub unclosed_day_value: f64,
@@ -597,6 +634,8 @@ pub struct TradeV1 {
     pub exit_raw_price: Option<f64>,
     pub exit_raw_price_of: RawPriceOfV1,
     pub reason: ExitReasonV1,
+    #[serde(default)]
+    pub side: PositionSideV1,
     pub bars_held: u32,
     pub waited_bars: u32,
     /// `None` while the trade is still open.

@@ -350,3 +350,49 @@ fn b7_indicators_and_formulas_match_chart_bar_by_bar_and_across_cuts() {
         "BUY = close > sma(close, 50) and rsi(close, 14) < 40 must produce trades"
     );
 }
+
+#[test]
+fn v6_intraday_vwap_resets_per_trading_day_and_handles_zero_volume() {
+    let bars = vec![
+        EvalBar {
+            date: 20260101,
+            open: 100.0,
+            high: 102.0,
+            low: 98.0,
+            close: 100.0,
+            volume: 0.0, // cumulative vol 0 -> None
+        },
+        EvalBar {
+            date: 20260101,
+            open: 100.0,
+            high: 103.0,
+            low: 97.0,
+            close: 100.0,
+            volume: 100.0, // tp = 100 -> vwap 100
+        },
+        EvalBar {
+            date: 20260101,
+            open: 102.0,
+            high: 108.0,
+            low: 104.0,
+            close: 106.0,
+            volume: 100.0, // tp = 106 -> vwap 103
+        },
+        EvalBar {
+            date: 20260102,
+            open: 200.0,
+            high: 203.0,
+            low: 197.0,
+            close: 200.0,
+            volume: 50.0, // new trading day -> MUST reset to 200!
+        },
+    ];
+    let expr = json!({ "kind": "chartIndicator", "name": "vwap" });
+    let mut req = request(&["INFY"]);
+    req["entry"] = expression(compare("gt", expr, number(0.0)));
+    let SignalSource::Expression(ExprV1::Binary { left, .. }) = admitted(req).entry else {
+        panic!("expected binary expression");
+    };
+    let got = evaluate_expression(&left, &bars).unwrap().numeric();
+    assert_eq!(got, vec![None, Some(100.0), Some(103.0), Some(200.0)]);
+}
