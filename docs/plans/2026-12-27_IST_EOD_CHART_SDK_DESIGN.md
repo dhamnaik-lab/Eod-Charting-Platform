@@ -1,6 +1,7 @@
 # EOD Chart SDK · design · 27 December 2026 IST
 
 **Status:** written on the owner's word. **Nothing in it is approved for building.** Each phase of section 10 needs its own yes. The decisions the owner is asked for are in section 13.
+**Changed on 27 December 2026, on the owner's word:** Pine Script of TradingView is run directly (section 6). Before, it was only to be translated.
 **Baseline:** the code was read at `main @ 520e7525`, together with the broker guide and starter kit of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419). DhamTaHub-X was read and not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md), which stays in force for brokers.
@@ -10,8 +11,9 @@
 ## 1. Short answer
 
 - **One SDK with three ways to connect.** One way alone cannot do everything safely.
-- **Way A, a program beside the app:** brokers, fundamentals, sending alerts elsewhere. The part for broker prices is built.
+- **Way A, a program beside the app:** brokers, the engine for Pine Script, fundamentals, sending alerts elsewhere. The part for broker prices is built.
 - **Way B, an add-on inside the app:** indicators, scanners, strategies, drawing tools and widgets. First as formulas in a text file, which need no sandbox. Then as scripts in a sandbox.
+- **Pine Script of TradingView is run directly,** by an engine in a program of its own beside the app. A trial comes first.
 - **Way C, a bridge into the app:** the owner's own backtester, and a trading terminal outside. Not built.
 - **Brokers come both ways:** directly, each with a plugin of its own, and through another app on this PC, such as DhamTaHub-X.
 - **Orders come last,** with a design of their own.
@@ -65,7 +67,8 @@ No outside add-on has ever run, so these shapes can still be changed without bre
 ```text
             A  programs beside the app          B  add-ons inside the app
             brokers, DhamTaHub-X,               formulas, scripts in a sandbox,
-            fundamentals, alert senders         widgets
+            Pine engine, fundamentals,          widgets
+            alert senders
                        │                                   │
                        ▼                                   ▼
                  ┌───────────────────────  EOD Chart  ───────────────────────┐
@@ -84,7 +87,7 @@ No outside add-on has ever run, so these shapes can still be changed without bre
 | If it breaks | The app goes on | The add-on is switched off, the app goes on | The app goes on |
 | Windows and Mac | One program for each | The same file for both | The same messages for both |
 
-**Why not one way for all?** A broker needs the internet and must keep running, so it cannot be in a sandbox. An indicator comes from many people and has no need of the internet, so it should not get the user's rights. An own backtester is started by the user, not by the app.
+**Why not one way for all?** A broker needs the internet and must keep running, so it cannot be in a sandbox. An indicator comes from many people and has no need of the internet, so it should not get the user's rights. The Pine engine is the one exception in way A: a program beside the app that is built without these rights. An own backtester is started by the user, not by the app.
 
 ### How others do it
 
@@ -155,13 +158,96 @@ exit   long when crossunder(fast, slow)      ← the Backtester can use this
 | From | Possible? |
 | --- | --- |
 | AmiBroker plugin (DLL) | **No.** It is a Windows file made for AmiBroker's own inner parts, and could never run on a Mac |
-| AmiBroker formula (AFL) | **In part.** It is text. The common functions can be translated, not the whole language |
-| TradingView (Pine Script), with [PineTS](https://github.com/LuxAlgo/PineTS) | **Perhaps.** It runs Pine directly, in JavaScript. Its licence (AGPL-3.0) asks for open source code when the app is passed on. Otherwise a commercial licence is needed |
-| TradingView (Pine Script), with [PyneCore](https://github.com/PyneSys/pynecore) | **Not recommended.** The licence is freer (Apache-2.0), but it needs Python, and an online service to translate Pine |
+| AmiBroker formula (AFL) | **In part, translated.** It is text. The common functions can be translated into our form by an AI agent, not the whole language |
+| TradingView (Pine Script) | **Yes, run directly.** See below. Translating into our form stays possible, for scripts that have to be fast in the Scanner |
 
-**Recommendation:** our own form, and an AI agent that translates. The SDK gets instructions for it and a check: the translated indicator is compared with values that the user takes from the other program. PineTS is looked at again when the sandbox stands.
+A translated indicator is compared with values that the user takes from the other program. The SDK gets instructions for both.
 
-**Licences.** A script of someone else may only be translated if its licence or its author allows it. Open scripts on TradingView have the Mozilla licence 2.0 unless they say otherwise, and [TradingView's terms](https://www.tradingview.com/policies/) limit how its content may be used. The SDK says this at the place where a script is translated.
+### Pine Script, run directly
+
+**What the user does**
+
+1. In the list of indicators, choose **Import Pine Script…** and paste the text, or pick a `.pine` file.
+2. The app reads it and shows its name, its kind (indicator, strategy or library) and its settings. If something in it is not possible, the app says what and in which line, and does not add it.
+3. Add it to a chart like any other indicator. Its `input` lines become the settings window.
+
+The app does not fetch scripts from TradingView. Scripts whose source TradingView does not show cannot be imported.
+
+**How it works**
+
+```text
+EOD Chart  ── script, settings, bars ──►  Pine engine (a program of its own)
+           ◄── numbers, things to draw ──  no internet, no files
+```
+
+The engine is [PineTS](https://github.com/LuxAlgo/PineTS), version 0.13.2 of December 2026 when this was read. It takes the bars from the app, so it needs no internet. The app draws what comes back.
+
+**Why beside the app and not in it**
+
+- PineTS turns a script into JavaScript and runs that text as code. The security rules of the app's window forbid exactly this, and they should stay as they are.
+- A script that hangs is ended with its program. The app goes on.
+- The licence of the engine then belongs to a program of its own (see "Licence of the engine").
+- Built with [Deno](https://docs.deno.com/runtime/reference/cli/compile/), it is one file for each system, Windows and Mac. Deno gives a program [no internet and no files](https://docs.deno.com/runtime/fundamentals/security/) unless that is allowed when it is built. Here nothing is allowed. So it has *less* than the user's rights, unlike a broker plugin.
+
+**What will work**
+
+Read in the project's [own lists](https://github.com/LuxAlgo/PineTS/tree/main/docs/api-coverage), not tried.
+
+| In the script | Here |
+| --- | --- |
+| Version 5 and 6 | Yes. The project calls version 6 "experimental". Older versions: no |
+| Calculations (`ta`, `math`, arrays, maps, matrices) | Yes, nearly all |
+| `plot`, shapes, lines, labels, boxes, tables, fills | PineTS gives them. The app has to learn to draw some of them |
+| `input` | Yes, as the settings window |
+| Alerts | Later, with phase 6 |
+| `request.security` (another symbol or time frame) | Not in the first version. Later only for symbols and time frames in the user's own database |
+| Libraries (`import`) | When the user imports the text of the library as well |
+| `strategy` | Second step: its trades are shown on the chart. PineTS names [some differences](https://github.com/LuxAlgo/PineTS/blob/main/docs/strategy.md) from TradingView |
+| `while` and `for … in` | No: missing in PineTS |
+| Data that the app does not have, such as company figures | No |
+
+**One rule: a script is shown whole or not at all.** What the engine cannot do is refused with the reason. Nothing is left out in silence.
+
+**Will the values be the same as on TradingView?** Not always, also when everything is right:
+
+- The prices can differ: ours are from the exchange's Bhavcopy, with our own adjustments.
+- Averages such as EMA depend on where the history begins.
+- The engine can have faults. Its documents compare it with TradingView only in part.
+
+**Other engines**
+
+| Engine | Why not first |
+| --- | --- |
+| PineTS inside the app | Forbidden by the security rules of the window. The app and the engine would be one work, so the AGPL would count for the whole app when it is passed on |
+| [Pinecone](https://github.com/ferranbt/pinecone), in Rust | Milder licence (MPL-2.0) and the language of our core, so it could be fast enough for the Scanner. Small, and what it can do was not checked. **Second choice in the trial** |
+| A reader of our own that turns Pine into our formulas | No foreign licence, and fast. Only for simple scripts, and never finished, because Pine goes on changing |
+| [PyneCore](https://github.com/PyneSys/pynecore) | Needs Python, and an online service to translate Pine |
+| [pine-transpiler](https://github.com/Opus-Aether-AI/pine-transpiler) | Its result is made for TradingView's own chart library |
+
+**The trial comes first.** It is small, and is thrown away if it fails. The owner decides with its numbers:
+
+1. Five known indicators with the same bars, compared with the values on TradingView.
+2. The time for one indicator with 5,000 bars, and for ten charts at once.
+3. The size of the program, its memory, and the time of its first start.
+4. Scripts that try to reach a file, the internet or to run for ever. Each has to fail.
+
+If it fails, translating stays as the way.
+
+**Only on charts at first.** Whether Pine is fast enough to scan thousands of symbols is measured, not assumed. The built-in Backtester stays the one whose results count.
+
+**Licence of the engine**
+
+- PineTS has the licence AGPL-3.0. **For the owner's own use it asks for nothing.** The project says so, and so does the [licence](https://www.gnu.org/licenses/agpl-3.0.html).
+- **If the app is passed on:** the engine goes with its own source code, under the AGPL. Two programs that only exchange messages are [normally separate](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation), so the app would keep a licence of its own. The same page says that very close exchange can change this, and that courts decide in the end. So the messages stay simple, and the engine is a download of its own, not a part of the app's package.
+- The other way is a commercial licence. LuxAlgo asks [1,199 dollars a year for each developer](https://vela.dev/pricing/), below a revenue of 500,000 dollars, and sells it only together with its chart library.
+- **Before the app is given away or sold with this engine, a lawyer should look at it.**
+
+**Licences of the scripts**
+
+- The user's own scripts: no question.
+- Scripts of others: open scripts on TradingView have the Mozilla licence 2.0 unless they say otherwise. [TradingView's terms](https://www.tradingview.com/policies/) also limit how its content may be used. Whether they allow running a published script in another program is not settled here. Ask the author when in doubt.
+- **The app and the SDK contain no script of anyone else.** For AFL and for translations the same rules count.
+- "Pine Script" and "TradingView" are trademarks of TradingView. The app says that it is not connected with TradingView.
 
 ### The sandbox for scripts
 
@@ -207,12 +293,12 @@ Another program on this PC connects to EOD Chart. The model is DhamTaHub-X's con
 
 | Permission | What it gives | Phase |
 | --- | --- | --- |
-| Read | Symbols, watchlists, daily bars (raw or adjusted, always named), intraday bars, the symbol of the open chart | 4 |
-| Live | Prices of the broker that is connected here | 4 |
-| Show | Marks, lines and results of the program on a chart, and a report window. They are kept apart from the user's own drawings | 4 |
-| Signals | A signal that becomes an alert | 5 |
-| Paper orders | Trades with play money | 7 |
-| Real orders | Only with the design of section 9 | 7 |
+| Read | Symbols, watchlists, daily bars (raw or adjusted, always named), intraday bars, the symbol of the open chart | 5 |
+| Live | Prices of the broker that is connected here | 5 |
+| Show | Marks, lines and results of the program on a chart, and a report window. They are kept apart from the user's own drawings | 5 |
+| Signals | A signal that becomes an alert | 6 |
+| Paper orders | Trades with play money | 8 |
+| Real orders | Only with the design of section 9 | 8 |
 
 ### The owner's own backtester
 
@@ -277,12 +363,15 @@ Each phase is work of its own, with its own yes, backup, change record and pull 
 | **1. First real prices** | The plugin for DhamTaHub-X, then one trading day of tests. After it, Definedge directly | Probably none for DhamTaHub-X. Probably one in the Definedge plugin |
 | **2. The SDK as a package** | The broker part of the SDK in a crate of its own. A ZIP with guide, instructions for AI agents, starter, sample and checking tool, that works without this repository | None |
 | **3. Formulas** | One formula language. Indicators, scanners and strategies as text files that can be imported | None |
-| **4. Bridge, reading and showing** | Way C for the owner's own backtester. The file with trades can come first | One for the small web server, or none if it is written by hand |
-| **5. Alerts and scripts** | Alerts to webhook, ntfy and Telegram. The sandbox, first as a measurement. Then script indicators | One for the sandbox |
-| **6. Widgets, chart drawings, drawing tools** | In this order | None expected |
-| **7. Trading** | A design of its own first. Paper, then real orders | Not known |
+| **4. Pine Script** | The trial. If it is good: the engine beside the app, import, indicators on charts. Then strategies and `request.security` | PineTS and Deno, both only in the engine's own program |
+| **5. Bridge, reading and showing** | Way C for the owner's own backtester. The file with trades can come first | One for the small web server, or none if it is written by hand |
+| **6. Alerts and scripts** | Alerts to webhook, ntfy and Telegram. The sandbox, first as a measurement. Then script indicators | One for the sandbox |
+| **7. Widgets, chart drawings, drawing tools** | In this order | None expected |
+| **8. Trading** | A design of its own first. Paper, then real orders | Not known |
 
 History for gaps and charts that move with each price are steps 6 and 7 of the Broker design. They fit after phase 1.
+
+**Pine Script** needs phase 3, because the app learns there to show indicators from outside. Its trial can be made at any time before.
 
 **Different from the owner's order:** the bridge comes earlier, because the own backtester needs it. Drawing tools come later, because they are the hardest. Alerts can be taken earlier at any time; they depend on nothing else.
 
@@ -296,8 +385,9 @@ EOD-Chart-SDK/
   AI_INSTRUCTIONS.md      rules and steps for any AI agent
   brokers/                guide, messages with examples, starter, sample    phase 2
   formulas/               language, examples, how to translate              phase 3
-  bridge/                 requests, examples in Python and C#               phase 4
-  scripts/                types, examples                                   phase 5
+  pine/                   what works, how to compare the values             phase 4
+  bridge/                 requests, examples in Python and C#               phase 5
+  scripts/                types, examples                                   phase 6
   tools/windows/          check_broker.exe
   tools/macos/            check_broker
 ```
@@ -351,7 +441,7 @@ The user sees them before an add-on is approved, and can take them away.
 
 ### What this does not protect from
 
-- **A program beside the app has the user's own rights.** The approval shows which files run, not that they are safe.
+- **A program beside the app has the user's own rights,** but for the Pine engine, which is built without them. The approval shows which files run, not that they are safe.
 - An add-on can be wrong without being bad. A strategy that looks good can still lose money.
 - The checking tool finds broken rules, not bad intentions and not wrong prices.
 
@@ -366,7 +456,7 @@ An approval takes the recommendations, unless the owner says otherwise.
 | 3 | Formulas as text files before scripts? | Yes. They are safe and fast, and need no sandbox |
 | 4 | One formula language for indicators, Scanner and Backtester? | Yes. Existing scans and saved strategies must give the same results as before |
 | 5 | How do scripts run? | In a QuickJS sandbox, if the measurement is good enough |
-| 6 | Pine Script directly? | Not now. Translate with an AI agent. Look at PineTS again in phase 5 |
+| 6 | Pine Script directly? | **Wanted by the owner.** With PineTS in a program of its own beside the app, after a trial with good numbers |
 | 7 | The bridge: first only reading and showing? | Yes. Orders only with the trading design |
 | 8 | Alerts to a phone: which first? | Webhook and ntfy, then Telegram, then email |
 | 9 | Which licence does the SDK get? | Open. It is needed before anyone else gets it |
@@ -376,7 +466,10 @@ An approval takes the recommendations, unless the owner says otherwise.
 | Risk | Answer |
 | --- | --- |
 | The SDK is fixed too early and has to change | It stays a preview until two real sources of prices work |
-| Too much at once | Seven phases, each useful alone. The owner can stop after any of them |
+| Too much at once | Eight phases, each useful alone. The owner can stop after any of them |
+| A Pine script gives other values than TradingView | Compared in the trial. The app says that small differences are possible, and why |
+| PineTS ends, changes its licence or cannot follow a new version of Pine | It is a program of its own that can be exchanged. The app only knows the messages |
+| A script breaks out of the engine | The engine checks the script itself, and its program has no internet and no files |
 | Translated indicators give other values | A comparison with the values of the other program is part of the translation |
 | Scripts are too slow for a scan | Measured first. Scans stay with formulas then |
 | Another program on the PC misuses the bridge | Off at first, a key for each program, reading only at first |
@@ -396,7 +489,9 @@ An approval takes the recommendations, unless the owner says otherwise.
 
 - NSE's circular on algo trading, and the limits of Dhan, Upstox and Zerodha at the source.
 - AmiBroker's own documents of the ADK. What is said here about its kinds of plugins is from AmiBroker's release notes.
-- The speed of any sandbox, and whether PineTS runs a real indicator correctly.
+- The speed of any sandbox.
+- **PineTS was read about and not run.** Not known: whether it gives right values, how fast it is, how large its program gets, and whether it runs well when built with Deno.
+- What the terms of TradingView and the AGPL mean for this app in law. This is no legal advice.
 - The present protection of Zed and Figma. What is said here is from their own articles.
 - Anything on a Mac.
 
