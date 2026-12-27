@@ -7,7 +7,8 @@
   1. **Definedge is the first direct broker,** chosen by the owner on 28 December 2026. Its plugin is built after the approved [plan](docs/plans/2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md), in the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426), and tested only with a simulated Definedge ([change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md)).
   2. The owner's live test of it, nine steps in the change record, on a trading day after 28 December 2026 when DhamTaHub-X does not need Definedge. The merge on the owner's word, after PR #422. Important: a new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X.
   3. The owner's live test of the DhamTaHub-X plugin, on a trading day after 28 December 2026: eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Then the merge of PR #422 on the owner's word.
-  4. After the first real broker: step 6, loading missing bars. A click on the status label that opens the broker's details was suggested, not decided.
+  4. The [plan for Database Settings and the Symbol Manager](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): a database has one data source, and symbols are added from the broker's list. Written, waits for the owner's answers in its section 11. **Each step needs its own yes.**
+  5. After its step 4: step 6 of the Broker design, loading missing bars. A click on the status label that opens the broker's details was suggested, not decided.
 - **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.
 
 ## A delete by date asks first — 27 December 2026 IST
