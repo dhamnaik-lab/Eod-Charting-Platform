@@ -8,6 +8,15 @@
 - **Test build and copy:** in the worktree `sweet-torvalds-ea95a4`, `release/tauri-portable-win/` and `tmp/fixtures/date-delete-asks-app-test-20261227/`. The portable app of the main folder does not have this change yet.
 - **Remaining:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
 
+## Three clearer texts for live feeds — 27 December 2026 IST
+
+- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`. Committed, not pushed when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
+- **Built:** texts only, in **Chart > Live Feed and Replay** and **Settings > Brokers**. They were found in the test of Broker step 4 in the application.
+- **Affected paths:** `src/components/LiveFeedSection.tsx`, `src/features/intraday/liveFeed.ts`, `src/features/brokers/brokerTexts.ts` and three tests.
+- **Checks:** renderer typecheck PASS; 169 tests of these parts PASS. No Rust changed.
+- **Backup:** see the change record.
+- **Remaining:** the merge on the owner's word, and a look at the texts after the next rebuild.
+
 ## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
 - **Resume point:** merged as [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`, together with the help texts below. Tested in the application before the merge, build `20261227.130028`. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md).

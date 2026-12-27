@@ -23,7 +23,7 @@ describe('the live feed section', () => {
   it('is stopped until the user starts a replay', () => {
     const markup = draw();
     expect(markup).toContain('aria-label="Feed status">Stopped</strong>');
-    expect(markup).toContain('nothing runs until you start it');
+    expect(markup).toContain('It runs only when you start it.');
     expect(markup).toMatch(/aria-label="Exchange name to replay"[^>]*value="NSE"/);
     expect(markup).toMatch(/aria-label="Symbols to replay"[^>]*value="ABC"/);
     expect(markup).toMatch(/aria-label="Exchange name to save the replay under"[^>]*value="REPLAY"/);
@@ -36,6 +36,8 @@ describe('the live feed section', () => {
     const markup = draw({ version: 1, running: true, feed: FEED, waitingLogs: 0, waitingLogBytes: 0 });
     expect(markup).toContain('>Replaying</strong>');
     expect(markup).toContain('Sent 5 of 10 ticks (50%).');
+    // The feed can be a broker's.
+    expect(markup).not.toContain('No broker is connected');
     expect(button(markup, 'Start replay')).toContain('disabled');
     expect(button(markup, 'Stop feed')).not.toContain('disabled');
   });

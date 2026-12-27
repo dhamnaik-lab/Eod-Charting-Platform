@@ -154,6 +154,9 @@ describe('Settings > Brokers', () => {
     const markup = draw({ liveBroker: 'sample', brokers: [picked], feed }, LIVE);
     expect(markup).toContain('8 symbols are not known to this broker and get no prices.');
     expect(markup).toContain('NSE:AAA, NSE:BBB and 6 more');
+
+    const one = draw({ liveBroker: 'sample', brokers: [picked], feed: { ...FEED, unknownCount: 1, unknown: ['NSE:AAA'] } }, LIVE);
+    expect(one).toContain('1 symbol is not known to this broker and gets no prices.');
   });
 
   it('lets nobody log in while a switch is off, but forget a login', () => {

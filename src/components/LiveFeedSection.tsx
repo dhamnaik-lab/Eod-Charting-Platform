@@ -178,7 +178,7 @@ export function LiveFeedSection({
       <div style={sectionLabelStyle}>Live feed: replay a stored day</div>
       <div style={hintStyle}>
         Plays the stored ticks of one day again, as a live feed would send them. The ticks go to a live log first and
-        are saved to the day files about once a minute. No broker is connected, and nothing runs until you start it.
+        are saved to the day files about once a minute. A replay needs no broker. It runs only when you start it.
       </div>
       <div style={rowStyle}>
         <strong role="status" aria-label="Feed status">{liveFeedStateLabel(feed?.state ?? 'stopped')}</strong>
