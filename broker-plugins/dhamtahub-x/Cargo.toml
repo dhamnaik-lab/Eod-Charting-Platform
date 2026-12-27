@@ -1,0 +1,16 @@
+[package]
+name = "eod-broker-dhamtahub-x"
+version = "0.1.0"
+description = "Symbols, live prices and history from DhamTaHub-X, for the EOD Charting Platform"
+edition = "2021"
+
+[dependencies]
+eod-broker-kit = { path = "../../crates/eod-broker-kit" }
+# The same two that the messages of the app use, so nothing new comes in.
+# `raw_value` gives a number as it was written, without a detour through `f64`.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+eod-broker-check = { path = "../../crates/eod-broker-check" }
+tempfile = "3.10"

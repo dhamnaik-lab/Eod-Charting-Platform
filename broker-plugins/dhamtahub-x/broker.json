@@ -1,0 +1,17 @@
+{
+  "id": "dhamtahub-x",
+  "name": "DhamTaHub-X",
+  "version": "0.1.0",
+  "publisher": "dhamnaik-lab",
+  "contractVersion": 1,
+  "program": {
+    "windows": "eod-broker-dhamtahub-x.exe",
+    "linux": "eod-broker-dhamtahub-x",
+    "macos": "eod-broker-dhamtahub-x"
+  },
+  "offers": [
+    "symbols",
+    "livePrices",
+    "history"
+  ]
+}

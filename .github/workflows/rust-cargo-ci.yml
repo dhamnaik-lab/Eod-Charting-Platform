@@ -128,6 +128,7 @@ jobs:
           cargo test --manifest-path crates/eod-broker-check/Cargo.toml --locked
           cargo test --manifest-path crates/eod-broker-kit/Cargo.toml
           cargo test --manifest-path broker-plugins/starter/Cargo.toml --locked
+          cargo test --manifest-path broker-plugins/dhamtahub-x/Cargo.toml --locked
 
       - name: Native scanner tests
         working-directory: src-tauri-shell
@@ -271,13 +272,14 @@ jobs:
         run: cargo test --manifest-path broker-plugins/sample-broker/Cargo.toml --locked
 
       # What a new broker plugin is made from and checked with.
-      - name: Broker plugin tests (checking tool, kit and starter)
+      - name: Broker plugin tests (checking tool, kit, starter and DhamTaHub-X)
         shell: bash
         run: |
           set -euo pipefail
           cargo test --manifest-path crates/eod-broker-check/Cargo.toml --locked
           cargo test --manifest-path crates/eod-broker-kit/Cargo.toml
           cargo test --manifest-path broker-plugins/starter/Cargo.toml --locked
+          cargo test --manifest-path broker-plugins/dhamtahub-x/Cargo.toml --locked
 
       # Audit AUD-I-01: Windows x64 is the shipping platform. Run the whole crate suite
       # here, including the Windows-only tests that the Linux job skips or cannot build.

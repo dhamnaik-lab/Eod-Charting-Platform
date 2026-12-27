@@ -28,6 +28,17 @@
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** nothing.
 
+## Broker section: step 5, part 2, the plugin for DhamTaHub-X — 27 December 2026 IST
+
+- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged when this was written. Committed, not pushed. Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
+- **Built:** `broker-plugins/dhamtahub-x`, which takes symbols, live prices and history from DhamTaHub-X on the same PC. Data only. The first half of phase 1 of the [SDK design](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
+- **Not changed:** the application, the contract, the kit and DhamTaHub-X. No library is new. No rebuild is needed.
+- **Affected paths:** `broker-plugins/dhamtahub-x/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, section 10 of the Broker design, and the project notes.
+- **Checks:** 32 tests PASS, among them all 14 points of the checking tool with a simulated DhamTaHub-X; the checking tool on the built plugin without a login PASS; Rustfmt PASS. **Not tested with the real DhamTaHub-X, real prices or in the application.**
+- **Built plugin (in this worktree):** `release/broker-plugins/dhamtahub-x`, version 0.1.0.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_162209_dhamtahub-x-plugin`.
+- **Remaining:** the owner's live test, eight steps in the change record, on a trading day after 28 December 2026. Then Definedge directly, on the owner's word.
+
 ## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
 
 - **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).

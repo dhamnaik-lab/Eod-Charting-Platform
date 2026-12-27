@@ -206,7 +206,7 @@ DhamTaHub-X is for prices and paper trading only, by the owner's own rule there.
 
 | Plugin | Live symbols | Note |
 | --- | --- | --- |
-| **DhamTaHub-X** (proposed first) | As many as its broker allows | Its side works with the owner's real login already, so it is the quickest real test |
+| **DhamTaHub-X** ([written](../changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md), live test open) | As many as its broker allows | Its side works with the owner's real login already, so it is the quickest real test |
 | Definedge | 500 | One live connection for each user. 1-minute history of about 150 days |
 | Dhan | 5,000 | Needs its Data API, ₹499 a month |
 | FYERS Standard | 100 | No history of shares for apps in DhamTaHub-X yet |
@@ -240,7 +240,7 @@ DhamTaHub-X must be open and connected to its broker. The plugin never sees the 
 ### To find out
 
 - The live connection of a direct broker probably needs a new library in its plugin. The owner is asked before one is added. The app itself gets none.
-- BSE names have to be compared with the real list. BSE shares can have other names there than here.
+- BSE names were compared on 27 December 2026 with the list of Definedge. A BSE share comes through DhamTaHub-X only when no share on NSE and no index has its name, because a request there has no exchange. Details are in the [change record](../changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
 - History is asked for one symbol after another. With 500 symbols that takes minutes. The live prices do not wait for it.
 - The working plugins in DhamTaHub-X for Definedge, Dhan, FYERS and Upstox are examples of how these brokers are used. Their code is .NET and is not taken over.
 
