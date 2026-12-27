@@ -1,11 +1,11 @@
-## Continue here: brokers — 27 December 2026 IST
+## Continue here: brokers — 28 December 2026 IST
 
 - **Decided by the owner:** EOD Chart is standalone, and each broker is connected directly by a plugin of its own. DhamTaHub-X is a separate application; the plugin for its API is an optional extra.
 - **Merged:** the guide, starter and checking tool ([PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419)) and three clearer texts ([PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423)), `main @ 0b9ee7e3`. The eleven checks of step 4 [pass in the application](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md) with the sample broker.
 - **Open:** [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), the optional plugin for DhamTaHub-X and these notes. A draft; all GitHub checks pass.
 - **Next:**
-  1. The owner chooses the first direct broker. Proposed: Definedge, because the login is there and its names are compared. Dhan needs its paid Data API, and would let AmiBroker (on Definedge) and this app be live together.
-  2. A short plan for it: login, limits, history, terms, and whether a library is needed. **Nothing is built before the owner's yes.**
+  1. **Definedge is the first direct broker,** chosen by the owner on 28 December 2026. The [plan of its plugin](docs/plans/2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md) is written.
+  2. The owner answers the three questions in its section 9. **Nothing is built before the owner's yes.** Important: a new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X.
   3. The owner's live test of the DhamTaHub-X plugin, on a trading day after 28 December 2026: eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Then the merge of PR #422 on the owner's word.
   4. After the first real broker: step 6, loading missing bars. A click on the status label that opens the broker's details was suggested, not decided.
 - **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.

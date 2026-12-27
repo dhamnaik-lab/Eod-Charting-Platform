@@ -206,14 +206,14 @@ Real orders will need the plugin of a broker, and a later version of the message
 
 | Plugin | Live symbols | Note |
 | --- | --- | --- |
-| **Definedge** (proposed first) | 500 | One live connection for each user. 1-minute history of about 150 days |
+| **Definedge** (first, chosen on 28 December 2026; [plan](2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md)) | 500 | One API login and one live connection for each user. 1-minute history of about 150 days |
 | Dhan | 5,000 | Needs its Data API, ₹499 a month |
 | FYERS Standard | 100 | Whether it gives history of shares has to be read there |
 | Upstox | 5,000 | Without volume and open interest, so the rules for volume spike and VWAP cannot work |
 
 The number of live symbols of Definedge is from its [own documents](https://www.definedgesecurities.com/api-docs/docs/websocket), read on 27 December 2026. The rest is from the guide of DhamTaHub-X of 25 December 2026, and has to be read at the broker before each plugin is written.
 
-**Definedge allows one live connection for each user.** While another application has it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login. The optional plugin for DhamTaHub-X is the way around that.
+**Definedge allows one API login and one live connection for each user,** and a new login ends the one before it. While another application needs it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login. The optional plugin for DhamTaHub-X is the way around that.
 
 ### To find out
 
