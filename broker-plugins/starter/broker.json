@@ -1,0 +1,13 @@
+{
+  "id": "starter",
+  "name": "Starter (no broker yet)",
+  "version": "0.1.0",
+  "publisher": "Your name",
+  "contractVersion": 1,
+  "program": {
+    "windows": "eod-broker-starter.exe",
+    "linux": "eod-broker-starter",
+    "macos": "eod-broker-starter"
+  },
+  "offers": ["symbols", "livePrices", "history"]
+}

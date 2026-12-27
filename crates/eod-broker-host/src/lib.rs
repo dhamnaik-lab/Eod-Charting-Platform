@@ -27,6 +27,7 @@ mod package;
 mod process;
 mod store;
 
+pub use browser::{login_page_host, BrowserReturn};
 pub use desk::{
     BrokerDesk, BrokerLogOut, BrokerLoginAnswer, BrokerLoginStep, BrokerOverview, BrokerReplaced,
     BrokerReview, BrokerRow, DeskTimes,
