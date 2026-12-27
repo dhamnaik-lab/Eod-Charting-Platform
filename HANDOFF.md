@@ -244,7 +244,7 @@ Written before the merges; the first section of this file replaces it. The four 
 - **Checks:** 42 host tests and 14 tests with the sample broker PASS; typecheck PASS; 25 renderer tests of the page and the bridge PASS, and the whole renderer suite (4,389 passed, 1 skipped); `rustfmt --check` PASS; the app compiles with and without India plugins, and its tests compile. **Not run:** the tests of `src-tauri-shell` (four are new; the PC has too little memory for their test program, GitHub runs them with a pull request), and the application.
 - **Measured with the sample broker:** 500 symbols give 475 prices a second and 2,000 symbols give 1,900, none left out, each tick within a second of its own time; the program takes about 4 MB.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261226_010720_broker_step4_live_feed`.
-- **Remaining:** merged on `main @ 18a73ea9` with all GitHub checks passed. The eleven checks in the change record are open; the build `20261227.024253` and later ones hold this step. Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
+- **Remaining:** merged on `main @ 18a73ea9` with all GitHub checks passed. The eleven checks in the change record **pass in the application**, 27 December 2026, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
 - **Next:** step 5, real brokers, each with a plugin of its own. See the entry of 27 December 2026.
 
 ## Scanner: three fixes after the application test of step 6a — 26 December 2026 IST

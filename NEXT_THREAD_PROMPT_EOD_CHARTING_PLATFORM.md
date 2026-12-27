@@ -131,7 +131,7 @@
 - **Completed, in the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), not merged when this was written:** that optional plugin ([change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)), on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of PR #419. Tested with a simulated DhamTaHub-X only.
 - **Running:** nothing.
 - **Next:**
-  1. Step 4: the eleven checks in the change record. The build `20261227.024253` and later ones hold it. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
+  1. Step 4: the eleven checks pass in the application, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Three small texts are named there. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
   2. The [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) is accepted by the owner (27 December 2026). Each of its eight phases needs its own yes before anything is built. Open: the licence of the SDK. Phase 1 is the next point.
   3. Step 5, on the owner's word for each plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: Definedge first, then Dhan, FYERS and Upstox, each directly.
      - The optional plugin for DhamTaHub-X: the owner's live test, eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Not on Monday, 28 December 2026. Five points for later are under "Found on the way" there.
