@@ -114,7 +114,7 @@ export function brokerStatusLines(feed: BrokerFeedStatus, live: LiveFeedStatus |
     lines.push(`Prices for ${count(feed.symbolCount, 'symbol', 'symbols')}.`);
   }
   if (feed.unknownCount > 0) {
-    lines.push(`${count(feed.unknownCount, 'symbol is', 'symbols are')} not known to this broker and get no prices.`);
+    lines.push(`${count(feed.unknownCount, 'symbol is', 'symbols are')} not known to this broker and ${feed.unknownCount === 1 ? 'gets' : 'get'} no prices.`);
   }
   if (!feed.sendsVolume) {
     lines.push('No volume: this broker sends none, so the rules for volume spike and VWAP cannot work.');

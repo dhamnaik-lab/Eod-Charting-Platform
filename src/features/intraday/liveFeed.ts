@@ -96,9 +96,13 @@ function sizeText(bytes: number): string {
   return bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1_000)).toLocaleString('en-US')} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-/** What is said when the app was closed while ticks still waited in the log. */
+/**
+ * What is said when a feed left its log behind, as it does when the app is
+ * closed while it runs. The ticks in it can all be saved already.
+ */
 export function waitingTicksText(logs: number, bytes: number): string {
-  return `A feed was cut off before its last ticks were saved. ${count(logs, 'live log', 'live logs')} (${sizeText(bytes)}) ${logs === 1 ? 'waits' : 'wait'}. The next feed saves ${logs === 1 ? 'it' : 'them'} too.`;
+  const one = logs === 1;
+  return `${count(logs, 'live log', 'live logs')} (${sizeText(bytes)}) ${one ? 'waits' : 'wait'}. ${one ? 'It is' : 'They are'} from an earlier feed, and the last ticks may not be saved yet. The next feed saves them too.`;
 }
 
 export function savedWaitingTicksLines(result: SaveWaitingTicksResult): string[] {
