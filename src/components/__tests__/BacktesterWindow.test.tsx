@@ -395,6 +395,26 @@ describe('the strategy', () => {
     ]);
     expect(shown).toMatch(/Buy when\|.*Entry reason\.\|Sell when\|.*Exit reason\.\|Stop, % below entry\|Stop reason\.\|Target/);
   });
+
+  it('renders Short when without "No exit signal" and keeps shortEntry refusal at its field', () => {
+    const html = renderToStaticMarkup(
+      <StrategySection
+        strategy={{ ...newStrategy('s'), side: 'short', shortEntry: { kind: 'signalRule', ruleId: '', rule: null } }}
+        strategies={[]}
+        rules={rules}
+        refusals={[{ field: 'shortEntry', code: 'not-ready', message: 'Short entry reason.' }]}
+        changed={false}
+        message={{ text: '', failed: false }}
+        onChange={nothing}
+        onLoad={nothing}
+        onSave={nothing}
+        onDelete={nothing}
+      />,
+    );
+    const shortSelect = /aria-label="Short when: from"[^>]*>([\s\S]*?)<\/select>/.exec(html)![1]!;
+    expect(shortSelect).not.toContain('No exit signal');
+    expect(html).toContain('Short entry reason.');
+  });
 });
 
 describe('the run', () => {
@@ -443,9 +463,20 @@ describe('the run', () => {
   });
 
   it('shows the reasons that belong to no field', () => {
-    const shown = text(section({ target: null, canRun: false, refusals: [{ field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' }, { field: 'entry.rule', code: 'x', message: 'At the field.' }] }));
+    const shown = text(section({
+      target: null,
+      canRun: false,
+      refusals: [
+        { field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' },
+        { field: 'entry.rule', code: 'x', message: 'At the field.' },
+        { field: 'shortEntry', code: 'x', message: 'At short entry.' },
+        { field: 'shortExit', code: 'x', message: 'At short exit.' },
+      ],
+    }));
     expect(shown).toContain('Open the chart of a symbol first.');
     expect(shown).not.toContain('At the field.');
+    expect(shown).not.toContain('At short entry.');
+    expect(shown).not.toContain('At short exit.');
   });
 
   it('renders V5 price filter and market regime filter inputs when handlers are passed', () => {

@@ -101,7 +101,7 @@ export function BacktesterWindow() {
   const [minClosePrice, setMinClosePrice] = useState<number | null>(null);
   const [maxClosePrice, setMaxClosePrice] = useState<number | null>(null);
   const [regimeEnabled, setRegimeEnabled] = useState(false);
-  const [regimeExchange, setRegimeExchange] = useState('NSE');
+  const [regimeExchange, setRegimeExchange] = useState('NSE_INDEX');
   const [regimeSymbol, setRegimeSymbol] = useState('NIFTY');
   const [regimeFormula, setRegimeFormula] = useState('close > sma(close, 200)');
   const [timeFrame, setTimeFrame] = useState('D');
@@ -719,7 +719,11 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
           value={side}
           onChange={(event) => {
             const next = event.target.value as BacktestTradeSide;
-            onChange({ side: next });
+            if (next !== 'long' && !strategy.shortEntry) {
+              onChange({ side: next, shortEntry: { kind: 'signalRule', ruleId: '', rule: null } });
+            } else {
+              onChange({ side: next });
+            }
           }}
         >
           <option value="long">Long only</option>
@@ -735,7 +739,7 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
       ) : null}
       {side !== 'long' ? (
         <>
-          <SourceFields title="Short when" field="shortEntry" optional={side === 'short'} source={strategy.shortEntry ?? null} rules={rules} refusals={refusals} onChange={(shortEntry) => onChange({ shortEntry })} />
+          <SourceFields title="Short when" field="shortEntry" optional={false} source={strategy.shortEntry ?? null} rules={rules} refusals={refusals} onChange={(shortEntry) => onChange({ shortEntry })} />
           <SourceFields title="Cover when" field="shortExit" optional source={strategy.shortExit ?? null} rules={rules} refusals={refusals} onChange={(shortExit) => onChange({ shortExit })} />
           {!isIntraday ? (
             <>
@@ -1176,12 +1180,12 @@ interface RunSectionProps {
 }
 
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
-const FIELDS_WITH_REASONS = ['entry', 'exit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute'];
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute'];
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
   minAverageTurnover, minClosePrice = null, maxClosePrice = null,
-  regimeEnabled = false, regimeExchange = 'NSE', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
+  regimeEnabled = false, regimeExchange = 'NSE_INDEX', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
   turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
   onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover,
   onMinClosePrice, onMaxClosePrice, onRegimeEnabled, onRegimeExchange, onRegimeSymbol, onRegimeFormula,
@@ -1328,7 +1332,7 @@ export function RunSection({
                     style={inputStyle}
                     aria-label="Benchmark exchange"
                     value={regimeExchange}
-                    placeholder="NSE"
+                    placeholder="NSE_INDEX"
                     onChange={(event) => onRegimeExchange?.(event.target.value)}
                   />
                 </Field>

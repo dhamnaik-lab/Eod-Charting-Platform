@@ -341,4 +341,54 @@ describe('V5 starter templates, formula chips, regime and price filters', () => 
     const missingShort = buildBacktestRequest(strategy({ side: 'both', allowDailyCashShort: true }), run);
     expect(missingShort.refusals.map((r) => r.field)).toContain('shortEntry');
   });
+
+  it('builds Short only requests from shortEntry without requiring or leaking hidden entry/exit', () => {
+    const shortEntry = { kind: 'formula' as const, formula: 'SHORT = crossunder(close, sma(close, 20))', condition: 'SHORT' };
+    const shortExit = { kind: 'formula' as const, formula: 'COVER = crossover(close, sma(close, 20))', condition: 'COVER' };
+
+    const dailyBuilt = buildBacktestRequest(
+      { ...newStrategy('short-daily'), side: 'short', shortEntry, shortExit, allowDailyCashShort: true },
+      run,
+    );
+    expect(dailyBuilt.refusals).toEqual([]);
+    expect(dailyBuilt.request?.entry).toEqual(dailyBuilt.request?.shortEntry);
+    expect(dailyBuilt.request?.exit).toBeUndefined();
+    expect(dailyBuilt.request?.shortExit).toBeDefined();
+
+    const intradayBuilt = buildBacktestRequest(
+      { ...newStrategy('short-5m'), side: 'short', shortEntry, shortExit },
+      { ...run, timeFrame: '5m', squareOffMinute: 915 },
+    );
+    expect(intradayBuilt.refusals).toEqual([]);
+    expect(intradayBuilt.request?.entry).toEqual(intradayBuilt.request?.shortEntry);
+    expect(intradayBuilt.request?.exit).toBeUndefined();
+
+    const missingNewShort = buildBacktestRequest({ ...newStrategy('short-empty'), side: 'short', allowDailyCashShort: true }, run);
+    expect(missingNewShort.request).toBeNull();
+    expect(missingNewShort.refusals.map((r) => r.field)).toEqual(['shortEntry']);
+
+    const switchedFromLong = buildBacktestRequest(
+      strategy({
+        side: 'short',
+        exit: { kind: 'formula', formula: 'SELL = close < open', condition: 'SELL' },
+        shortEntry,
+        allowDailyCashShort: true,
+      }),
+      run,
+    );
+    expect(switchedFromLong.refusals).toEqual([]);
+    expect(switchedFromLong.request?.entry).toEqual(switchedFromLong.request?.shortEntry);
+    expect(switchedFromLong.request?.exit).toBeUndefined();
+
+    const intradayPatternShort = buildBacktestRequest(
+      { ...newStrategy('short-pat'), side: 'short', shortEntry: { kind: 'pattern', id: 'chart_double_bottom' } },
+      { ...run, timeFrame: '5m', squareOffMinute: 915 },
+    );
+    expect(intradayPatternShort.request).toBeNull();
+    expect(intradayPatternShort.refusals.map((r) => r.field)).toContain('shortEntry.id');
+
+    const restored = strategyFromRequest(dailyBuilt.request!, 'restored', 'Short test');
+    expect(restored.strategy.entry).toEqual({ kind: 'signalRule', ruleId: '', rule: null });
+    expect(restored.warnings.filter((w) => w.includes('entry formula'))).toHaveLength(1);
+  });
 });

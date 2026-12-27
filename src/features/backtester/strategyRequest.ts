@@ -150,12 +150,15 @@ export function strategyFromRequest(
     warnings.push(`The ${label} formula text cannot be restored from a saved run; re-enter the formula to edit or re-run it.`);
     return { kind: 'formula', formula: '', condition: '' };
   };
+  const isShortOnlyWithShortEntry = request.rules.side === 'short' && Boolean(request.shortEntry);
   return {
     warnings,
     strategy: {
       id,
       name,
-      entry: convert(request.entry, 'entry'),
+      entry: isShortOnlyWithShortEntry
+        ? { kind: 'signalRule', ruleId: '', rule: null }
+        : convert(request.entry, 'entry'),
       exit: request.exit ? convert(request.exit, 'exit') : null,
       shortEntry: request.shortEntry ? convert(request.shortEntry, 'entry') : null,
       shortExit: request.shortExit ? convert(request.shortExit, 'exit') : null,
@@ -380,15 +383,27 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   };
 
   const side: BacktestTradeSide = strategy.side ?? 'long';
-  const entry = source(strategy.entry, 'entry');
-  const exit = strategy.exit ? source(strategy.exit, 'exit') : undefined;
-  const shortEntry = side === 'long'
-    ? undefined
-    : strategy.shortEntry
-      ? source(strategy.shortEntry, 'shortEntry')
-      : side === 'both'
-        ? (refuse('shortEntry', 'Enter a short entry rule when running Long & Short.'), undefined)
-        : undefined;
+  let entry: BacktestSignalSource | undefined;
+  let exit: BacktestSignalSource | undefined;
+  let shortEntry: BacktestSignalSource | undefined;
+  if (side === 'short') {
+    if (strategy.shortEntry) {
+      shortEntry = source(strategy.shortEntry, 'shortEntry');
+      entry = shortEntry;
+    } else if (strategy.entry.kind === 'signalRule' && !strategy.entry.ruleId && strategy.entry.rule === null) {
+      refuse('shortEntry', 'Enter a short entry rule when running Short only.');
+    } else {
+      entry = source(strategy.entry, 'entry');
+    }
+  } else {
+    entry = source(strategy.entry, 'entry');
+    exit = strategy.exit ? source(strategy.exit, 'exit') : undefined;
+    shortEntry = side === 'long'
+      ? undefined
+      : strategy.shortEntry
+        ? source(strategy.shortEntry, 'shortEntry')
+        : (refuse('shortEntry', 'Enter a short entry rule when running Long & Short.'), undefined);
+  }
   const shortExit = side !== 'long' && strategy.shortExit ? source(strategy.shortExit, 'shortExit') : undefined;
   const stopLossPct = number(strategy.stopLossPct, 'rules.stopLossPct', (value) => value > 0 && value < 100, 'The stop must be above 0% and below 100%.');
   const targetPct = number(strategy.targetPct, 'rules.targetPct', (value) => value > 0, 'The target must be above 0%.');
@@ -547,7 +562,13 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     if (run.scope.kind === 'exchange') {
       refuse('universe.exchange', 'An intraday backtest runs only on chosen symbols, not on a whole exchange.');
     }
-    if (strategy.entry.kind === 'pattern') {
+    if (side !== 'short' && strategy.entry.kind === 'pattern') {
+      refuse('entry.id', 'Patterns cannot be used in an intraday backtest.');
+    }
+    if (side !== 'long' && strategy.shortEntry?.kind === 'pattern') {
+      refuse('shortEntry.id', 'Patterns cannot be used in an intraday backtest.');
+    }
+    if (side === 'short' && !strategy.shortEntry && strategy.entry.kind === 'pattern') {
       refuse('entry.id', 'Patterns cannot be used in an intraday backtest.');
     }
     if (strategy.includeDividends) {
