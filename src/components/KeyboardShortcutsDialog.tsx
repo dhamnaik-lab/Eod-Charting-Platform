@@ -26,7 +26,7 @@ const WORKSPACE_SHORTCUTS: ShortcutItem[] = [
   },
   {
     keys: 'Ctrl+Shift+T',
-    action: 'Reopen the chart tab that was closed last',
+    action: 'Reopen the tab or chart that was closed last',
     note: 'Does nothing while typing or in a dialog. A restart empties the list of closed tabs.',
   },
 ];
@@ -127,6 +127,7 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
 const FOCUSED_CONTROL_SHORTCUTS: ShortcutItem[] = [
   { keys: 'Arrow Left / Right', action: 'Select the previous / next chart tab', note: 'Focus a chart tab first.' },
   { keys: 'Home / End', action: 'Select the first / last chart tab', note: 'Focus a chart tab first.' },
+  { keys: 'F2', action: 'Rename the chart tab', note: 'Focus a chart tab first. Enter saves the name, Esc cancels.' },
   { keys: 'Arrow keys', action: 'Move a floating window', note: 'Focus its title bar first.' },
   { keys: 'Arrow keys', action: 'Resize a floating window', note: 'Focus its resize handle first.' },
   { keys: 'Arrow Up / Down', action: 'Resize an indicator pane', note: 'Focus the pane separator first.' },

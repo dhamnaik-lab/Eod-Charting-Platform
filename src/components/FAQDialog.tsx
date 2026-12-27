@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { TIME_FRAME_TAB } from '@/features/charts/chartArrangement';
+import { MAX_CHARTS_IN_TAB } from '@/features/workspace/chartGroups';
 
 const FAQ_WINDOW_ID = 'faq-dialog';
 
@@ -90,7 +92,7 @@ export function FAQDialog() {
           />
           <Item
             question="What are Sheets?"
-            answer="Each chart tab can have multiple 'Sheets' for different analysis views (e.g., different indicators or timeframes) of the same symbol."
+            answer="Each chart can have several sheets, with different indicators or drawings for example. The numbers below the chart switch between them, and the + beside them adds one."
           />
           <Item
             question="Indicators & Drawings"
@@ -98,10 +100,45 @@ export function FAQDialog() {
           />
         </Section>
 
+        <Section title="Tabs with Several Charts">
+          <Item
+            question="How do I put several charts in one tab?"
+            answer={`Right-click the tab and choose Add chart. It copies the selected chart into the tab. A bar above the charts then shows + Add chart and the grids. A tab holds up to ${MAX_CHARTS_IN_TAB} charts.`}
+          />
+          <Item
+            question="How do I choose the grid?"
+            answer="Click a grid in the bar above the charts, or Auto to let the tab arrange them. A grid with too few places is dimmed. A grid with more places adds blank charts. In a narrow window the grid takes fewer columns and scrolls."
+          />
+          <Item
+            question="What do the links Symbol, Time frame and Crosshair do?"
+            answer="They work inside one tab. Symbol shows the symbol you choose on every chart of the tab. Time frame sets the time frame you choose on every chart whose symbol has the data for it. Crosshair shows the crosshair of one chart on the others; choose the crosshair with X to see the lines."
+          />
+          <Item
+            question="How do I move, maximize or close one chart?"
+            answer="Use the menu with three dots in the header of the chart. It maximizes or closes the chart, moves it left or right, to a new tab or to another tab. The x of a tab closes the whole tab."
+          />
+          <Item
+            question="How do I rename a tab?"
+            answer="Double-click the tab, or select it and press F2. Type a name and press Enter. An empty name brings the automatic one back."
+          />
+          <Item
+            question="How do I see one symbol on several time frames?"
+            answer={`Click the small arrow beside + in the tab row and choose ${TIME_FRAME_TAB.label}. It opens a new tab with four charts of the symbol shown. The symbol needs 1-minute bars or ticks.`}
+          />
+          <Item
+            question="I closed a tab by mistake. Can I get it back?"
+            answer="Press Ctrl+Shift+T, or click Undo in the message. The tab comes back with its charts, drawings, grid, links and name. This works until you close the application or open another database."
+          />
+        </Section>
+
         <Section title="Intraday, Replay & Live Scans">
           <Item
             question="How do I get intraday charts?"
             answer="Import ticks or 1-minute bars with File > Import Data, then pick a time frame above the chart. Seconds, tick and range charts need ticks."
+          />
+          <Item
+            question="Why are some time frame buttons dimmed?"
+            answer="The symbol has no data for them, and a click on them does nothing. Minutes and hours need 1-minute bars or ticks. Seconds, ticks and ranges need ticks. A chart that gets a symbol without the data shows its daily chart instead."
           />
           <Item
             question="What do Live, Replay and Stored mean?"
@@ -163,6 +200,14 @@ export function FAQDialog() {
           <Item
             question="Official Groups"
             answer="Import sector-wise or index-wise groups directly from official sources via Watchlist > Import Watchlist Groups."
+          />
+          <Item
+            question="How do I see a whole watchlist at once?"
+            answer={`Click Open as one tab above the list. The first ${MAX_CHARTS_IN_TAB} symbols open as charts of one new tab, on the time frame of the selected chart, with Time frame and Crosshair linked.`}
+          />
+          <Item
+            question="Why is a price dimmed?"
+            answer="It is from an older day than the newest one stored for the exchange. The row shows that day in place of the change when the panel is wide enough; otherwise rest the pointer on the price."
           />
         </Section>
 
