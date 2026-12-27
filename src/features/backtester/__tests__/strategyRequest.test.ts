@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartSignalRule, OverlayIndicator } from '@/engine/types';
-import { formulaConditions, formulaExpression } from '@/features/backtester/strategyFormula';
+import {
+  BACKTEST_FORMULA_CHIPS,
+  BACKTEST_FORMULA_FUNCTIONS,
+  formulaConditions,
+  formulaExpression,
+} from '@/features/backtester/strategyFormula';
 import { inPlainWords } from '@/features/backtester/formatBacktest';
-import { buildBacktestRequest, isSameStrategy, newStrategy, parseTypedNumber, strategyFromRequest, type BacktestRunInput, type BacktestStrategy } from '@/features/backtester/strategyRequest';
+import {
+  BACKTEST_STARTER_TEMPLATES,
+  buildBacktestRequest,
+  isSameStrategy,
+  newStrategy,
+  parseTypedNumber,
+  strategyFromRequest,
+  type BacktestRunInput,
+  type BacktestStrategy,
+} from '@/features/backtester/strategyRequest';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 
@@ -188,7 +202,7 @@ describe('a formula', () => {
     ['A = close', '', 'boolean assignment'],
     ['R = close > 1', '', 'Choose which condition'],
     ['R = close > 1', 'S', 'no condition named S'],
-    ['R = close > vwap(close)', 'R', 'Supported functions:'],
+    ['R = close > bogusfn(close)', 'R', 'Supported functions:'],
     ['R = close > ichimoku(close)', 'R', 'changes past values'],
     ['R = close > zigzag(close)', 'R', 'changes past values'],
     ['R = close > fractals(close)', 'R', 'changes past values'],
@@ -253,5 +267,128 @@ describe('the smaller cases', () => {
     expect(inPlainWords({ field: 'entry.expression.left', code: 'max-depth', message: 'entry.expression.left exceeds the maximum AST depth of 24.' }).message)
       .toBe('This formula is too long for the engine. Use fewer steps in one condition.');
     expect(inPlainWords({ field: 'rules', code: 'x', message: 'As it is.' }).message).toBe('As it is.');
+  });
+});
+
+describe('V5 starter templates, formula chips, regime and price filters', () => {
+  it('every starter template builds a valid request with zero refusals', () => {
+    expect(BACKTEST_STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(5);
+    for (const template of BACKTEST_STARTER_TEMPLATES) {
+      const built = buildBacktestRequest(template.create(template.id), run);
+      expect(built.refusals, template.name).toEqual([]);
+      expect(built.request, template.name).not.toBeNull();
+    }
+  });
+
+  it('every formula chip is non-empty and matches BACKTEST_FORMULA_FUNCTIONS', () => {
+    expect(BACKTEST_FORMULA_CHIPS.length).toBe(BACKTEST_FORMULA_FUNCTIONS.length);
+    const fnSet = new Set(BACKTEST_FORMULA_FUNCTIONS);
+    for (const chip of BACKTEST_FORMULA_CHIPS) {
+      expect(fnSet.has(chip.label), chip.label).toBe(true);
+      expect(chip.snippet.trim().length, chip.label).toBeGreaterThan(0);
+      expect(chip.description.trim().length, chip.label).toBeGreaterThan(0);
+    }
+  });
+
+  it('validates and attaches regime, minClosePrice, and maxClosePrice filters', () => {
+    const ok = buildBacktestRequest(strategy(), {
+      ...run,
+      minClosePrice: 50,
+      maxClosePrice: 5000,
+      regimeEnabled: true,
+      regimeExchange: 'nse',
+      regimeSymbol: 'nifty',
+      regimeFormula: 'close > sma(close, 200)',
+    });
+    expect(ok.refusals).toEqual([]);
+    expect(ok.request?.filters).toEqual({
+      minClosePrice: 50,
+      maxClosePrice: 5000,
+      regime: {
+        benchmark: { exchange: 'NSE', symbol: 'NIFTY' },
+        expression: compileNativeScannerExpression('close > sma(close, 200)', { allowBacktesterExt: true }).expression,
+      },
+    });
+
+    const bad = buildBacktestRequest(strategy(), {
+      ...run,
+      minClosePrice: 500,
+      maxClosePrice: 100,
+      regimeEnabled: true,
+      regimeExchange: '',
+      regimeSymbol: 'NIFTY',
+      regimeFormula: 'sma(close, 20)',
+    });
+    expect(bad.request).toBeNull();
+    expect(bad.refusals.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['filters.maxClosePrice', 'filters.regime.benchmark', 'filters.regime.expression']),
+    );
+  });
+
+  it('enforces V6 short-side F6 guardrail and Both shortEntry requirement', () => {
+    const refusedDaily = buildBacktestRequest(strategy({ side: 'short' }), run);
+    expect(refusedDaily.request).toBeNull();
+    expect(refusedDaily.refusals.map((r) => r.field)).toContain('rules.allowDailyCashShort');
+
+    const okDaily = buildBacktestRequest(strategy({ side: 'short', allowDailyCashShort: true }), run);
+    expect(okDaily.refusals).toEqual([]);
+    expect(okDaily.request?.rules.side).toBe('short');
+    expect(okDaily.request?.rules.allowDailyCashShort).toBe(true);
+
+    const okIntraday = buildBacktestRequest(strategy({ side: 'short' }), { ...run, timeFrame: '5m', squareOffMinute: 915 });
+    expect(okIntraday.refusals).toEqual([]);
+
+    const missingShort = buildBacktestRequest(strategy({ side: 'both', allowDailyCashShort: true }), run);
+    expect(missingShort.refusals.map((r) => r.field)).toContain('shortEntry');
+  });
+
+  it('builds Short only requests from shortEntry without requiring or leaking hidden entry/exit', () => {
+    const shortEntry = { kind: 'formula' as const, formula: 'SHORT = crossunder(close, sma(close, 20))', condition: 'SHORT' };
+    const shortExit = { kind: 'formula' as const, formula: 'COVER = crossover(close, sma(close, 20))', condition: 'COVER' };
+
+    const dailyBuilt = buildBacktestRequest(
+      { ...newStrategy('short-daily'), side: 'short', shortEntry, shortExit, allowDailyCashShort: true },
+      run,
+    );
+    expect(dailyBuilt.refusals).toEqual([]);
+    expect(dailyBuilt.request?.entry).toEqual(dailyBuilt.request?.shortEntry);
+    expect(dailyBuilt.request?.exit).toBeUndefined();
+    expect(dailyBuilt.request?.shortExit).toBeDefined();
+
+    const intradayBuilt = buildBacktestRequest(
+      { ...newStrategy('short-5m'), side: 'short', shortEntry, shortExit },
+      { ...run, timeFrame: '5m', squareOffMinute: 915 },
+    );
+    expect(intradayBuilt.refusals).toEqual([]);
+    expect(intradayBuilt.request?.entry).toEqual(intradayBuilt.request?.shortEntry);
+    expect(intradayBuilt.request?.exit).toBeUndefined();
+
+    const missingNewShort = buildBacktestRequest({ ...newStrategy('short-empty'), side: 'short', allowDailyCashShort: true }, run);
+    expect(missingNewShort.request).toBeNull();
+    expect(missingNewShort.refusals.map((r) => r.field)).toEqual(['shortEntry']);
+
+    const switchedFromLong = buildBacktestRequest(
+      strategy({
+        side: 'short',
+        exit: { kind: 'formula', formula: 'SELL = close < open', condition: 'SELL' },
+        shortEntry,
+        allowDailyCashShort: true,
+      }),
+      run,
+    );
+    expect(switchedFromLong.refusals).toEqual([]);
+    expect(switchedFromLong.request?.entry).toEqual(switchedFromLong.request?.shortEntry);
+    expect(switchedFromLong.request?.exit).toBeUndefined();
+
+    const intradayPatternShort = buildBacktestRequest(
+      { ...newStrategy('short-pat'), side: 'short', shortEntry: { kind: 'pattern', id: 'chart_double_bottom' } },
+      { ...run, timeFrame: '5m', squareOffMinute: 915 },
+    );
+    expect(intradayPatternShort.request).toBeNull();
+    expect(intradayPatternShort.refusals.map((r) => r.field)).toContain('shortEntry.id');
+
+    const restored = strategyFromRequest(dailyBuilt.request!, 'restored', 'Short test');
+    expect(restored.strategy.entry).toEqual({ kind: 'signalRule', ruleId: '', rule: null });
+    expect(restored.warnings.filter((w) => w.includes('entry formula'))).toHaveLength(1);
   });
 });

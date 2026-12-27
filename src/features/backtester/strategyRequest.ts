@@ -6,15 +6,56 @@
 // The engine checks everything again and does not trust this side.
 
 import { MAX_WATCHLIST_TARGETS, type BacktestScope } from './runScope';
-import { formulaExpression } from './strategyFormula';
+import { compileRegimeFormula, formulaExpression } from './strategyFormula';
 import {
   BACKTEST_CONTRACT_VERSION,
+  type BacktestCostModel,
+  type BacktestEntryFilters,
   type BacktestRefusal,
+  type BacktestRegimeFilter,
   type BacktestRequest,
   type BacktestSignalSource,
   type BacktestTarget,
+  type BacktestTradeSide,
   type IntradayOwnRule,
 } from '@/platform';
+
+export type BacktestCostPreset = 'flat' | 'nseDelivery' | 'nseIntraday' | 'custom';
+export type BacktestItemizedCostModel = Extract<BacktestCostModel, { kind: 'itemized' }>;
+
+/**
+ * Editable India statutory rate snapshots (decision F4).
+ * Copied into `request.rules.costModel` on run/save so saved runs stay reproducible.
+ */
+export const INDIA_COST_PRESETS: Readonly<Record<'nseDelivery' | 'nseIntraday', BacktestItemizedCostModel>> = {
+  nseDelivery: {
+    kind: 'itemized',
+    brokeragePct: 0,
+    brokerageFlatPerOrder: 0,
+    sttBuyPct: 0.1,
+    sttSellPct: 0.1,
+    exchangeTxnPct: 0.00297,
+    sebiPct: 0.0001,
+    stampBuyPct: 0.015,
+    gstPct: 18,
+    dpChargePerSell: 15.93,
+    slippagePctPerSide: 0,
+  },
+  nseIntraday: {
+    kind: 'itemized',
+    brokeragePct: 0.03,
+    brokerageFlatPerOrder: 0,
+    brokerageCapPerOrder: 20,
+    sttBuyPct: 0,
+    sttSellPct: 0.025,
+    exchangeTxnPct: 0.00297,
+    sebiPct: 0.0001,
+    stampBuyPct: 0.003,
+    gstPct: 18,
+    dpChargePerSell: 0,
+    slippagePctPerSide: 0,
+  },
+};
 
 export type StrategySource =
   /** `rule` is the strategy's own copy. It is `null` until a rule is chosen that can be used. */
@@ -36,6 +77,23 @@ export interface BacktestStrategy {
   tradeAmount: number | null;
   /** Include dividend cash (before tax) in returns. Off by default (E7). */
   includeDividends?: boolean;
+  /** Optional Phase V3 dynamic stop / target rules (F2: ratchet at close, active next bar). */
+  trailingStopPct?: number | null;
+  atrPeriod?: number | null;
+  atrStopMult?: number | null;
+  atrTargetMult?: number | null;
+  atrTrailingMult?: number | null;
+  breakevenTriggerPct?: number | null;
+  breakevenOffsetPct?: number | null;
+  /** Optional Phase V4 cost preset / itemized statutory snapshot & slippage (F4). */
+  costPreset?: BacktestCostPreset;
+  costModel?: BacktestCostModel | null;
+  slippagePctPerSide?: number | null;
+  /** Optional Phase V6 short-selling controls (F6). */
+  side?: BacktestTradeSide;
+  shortEntry?: StrategySource | null;
+  shortExit?: StrategySource | null;
+  allowDailyCashShort?: boolean;
 }
 
 /** Decisions D4 and D5 of the plan. */
@@ -54,6 +112,20 @@ export function newStrategy(id: string): BacktestStrategy {
     costPctPerSide: DEFAULT_COST_PCT_PER_SIDE,
     tradeAmount: DEFAULT_TRADE_AMOUNT,
     includeDividends: false,
+    trailingStopPct: null,
+    atrPeriod: null,
+    atrStopMult: null,
+    atrTargetMult: null,
+    atrTrailingMult: null,
+    breakevenTriggerPct: null,
+    breakevenOffsetPct: null,
+    costPreset: 'flat',
+    costModel: null,
+    slippagePctPerSide: null,
+    side: 'long',
+    shortEntry: null,
+    shortExit: null,
+    allowDailyCashShort: false,
   };
 }
 
@@ -78,19 +150,38 @@ export function strategyFromRequest(
     warnings.push(`The ${label} formula text cannot be restored from a saved run; re-enter the formula to edit or re-run it.`);
     return { kind: 'formula', formula: '', condition: '' };
   };
+  const isShortOnlyWithShortEntry = request.rules.side === 'short' && Boolean(request.shortEntry);
   return {
     warnings,
     strategy: {
       id,
       name,
-      entry: convert(request.entry, 'entry'),
+      entry: isShortOnlyWithShortEntry
+        ? { kind: 'signalRule', ruleId: '', rule: null }
+        : convert(request.entry, 'entry'),
       exit: request.exit ? convert(request.exit, 'exit') : null,
+      shortEntry: request.shortEntry ? convert(request.shortEntry, 'entry') : null,
+      shortExit: request.shortExit ? convert(request.shortExit, 'exit') : null,
+      side: request.rules.side ?? 'long',
+      allowDailyCashShort: request.rules.allowDailyCashShort === true,
       stopLossPct: request.rules.stopLossPct ?? null,
       targetPct: request.rules.targetPct ?? null,
       maxHoldingBars: request.rules.maxHoldingBars ?? null,
       costPctPerSide: request.rules.costPctPerSide,
       tradeAmount: request.rules.tradeAmount,
       includeDividends: request.rules.includeDividends === true,
+      trailingStopPct: request.rules.trailingStopPct ?? null,
+      atrPeriod: request.rules.atrPeriod ?? null,
+      atrStopMult: request.rules.atrStopMult ?? null,
+      atrTargetMult: request.rules.atrTargetMult ?? null,
+      atrTrailingMult: request.rules.atrTrailingMult ?? null,
+      breakevenTriggerPct: request.rules.breakevenTriggerPct ?? null,
+      breakevenOffsetPct: request.rules.breakevenOffsetPct ?? null,
+      costPreset: request.rules.costModel?.kind === 'itemized' ? 'custom' : 'flat',
+      costModel: request.rules.costModel ?? null,
+      slippagePctPerSide: request.rules.costModel?.kind === 'itemized'
+        ? request.rules.costModel.slippagePctPerSide
+        : request.rules.slippagePctPerSide ?? null,
     },
   };
 }
@@ -101,6 +192,131 @@ export function isSameStrategy(a: BacktestStrategy, b: BacktestStrategy): boolea
   return textOf(a) === textOf(b);
 }
 
+export interface BacktestStarterTemplate {
+  id: string;
+  name: string;
+  description: string;
+  create: (id: string) => BacktestStrategy;
+}
+
+/** Built-in daily starter templates (loaded as unsaved drafts; never overwrite saved strategies). */
+export const BACKTEST_STARTER_TEMPLATES: readonly BacktestStarterTemplate[] = [
+  {
+    id: 'sma-50-200-golden-cross',
+    name: 'SMA 50/200 Golden Cross',
+    description: 'Buy when SMA(50) crosses above SMA(200); sell on death cross.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'SMA 50/200 Golden Cross',
+      entry: {
+        kind: 'formula',
+        formula: 'FAST = sma(close, 50)\nSLOW = sma(close, 200)\nBUY = crossover(FAST, SLOW)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'FAST = sma(close, 50)\nSLOW = sma(close, 200)\nSELL = crossunder(FAST, SLOW)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'rsi-14-mean-reversion',
+    name: 'RSI(14) Mean Reversion',
+    description: 'Buy when RSI(14) crosses below 30; sell when RSI(14) crosses above 70.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'RSI(14) Mean Reversion',
+      entry: {
+        kind: 'formula',
+        formula: 'R = rsi(close, 14)\nBUY = crossunder(R, 30)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'R = rsi(close, 14)\nSELL = crossover(R, 70)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'macd-crossover-trend',
+    name: 'MACD Crossover + Trend',
+    description: 'Buy when MACD crosses above signal above SMA(200); sell on crossunder.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'MACD Crossover + Trend',
+      entry: {
+        kind: 'formula',
+        formula: 'M = macd(close, 12, 26, 9)\nS = macdsignal(close, 12, 26, 9)\nBUY = crossover(M, S) and close > sma(close, 200)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'M = macd(close, 12, 26, 9)\nS = macdsignal(close, 12, 26, 9)\nSELL = crossunder(M, S)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'supertrend-10-3-pullback',
+    name: 'Supertrend(10, 3) Pullback',
+    description: 'Buy in uptrend (direction == 1) above SMA(50); sell on downtrend flip.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Supertrend(10, 3) Pullback',
+      entry: {
+        kind: 'formula',
+        formula: 'DIR = supertrenddir(10, 3)\nBUY = DIR == 1 and close > sma(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'DIR = supertrenddir(10, 3)\nSELL = DIR == -1',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'bollinger-lower-bounce',
+    name: 'Bollinger Lower Bounce',
+    description: 'Buy when close crosses back above bblower(20, 2); sell above bbmiddle(20, 2).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Bollinger Lower Bounce',
+      entry: {
+        kind: 'formula',
+        formula: 'LOWB = bblower(close, 20, 2)\nBUY = crossover(close, LOWB)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'MID = bbmiddle(close, 20, 2)\nSELL = crossover(close, MID)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'intraday-vwap-reclaim',
+    name: 'Intraday VWAP Reclaim',
+    description: 'Buy when close crosses back above session VWAP; exit on crossunder.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'Intraday VWAP Reclaim',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = crossover(close, vwap())',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = crossunder(close, vwap())',
+        condition: 'SELL',
+      },
+    }),
+  },
+];
+
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */
 export interface BacktestRunInput {
   runId: string;
@@ -108,6 +324,12 @@ export interface BacktestRunInput {
   fromDate: string;
   toDate: string;
   minAverageTurnover?: number | null;
+  minClosePrice?: number | null;
+  maxClosePrice?: number | null;
+  regimeEnabled?: boolean;
+  regimeExchange?: string;
+  regimeSymbol?: string;
+  regimeFormula?: string;
   /** `'D'` or omitted means daily; intraday accepts `1m` to `4h`. */
   timeFrame?: string;
   /** Minutes after midnight on the market's clock, required for intraday runs (E8). */
@@ -121,19 +343,19 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   const refusals: BacktestRefusal[] = [];
   const refuse = (field: string, message: string) => refusals.push({ field, code: 'not-ready', message });
 
-  const source = (from: StrategySource, field: 'entry' | 'exit'): BacktestSignalSource | undefined => {
+  const source = (from: StrategySource, field: 'entry' | 'exit' | 'shortEntry' | 'shortExit'): BacktestSignalSource | undefined => {
     if (from.kind === 'signalRule') {
       if (from.rule) return { kind: 'signalRule', rule: from.rule };
       refuse(`${field}.rule`, from.ruleId ? 'This signal rule cannot be used in a backtest.' : 'Choose a signal rule.');
       return undefined;
     }
     if (from.kind === 'pattern') {
-      if (field === 'exit') {
-        refuse('exit.id', 'A pattern can be used only as an entry, not as an exit.');
+      if (field === 'exit' || field === 'shortExit') {
+        refuse(`${field}.id`, 'A pattern can be used only as an entry, not as an exit.');
         return undefined;
       }
       if (!from.id.trim()) {
-        refuse('entry.id', 'Choose a pattern.');
+        refuse(`${field}.id`, 'Choose a pattern.');
         return undefined;
       }
       return { kind: 'pattern', id: from.id.trim() };
@@ -160,19 +382,132 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     return undefined;
   };
 
-  const entry = source(strategy.entry, 'entry');
-  const exit = strategy.exit ? source(strategy.exit, 'exit') : undefined;
+  const side: BacktestTradeSide = strategy.side ?? 'long';
+  let entry: BacktestSignalSource | undefined;
+  let exit: BacktestSignalSource | undefined;
+  let shortEntry: BacktestSignalSource | undefined;
+  if (side === 'short') {
+    if (strategy.shortEntry) {
+      shortEntry = source(strategy.shortEntry, 'shortEntry');
+      entry = shortEntry;
+    } else if (strategy.entry.kind === 'signalRule' && !strategy.entry.ruleId && strategy.entry.rule === null) {
+      refuse('shortEntry', 'Enter a short entry rule when running Short only.');
+    } else {
+      entry = source(strategy.entry, 'entry');
+    }
+  } else {
+    entry = source(strategy.entry, 'entry');
+    exit = strategy.exit ? source(strategy.exit, 'exit') : undefined;
+    shortEntry = side === 'long'
+      ? undefined
+      : strategy.shortEntry
+        ? source(strategy.shortEntry, 'shortEntry')
+        : (refuse('shortEntry', 'Enter a short entry rule when running Long & Short.'), undefined);
+  }
+  const shortExit = side !== 'long' && strategy.shortExit ? source(strategy.shortExit, 'shortExit') : undefined;
   const stopLossPct = number(strategy.stopLossPct, 'rules.stopLossPct', (value) => value > 0 && value < 100, 'The stop must be above 0% and below 100%.');
   const targetPct = number(strategy.targetPct, 'rules.targetPct', (value) => value > 0, 'The target must be above 0%.');
   const maxHoldingBars = number(strategy.maxHoldingBars, 'rules.maxHoldingBars', (value) => Number.isInteger(value) && value >= 1 && value <= 0xffff_ffff, 'The maximum number of bars must be a whole number, 1 or more.');
   const costPctPerSide = needed(strategy.costPctPerSide, 'rules.costPctPerSide', (value) => value >= 0 && value < 100, 'The cost must be 0% or more, and below 100%.');
   const tradeAmount = needed(strategy.tradeAmount, 'rules.tradeAmount', (value) => value > 0, 'The amount for each trade must be above 0.');
+  const trailingStopPct = number(strategy.trailingStopPct ?? null, 'rules.trailingStopPct', (value) => value > 0 && value < 100, 'The trailing stop must be above 0% and below 100%.');
+  const atrPeriod = number(strategy.atrPeriod ?? null, 'rules.atrPeriod', (value) => Number.isInteger(value) && value >= 1 && value <= 200, 'The ATR period must be between 1 and 200.');
+  const atrStopMult = number(strategy.atrStopMult ?? null, 'rules.atrStopMult', (value) => value > 0, 'The ATR stop multiplier must be above 0.');
+  const atrTargetMult = number(strategy.atrTargetMult ?? null, 'rules.atrTargetMult', (value) => value > 0, 'The ATR target multiplier must be above 0.');
+  const atrTrailingMult = number(strategy.atrTrailingMult ?? null, 'rules.atrTrailingMult', (value) => value > 0, 'The ATR trailing multiplier must be above 0.');
+  const breakevenTriggerPct = number(strategy.breakevenTriggerPct ?? null, 'rules.breakevenTriggerPct', (value) => value > 0, 'The breakeven trigger must be above 0%.');
+  const breakevenOffsetPct = number(strategy.breakevenOffsetPct ?? null, 'rules.breakevenOffsetPct', (value) => value > -100 && value < 100, 'The breakeven offset must be between -100% and 100%.');
+  if (breakevenOffsetPct !== undefined && breakevenTriggerPct !== undefined && breakevenOffsetPct >= breakevenTriggerPct) {
+    refuse('rules.breakevenOffsetPct', 'The breakeven offset must be below the breakeven trigger.');
+  }
+  const slippagePctPerSide = number(
+    strategy.slippagePctPerSide ?? null,
+    'rules.slippagePctPerSide',
+    (value) => value >= 0 && value < 50,
+    'Slippage must be 0% or more, and below 50%.',
+  );
+  let costModel: BacktestCostModel | undefined;
+  if (strategy.costModel?.kind === 'itemized') {
+    const m = strategy.costModel;
+    const validPct = (value: number, field: string, label: string) =>
+      number(value, field, (v) => v >= 0 && v < 100, `${label} must be 0% or more, and below 100%.`) ?? 0;
+    const validNonNeg = (value: number, field: string, label: string) =>
+      number(value, field, (v) => v >= 0, `${label} must be 0 or more.`) ?? 0;
+    const cap = m.brokerageCapPerOrder === undefined
+      ? undefined
+      : number(m.brokerageCapPerOrder, 'rules.costModel.brokerageCapPerOrder', (v) => v >= 0, 'Brokerage cap per order must be 0 or more.');
+    const slip = number(
+      strategy.slippagePctPerSide ?? m.slippagePctPerSide,
+      'rules.costModel.slippagePctPerSide',
+      (v) => v >= 0 && v < 50,
+      'Slippage must be 0% or more, and below 50%.',
+    ) ?? 0;
+    costModel = {
+      kind: 'itemized',
+      brokeragePct: validPct(m.brokeragePct, 'rules.costModel.brokeragePct', 'Brokerage %'),
+      brokerageFlatPerOrder: validNonNeg(m.brokerageFlatPerOrder, 'rules.costModel.brokerageFlatPerOrder', 'Flat brokerage per order'),
+      ...(cap === undefined ? {} : { brokerageCapPerOrder: cap }),
+      sttBuyPct: validPct(m.sttBuyPct, 'rules.costModel.sttBuyPct', 'Buy STT %'),
+      sttSellPct: validPct(m.sttSellPct, 'rules.costModel.sttSellPct', 'Sell STT %'),
+      exchangeTxnPct: validPct(m.exchangeTxnPct, 'rules.costModel.exchangeTxnPct', 'Exchange txn %'),
+      sebiPct: validPct(m.sebiPct, 'rules.costModel.sebiPct', 'SEBI %'),
+      stampBuyPct: validPct(m.stampBuyPct, 'rules.costModel.stampBuyPct', 'Stamp duty %'),
+      gstPct: validPct(m.gstPct, 'rules.costModel.gstPct', 'GST %'),
+      dpChargePerSell: validNonNeg(m.dpChargePerSell, 'rules.costModel.dpChargePerSell', 'DP charge per sell'),
+      slippagePctPerSide: slip,
+    };
+  }
   const minAverageTurnover = number(
     run.minAverageTurnover ?? null,
     'filters.minAverageTurnover',
     (value) => value > 0,
     'The minimum average turnover must be above 0.',
   );
+  const minClosePrice = number(
+    run.minClosePrice ?? null,
+    'filters.minClosePrice',
+    (value) => value > 0,
+    'The minimum close price must be above 0.',
+  );
+  const maxClosePrice = number(
+    run.maxClosePrice ?? null,
+    'filters.maxClosePrice',
+    (value) => value > 0,
+    'The maximum close price must be above 0.',
+  );
+  if (minClosePrice !== undefined && maxClosePrice !== undefined && maxClosePrice < minClosePrice) {
+    refuse('filters.maxClosePrice', 'The maximum close price must be at least the minimum close price.');
+  }
+  let regime: BacktestRegimeFilter | undefined;
+  if (run.regimeEnabled) {
+    const benchExchange = (run.regimeExchange ?? '').trim().toUpperCase();
+    const benchSymbol = (run.regimeSymbol ?? '').trim().toUpperCase();
+    if (!benchExchange || !benchSymbol) {
+      refuse('filters.regime.benchmark', 'Enter the benchmark exchange and symbol for the market regime filter.');
+    }
+    const compiledRegime = compileRegimeFormula(run.regimeFormula ?? '');
+    if (compiledRegime.refusal !== null) {
+      refuse('filters.regime.expression', compiledRegime.refusal);
+    } else if (benchExchange && benchSymbol) {
+      regime = {
+        benchmark: { exchange: benchExchange, symbol: benchSymbol },
+        expression: compiledRegime.expression,
+      };
+    }
+  }
+  const filters: BacktestEntryFilters | undefined = (
+    minAverageTurnover !== undefined
+    || minClosePrice !== undefined
+    || maxClosePrice !== undefined
+    || regime !== undefined
+  )
+    ? {
+      ...(minAverageTurnover === undefined ? {} : { minAverageTurnover }),
+      ...(minClosePrice === undefined ? {} : { minClosePrice }),
+      ...(maxClosePrice === undefined ? {} : { maxClosePrice }),
+      ...(regime === undefined ? {} : { regime }),
+    }
+    : undefined;
 
   let targets: BacktestTarget[] | undefined;
   let universe: BacktestRequest['universe'];
@@ -227,7 +562,13 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     if (run.scope.kind === 'exchange') {
       refuse('universe.exchange', 'An intraday backtest runs only on chosen symbols, not on a whole exchange.');
     }
-    if (strategy.entry.kind === 'pattern') {
+    if (side !== 'short' && strategy.entry.kind === 'pattern') {
+      refuse('entry.id', 'Patterns cannot be used in an intraday backtest.');
+    }
+    if (side !== 'long' && strategy.shortEntry?.kind === 'pattern') {
+      refuse('shortEntry.id', 'Patterns cannot be used in an intraday backtest.');
+    }
+    if (side === 'short' && !strategy.shortEntry && strategy.entry.kind === 'pattern') {
       refuse('entry.id', 'Patterns cannot be used in an intraday backtest.');
     }
     if (strategy.includeDividends) {
@@ -235,6 +576,18 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     }
     if (minAverageTurnover !== undefined) {
       refuse('filters.minAverageTurnover', 'The 20-bar turnover filter is only for daily backtests.');
+    }
+  }
+
+  if (side !== 'long' && !isIntraday) {
+    const isIndiaCash = (run.scope.kind === 'exchange' && ['NSE', 'BSE'].includes(run.scope.exchange.trim().toUpperCase()))
+      || (run.scope.kind === 'chart' && run.scope.target !== null && ['NSE', 'BSE'].includes(run.scope.target.exchange.toUpperCase()))
+      || (run.scope.kind === 'watchlists' && run.scope.targets.some((t) => ['NSE', 'BSE'].includes(t.exchange.toUpperCase())));
+    if (isIndiaCash && !strategy.allowDailyCashShort) {
+      refuse(
+        'rules.allowDailyCashShort',
+        'Daily shorting of NSE/BSE cash equities is blocked by default. Use an intraday timeframe or acknowledge theoretical/F&O proxy shorting.',
+      );
     }
   }
 
@@ -250,6 +603,8 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       ...(toDate === undefined ? {} : { toDate }),
       entry,
       ...(exit ? { exit } : {}),
+      ...(shortEntry ? { shortEntry } : {}),
+      ...(shortExit ? { shortExit } : {}),
       rules: {
         ...(stopLossPct === undefined ? {} : { stopLossPct }),
         ...(targetPct === undefined ? {} : { targetPct }),
@@ -257,8 +612,21 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
         costPctPerSide,
         tradeAmount,
         ...(strategy.includeDividends ? { includeDividends: true } : {}),
+        ...(trailingStopPct === undefined ? {} : { trailingStopPct }),
+        ...(atrPeriod === undefined ? {} : { atrPeriod }),
+        ...(atrStopMult === undefined ? {} : { atrStopMult }),
+        ...(atrTargetMult === undefined ? {} : { atrTargetMult }),
+        ...(atrTrailingMult === undefined ? {} : { atrTrailingMult }),
+        ...(breakevenTriggerPct === undefined ? {} : { breakevenTriggerPct }),
+        ...(breakevenOffsetPct === undefined ? {} : { breakevenOffsetPct }),
+        ...(costModel === undefined ? {} : { costModel }),
+        ...(costModel === undefined && slippagePctPerSide !== undefined && slippagePctPerSide > 0
+          ? { slippagePctPerSide }
+          : {}),
+        ...(side === 'long' ? {} : { side }),
+        ...(side !== 'long' && strategy.allowDailyCashShort ? { allowDailyCashShort: true } : {}),
       },
-      ...(minAverageTurnover === undefined ? {} : { filters: { minAverageTurnover } }),
+      ...(filters === undefined ? {} : { filters }),
       ...(timeFrame === undefined ? {} : { timeFrame }),
       ...(squareOffMinute === undefined ? {} : { squareOffMinute }),
     },

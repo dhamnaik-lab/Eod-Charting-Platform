@@ -96,6 +96,15 @@ describe('the results', () => {
     expect(shown).toContain('MFE %');
   });
 
+  it('renders V5 regime and close price filter notes when entries were blocked', () => {
+    const shown = results({
+      run: run({}, { entriesBlockedByRegime: 12, entriesOutsidePriceFilter: 4, conflictingLongShortSignals: 2 }),
+    });
+    expect(shown).toContain('Entry signals blocked by market regime filter (including missing benchmark dates): 12.');
+    expect(shown).toContain('Entry signals skipped outside close price filter: 4.');
+    expect(shown).toContain('Simultaneous long and short entry signals skipped: 2.');
+  });
+
   it('show no rate under 30 trades, and the rates with the range from there on', () => {
     expect(results()).not.toMatch(/Win rate\|60/);
     expect(results()).toContain('Baseline 2 — Same days: too few to judge');
@@ -386,6 +395,26 @@ describe('the strategy', () => {
     ]);
     expect(shown).toMatch(/Buy when\|.*Entry reason\.\|Sell when\|.*Exit reason\.\|Stop, % below entry\|Stop reason\.\|Target/);
   });
+
+  it('renders Short when without "No exit signal" and keeps shortEntry refusal at its field', () => {
+    const html = renderToStaticMarkup(
+      <StrategySection
+        strategy={{ ...newStrategy('s'), side: 'short', shortEntry: { kind: 'signalRule', ruleId: '', rule: null } }}
+        strategies={[]}
+        rules={rules}
+        refusals={[{ field: 'shortEntry', code: 'not-ready', message: 'Short entry reason.' }]}
+        changed={false}
+        message={{ text: '', failed: false }}
+        onChange={nothing}
+        onLoad={nothing}
+        onSave={nothing}
+        onDelete={nothing}
+      />,
+    );
+    const shortSelect = /aria-label="Short when: from"[^>]*>([\s\S]*?)<\/select>/.exec(html)![1]!;
+    expect(shortSelect).not.toContain('No exit signal');
+    expect(html).toContain('Short entry reason.');
+  });
 });
 
 describe('the run', () => {
@@ -434,9 +463,37 @@ describe('the run', () => {
   });
 
   it('shows the reasons that belong to no field', () => {
-    const shown = text(section({ target: null, canRun: false, refusals: [{ field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' }, { field: 'entry.rule', code: 'x', message: 'At the field.' }] }));
+    const shown = text(section({
+      target: null,
+      canRun: false,
+      refusals: [
+        { field: 'targets', code: 'x', message: 'Open the chart of a symbol first.' },
+        { field: 'entry.rule', code: 'x', message: 'At the field.' },
+        { field: 'shortEntry', code: 'x', message: 'At short entry.' },
+        { field: 'shortExit', code: 'x', message: 'At short exit.' },
+      ],
+    }));
     expect(shown).toContain('Open the chart of a symbol first.');
     expect(shown).not.toContain('At the field.');
+    expect(shown).not.toContain('At short entry.');
+    expect(shown).not.toContain('At short exit.');
+  });
+
+  it('renders V5 price filter and market regime filter inputs when handlers are passed', () => {
+    const shown = text(section({
+      regimeEnabled: true,
+      onMinClosePrice: nothing,
+      onMaxClosePrice: nothing,
+      onRegimeEnabled: nothing,
+      onRegimeExchange: nothing,
+      onRegimeSymbol: nothing,
+      onRegimeFormula: nothing,
+    }));
+    expect(shown).toContain('Min close, ₹');
+    expect(shown).toContain('Max close, ₹');
+    expect(shown).toContain('Market regime filter (entry only)');
+    expect(shown).toContain('Benchmark symbol');
+    expect(shown).toContain('Regime formula');
   });
 });
 

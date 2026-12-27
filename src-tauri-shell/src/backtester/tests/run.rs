@@ -807,6 +807,9 @@ fn full_history_reads_7900_bars_in_pages_and_refuses_overlap_mismatch() {
         SimFlags {
             entry: &flags.entry,
             exit: &flags.exit,
+            short_entry: None,
+            short_exit: None,
+            atr: None,
         },
         &req.rules,
         0,
@@ -993,4 +996,37 @@ fn b9_dividends_by_hand_boundaries_missing_data_and_option_off_parity() {
     assert_eq!(res_built.result.price_label, BUILT_PRICE_LABEL);
     assert!(res_built.trades.iter().all(|t| t.dividend_cash.is_none()));
     assert_eq!(res_built.result.figures, off.result.figures);
+}
+
+#[test]
+fn v3_daily_dynamic_stops_are_12_cut_invariant() {
+    let bars = walk(420, 31);
+    let mut req_val = request(&["INFY"]);
+    req_val["rules"]["stopLossPct"] = json!(6.0);
+    req_val["rules"]["trailingStopPct"] = json!(4.0);
+    req_val["rules"]["atrPeriod"] = json!(14);
+    req_val["rules"]["atrStopMult"] = json!(2.0);
+    req_val["rules"]["atrTargetMult"] = json!(3.5);
+    req_val["rules"]["atrTrailingMult"] = json!(2.5);
+    req_val["rules"]["breakevenTriggerPct"] = json!(3.0);
+    req_val["rules"]["breakevenOffsetPct"] = json!(0.2);
+    let req = admitted(req_val);
+    let full = run(&MadeUp::with(&[("INFY", bars.clone())]), &req);
+    assert_eq!(full.result.status, SymbolStatusV1::Tested);
+    assert!(!full.trades.is_empty());
+    for cut in (60..=390).step_by(30) {
+        let short = run(&MadeUp::with(&[("INFY", bars[..cut].to_vec())]), &req);
+        let cut_date = bars[cut - 1].date;
+        let expected: Vec<_> = full
+            .trades
+            .iter()
+            .filter(|t| t.return_pct.is_some() && t.exit_date <= cut_date)
+            .collect();
+        let got: Vec<_> = short
+            .trades
+            .iter()
+            .filter(|t| t.return_pct.is_some())
+            .collect();
+        assert_eq!(got, expected, "daily V3 cut {cut}");
+    }
 }

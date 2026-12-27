@@ -288,6 +288,16 @@ mod tests {
             max_holding_bars: None,
             cost_pct_per_side: cost,
             trade_amount: 100_000.0,
+            trailing_stop_pct: None,
+            atr_period: None,
+            atr_stop_mult: None,
+            atr_target_mult: None,
+            atr_trailing_mult: None,
+            breakeven_trigger_pct: None,
+            breakeven_offset_pct: None,
+            cost_model: None,
+            slippage_pct_per_side: None,
+            side: crate::backtester::simulator::TradeSide::Long,
         }
     }
 

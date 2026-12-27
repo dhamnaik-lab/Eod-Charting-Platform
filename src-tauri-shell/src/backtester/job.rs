@@ -6,7 +6,7 @@
 //!   the same time, and closing the application cancels either.
 //! - The trades stay here. The window asks for a page of them.
 
-use super::admission::AdmittedRequest;
+use super::admission::{AdmittedRegime, AdmittedRequest};
 use super::analytics::build_analytics_for_kept;
 use super::baseline::{compute_baselines, SymbolCloses, TradeWindow};
 use super::contract::{
@@ -18,16 +18,22 @@ use super::contract::{
     ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
-use super::run::{figures_to_v1, run_symbol, BacktestSource, SymbolRun};
+use super::intraday::split_by_price_changes;
+use super::run::{
+    figures_to_v1, read_full_history, run_symbol_with_regime, what_is_wrong, BacktestSource,
+    CostTotals, RegimeSchedule, SymbolRun, MAX_FULL_HISTORY_BARS,
+};
+use crate::native_scanner::ast::{evaluate_expression, EvalBar, EvalValue, ExprV1, PriceBasisV1};
 use crate::native_scanner::job::{
     NativeScanJobRegistry, RunCancelState, DEFAULT_PROGRESS_INTERVAL_MS,
 };
+use crate::native_scanner::reader::NativeBar;
 use crate::native_scanner::scan::{effective_worker_count, ScanTarget};
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::{BTreeMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The most trades a run keeps for the list. The figures count every trade.
@@ -677,6 +683,10 @@ struct BasisBucket {
     trades_with_dividend: usize,
     dividends_unpriced: usize,
     entries_under_turnover: u64,
+    entries_blocked_by_regime: u64,
+    entries_outside_price_filter: u64,
+    entries_missing_atr: u64,
+    conflicting_long_short_signals: u64,
     entries_after_square_off: u64,
     unclosed_day_trades: u64,
     unclosed_day_value: f64,
@@ -684,6 +694,9 @@ struct BasisBucket {
     stopped_trading_profit: f64,
     price_only_return_sum: f64,
     price_only_closed_count: u64,
+    gross_profit_sum: f64,
+    charges_paid_sum: f64,
+    slippage_cost_sum: f64,
     bh_returns: Vec<f64>,
     closes: Vec<SymbolCloses>,
     trade_windows: Vec<TradeWindow>,
@@ -735,6 +748,7 @@ impl Collector {
             stopped_trading_profit,
             price_only_return_sum,
             price_only_closed_count,
+            cost_totals,
         } = run;
         let target = TargetV1 {
             exchange: result.exchange.clone(),
@@ -767,6 +781,10 @@ impl Collector {
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;
+            bucket.entries_blocked_by_regime += result.entries_blocked_by_regime;
+            bucket.entries_outside_price_filter += result.entries_outside_price_filter;
+            bucket.entries_missing_atr += u64::from(result.entries_missing_atr);
+            bucket.conflicting_long_short_signals += result.conflicting_long_short_signals;
             bucket.entries_after_square_off += result.entries_after_square_off;
             bucket.unclosed_day_trades += result.unclosed_day_trades;
             bucket.unclosed_day_value += result.unclosed_day_value;
@@ -774,6 +792,9 @@ impl Collector {
             bucket.stopped_trading_profit += stopped_trading_profit;
             bucket.price_only_return_sum += price_only_return_sum;
             bucket.price_only_closed_count += price_only_closed_count;
+            bucket.gross_profit_sum += cost_totals.gross_profit;
+            bucket.charges_paid_sum += cost_totals.charges_paid;
+            bucket.slippage_cost_sum += cost_totals.slippage_cost;
             if let Some(bh) = result.buy_and_hold {
                 bucket.bh_returns.push(bh.return_pct);
             }
@@ -824,6 +845,171 @@ impl Drop for StopOthersOnPanic<'_> {
     }
 }
 
+/// Evaluates a regime expression as a boolean state series (true on every bar where it holds,
+/// NOT rising-edge entry events).
+fn evaluate_regime_states(
+    expression: &ExprV1,
+    bars: &[NativeBar],
+) -> Result<Vec<Option<bool>>, String> {
+    let eval_bars: Vec<EvalBar> = bars
+        .iter()
+        .map(|bar| EvalBar {
+            date: bar.date,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+            volume: bar.volume,
+        })
+        .collect();
+    match evaluate_expression(expression, &eval_bars)? {
+        EvalValue::Boolean(values) => Ok(values),
+        EvalValue::Numeric(_) => {
+            Err("The regime formula gives a number, not true/false.".to_string())
+        }
+    }
+}
+
+/// Loads and evaluates the market regime benchmark once for the entire run (Phase V5).
+fn load_regime_schedule<S: BacktestSource + ?Sized>(
+    source: &S,
+    request: &AdmittedRequest,
+    regime: &AdmittedRegime,
+    cancel: &AtomicBool,
+) -> Result<Option<RegimeSchedule>, String> {
+    if let Some(intraday) = &request.intraday {
+        let Some(data) = source
+            .intraday_bars(
+                &regime.benchmark,
+                &intraday.time_frame,
+                request.to_date,
+                intraday.square_off_minute,
+                cancel,
+            )
+            .map_err(|(_status, message)| {
+                format!(
+                    "Regime benchmark {}:{} cannot be read: {message}",
+                    regime.benchmark.exchange, regime.benchmark.symbol
+                )
+            })?
+        else {
+            return Ok(None);
+        };
+        if data.bars.is_empty() {
+            return Err(format!(
+                "Regime benchmark {}:{} has no intraday bars.",
+                regime.benchmark.exchange, regime.benchmark.symbol
+            ));
+        }
+        if let Some(reason) = data.bars.iter().find_map(|b| what_is_wrong(&b.bar)) {
+            return Err(format!(
+                "Regime benchmark {}:{} cannot be used: {reason}",
+                regime.benchmark.exchange, regime.benchmark.symbol
+            ));
+        }
+        let mut map = BTreeMap::new();
+        for segment in split_by_price_changes(&data.bars, &data.price_change_dates) {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(None);
+            }
+            let seg_native: Vec<_> = segment.iter().map(|b| b.bar.clone()).collect();
+            let states = evaluate_regime_states(&regime.expression, &seg_native)?;
+            for (bar, allow) in segment.iter().zip(states.iter()) {
+                map.insert(bar.start_us, *allow == Some(true));
+            }
+        }
+        Ok(Some(RegimeSchedule::Intraday(map)))
+    } else {
+        let Some(bars) = read_full_history(
+            source,
+            &regime.benchmark,
+            PriceBasisV1::Adjusted,
+            request.to_date,
+            MAX_FULL_HISTORY_BARS,
+            None,
+            cancel,
+        )
+        .map_err(|message| {
+            format!(
+                "Regime benchmark {}:{} cannot be read: {message}",
+                regime.benchmark.exchange, regime.benchmark.symbol
+            )
+        })?
+        else {
+            return Ok(None);
+        };
+        if bars.is_empty() {
+            return Err(format!(
+                "Regime benchmark {}:{} has no bars.",
+                regime.benchmark.exchange, regime.benchmark.symbol
+            ));
+        }
+        if let Some(reason) = bars.iter().find_map(what_is_wrong) {
+            return Err(format!(
+                "Regime benchmark {}:{} cannot be used: {reason}",
+                regime.benchmark.exchange, regime.benchmark.symbol
+            ));
+        }
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let states = evaluate_regime_states(&regime.expression, &bars)?;
+        let mut map = BTreeMap::new();
+        for (bar, allow) in bars.iter().zip(states.iter()) {
+            map.insert(bar.date, *allow == Some(true));
+        }
+        Ok(Some(RegimeSchedule::Daily(map)))
+    }
+}
+
+fn refused_symbol_run(request: &AdmittedRequest, target: &ScanTarget, message: &str) -> SymbolRun {
+    let price_label = if request.intraday.is_some() {
+        INTRADAY_PRICE_LABEL
+    } else if request.include_dividends {
+        ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
+    } else {
+        ADJUSTED_PRICE_LABEL
+    };
+    SymbolRun {
+        result: SymbolResultV1 {
+            exchange: target.exchange.clone(),
+            symbol: target.symbol.clone(),
+            status: SymbolStatusV1::Refused,
+            message: Some(message.to_string()),
+            price_label: price_label.to_string(),
+            built_bars: false,
+            cut: false,
+            stopped_trading: false,
+            first_date: None,
+            last_date: None,
+            test_bars: 0,
+            trade_count: 0,
+            entries_under_turnover: 0,
+            entries_blocked_by_regime: 0,
+            entries_outside_price_filter: 0,
+            entries_missing_atr: 0,
+            conflicting_long_short_signals: 0,
+            entries_after_square_off: 0,
+            unclosed_day_trades: 0,
+            unclosed_day_value: 0.0,
+            market_utc_offset_minutes: None,
+            trades_with_dividend: 0,
+            dividends_unpriced: 0,
+            figures: None,
+            buy_and_hold: None,
+        },
+        tally: Tally::default(),
+        trades: Vec::new(),
+        closes: None,
+        trade_windows: Vec::new(),
+        stopped_trading_trades: 0,
+        stopped_trading_profit: 0.0,
+        price_only_return_sum: 0.0,
+        price_only_closed_count: 0,
+        cost_totals: CostTotals::default(),
+    }
+}
+
 /// Runs a request over its symbols and answers with the run's figures and its trades. The
 /// sequence number of the event is set when it is sent.
 pub fn run_symbols<S: BacktestSource + ?Sized>(
@@ -838,45 +1024,70 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
     let workers = effective_worker_count(limits.workers, total);
     let mut collector = Collector::new(total, limits.kept_trades);
     let mut completed = 0;
-    let next = AtomicUsize::new(0);
-    let (send, results) = mpsc::channel::<(usize, SymbolRun)>();
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            let (send, next) = (send.clone(), &next);
-            scope.spawn(move || {
-                let _guard = StopOthersOnPanic(cancel);
-                loop {
-                    let index = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(target) = request.targets.get(index) else {
-                        break;
-                    };
-                    // It answers with nothing when the run was cancelled.
-                    let Some(run) = run_symbol(source, request, target, cancel) else {
-                        break;
-                    };
-                    if send.send((index, run)).is_err() {
-                        break;
-                    }
+
+    let regime_schedule: Option<Arc<RegimeSchedule>> = match &request.regime {
+        Some(regime) => match load_regime_schedule(source, request, regime, cancel) {
+            Ok(Some(schedule)) => Some(Arc::new(schedule)),
+            Ok(None) => None,
+            Err(message) => {
+                for (index, target) in request.targets.iter().enumerate() {
+                    collector.take(index, refused_symbol_run(request, target, &message));
+                    completed += 1;
+                    on_step(Step::Done(completed));
                 }
-            });
-        }
-        drop(send);
-        let mut waiting = BTreeMap::new();
-        let mut expected = 0;
-        for (index, run) in results {
-            completed += 1;
-            on_step(Step::Done(completed));
-            waiting.insert(index, run);
-            while let Some(run) = waiting.remove(&expected) {
-                collector.take(expected, run);
-                expected += 1;
+                None
             }
-        }
-        // Of a cancelled run, what was finished after a symbol that was not.
-        for (index, run) in waiting {
-            collector.take(index, run);
-        }
-    });
+        },
+        None => None,
+    };
+    let regime_failed =
+        request.regime.is_some() && regime_schedule.is_none() && completed == total && total > 0;
+    let regime_cancelled = request.regime.is_some() && regime_schedule.is_none() && !regime_failed;
+
+    if !regime_failed && !regime_cancelled {
+        let next = AtomicUsize::new(0);
+        let (send, results) = mpsc::channel::<(usize, SymbolRun)>();
+        let regime_ref = regime_schedule.as_deref();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let (send, next) = (send.clone(), &next);
+                scope.spawn(move || {
+                    let _guard = StopOthersOnPanic(cancel);
+                    loop {
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(target) = request.targets.get(index) else {
+                            break;
+                        };
+                        // It answers with nothing when the run was cancelled.
+                        let Some(run) =
+                            run_symbol_with_regime(source, request, target, regime_ref, cancel)
+                        else {
+                            break;
+                        };
+                        if send.send((index, run)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(send);
+            let mut waiting = BTreeMap::new();
+            let mut expected = 0;
+            for (index, run) in results {
+                completed += 1;
+                on_step(Step::Done(completed));
+                waiting.insert(index, run);
+                while let Some(run) = waiting.remove(&expected) {
+                    collector.take(expected, run);
+                    expected += 1;
+                }
+            }
+            // Of a cancelled run, what was finished after a symbol that was not.
+            for (index, run) in waiting {
+                collector.take(index, run);
+            }
+        });
+    }
 
     let cancelled = completed < total;
     let trades_cut = collector.kept_trades < collector.trade_count;
@@ -950,6 +1161,7 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         && !use_built
         && counted.price_only_closed_count >= u64::from(MIN_TRADES_FOR_RATES))
     .then(|| counted.price_only_return_sum / counted.price_only_closed_count as f64);
+    let has_detailed_costs = request.rules.has_detailed_costs() && figures.closed_trades > 0;
     let complete = BacktestCompleteEventV1 {
         version: CONTRACT_VERSION,
         run_id: request.run_id.clone(),
@@ -966,6 +1178,10 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         figures,
         baselines,
         entries_under_turnover: counted.entries_under_turnover,
+        entries_blocked_by_regime: counted.entries_blocked_by_regime,
+        entries_outside_price_filter: counted.entries_outside_price_filter,
+        entries_missing_atr: counted.entries_missing_atr,
+        conflicting_long_short_signals: counted.conflicting_long_short_signals,
         entries_after_square_off: counted.entries_after_square_off,
         unclosed_day_trades: counted.unclosed_day_trades,
         unclosed_day_value: counted.unclosed_day_value,
@@ -981,6 +1197,9 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         stopped_trading_trades: counted.stopped_trading_trades,
         stopped_trading_profit: counted.stopped_trading_profit,
         total_profit_if_stopped_worthless,
+        total_gross_profit: has_detailed_costs.then_some(counted.gross_profit_sum),
+        total_charges_paid: has_detailed_costs.then_some(counted.charges_paid_sum),
+        total_slippage_cost: has_detailed_costs.then_some(counted.slippage_cost_sum),
         trade_count: collector.trade_count,
         kept_trades: collector.kept_trades,
         trades_cut,

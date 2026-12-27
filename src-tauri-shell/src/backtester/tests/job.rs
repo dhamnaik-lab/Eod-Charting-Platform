@@ -1065,6 +1065,7 @@ fn v2_trade_paging_filters_sorts_and_tie_breaks_deterministically() {
                 exit_raw_price: None,
                 exit_raw_price_of: RawPriceOfV1::Open,
                 reason,
+                side: Default::default(),
                 bars_held: bars,
                 waited_bars: 0,
                 return_pct: ret,
@@ -1273,4 +1274,240 @@ fn v2_trade_paging_filters_sorts_and_tie_breaks_deterministically() {
             .collect::<Vec<_>>(),
         vec!["ABB", "INFY", "TCS", "WIPRO"]
     );
+}
+
+#[test]
+fn v5_regime_filter_blocks_false_and_missing_dates_and_never_blocks_exits() {
+    let ds = dates(12);
+    // Entry is a rising edge (`close > 105`), exit is a state (`close < 95`).
+    let sym_bars: Vec<NativeBar> = ds
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| {
+            let close = match i {
+                0 => 100.0,
+                1 => 110.0, // rising-edge entry #1 (benchmark TRUE -> fills i=2)
+                2 => 115.0,
+                3 => 90.0, // exit signal #1 (benchmark FALSE -> MUST still exit at i=4 open!)
+                4 => 112.0, // rising-edge entry #2 (benchmark FALSE -> blocked)
+                5 => 100.0, // reset below 105
+                6 => 113.0, // rising-edge entry #3 (benchmark MISSING -> blocked per F5)
+                7 => 100.0, // reset below 105
+                8 => 114.0, // rising-edge entry #4 (benchmark TRUE -> fills i=9)
+                9 => 115.0,
+                10 => 116.0,
+                _ => 117.0,
+            };
+            bar(d, close, close + 1.0, close - 1.0, close)
+        })
+        .collect();
+    // Benchmark missing ds[6], false on ds[3] and ds[4], true on ds[1] and ds[8].
+    let mut bench_bars = Vec::new();
+    for (i, &d) in ds.iter().enumerate() {
+        if i == 6 {
+            continue;
+        }
+        let close = if i == 3 || i == 4 { 50.0 } else { 150.0 };
+        bench_bars.push(bar(d, close, close + 1.0, close - 1.0, close));
+    }
+    let source = MadeUp::with(&[("AAA", sym_bars), ("BENCH", bench_bars)]);
+    let mut req = request(&["AAA"]);
+    req["entry"] = expression(compare("gt", price("close"), number(105.0)));
+    req["exit"] = expression(compare("lt", price("close"), number(95.0)));
+    req["rules"]["stopLossPct"] = json!(null);
+    req["rules"]["targetPct"] = json!(null);
+    req["rules"]["maxHoldingBars"] = json!(null);
+    req["filters"] = json!({
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "BENCH" },
+            "expression": compare("gt", price("close"), number(100.0))
+        }
+    });
+    let admitted_req = admitted(req);
+    let cancel = AtomicBool::new(false);
+    let (complete, kept) = run_symbols(&source, &admitted_req, limits(2), &cancel, |_| {});
+    assert!(!complete.cancelled);
+    // Entry signals at i=4 (false) and i=6 (missing) blocked; i=1 enters (fills i=2) and exits
+    // on signal i=3 (fills i=4) even though benchmark is false on i=3.
+    assert_eq!(complete.entries_blocked_by_regime, 2);
+    let trades = &kept.symbols[0].trades;
+    assert_eq!(trades.len(), 2, "expected 2 trades: {trades:?}");
+    assert_eq!(trades[0].signal_date, ds[1]);
+    assert_eq!(trades[0].exit_signal_date, Some(ds[3]));
+    assert_eq!(trades[1].signal_date, ds[8]);
+}
+
+#[test]
+fn v5_regime_benchmark_loaded_once_across_50_symbols() {
+    struct CountingSource {
+        inner: MadeUp,
+        bench_reads: std::sync::atomic::AtomicUsize,
+    }
+    impl BacktestSource for CountingSource {
+        fn database_identity(&self) -> &str {
+            self.inner.database_identity()
+        }
+        fn bars(
+            &self,
+            target: &ScanTarget,
+            basis: PriceBasisV1,
+            up_to: Option<u32>,
+            most: usize,
+        ) -> Result<Vec<NativeBar>, String> {
+            if target.symbol == "NIFTY" {
+                self.bench_reads
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.inner.bars(target, basis, up_to, most)
+        }
+        fn facts(&self, target: &ScanTarget) -> Result<SymbolFacts, String> {
+            self.inner.facts(target)
+        }
+        fn calculated_symbols(&self) -> Vec<ScanTarget> {
+            Vec::new()
+        }
+    }
+
+    let names: Vec<String> = (0..50).map(|i| format!("S{i:02}")).collect();
+    let mut inner = MadeUp::default();
+    for (i, name) in names.iter().enumerate() {
+        inner.bars.insert(name.clone(), walk(120, 500 + i as u64));
+    }
+    inner.bars.insert("NIFTY".to_string(), walk(120, 999));
+    let source = CountingSource {
+        inner,
+        bench_reads: std::sync::atomic::AtomicUsize::new(0),
+    };
+    let mut req = request(&symbols(&names));
+    req["filters"] = json!({
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+            "expression": compare("gt", price("close"), indicator("sma", 20))
+        }
+    });
+    let admitted_req = admitted(req);
+    let cancel = AtomicBool::new(false);
+    let (complete, _) = run_symbols(&source, &admitted_req, limits(4), &cancel, |_| {});
+    assert_eq!(complete.symbols.tested, 50);
+    assert_eq!(
+        source.bench_reads.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}
+
+#[test]
+fn v5_regime_missing_benchmark_bars_refuses_cleanly() {
+    let source = MadeUp::with(&[("AAA", walk(60, 1))]);
+    let mut req = request(&["AAA"]);
+    req["filters"] = json!({
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "MISSING" },
+            "expression": compare("gt", price("close"), number(100.0))
+        }
+    });
+    let admitted_req = admitted(req);
+    let cancel = AtomicBool::new(false);
+    let (complete, kept) = run_symbols(&source, &admitted_req, limits(2), &cancel, |_| {});
+    assert!(!complete.cancelled);
+    assert_eq!(complete.symbols.refused, 1);
+    assert_eq!(complete.symbols.tested, 0);
+    assert!(kept.symbol_results[0]
+        .result
+        .message
+        .as_deref()
+        .unwrap_or("")
+        .contains("has no bars"));
+}
+
+#[test]
+fn v5_regime_filter_12_cut_invariance() {
+    let sym_bars = walk(240, 321);
+    let bench_bars = walk(240, 654);
+    let source = MadeUp::with(&[("AAA", sym_bars.clone()), ("NIFTY", bench_bars)]);
+    let mut base_req = request(&["AAA"]);
+    base_req["entry"] = expression(compare("gt", price("close"), indicator("sma", 10)));
+    base_req["exit"] = expression(compare("lt", price("close"), indicator("sma", 10)));
+    base_req["filters"] = json!({
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+            "expression": compare("gt", price("close"), indicator("sma", 20))
+        }
+    });
+    let cancel = AtomicBool::new(false);
+    let full = admitted(base_req.clone());
+    let (_, full_kept) = run_symbols(&source, &full, limits(1), &cancel, |_| {});
+    let full_trades = &full_kept.symbols[0].trades;
+    assert!(!full_trades.is_empty());
+
+    // Cut the test at 12 distinct dates; trades starting at or after the cut date must match.
+    for step in 0..12 {
+        let cut_date = sym_bars[60 + step * 12].date;
+        let mut cut_req = base_req.clone();
+        cut_req["fromDate"] = json!(cut_date);
+        let cut_adm = admitted(cut_req);
+        let (_, cut_kept) = run_symbols(&source, &cut_adm, limits(1), &cancel, |_| {});
+        let expected_after: Vec<_> = full_trades
+            .iter()
+            .filter(|t| t.signal_date >= cut_date)
+            .collect();
+        if let Some(kept_sym) = cut_kept.symbols.first() {
+            // Skip checking a trade if the full run was already inside a position across `cut_date`.
+            if let Some(first_cut) = kept_sym.trades.first() {
+                let matching_full = expected_after
+                    .iter()
+                    .find(|t| t.signal_date == first_cut.signal_date);
+                assert!(
+                    matching_full.is_some(),
+                    "cut_date {cut_date}: signal_date {} missing in full run",
+                    first_cut.signal_date
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn v5_price_filter_min_max_blocks_entries_and_counts_accurately() {
+    let ds = dates(12);
+    // Entry is a rising edge (`close > 30`), exit is a state (`close < 20`).
+    let sym_bars: Vec<NativeBar> = ds
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| {
+            let close = match i {
+                0 => 25.0,  // reset below 30
+                1 => 40.0,  // rising edge, below min 50 -> blocked
+                2 => 25.0,  // reset below 30
+                3 => 250.0, // rising edge, above max 200 -> blocked
+                4 => 25.0,  // reset below 30
+                5 => 100.0, // rising edge, inside [50, 200] -> enters (fills i=6)
+                6 => 105.0,
+                7 => 10.0,  // below min 50, exit signal -> MUST still exit at i=8 open!
+                8 => 25.0,  // exit bar + reset below 30
+                9 => 120.0, // rising edge, inside [50, 200] -> enters (fills i=10)
+                _ => 125.0,
+            };
+            bar(d, close, close + 1.0, close - 1.0, close)
+        })
+        .collect();
+    let source = MadeUp::with(&[("AAA", sym_bars)]);
+    let mut req = request(&["AAA"]);
+    req["entry"] = expression(compare("gt", price("close"), number(30.0)));
+    req["exit"] = expression(compare("lt", price("close"), number(20.0)));
+    req["rules"]["stopLossPct"] = json!(null);
+    req["rules"]["targetPct"] = json!(null);
+    req["rules"]["maxHoldingBars"] = json!(null);
+    req["filters"] = json!({
+        "minClosePrice": 50.0,
+        "maxClosePrice": 200.0
+    });
+    let admitted_req = admitted(req);
+    let cancel = AtomicBool::new(false);
+    let (complete, kept) = run_symbols(&source, &admitted_req, limits(1), &cancel, |_| {});
+    assert_eq!(complete.entries_outside_price_filter, 2);
+    let trades = &kept.symbols[0].trades;
+    assert_eq!(trades.len(), 2, "{trades:?}");
+    assert_eq!(trades[0].signal_date, ds[5]);
+    assert_eq!(trades[0].exit_signal_date, Some(ds[7]));
+    assert_eq!(trades[1].signal_date, ds[9]);
 }

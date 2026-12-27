@@ -2,11 +2,11 @@
 //! with the first, and nothing the window checked is trusted.
 
 use super::contract::{
-    BacktestRequestV1, BacktestUniverseV1, EntryFiltersV1, RefusalV1, SignalSourceV1, TradeRulesV1,
-    CONTRACT_VERSION,
+    BacktestRequestV1, BacktestUniverseV1, CostModelV1, EntryFiltersV1, RefusalV1, SignalSourceV1,
+    TradeRulesV1, TradeSideV1, CONTRACT_VERSION,
 };
 use super::flags::SignalSource;
-use super::simulator::SimRules;
+use super::simulator::{CostModel, SimRules, TradeSide};
 use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
@@ -57,6 +57,13 @@ pub struct AdmittedIntraday {
     pub square_off_minute: u32,
 }
 
+/// A checked market regime filter (Phase V5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdmittedRegime {
+    pub benchmark: ScanTarget,
+    pub expression: ExprV1,
+}
+
 /// A request that was accepted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdmittedRequest {
@@ -69,9 +76,14 @@ pub struct AdmittedRequest {
     pub to_date: Option<u32>,
     pub entry: SignalSource,
     pub exit: Option<SignalSource>,
+    pub short_entry: Option<SignalSource>,
+    pub short_exit: Option<SignalSource>,
     pub rules: SimRules,
     pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
+    pub regime: Option<AdmittedRegime>,
+    pub min_close_price: Option<f64>,
+    pub max_close_price: Option<f64>,
     pub intraday: Option<AdmittedIntraday>,
     /// What to know about the numbers of the run.
     pub notes: Vec<String>,
@@ -131,11 +143,59 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
         refuse_version(&mut refusals);
     }
     let (targets, universe) = admit_scope(request, &mut refusals);
-    let entry = admit_source(&request.entry, "entry", &mut refusals);
+    let side = request.rules.side;
+    let entry = admit_source_for_side(
+        &request.entry,
+        "entry",
+        side == TradeSideV1::Short && request.short_entry.is_none(),
+        &mut refusals,
+    );
     let exit = request
         .exit
         .as_ref()
         .map(|source| admit_source(source, "exit", &mut refusals));
+    let short_entry = match side {
+        TradeSideV1::Long => None,
+        TradeSideV1::Short => request
+            .short_entry
+            .as_ref()
+            .and_then(|source| admit_source_for_side(source, "shortEntry", true, &mut refusals)),
+        TradeSideV1::Both => match &request.short_entry {
+            Some(source) => admit_source_for_side(source, "shortEntry", true, &mut refusals),
+            None => {
+                refusals.add(
+                    "shortEntry",
+                    "missing-short-entry",
+                    "Enter a short entry rule when running Long & Short.",
+                );
+                None
+            }
+        },
+    };
+    let short_exit = match side {
+        TradeSideV1::Long => None,
+        TradeSideV1::Short | TradeSideV1::Both => request
+            .short_exit
+            .as_ref()
+            .and_then(|source| admit_source(source, "shortExit", &mut refusals)),
+    };
+    // Decision F6: daily NSE/BSE cash-equity shorting requires explicit user acknowledgement.
+    if side != TradeSideV1::Long && request.time_frame.is_none() {
+        let is_india_cash = universe
+            .as_ref()
+            .is_some_and(|u| u.exchange == "NSE" || u.exchange == "BSE")
+            || targets.iter().any(|t| {
+                t.exchange.eq_ignore_ascii_case("NSE") || t.exchange.eq_ignore_ascii_case("BSE")
+            });
+        if is_india_cash && request.rules.allow_daily_cash_short != Some(true) {
+            refusals.add(
+                "rules.allowDailyCashShort",
+                "daily-cash-short-not-allowed",
+                "Daily shorting of NSE/BSE cash equities is blocked by default. \
+                 Use an intraday timeframe or explicitly acknowledge theoretical/F&O proxy shorting.",
+            );
+        }
+    }
     if let Some(entry_source) = &entry {
         if is_chart_pattern_source(entry_source) && targets.len() > MAX_CHART_PATTERN_TARGETS {
             refusals.add(
@@ -151,7 +211,8 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
         }
     }
     let rules = admit_rules(&request.rules, &mut refusals);
-    let min_average_turnover = admit_filters(request.filters.as_ref(), &mut refusals);
+    let (min_average_turnover, regime, min_close_price, max_close_price) =
+        admit_filters(&request.run_id, request.filters.as_ref(), &mut refusals);
     let intraday = admit_intraday(
         request,
         entry.as_ref(),
@@ -163,11 +224,24 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     match (entry, exit) {
         (Some(entry), exit) if refusals.0.is_empty() => {
             let exit = exit.flatten();
-            let notes = [Some(&entry), exit.as_ref()]
-                .into_iter()
-                .flatten()
-                .any(|source| uses_indicator(source, IndicatorNameV1::Rsi))
-                .then(|| RSI_NOTE.to_string());
+            let mut notes: Vec<String> = [
+                Some(&entry),
+                exit.as_ref(),
+                short_entry.as_ref(),
+                short_exit.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|source| uses_indicator(source, IndicatorNameV1::Rsi))
+            .then(|| RSI_NOTE.to_string())
+            .into_iter()
+            .collect();
+            if side != TradeSideV1::Long {
+                notes.push(
+                    "Buy-and-hold and same-days baselines measure long-only ownership for comparison."
+                        .to_string(),
+                );
+            }
             Ok(AdmittedRequest {
                 run_id: request.run_id.clone(),
                 original_request: request.clone(),
@@ -178,11 +252,16 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 to_date: request.to_date,
                 entry,
                 exit,
+                short_entry,
+                short_exit,
                 rules,
                 include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
+                regime,
+                min_close_price,
+                max_close_price,
                 intraday,
-                notes: notes.into_iter().collect(),
+                notes,
             })
         }
         _ => Err(refusals.0),
@@ -404,17 +483,122 @@ fn admit_universe(
     })
 }
 
-fn admit_filters(filters: Option<&EntryFiltersV1>, refusals: &mut Refusals) -> Option<f64> {
-    let min_turnover = filters.and_then(|filters| filters.min_average_turnover)?;
-    if !(min_turnover.is_finite() && min_turnover > 0.0) {
-        refusals.add(
-            "filters.minAverageTurnover",
-            "out-of-range",
-            "The minimum average turnover must be above 0.",
-        );
-        return None;
+fn admit_filters(
+    run_id: &str,
+    filters: Option<&EntryFiltersV1>,
+    refusals: &mut Refusals,
+) -> (
+    Option<f64>,
+    Option<AdmittedRegime>,
+    Option<f64>,
+    Option<f64>,
+) {
+    let Some(filters) = filters else {
+        return (None, None, None, None);
+    };
+    let min_turnover = filters.min_average_turnover.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.minAverageTurnover",
+                "out-of-range",
+                "The minimum average turnover must be above 0.",
+            );
+            None
+        }
+    });
+    let min_close = filters.min_close_price.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.minClosePrice",
+                "out-of-range",
+                "The minimum close price must be above 0.",
+            );
+            None
+        }
+    });
+    let max_close = filters.max_close_price.and_then(|value| {
+        if value.is_finite() && value > 0.0 {
+            Some(value)
+        } else {
+            refusals.add(
+                "filters.maxClosePrice",
+                "out-of-range",
+                "The maximum close price must be above 0.",
+            );
+            None
+        }
+    });
+    if let (Some(min_p), Some(max_p)) = (min_close, max_close) {
+        if max_p < min_p {
+            refusals.add(
+                "filters.maxClosePrice",
+                "out-of-range",
+                "The maximum close price must be at least the minimum close price.",
+            );
+        }
     }
-    Some(min_turnover)
+    let regime = filters.regime.as_ref().and_then(|regime| {
+        let any_rule = json!({ "kind": "number", "value": 1 });
+        let benchmark_scan = scan_request(run_id, json!([regime.benchmark]), &any_rule);
+        let benchmark = match parse_native_numeric_history_request(&benchmark_scan) {
+            Ok(mut scan) => {
+                let (exchange, symbol) = scan.universe.targets.remove(0);
+                Some(ScanTarget { exchange, symbol })
+            }
+            Err(issues) => {
+                let target_issues: Vec<_> = issues
+                    .into_iter()
+                    .filter(|issue| issue.path.starts_with("request.universe.targets"))
+                    .collect();
+                if target_issues.is_empty() {
+                    refusals.add(
+                        "filters.regime.benchmark",
+                        "invalid-benchmark",
+                        "Choose a valid benchmark symbol for the market regime filter.",
+                    );
+                } else {
+                    for issue in target_issues {
+                        let mapped_field = if issue.path.starts_with("request.universe.targets[0]")
+                        {
+                            issue.path.replacen(
+                                "request.universe.targets[0]",
+                                "filters.regime.benchmark",
+                                1,
+                            )
+                        } else {
+                            issue.path.replacen(
+                                "request.universe.targets",
+                                "filters.regime.benchmark",
+                                1,
+                            )
+                        };
+                        refusals.add(
+                            mapped_field,
+                            &issue.code,
+                            issue
+                                .message
+                                .replace("request.universe.targets[0]", "filters.regime.benchmark"),
+                        );
+                    }
+                }
+                None
+            }
+        };
+        let expression =
+            admit_expression(&regime.expression, "filters.regime.expression", refusals);
+        match (benchmark, expression) {
+            (Some(benchmark), Some(expression)) => Some(AdmittedRegime {
+                benchmark,
+                expression,
+            }),
+            _ => None,
+        }
+    });
+    (min_turnover, regime, min_close, max_close)
 }
 
 /// The Scanner's validator checks the run's id and the symbols, so a name that is admitted
@@ -457,6 +641,15 @@ fn admit_source(
     field: &str,
     refusals: &mut Refusals,
 ) -> Option<SignalSource> {
+    admit_source_for_side(source, field, false, refusals)
+}
+
+fn admit_source_for_side(
+    source: &SignalSourceV1,
+    field: &str,
+    allow_bearish_pattern: bool,
+    refusals: &mut Refusals,
+) -> Option<SignalSource> {
     match source {
         SignalSourceV1::SignalRule { rule } => {
             let checked = serde_json::from_value::<OwnRule>(rule.clone())
@@ -479,9 +672,9 @@ fn admit_source(
                 .map(SignalSource::Expression)
         }
         SignalSourceV1::Pattern { id } => {
-            if field == "exit" {
+            if field == "exit" || field == "shortExit" {
                 refusals.add(
-                    "exit.id",
+                    format!("{field}.id"),
                     "pattern-not-supported",
                     "A pattern can be used only as an entry, not as an exit.",
                 );
@@ -496,18 +689,32 @@ fn admit_source(
                 return None;
             }
             if let Some(meta) = candlestick_meta(id) {
-                if meta.direction != ScannerDirectionV1::Bullish {
+                let allowed = if allow_bearish_pattern {
+                    meta.direction == ScannerDirectionV1::Bearish
+                } else {
+                    meta.direction == ScannerDirectionV1::Bullish
+                };
+                if !allowed {
                     let kind = match meta.direction {
                         ScannerDirectionV1::Bearish => "bearish",
                         ScannerDirectionV1::Neutral => "neutral",
                         ScannerDirectionV1::Bullish => "bullish",
                     };
+                    let want = if allow_bearish_pattern {
+                        "bearish"
+                    } else {
+                        "bullish"
+                    };
                     refusals.add(
                         format!("{field}.id"),
-                        "non-bullish-pattern",
+                        if allow_bearish_pattern {
+                            "non-bearish-pattern"
+                        } else {
+                            "non-bullish-pattern"
+                        },
                         format!(
-                            "The candlestick pattern \"{}\" is {kind}. Only bullish patterns can \
-                             be used for a buy-side entry.",
+                            "The candlestick pattern \"{}\" is {kind}. Only {want} patterns can \
+                             be used for this entry.",
                             meta.name
                         ),
                     );
@@ -600,12 +807,209 @@ fn admit_rules(rules: &TradeRulesV1, refusals: &mut Refusals) -> SimRules {
             "The amount for each trade must be above 0.",
         );
     }
+    if rules
+        .trailing_stop_pct
+        .is_some_and(|stop| !(stop.is_finite() && stop > 0.0 && stop < 100.0))
+    {
+        refusals.add(
+            "rules.trailingStopPct",
+            "out-of-range",
+            "The trailing stop must be above 0% and below 100%.",
+        );
+    }
+    if rules
+        .atr_period
+        .is_some_and(|period| period == 0 || period > 200)
+    {
+        refusals.add(
+            "rules.atrPeriod",
+            "out-of-range",
+            "The ATR period must be between 1 and 200.",
+        );
+    }
+    for (field, label, value) in [
+        (
+            "rules.atrStopMult",
+            "ATR stop multiplier",
+            rules.atr_stop_mult,
+        ),
+        (
+            "rules.atrTargetMult",
+            "ATR target multiplier",
+            rules.atr_target_mult,
+        ),
+        (
+            "rules.atrTrailingMult",
+            "ATR trailing multiplier",
+            rules.atr_trailing_mult,
+        ),
+    ] {
+        if value.is_some_and(|mult| !above_zero(mult)) {
+            refusals.add(
+                field,
+                "out-of-range",
+                format!("The {label} must be above 0."),
+            );
+        }
+    }
+    if rules
+        .breakeven_trigger_pct
+        .is_some_and(|trigger| !above_zero(trigger))
+    {
+        refusals.add(
+            "rules.breakevenTriggerPct",
+            "out-of-range",
+            "The breakeven trigger must be above 0%.",
+        );
+    }
+    if let Some(offset) = rules.breakeven_offset_pct {
+        if !(offset.is_finite() && offset > -100.0 && offset < 100.0) {
+            refusals.add(
+                "rules.breakevenOffsetPct",
+                "out-of-range",
+                "The breakeven offset must be between -100% and 100%.",
+            );
+        } else if let Some(trigger) = rules.breakeven_trigger_pct.filter(|t| above_zero(*t)) {
+            if offset >= trigger {
+                refusals.add(
+                    "rules.breakevenOffsetPct",
+                    "out-of-range",
+                    "The breakeven offset must be below the breakeven trigger.",
+                );
+            }
+        }
+    }
+    let has_atr_mult = rules.atr_stop_mult.is_some()
+        || rules.atr_target_mult.is_some()
+        || rules.atr_trailing_mult.is_some();
+    let atr_period = if has_atr_mult {
+        Some(rules.atr_period.unwrap_or(14))
+    } else {
+        rules.atr_period
+    };
+    let non_negative = |value: f64| value.is_finite() && value >= 0.0;
+    let valid_pct = |value: f64| value.is_finite() && value >= 0.0 && value < 100.0;
+    let valid_slip = |value: f64| value.is_finite() && value >= 0.0 && value < 50.0;
+    if rules
+        .slippage_pct_per_side
+        .is_some_and(|slip| !valid_slip(slip))
+    {
+        refusals.add(
+            "rules.slippagePctPerSide",
+            "out-of-range",
+            "Slippage must be 0% or more, and below 50%.",
+        );
+    }
+    let cost_model = rules.cost_model.map(|model| match model {
+        CostModelV1::Flat { cost_pct_per_side } => {
+            if !valid_pct(cost_pct_per_side) {
+                refusals.add(
+                    "rules.costModel.costPctPerSide",
+                    "out-of-range",
+                    "The cost must be 0% or more, and below 100%.",
+                );
+            }
+            CostModel::Flat { cost_pct_per_side }
+        }
+        CostModelV1::Itemized {
+            brokerage_pct,
+            brokerage_flat_per_order,
+            brokerage_cap_per_order,
+            stt_buy_pct,
+            stt_sell_pct,
+            exchange_txn_pct,
+            sebi_pct,
+            stamp_buy_pct,
+            gst_pct,
+            dp_charge_per_sell,
+            slippage_pct_per_side,
+        } => {
+            for (field, label, val) in [
+                ("rules.costModel.brokeragePct", "Brokerage %", brokerage_pct),
+                ("rules.costModel.sttBuyPct", "Buy STT %", stt_buy_pct),
+                ("rules.costModel.sttSellPct", "Sell STT %", stt_sell_pct),
+                (
+                    "rules.costModel.exchangeTxnPct",
+                    "Exchange txn %",
+                    exchange_txn_pct,
+                ),
+                ("rules.costModel.sebiPct", "SEBI %", sebi_pct),
+                ("rules.costModel.stampBuyPct", "Stamp duty %", stamp_buy_pct),
+                ("rules.costModel.gstPct", "GST %", gst_pct),
+            ] {
+                if !valid_pct(val) {
+                    refusals.add(
+                        field,
+                        "out-of-range",
+                        format!("{label} must be 0% or more, and below 100%."),
+                    );
+                }
+            }
+            for (field, label, val) in [
+                (
+                    "rules.costModel.brokerageFlatPerOrder",
+                    "Flat brokerage per order",
+                    brokerage_flat_per_order,
+                ),
+                (
+                    "rules.costModel.dpChargePerSell",
+                    "DP charge per sell",
+                    dp_charge_per_sell,
+                ),
+            ] {
+                if !non_negative(val) {
+                    refusals.add(field, "out-of-range", format!("{label} must be 0 or more."));
+                }
+            }
+            if brokerage_cap_per_order.is_some_and(|cap| !non_negative(cap)) {
+                refusals.add(
+                    "rules.costModel.brokerageCapPerOrder",
+                    "out-of-range",
+                    "Brokerage cap per order must be 0 or more.",
+                );
+            }
+            if !valid_slip(slippage_pct_per_side) {
+                refusals.add(
+                    "rules.costModel.slippagePctPerSide",
+                    "out-of-range",
+                    "Slippage must be 0% or more, and below 50%.",
+                );
+            }
+            CostModel::Itemized {
+                brokerage_pct,
+                brokerage_flat_per_order,
+                brokerage_cap_per_order,
+                stt_buy_pct,
+                stt_sell_pct,
+                exchange_txn_pct,
+                sebi_pct,
+                stamp_buy_pct,
+                gst_pct,
+                dp_charge_per_sell,
+                slippage_pct_per_side,
+            }
+        }
+    });
     SimRules {
         stop_loss_pct: rules.stop_loss_pct,
         target_pct: rules.target_pct,
         max_holding_bars: rules.max_holding_bars,
         cost_pct_per_side: rules.cost_pct_per_side,
         trade_amount: rules.trade_amount,
+        trailing_stop_pct: rules.trailing_stop_pct,
+        atr_period,
+        atr_stop_mult: rules.atr_stop_mult,
+        atr_target_mult: rules.atr_target_mult,
+        atr_trailing_mult: rules.atr_trailing_mult,
+        breakeven_trigger_pct: rules.breakeven_trigger_pct,
+        breakeven_offset_pct: rules.breakeven_offset_pct,
+        cost_model,
+        slippage_pct_per_side: rules.slippage_pct_per_side,
+        side: match rules.side {
+            TradeSideV1::Long => TradeSide::Long,
+            TradeSideV1::Short => TradeSide::Short,
+            TradeSideV1::Both => TradeSide::Both,
+        },
     }
 }
 
@@ -655,9 +1059,9 @@ fn names_indicator(expression: &ExprV1, wanted: IndicatorNameV1) -> bool {
         | ExprV1::Shift { input, .. } => names_indicator(input, wanted),
         ExprV1::Extrema { args, .. } => args.iter().any(|arg| names_indicator(arg, wanted)),
         ExprV1::ChartIndicator { indicator } => match indicator {
-            ChartIndicatorV1::Macd { input, .. } | ChartIndicatorV1::Bollinger { input, .. } => {
-                names_indicator(input, wanted)
-            }
+            ChartIndicatorV1::Macd { input, .. }
+            | ChartIndicatorV1::Bollinger { input, .. }
+            | ChartIndicatorV1::Roc { input, .. } => names_indicator(input, wanted),
             _ => false,
         },
         ExprV1::Number { .. } | ExprV1::Field { .. } | ExprV1::Pattern { .. } => false,

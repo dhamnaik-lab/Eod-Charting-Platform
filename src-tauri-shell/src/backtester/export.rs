@@ -125,6 +125,14 @@ fn exit_reason_label(reason: ExitReasonV1) -> &'static str {
         ExitReasonV1::StopGap => "stop-gap",
         ExitReasonV1::Target => "target",
         ExitReasonV1::TargetGap => "target-gap",
+        ExitReasonV1::TrailingStop => "trailing-stop",
+        ExitReasonV1::TrailingStopGap => "trailing-stop-gap",
+        ExitReasonV1::BreakevenStop => "breakeven-stop",
+        ExitReasonV1::BreakevenStopGap => "breakeven-stop-gap",
+        ExitReasonV1::AtrStop => "atr-stop",
+        ExitReasonV1::AtrStopGap => "atr-stop-gap",
+        ExitReasonV1::AtrTarget => "atr-target",
+        ExitReasonV1::AtrTargetGap => "atr-target-gap",
         ExitReasonV1::OpenAtEnd => "open-at-end",
         ExitReasonV1::StoppedTrading => "stopped-trading",
         ExitReasonV1::DayEnd => "day-end",
@@ -596,6 +604,15 @@ fn build_tearsheet_html(
         format!("{} / {}", fig.wins, fig.losses),
     );
     card(&mut html, "Total profit", format_money(fig.total_profit));
+    if let Some(gross) = complete.total_gross_profit {
+        card(&mut html, "Gross profit", format_money(gross));
+    }
+    if let Some(charges) = complete.total_charges_paid {
+        card(&mut html, "Charges & brokerage", format_money(charges));
+    }
+    if let Some(slip) = complete.total_slippage_cost {
+        card(&mut html, "Slippage drag", format_money(slip));
+    }
     card(
         &mut html,
         "Avg bars held",
@@ -879,6 +896,8 @@ mod tests {
                 expression: json!({}),
             },
             exit: None,
+            short_entry: None,
+            short_exit: None,
             rules: TradeRulesV1 {
                 stop_loss_pct: None,
                 target_pct: None,
@@ -886,6 +905,17 @@ mod tests {
                 cost_pct_per_side: 0.1,
                 trade_amount: 100_000.0,
                 include_dividends: None,
+                trailing_stop_pct: None,
+                atr_period: None,
+                atr_stop_mult: None,
+                atr_target_mult: None,
+                atr_trailing_mult: None,
+                breakeven_trigger_pct: None,
+                breakeven_offset_pct: None,
+                cost_model: None,
+                slippage_pct_per_side: None,
+                side: Default::default(),
+                allow_daily_cash_short: None,
             },
             filters: None,
             time_frame: None,
@@ -902,6 +932,7 @@ mod tests {
             exit_raw_price: Some(98.5),
             exit_raw_price_of: RawPriceOfV1::Open,
             reason: ExitReasonV1::Stop,
+            side: Default::default(),
             bars_held: 2,
             waited_bars: 0,
             return_pct: Some(-1.5),
@@ -952,6 +983,10 @@ mod tests {
             },
             baselines: None,
             entries_under_turnover: 0,
+            entries_blocked_by_regime: 0,
+            entries_outside_price_filter: 0,
+            entries_missing_atr: 0,
+            conflicting_long_short_signals: 0,
             entries_after_square_off: 0,
             unclosed_day_trades: 0,
             unclosed_day_value: 0.0,
@@ -967,6 +1002,9 @@ mod tests {
             stopped_trading_trades: 0,
             stopped_trading_profit: 0.0,
             total_profit_if_stopped_worthless: None,
+            total_gross_profit: None,
+            total_charges_paid: None,
+            total_slippage_cost: None,
             trade_count: 1,
             kept_trades: 1,
             trades_cut: false,

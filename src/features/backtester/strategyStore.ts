@@ -3,8 +3,8 @@
 
 import { getPluginScopedConfiguration, readAppSettings, setPluginScopedConfiguration, updateAppSettings } from '@/features/app/appSettingsService';
 import { SIGNAL_SOURCE_NAMES } from '@/features/signals/signalIndicators';
-import type { IntradayOwnRule, IntradayOwnRuleSide } from '@/platform';
-import type { BacktestStrategy, StrategySource } from './strategyRequest';
+import type { BacktestCostModel, BacktestTradeSide, IntradayOwnRule, IntradayOwnRuleSide } from '@/platform';
+import type { BacktestCostPreset, BacktestStrategy, StrategySource } from './strategyRequest';
 
 export const BACKTESTER_PLUGIN_ID = 'eod.backtester';
 const STRATEGIES_VERSION = 1;
@@ -56,6 +56,23 @@ async function changeList(change: (list: unknown[]) => unknown[]): Promise<Backt
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const isCostPreset = (value: unknown): value is BacktestCostPreset =>
+  value === 'flat' || value === 'nseDelivery' || value === 'nseIntraday' || value === 'custom';
+const isTradeSide = (value: unknown): value is BacktestTradeSide =>
+  value === 'long' || value === 'short' || value === 'both';
+function isCostModel(value: unknown): value is BacktestCostModel {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'flat') return typeof value.costPctPerSide === 'number' && Number.isFinite(value.costPctPerSide);
+  if (value.kind !== 'itemized') return false;
+  const nums = [
+    value.brokeragePct, value.brokerageFlatPerOrder, value.sttBuyPct, value.sttSellPct,
+    value.exchangeTxnPct, value.sebiPct, value.stampBuyPct, value.gstPct,
+    value.dpChargePerSell, value.slippagePctPerSide,
+  ];
+  const capOk = value.brokerageCapPerOrder === undefined
+    || (typeof value.brokerageCapPerOrder === 'number' && Number.isFinite(value.brokerageCapPerOrder));
+  return capOk && nums.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
 const idOf = (item: unknown): unknown => (isRecord(item) ? item.id : undefined);
 
 /** Drops what is not a complete strategy instead of guessing what it meant. */
@@ -69,15 +86,59 @@ export function normalizeStrategies(value: unknown): BacktestStrategy[] {
     const entry = sourceOf(item.entry, false);
     const exit = item.exit === null ? null : sourceOf(item.exit, true);
     if (!entry || exit === undefined) return [];
+    const shortEntry = item.shortEntry === undefined || item.shortEntry === null
+      ? null
+      : sourceOf(item.shortEntry, false);
+    const shortExit = item.shortExit === undefined || item.shortExit === null
+      ? null
+      : sourceOf(item.shortExit, true);
+    if (shortEntry === undefined || shortExit === undefined) return [];
+    if (item.side !== undefined && !isTradeSide(item.side)) return [];
+    if (item.allowDailyCashShort !== undefined && typeof item.allowDailyCashShort !== 'boolean') return [];
     const numbers = [item.stopLossPct, item.targetPct, item.maxHoldingBars, item.costPctPerSide, item.tradeAmount];
     if (!numbers.every((number) => number === null || (typeof number === 'number' && Number.isFinite(number)))) return [];
     if (item.includeDividends !== undefined && typeof item.includeDividends !== 'boolean') return [];
     const [stopLossPct, targetPct, maxHoldingBars, costPctPerSide, tradeAmount] = numbers as Array<number | null>;
+    const optionalNumbers = [
+      item.trailingStopPct,
+      item.atrPeriod,
+      item.atrStopMult,
+      item.atrTargetMult,
+      item.atrTrailingMult,
+      item.breakevenTriggerPct,
+      item.breakevenOffsetPct,
+    ];
+    if (!optionalNumbers.every((value) => value === undefined || value === null || (typeof value === 'number' && Number.isFinite(value)))) return [];
+    const [
+      trailingStopPct,
+      atrPeriod,
+      atrStopMult,
+      atrTargetMult,
+      atrTrailingMult,
+      breakevenTriggerPct,
+      breakevenOffsetPct,
+    ] = optionalNumbers as Array<number | null | undefined>;
     ids.add(id);
     return [{
       id, name, entry, exit,
       stopLossPct: stopLossPct!, targetPct: targetPct!, maxHoldingBars: maxHoldingBars!, costPctPerSide: costPctPerSide!, tradeAmount: tradeAmount!,
       includeDividends: item.includeDividends === true,
+      trailingStopPct: trailingStopPct ?? null,
+      atrPeriod: atrPeriod ?? null,
+      atrStopMult: atrStopMult ?? null,
+      atrTargetMult: atrTargetMult ?? null,
+      atrTrailingMult: atrTrailingMult ?? null,
+      breakevenTriggerPct: breakevenTriggerPct ?? null,
+      breakevenOffsetPct: breakevenOffsetPct ?? null,
+      costPreset: isCostPreset(item.costPreset) ? item.costPreset : 'flat',
+      costModel: isCostModel(item.costModel) ? item.costModel : null,
+      slippagePctPerSide: item.slippagePctPerSide === undefined || item.slippagePctPerSide === null
+        ? null
+        : (typeof item.slippagePctPerSide === 'number' && Number.isFinite(item.slippagePctPerSide) ? item.slippagePctPerSide : null),
+      side: isTradeSide(item.side) ? item.side : 'long',
+      shortEntry,
+      shortExit,
+      allowDailyCashShort: item.allowDailyCashShort === true,
     }];
   });
 }

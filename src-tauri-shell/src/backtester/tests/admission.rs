@@ -413,3 +413,268 @@ fn a_formula_with_rsi_carries_a_note() {
     assert!(admitted(rules).notes.is_empty());
     assert_eq!(admitted(formulas).notes, [RSI_NOTE]);
 }
+
+#[test]
+fn v3_dynamic_stop_rules_validate_all_fields_and_default_atr_period() {
+    let bad = refusals(with(|request| {
+        request["rules"]["trailingStopPct"] = json!(100.0);
+        request["rules"]["atrPeriod"] = json!(0);
+        request["rules"]["atrStopMult"] = json!(-1.0);
+        request["rules"]["atrTargetMult"] = json!(0.0);
+        request["rules"]["atrTrailingMult"] = json!(-0.5);
+        request["rules"]["breakevenTriggerPct"] = json!(0.0);
+        request["rules"]["breakevenOffsetPct"] = json!(100.0);
+    }));
+    let fields: Vec<&str> = bad.iter().map(|r| r.field.as_str()).collect();
+    assert_eq!(
+        fields,
+        [
+            "rules.trailingStopPct",
+            "rules.atrPeriod",
+            "rules.atrStopMult",
+            "rules.atrTargetMult",
+            "rules.atrTrailingMult",
+            "rules.breakevenTriggerPct",
+            "rules.breakevenOffsetPct",
+        ]
+    );
+
+    assert_reason(
+        with(|request| {
+            request["rules"]["breakevenTriggerPct"] = json!(2.0);
+            request["rules"]["breakevenOffsetPct"] = json!(2.0);
+        }),
+        "rules.breakevenOffsetPct",
+        "out-of-range",
+    );
+
+    let ok = admitted(with(|request| {
+        request["rules"]["atrStopMult"] = json!(2.0);
+    }));
+    assert_eq!(ok.rules.atr_period, Some(14));
+}
+
+#[test]
+fn v4_cost_model_serde_camel_case_and_validation() {
+    use crate::backtester::contract::CostModelV1;
+
+    let camel = r#"{
+        "kind": "itemized",
+        "brokeragePct": 0.03,
+        "brokerageFlatPerOrder": 0.0,
+        "brokerageCapPerOrder": 20.0,
+        "sttBuyPct": 0.0,
+        "sttSellPct": 0.025,
+        "exchangeTxnPct": 0.00297,
+        "sebiPct": 0.0001,
+        "stampBuyPct": 0.003,
+        "gstPct": 18.0,
+        "dpChargePerSell": 0.0,
+        "slippagePctPerSide": 0.05
+    }"#;
+    assert!(serde_json::from_str::<CostModelV1>(camel).is_ok());
+
+    let snake = r#"{
+        "kind": "itemized",
+        "brokerage_pct": 0.03,
+        "brokerage_flat_per_order": 0.0,
+        "stt_buy_pct": 0.0,
+        "stt_sell_pct": 0.025,
+        "exchange_txn_pct": 0.00297,
+        "sebi_pct": 0.0001,
+        "stamp_buy_pct": 0.003,
+        "gst_pct": 18.0,
+        "dp_charge_per_sell": 0.0,
+        "slippage_pct_per_side": 0.05
+    }"#;
+    assert!(serde_json::from_str::<CostModelV1>(snake).is_err());
+
+    let bad = refusals(with(|request| {
+        request["rules"]["slippagePctPerSide"] = json!(50.0);
+        request["rules"]["costModel"] = json!({
+            "kind": "itemized",
+            "brokeragePct": -0.1,
+            "brokerageFlatPerOrder": -1.0,
+            "brokerageCapPerOrder": -5.0,
+            "sttBuyPct": 100.0,
+            "sttSellPct": 0.0,
+            "exchangeTxnPct": 0.0,
+            "sebiPct": 0.0,
+            "stampBuyPct": 0.0,
+            "gstPct": 18.0,
+            "dpChargePerSell": -2.0,
+            "slippagePctPerSide": 60.0
+        });
+    }));
+    let fields: Vec<&str> = bad.iter().map(|r| r.field.as_str()).collect();
+    for expected in [
+        "rules.slippagePctPerSide",
+        "rules.costModel.brokeragePct",
+        "rules.costModel.brokerageFlatPerOrder",
+        "rules.costModel.brokerageCapPerOrder",
+        "rules.costModel.sttBuyPct",
+        "rules.costModel.dpChargePerSell",
+        "rules.costModel.slippagePctPerSide",
+    ] {
+        assert!(
+            fields.contains(&expected),
+            "missing {expected} in {fields:?}"
+        );
+    }
+}
+
+#[test]
+fn v5_admission_refuses_invalid_price_bounds_and_regime_expression() {
+    use crate::backtester::contract::EntryFiltersV1;
+
+    let camel = r#"{
+        "minAverageTurnover": 1000000,
+        "minClosePrice": 50.0,
+        "maxClosePrice": 5000.0,
+        "regime": {
+            "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+            "expression": {
+                "kind": "binary",
+                "op": "gt",
+                "left": { "kind": "field", "field": "close", "lookback": 0 },
+                "right": { "kind": "number", "value": 100.0 }
+            }
+        }
+    }"#;
+    let parsed: EntryFiltersV1 = serde_json::from_str(camel).expect("camelCase filters");
+    assert_eq!(parsed.min_close_price, Some(50.0));
+    assert_eq!(parsed.max_close_price, Some(5000.0));
+    assert!(parsed.regime.is_some());
+
+    let snake = r#"{ "min_close_price": 50.0 }"#;
+    assert!(serde_json::from_str::<EntryFiltersV1>(snake).is_err());
+
+    let ok = admitted(with(|request| {
+        request["filters"] = json!({
+            "minClosePrice": 10.0,
+            "maxClosePrice": 500.0,
+            "regime": {
+                "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+                "expression": compare("gt", price("close"), indicator("sma", 20))
+            }
+        });
+    }));
+    assert_eq!(ok.min_close_price, Some(10.0));
+    assert_eq!(ok.max_close_price, Some(500.0));
+    assert_eq!(ok.regime.as_ref().unwrap().benchmark.symbol, "NIFTY");
+
+    let bad_bounds = refusals(with(|request| {
+        request["filters"] = json!({
+            "minClosePrice": 100.0,
+            "maxClosePrice": 50.0,
+            "regime": {
+                "benchmark": { "exchange": "", "symbol": "NIFTY" },
+                "expression": price("close")
+            }
+        });
+    }));
+    let fields: Vec<&str> = bad_bounds.iter().map(|r| r.field.as_str()).collect();
+    assert!(fields.contains(&"filters.maxClosePrice"), "{fields:?}");
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.starts_with("filters.regime.benchmark")),
+        "{fields:?}"
+    );
+    assert!(fields.contains(&"filters.regime.expression"), "{fields:?}");
+
+    assert_reason(
+        with(|request| request["filters"] = json!({ "minClosePrice": 0.0 })),
+        "filters.minClosePrice",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| request["filters"] = json!({ "maxClosePrice": -10.0 })),
+        "filters.maxClosePrice",
+        "out-of-range",
+    );
+    assert_reason(
+        with(|request| {
+            request["filters"] = json!({
+                "regime": {
+                    "benchmark": { "exchange": "NSE", "symbol": "NIFTY" },
+                    "expression": json!({ "kind": "pattern", "id": "chart_double_bottom" })
+                }
+            });
+        }),
+        "filters.regime.expression",
+        "pattern-not-supported",
+    );
+}
+
+#[test]
+fn v6_short_side_admission_and_scanner_refusal() {
+    use crate::native_scanner::ast::parse_native_scan_request_v1;
+
+    // Decision F6: daily NSE/BSE short refused without allowDailyCashShort: true.
+    assert_reason(
+        with(|request| request["rules"]["side"] = json!("short")),
+        "rules.allowDailyCashShort",
+        "daily-cash-short-not-allowed",
+    );
+
+    // Admitted when explicitly acknowledged.
+    let daily_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("short");
+        request["rules"]["allowDailyCashShort"] = json!(true);
+    }));
+    assert_eq!(
+        daily_short.rules.side,
+        crate::backtester::simulator::TradeSide::Short
+    );
+    assert!(daily_short
+        .notes
+        .iter()
+        .any(|n| n.contains("long-only ownership")));
+
+    // Intraday short admitted without daily cash short flag.
+    let intraday_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("short");
+        request["timeFrame"] = json!("5m");
+        request["squareOffMinute"] = json!(915);
+    }));
+    assert_eq!(
+        intraday_short.rules.side,
+        crate::backtester::simulator::TradeSide::Short
+    );
+
+    // Both mode requires shortEntry.
+    assert_reason(
+        with(|request| {
+            request["rules"]["side"] = json!("both");
+            request["rules"]["allowDailyCashShort"] = json!(true);
+        }),
+        "shortEntry",
+        "missing-short-entry",
+    );
+
+    // Bearish candlestick pattern admitted as shortEntry.
+    let bearish_short = admitted(with(|request| {
+        request["rules"]["side"] = json!("both");
+        request["rules"]["allowDailyCashShort"] = json!(true);
+        request["shortEntry"] = json!({ "kind": "pattern", "id": "candle_shooting_star_bearish" });
+    }));
+    assert!(bearish_short.short_entry.is_some());
+
+    // Scanner MUST reject all 4 new V6 indicators.
+    for expr in [
+        json!({ "kind": "chartIndicator", "name": "vwap" }),
+        json!({ "kind": "chartIndicator", "name": "donchianupper", "period": 20 }),
+        json!({ "kind": "chartIndicator", "name": "roc", "period": 12, "input": price("close") }),
+        json!({ "kind": "chartIndicator", "name": "obv" }),
+    ] {
+        let env = json!({
+            "schemaVersion": 1,
+            "requestedRunId": "scanner-v6-reject",
+            "universe": { "source": "explicitTargets", "targets": [{ "exchange": "NSE", "symbol": "INFY" }] },
+            "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+            "rules": [{ "id": "r1", "expression": compare("gt", expr, number(0.0)) }],
+        });
+        assert!(parse_native_scan_request_v1(&env).is_err());
+    }
+}

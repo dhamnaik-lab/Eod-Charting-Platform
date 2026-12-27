@@ -430,6 +430,7 @@ mod tests {
             exit_raw_price: None,
             exit_raw_price_of: RawPriceOfV1::Open,
             reason: ExitReasonV1::Signal,
+            side: Default::default(),
             bars_held: 2,
             waited_bars: 0,
             return_pct: Some(ret),

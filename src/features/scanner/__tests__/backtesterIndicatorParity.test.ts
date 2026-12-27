@@ -218,6 +218,52 @@ function buildCases(ohlc: OHLCBar[]): ParityCase[] {
     );
   }
 
+  // Phase V6: VWAP, Donchian Channels, ROC, OBV.
+  const vwapBundle = buildRenderableIndicators(ohlc, [
+    ind({ id: 'vwap-1', kind: 'VWAP', color: '#fff', placement: 'overlay' }),
+  ]);
+  cases.push({
+    name: 'vwap',
+    formula: 'vwap()',
+    expression: compileExt('vwap()'),
+    values: cleanValues(vwapBundle.overlays[0]!.lines[0]!.values),
+  });
+
+  for (const period of [20, 10]) {
+    const donBundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `don-${period}`, kind: 'DONCHIAN', period, color: '#fff', placement: 'overlay' }),
+    ]);
+    const don = donBundle.overlays[0]!;
+    const mid = don.lines.find((l) => l.key === 'mid')!.values;
+    cases.push(
+      { name: `donchianupper_${period}`, formula: `donchianupper(${period})`, expression: compileExt(`donchianupper(${period})`), values: cleanValues(don.band!.upper) },
+      { name: `donchianmid_${period}`, formula: `donchianmid(${period})`, expression: compileExt(`donchianmid(${period})`), values: cleanValues(mid) },
+      { name: `donchianlower_${period}`, formula: `donchianlower(${period})`, expression: compileExt(`donchianlower(${period})`), values: cleanValues(don.band!.lower) },
+    );
+  }
+
+  for (const period of [12, 5]) {
+    const rocBundle = buildRenderableIndicators(ohlc, [
+      ind({ id: `roc-${period}`, kind: 'ROC', period, source: 'close', color: '#fff', placement: 'pane' }),
+    ]);
+    cases.push({
+      name: `roc_${period}`,
+      formula: `roc(close, ${period})`,
+      expression: compileExt(`roc(close, ${period})`),
+      values: cleanValues(rocBundle.panes[0]!.lines[0]!.values),
+    });
+  }
+
+  const obvBundle = buildRenderableIndicators(ohlc, [
+    ind({ id: 'obv-1', kind: 'OBV', color: '#fff', placement: 'pane' }),
+  ]);
+  cases.push({
+    name: 'obv',
+    formula: 'obv()',
+    expression: compileExt('obv()'),
+    values: cleanValues(obvBundle.panes[0]!.lines[0]!.values),
+  });
+
   return cases;
 }
 
@@ -268,6 +314,12 @@ describe('backtester B7 indicator and formula parity fixture', () => {
       'supertrenddir(10, 3) == 1',
       'stochk(14, 3, 3) < 20',
       'stochd(14, 3, 3) < 20',
+      'vwap() < close',
+      'donchianupper(20) > close',
+      'donchianmid(20) > close',
+      'donchianlower(20) < close',
+      'roc(close, 12) > 0',
+      'obv() > 0',
     ]) {
       const res = compileNativeScannerExpression(expr);
       expect(res.ok, `Scanner must refuse: ${expr}`).toBe(false);

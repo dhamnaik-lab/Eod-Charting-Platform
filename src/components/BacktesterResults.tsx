@@ -178,6 +178,30 @@ export const BacktesterResults = memo(function BacktesterResults({
       {complete.entriesUnderTurnover > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped by the 20-bar turnover filter (about): ${countText(complete.entriesUnderTurnover)}.`}</div>
       ) : null}
+      {(complete.entriesBlockedByRegime ?? 0) > 0 ? (
+        <div
+          style={
+            complete.figures.closedTrades === 0
+              || (complete.entriesBlockedByRegime ?? 0) > complete.figures.closedTrades
+              ? warningStyle
+              : noteStyle
+          }
+          data-testid="backtest-regime-note"
+        >
+          {`Entry signals blocked by market regime filter (including missing benchmark dates): ${countText(complete.entriesBlockedByRegime ?? 0)}.`}
+        </div>
+      ) : null}
+      {(complete.entriesOutsidePriceFilter ?? 0) > 0 ? (
+        <div style={noteStyle}>{`Entry signals skipped outside close price filter: ${countText(complete.entriesOutsidePriceFilter ?? 0)}.`}</div>
+      ) : null}
+      {(complete.conflictingLongShortSignals ?? 0) > 0 ? (
+        <div style={warningStyle} data-testid="backtest-conflict-note">
+          {`Simultaneous long and short entry signals skipped: ${countText(complete.conflictingLongShortSignals ?? 0)}.`}
+        </div>
+      ) : null}
+      {(complete.entriesMissingAtr ?? 0) > 0 ? (
+        <div style={noteStyle}>{`Entry signals skipped because ATR was not yet known: ${countText(complete.entriesMissingAtr ?? 0)}.`}</div>
+      ) : null}
       {complete.entriesAfterSquareOff > 0 ? (
         <div style={noteStyle}>{`Entry signals skipped at or after square-off time: ${countText(complete.entriesAfterSquareOff)}.`}</div>
       ) : null}
@@ -223,6 +247,9 @@ export const BacktesterResults = memo(function BacktesterResults({
         buyAndHold={singleTarget && run.symbols.length === 1 ? run.symbols[0]!.buyAndHold : null}
         baselines={complete.cancelled ? null : complete.baselines}
         priceOnlyAverageReturnPct={complete.priceOnlyAverageReturnPct}
+        totalGrossProfit={complete.totalGrossProfit}
+        totalChargesPaid={complete.totalChargesPaid}
+        totalSlippageCost={complete.totalSlippageCost}
       />
 
       <BacktesterCharts
@@ -407,11 +434,15 @@ export const BacktesterResults = memo(function BacktesterResults({
 
 function Figures({
   figures, buyAndHold, baselines, priceOnlyAverageReturnPct,
+  totalGrossProfit, totalChargesPaid, totalSlippageCost,
 }: {
   figures: BacktestFigures;
   buyAndHold: BacktestBuyAndHold | null;
   baselines: BacktestBaselines | null;
   priceOnlyAverageReturnPct?: number;
+  totalGrossProfit?: number;
+  totalChargesPaid?: number;
+  totalSlippageCost?: number;
 }) {
   const { rates } = figures;
   const counts: Array<[string, string]> = [
@@ -459,6 +490,13 @@ function Figures({
           </>
         ) : <Figure name="Win rate and averages" text={figures.note ?? 'too few to judge'} />}
       </dl>
+      {totalChargesPaid !== undefined || totalSlippageCost !== undefined ? (
+        <div style={baselinesBoxStyle} data-testid="backtest-cost-breakdown">
+          <div style={noteStyle}>
+            {`Gross P&L: ${moneyText(totalGrossProfit ?? null)} | Charges & brokerage: ${moneyText(totalChargesPaid ?? null)} | Slippage drag: ${moneyText(totalSlippageCost ?? null)} | Net P&L: ${moneyText(figures.totalProfit)}`}
+          </div>
+        </div>
+      ) : null}
       {buyAndHold ? (
         <div style={noteStyle} data-testid="backtest-buy-and-hold">
           {`Buy and hold, after the same costs: ${percentText(buyAndHold.returnPct)}, ${moneyText(buyAndHold.profit)}. `
@@ -528,9 +566,11 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
   }
   const offsetOf = (exchange: string, symbol: string): number =>
     symbolOffsets.get(`${exchange}:${symbol}`) ?? intradaySettingsForExchange(exchange).marketUtcOffsetMinutes;
+  const showSide = (run.request.rules?.side ?? 'long') !== 'long'
+    || run.trades.some((trade) => trade.side === 'short');
   const headers = isIntraday
-    ? ['Symbol', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note']
-    : ['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note'];
+    ? ['Symbol', ...(showSide ? ['Side'] : []), 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note']
+    : ['Symbol', ...(showSide ? ['Side'] : []), 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note'];
   return (
     <div style={{ ...tableWrapStyle, maxHeight: 420 }}>
       <table style={tableStyle} aria-label="Trades of this run">
@@ -573,6 +613,7 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
                 } : undefined}
               >
                 <td style={tdStyle}>{`${trade.exchange}:${trade.symbol}`}</td>
+                {showSide ? <td style={tdStyle}>{trade.side === 'short' ? 'Short' : 'Long'}</td> : null}
                 <td style={tdStyle}>{entryWhen}</td>
                 <td style={numberCellStyle}>{priceText(trade.entryPrice)}</td>
                 {!isIntraday ? <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td> : null}

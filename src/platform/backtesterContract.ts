@@ -37,9 +37,21 @@ export interface BacktestUniverse {
   includeInactive?: boolean;
 }
 
+export interface BacktestRegimeFilter {
+  benchmark: BacktestTarget;
+  /** Boolean condition as `compileNativeScannerExpression` writes it. */
+  expression: unknown;
+}
+
 export interface BacktestEntryFilters {
   /** Rupees. The average of close x volume over the 20 bars ending on the signal bar. */
   minAverageTurnover?: number;
+  /** Market regime gate evaluated once on a benchmark symbol (F5: missing date blocks entry). */
+  regime?: BacktestRegimeFilter;
+  /** Optional minimum signal-bar close price in rupees (entry only). */
+  minClosePrice?: number;
+  /** Optional maximum signal-bar close price in rupees (entry only). */
+  maxClosePrice?: number;
 }
 
 export type BacktestSignalSource =
@@ -48,6 +60,26 @@ export type BacktestSignalSource =
   | { kind: 'expression'; expression: unknown }
   /** A native chart or candlestick pattern id (entry only). */
   | { kind: 'pattern'; id: string };
+
+export type BacktestCostModel =
+  | { kind: 'flat'; costPctPerSide: number }
+  | {
+    kind: 'itemized';
+    brokeragePct: number;
+    brokerageFlatPerOrder: number;
+    brokerageCapPerOrder?: number;
+    sttBuyPct: number;
+    sttSellPct: number;
+    exchangeTxnPct: number;
+    sebiPct: number;
+    stampBuyPct: number;
+    gstPct: number;
+    dpChargePerSell: number;
+    slippagePctPerSide: number;
+  };
+
+export type BacktestTradeSide = 'long' | 'short' | 'both';
+export type BacktestPositionSide = 'long' | 'short';
 
 export interface BacktestTradeRules {
   stopLossPct?: number;
@@ -59,6 +91,28 @@ export interface BacktestTradeRules {
   tradeAmount: number;
   /** Include dividend cash (before tax, not reinvested) in returns. Off by default. */
   includeDividends?: boolean;
+  /** Optional trailing stop % below highest high seen through prior bar close (F2). */
+  trailingStopPct?: number;
+  /** Shared Wilder ATR period (1..=200, default 14 when any ATR mult is set). */
+  atrPeriod?: number;
+  /** Initial ATR stop multiplier (`entry - mult * atr[signal_bar]`). */
+  atrStopMult?: number;
+  /** Initial ATR target multiplier (`entry + mult * atr[signal_bar]`). */
+  atrTargetMult?: number;
+  /** ATR trailing stop multiplier (`highest_high - mult * atr[i]`, active next bar, F2). */
+  atrTrailingMult?: number;
+  /** Profit % above entry to arm breakeven stop at bar close (active next bar, F2). */
+  breakevenTriggerPct?: number;
+  /** Offset % from entry price when breakeven stop arms (default 0.0). */
+  breakevenOffsetPct?: number;
+  /** Optional itemized statutory cost model snapshot (Phase V4, F4). */
+  costModel?: BacktestCostModel;
+  /** Optional adverse slippage % per side usable with Flat costs too (Phase V4). */
+  slippagePctPerSide?: number;
+  /** Trade side mode: `'long'` (default), `'short'`, or `'both'` (Phase V6). */
+  side?: BacktestTradeSide;
+  /** Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6). */
+  allowDailyCashShort?: boolean;
 }
 
 export interface BacktestRequest {
@@ -71,6 +125,8 @@ export interface BacktestRequest {
   toDate?: number;
   entry: BacktestSignalSource;
   exit?: BacktestSignalSource;
+  shortEntry?: BacktestSignalSource;
+  shortExit?: BacktestSignalSource;
   rules: BacktestTradeRules;
   filters?: BacktestEntryFilters;
   /** Missing means daily. Intraday accepts `1m` to `4h`. */
@@ -197,6 +253,10 @@ export interface BacktestSymbolResult {
   testBars: number;
   tradeCount: number;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
+  entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -249,6 +309,10 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   figures: BacktestFigures;
   baselines: BacktestBaselines | null;
   entriesUnderTurnover: number;
+  entriesBlockedByRegime?: number;
+  entriesOutsidePriceFilter?: number;
+  entriesMissingAtr?: number;
+  conflictingLongShortSignals?: number;
   entriesAfterSquareOff: number;
   unclosedDayTrades: number;
   unclosedDayValue: number;
@@ -264,6 +328,9 @@ export interface BacktestCompleteEvent extends BacktestEventBase {
   stoppedTradingTrades: number;
   stoppedTradingProfit: number;
   totalProfitIfStoppedWorthless?: number;
+  totalGrossProfit?: number;
+  totalChargesPaid?: number;
+  totalSlippageCost?: number;
   tradeCount: number;
   keptTrades: number;
   tradesCut: boolean;
@@ -281,6 +348,14 @@ export type BacktestExitReason =
   | 'stop-gap'
   | 'target'
   | 'target-gap'
+  | 'trailing-stop'
+  | 'trailing-stop-gap'
+  | 'breakeven-stop'
+  | 'breakeven-stop-gap'
+  | 'atr-stop'
+  | 'atr-stop-gap'
+  | 'atr-target'
+  | 'atr-target-gap'
   | 'open-at-end'
   | 'stopped-trading'
   | 'day-end';
@@ -298,6 +373,7 @@ export interface BacktestTrade {
   /** A price inside the bar has no raw price of its own, so the raw close stands there. */
   exitRawPriceOf: 'open' | 'close';
   reason: BacktestExitReason;
+  side?: BacktestPositionSide;
   barsHeld: number;
   waitedBars: number;
   /** `null` while the trade is still open. */

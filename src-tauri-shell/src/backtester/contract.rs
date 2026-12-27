@@ -70,6 +70,12 @@ pub struct BacktestRequestV1 {
     pub entry: SignalSourceV1,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<SignalSourceV1>,
+    /// Optional short entry source (Phase V6; required when `rules.side == Both`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_entry: Option<SignalSourceV1>,
+    /// Optional short exit/cover source (Phase V6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_exit: Option<SignalSourceV1>,
     pub rules: TradeRulesV1,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filters: Option<EntryFiltersV1>,
@@ -93,12 +99,28 @@ pub struct BacktestUniverseV1 {
     pub include_inactive: Option<bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegimeFilterV1 {
+    pub benchmark: TargetV1,
+    pub expression: Value,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EntryFiltersV1 {
     /// Rupees. The average of close x volume over the 20 bars that end on the signal bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_average_turnover: Option<f64>,
+    /// Market regime gate evaluated once on a benchmark symbol (F5: missing date blocks entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regime: Option<RegimeFilterV1>,
+    /// Optional minimum signal-bar close price (rupees, entry only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_close_price: Option<f64>,
+    /// Optional maximum signal-bar close price (rupees, entry only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_close_price: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +144,48 @@ pub enum SignalSourceV1 {
     Pattern { id: String },
 }
 
+/// Cost model for India statutory presets / custom itemized fees (Phase V4, F4).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum CostModelV1 {
+    #[serde(rename_all = "camelCase")]
+    Flat { cost_pct_per_side: f64 },
+    #[serde(rename_all = "camelCase")]
+    Itemized {
+        brokerage_pct: f64,
+        brokerage_flat_per_order: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        brokerage_cap_per_order: Option<f64>,
+        stt_buy_pct: f64,
+        stt_sell_pct: f64,
+        exchange_txn_pct: f64,
+        sebi_pct: f64,
+        stamp_buy_pct: f64,
+        gst_pct: f64,
+        dp_charge_per_sell: f64,
+        slippage_pct_per_side: f64,
+    },
+}
+
+/// Allowed trade direction for a backtest run (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TradeSideV1 {
+    #[default]
+    Long,
+    Short,
+    Both,
+}
+
+/// Side of an individual executed trade (Phase V6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PositionSideV1 {
+    #[default]
+    Long,
+    Short,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TradeRulesV1 {
@@ -140,6 +204,39 @@ pub struct TradeRulesV1 {
     /// Include dividend cash (before tax, not reinvested) in returns. Off by default (E7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_dividends: Option<bool>,
+    /// Optional trailing stop percent below highest high seen through prior bar close (Phase V3, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailing_stop_pct: Option<f64>,
+    /// Shared Wilder ATR period for ATR stop/target/trailing rules (`1..=200`, default 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_period: Option<u32>,
+    /// Initial ATR stop multiplier (`entry - mult * atr[signal_bar]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_stop_mult: Option<f64>,
+    /// Initial ATR target multiplier (`entry + mult * atr[signal_bar]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_target_mult: Option<f64>,
+    /// ATR trailing stop multiplier (`highest_high - mult * atr[i]`, active bar `i + 1`, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atr_trailing_mult: Option<f64>,
+    /// Profit % above entry to arm breakeven stop at bar close (active next bar, F2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breakeven_trigger_pct: Option<f64>,
+    /// Offset % from entry price when breakeven stop arms (default 0.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breakeven_offset_pct: Option<f64>,
+    /// Optional itemized statutory cost model snapshot (Phase V4, F4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_model: Option<CostModelV1>,
+    /// Optional adverse slippage % per side usable with Flat costs too (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slippage_pct_per_side: Option<f64>,
+    /// Trade side mode: `long` (default), `short`, or `both` (Phase V6).
+    #[serde(default)]
+    pub side: TradeSideV1,
+    /// Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_daily_cash_short: Option<bool>,
 }
 
 /// One reason a request is refused for, and the field it is about.
@@ -323,6 +420,18 @@ pub struct SymbolResultV1 {
     pub trade_count: usize,
     /// Entry signals dropped because the 20-bar average turnover was below the filter.
     pub entries_under_turnover: u64,
+    /// Entry signals blocked by the market regime filter (including missing benchmark dates, F5).
+    #[serde(default)]
+    pub entries_blocked_by_regime: u64,
+    /// Entry signals blocked because signal-bar close was outside min/max close price filters.
+    #[serde(default)]
+    pub entries_outside_price_filter: u64,
+    /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
+    #[serde(default)]
+    pub entries_missing_atr: u32,
+    /// Bars in `both` mode where long and short entries triggered simultaneously and both were skipped.
+    #[serde(default)]
+    pub conflicting_long_short_signals: u64,
     /// Intraday entry signals dropped because the bar ended at or after square-off time.
     pub entries_after_square_off: u64,
     /// Intraday positions that could not be closed on their day (not counted in figures).
@@ -408,6 +517,18 @@ pub struct BacktestCompleteEventV1 {
     /// `None` when the run was cancelled or intraday.
     pub baselines: Option<BaselinesV1>,
     pub entries_under_turnover: u64,
+    /// Entry signals blocked by the market regime filter (including missing benchmark dates, F5).
+    #[serde(default)]
+    pub entries_blocked_by_regime: u64,
+    /// Entry signals blocked because signal-bar close was outside min/max close price filters.
+    #[serde(default)]
+    pub entries_outside_price_filter: u64,
+    /// Entry signals skipped because an ATR exit rule was active and `atr[signal_bar]` was missing.
+    #[serde(default)]
+    pub entries_missing_atr: u64,
+    /// Bars in `both` mode where long and short entries triggered simultaneously and both were skipped.
+    #[serde(default)]
+    pub conflicting_long_short_signals: u64,
     pub entries_after_square_off: u64,
     pub unclosed_day_trades: u64,
     pub unclosed_day_value: f64,
@@ -437,6 +558,15 @@ pub struct BacktestCompleteEventV1 {
     /// Total profit if every `stopped-trading` share had become worthless (100% loss of trade amount).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_profit_if_stopped_worthless: Option<f64>,
+    /// Aggregate gross P&L across closed trades when itemized costs or slippage are active (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_gross_profit: Option<f64>,
+    /// Aggregate statutory/brokerage charges across closed trades (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_charges_paid: Option<f64>,
+    /// Aggregate slippage drag across closed trades (Phase V4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_slippage_cost: Option<f64>,
     pub trade_count: usize,
     pub kept_trades: usize,
     /// The list of trades was cut at its limit. The figures count every trade.
@@ -463,6 +593,14 @@ pub enum ExitReasonV1 {
     StopGap,
     Target,
     TargetGap,
+    TrailingStop,
+    TrailingStopGap,
+    BreakevenStop,
+    BreakevenStopGap,
+    AtrStop,
+    AtrStopGap,
+    AtrTarget,
+    AtrTargetGap,
     OpenAtEnd,
     StoppedTrading,
     DayEnd,
@@ -496,6 +634,8 @@ pub struct TradeV1 {
     pub exit_raw_price: Option<f64>,
     pub exit_raw_price_of: RawPriceOfV1,
     pub reason: ExitReasonV1,
+    #[serde(default)]
+    pub side: PositionSideV1,
     pub bars_held: u32,
     pub waited_bars: u32,
     /// `None` while the trade is still open.

@@ -412,7 +412,10 @@ export type NativeChartIndicatorExprV1 =
   | { kind: 'chartIndicator'; name: 'bbupper' | 'bbmiddle' | 'bblower'; input: NativeExprV1; period: number; stdDev: number }
   | { kind: 'chartIndicator'; name: 'adx' | 'plusdi' | 'minusdi'; period: number }
   | { kind: 'chartIndicator'; name: 'supertrend' | 'supertrenddir'; period: number; multiplier: number }
-  | { kind: 'chartIndicator'; name: 'stochk' | 'stochd'; period: number; smoothK: number; signalPeriod: number };
+  | { kind: 'chartIndicator'; name: 'stochk' | 'stochd'; period: number; smoothK: number; signalPeriod: number }
+  | { kind: 'chartIndicator'; name: 'vwap' | 'obv' }
+  | { kind: 'chartIndicator'; name: 'donchianupper' | 'donchianmid' | 'donchianlower'; period: number }
+  | { kind: 'chartIndicator'; name: 'roc'; input: NativeExprV1; period: number };
 
 export type NativeExprV1 =
   | NativeNumberExprV1

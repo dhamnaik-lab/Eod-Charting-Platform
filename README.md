@@ -39,7 +39,7 @@ If approval stops or a reply is lost, open **Actions → Last approval**. Inspec
 | [Adjusted EOD store & CA-01 design](docs/plans/2026-12-07_IST_ADJUSTED_EOD_STORE_AND_CA01_DESIGN.md) | Derived `eod_adjusted/` Option A store and native adjusted scanner contract |
 | [Native scanner retirement readiness](docs/plans/2026-11-21_NATIVE_SCANNER_RETIREMENT_READINESS.md) | Native/TypeScript routing, bounded Windows parity evidence and retirement gates |
 | [WP-04 signal and formula parity](docs/plans/2026-11-24_WP04_SIGNAL_AND_FORMULA_PARITY.md) | Windows portable acceptance for built-in presets, bounded custom signals and Custom Formula |
-| [Backtester design & build plans](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md) | Rust Backtester engine, window, chart marks (B1–B2), [remaining phases B3–B9](docs/plans/2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md), and [V2 analytics/power/portfolio/validation](docs/plans/2026-12-27_IST_BACKTESTER_V2_PLAN.md) |
+| [Backtester design & build plans](docs/plans/2026-12-25_IST_BACKTESTER_PLAN.md) | Rust Backtester engine, window, chart marks (B1–B2), [remaining phases B3–B9](docs/plans/2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md), and [V2 analytics, dynamic stops, India costs, regime filters, shorting & new indicators, portfolio, validation](docs/plans/2026-12-27_IST_BACKTESTER_V2_PLAN.md) |
 | [HANDOFF.md](HANDOFF.md) | Immediate resume/checkpoint instructions |
 | [Start or resume work](NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md#start-from-github-or-powershell) | Current phase, completed work and GitHub or PowerShell handoff |
 
