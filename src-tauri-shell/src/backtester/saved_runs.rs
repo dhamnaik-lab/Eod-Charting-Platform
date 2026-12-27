@@ -8,11 +8,12 @@
 //! - Saves at most `MAX_SAVED_TRADES` (200,000, decision E9) trades per run inside a single
 //!   SQLite transaction; figures keep all trades and `saved_trades_cut` records any truncation.
 
+use super::analytics::AnalyticsBuilder;
 use super::contract::{
-    codes, BacktestCompleteEventV1, BacktestErrorV1, BacktestRequestV1, OpenedSavedBacktestRunV1,
-    SavedBacktestRunSummaryV1, SavedRunDeletedV1, SavedSymbolPageRequestV1,
-    SavedTradePageRequestV1, SymbolPageV1, SymbolResultV1, TradePageV1, TradeRowV1, TradeV1,
-    CONTRACT_VERSION,
+    codes, BacktestAnalyticsV1, BacktestCompleteEventV1, BacktestErrorV1, BacktestRequestV1,
+    OpenedSavedBacktestRunV1, SavedBacktestRunSummaryV1, SavedRunDeletedV1,
+    SavedSymbolPageRequestV1, SavedTradePageRequestV1, SymbolPageV1, SymbolResultV1, TradePageV1,
+    TradeRowV1, TradeV1, CONTRACT_VERSION,
 };
 use super::job::{error, filter_and_page_symbols, KeptRun, KeptSymbolResult, MAX_PAGE_SIZE};
 use crate::database::intraday_format::MICROS_PER_DAY;
@@ -921,4 +922,78 @@ pub fn page_saved_trades_in_folder(
         trades_cut: saved_trades_cut != 0,
         cancelled: false,
     })
+}
+
+/// Streams saved trades read-only from `run_trades` into [`AnalyticsBuilder`].
+/// Legacy `schema_version = 1` runs lacking `maePct`/`mfePct` work cleanly with empty MAE/MFE.
+pub fn get_saved_analytics_in_folder(
+    folder: &Path,
+    saved_run_id: &str,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    let path = runs_file_path(folder)?;
+    if !path.exists() {
+        return Err(error(
+            codes::SAVED_RUN_NOT_FOUND,
+            "This saved run does not exist.",
+        ));
+    }
+    let conn = open_verified_read_only(&path)?;
+    let run_meta: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT complete_json, saved_trades_cut FROM runs WHERE id = ?1",
+            params![saved_run_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(damaged)?;
+    let Some((complete_json, saved_trades_cut)) = run_meta else {
+        return Err(error(
+            codes::SAVED_RUN_NOT_FOUND,
+            "This saved run does not exist.",
+        ));
+    };
+    let complete: BacktestCompleteEventV1 =
+        serde_json::from_str(&complete_json).map_err(damaged)?;
+    let expected_mae_mfe: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM run_trades
+             WHERE run_id = ?1
+               AND json_extract(trade_json, '$.returnPct') IS NOT NULL
+               AND json_extract(trade_json, '$.profit') IS NOT NULL
+               AND json_extract(trade_json, '$.maePct') IS NOT NULL
+               AND json_extract(trade_json, '$.mfePct') IS NOT NULL",
+            params![saved_run_id],
+            |row| row.get(0),
+        )
+        .map_err(damaged)?;
+    let mut builder = AnalyticsBuilder::new(
+        saved_run_id.to_string(),
+        complete.time_frame.is_some(),
+        expected_mae_mfe.max(0) as usize,
+        saved_trades_cut != 0,
+        false,
+    );
+    let mut stmt = conn
+        .prepare(
+            "SELECT exchange, symbol, trade_json
+             FROM run_trades
+             WHERE run_id = ?1
+             ORDER BY place ASC",
+        )
+        .map_err(damaged)?;
+    let rows = stmt
+        .query_map(params![saved_run_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(damaged)?;
+    for row in rows {
+        let (exchange, symbol, trade_json) = row.map_err(damaged)?;
+        let trade: TradeV1 = serde_json::from_str(&trade_json).map_err(damaged)?;
+        builder.push(&exchange, &symbol, &trade);
+    }
+    Ok(builder.finish())
 }

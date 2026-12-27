@@ -1997,6 +1997,8 @@ fn main() {
             backtester::ipc::delete_saved_backtest_run,
             backtester::ipc::page_saved_backtest_symbols,
             backtester::ipc::page_saved_backtest_trades,
+            backtester::ipc::get_backtest_analytics,
+            backtester::ipc::get_saved_backtest_analytics,
             native_scanner::numeric_history::native_numeric_history_capability_v2,
             native_scanner::numeric_history::start_native_numeric_history_v2,
             native_scanner::numeric_history::page_native_numeric_history_v2,

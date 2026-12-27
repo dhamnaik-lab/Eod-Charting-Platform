@@ -7,12 +7,14 @@
 //! - The trades stay here. The window asks for a page of them.
 
 use super::admission::AdmittedRequest;
+use super::analytics::build_analytics_for_kept;
 use super::baseline::{compute_baselines, SymbolCloses, TradeWindow};
 use super::contract::{
-    codes, BacktestCompleteEventV1, BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1,
-    BacktestRequestV1, SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1,
-    SymbolPageV1, SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1,
-    TradePageV1, TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
+    codes, BacktestAnalyticsRequestV1, BacktestAnalyticsV1, BacktestCompleteEventV1,
+    BacktestErrorEventV1, BacktestErrorV1, BacktestProgressEventV1, BacktestRequestV1,
+    SortDirectionV1, SymbolCountsV1, SymbolFilterV1, SymbolPageRequestV1, SymbolPageV1,
+    SymbolResultV1, SymbolSortByV1, SymbolStatusV1, TargetV1, TradePageRequestV1, TradePageV1,
+    TradeRowV1, TradeV1, ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL,
     BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
@@ -158,6 +160,10 @@ impl KeptRun {
         )
     }
 
+    pub fn analytics(&self) -> BacktestAnalyticsV1 {
+        build_analytics_for_kept(self)
+    }
+
     fn page(&self, request: &TradePageRequestV1) -> TradePageV1 {
         let wanted = |symbol: &&KeptSymbol| {
             request
@@ -298,6 +304,35 @@ impl BacktestState {
                 ));
             }
             Ok(kept.page(request))
+        })
+    }
+
+    /// Computes analytics (curves, monthly rollup, histogram, MAE/MFE) directly over the kept
+    /// run without keeping a second copy of all trades.
+    pub fn analytics(
+        &self,
+        request: &BacktestAnalyticsRequestV1,
+        active_database: &str,
+    ) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+        self.with(|memory| {
+            let kept = memory
+                .last
+                .as_ref()
+                .filter(|run| run.run_id == request.run_id)
+                .ok_or_else(|| {
+                    error(
+                        codes::RUN_NOT_FOUND,
+                        "The trades of this run are not kept. Run the backtest again.",
+                    )
+                })?;
+            if active_database != kept.database_identity {
+                memory.last = None;
+                return Err(error(
+                    codes::DATABASE_CHANGED,
+                    "The active database has changed. Run the backtest again.",
+                ));
+            }
+            Ok(kept.analytics())
         })
     }
 
@@ -580,7 +615,7 @@ impl Collector {
                 &mut self.adjusted
             };
             bucket.tested += 1;
-            bucket.tally.add(&tally);
+            bucket.tally.add_with_symbol_index(&tally, index as u32);
             bucket.trades_with_dividend += result.trades_with_dividend;
             bucket.dividends_unpriced += result.dividends_unpriced;
             bucket.entries_under_turnover += result.entries_under_turnover;

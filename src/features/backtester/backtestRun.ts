@@ -7,6 +7,8 @@ import { create } from 'zustand';
 import {
   BACKTEST_ERROR_CODES,
   cancelBacktest,
+  getBacktestAnalytics,
+  getSavedBacktestAnalytics,
   pageBacktestSymbols,
   pageBacktestTrades,
   pageSavedBacktestSymbols,
@@ -14,6 +16,7 @@ import {
   startBacktest,
   subscribeToBacktest,
   toBacktestError,
+  type BacktestAnalytics,
   type BacktestCompleteEvent,
   type BacktestError,
   type BacktestRequest,
@@ -76,6 +79,9 @@ export interface BacktestRun {
   tradeTotal: number;
   tradesLoading: boolean;
   tradesError: string;
+  analytics: BacktestAnalytics | null;
+  analyticsLoading: boolean;
+  analyticsError: string;
 }
 
 interface BacktestRunStore {
@@ -90,6 +96,7 @@ interface BacktestRunStore {
   loadMoreSymbols: () => Promise<void>;
   setSymbolQuery: (patch: SymbolQueryPatch) => Promise<void>;
   loadMoreTrades: () => Promise<void>;
+  loadAnalytics: () => Promise<void>;
 }
 
 function scopeFromRequest(request: BacktestRequest, scopeText: string): BacktestScope {
@@ -142,6 +149,7 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
           runId, databasePath, scope, request, strategyName, phase: 'running', cancelRequested: false, progress: null, notes: [],
           symbols: [], symbolTotal: 0, symbolFilter: 'all', symbolSortBy: 'listOrder', symbolDirection: 'asc', symbolsLoading: false, symbolsError: '',
           complete: null, trades: [], tradeTotal: 0, tradesLoading: false, tradesError: '',
+          analytics: null, analyticsLoading: false, analyticsError: '',
         },
       });
       let stop: () => void = () => undefined;
@@ -160,6 +168,7 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
             if (isCurrent(runId)) {
               void get().loadMoreSymbols();
               if (complete.keptTrades > 0) void get().loadMoreTrades();
+              if (complete.figures.closedTrades > 0) void get().loadAnalytics();
             }
           },
           onError: ({ code, message }) => fail(
@@ -230,10 +239,14 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
           tradeTotal: complete.keptTrades,
           tradesLoading: false,
           tradesError: '',
+          analytics: null,
+          analyticsLoading: false,
+          analyticsError: '',
         },
       });
       void get().loadMoreSymbols();
       if (complete.keptTrades > 0) void get().loadMoreTrades();
+      if (complete.figures.closedTrades > 0) void get().loadAnalytics();
     },
 
     cancel: () => {
@@ -327,6 +340,26 @@ export const useBacktestRun = create<BacktestRunStore>((set, get) => {
         change(runId, ({ trades }) => (trades.length !== offset ? {} : { trades: [...trades, ...page.trades], tradeTotal: page.total, tradesLoading: false }));
       } catch (error) {
         change(runId, () => ({ tradesLoading: false, tradesError: toBacktestError(error).message }));
+      }
+    },
+
+    loadAnalytics: async () => {
+      const { run } = get();
+      if (!run?.complete || run.analyticsLoading) return;
+      const { runId, savedRun, databasePath } = run;
+      change(runId, () => ({ analyticsLoading: true, analyticsError: '' }));
+      try {
+        const analytics = savedRun
+          ? await getSavedBacktestAnalytics({
+            expectedDatabasePath: databasePath ?? '',
+            savedRunId: savedRun.id,
+          })
+          : await getBacktestAnalytics({ runId });
+        if (!isCurrent(runId)) return;
+        change(runId, () => ({ analytics, analyticsLoading: false }));
+      } catch (error) {
+        if (!isCurrent(runId)) return;
+        change(runId, () => ({ analyticsLoading: false, analyticsError: toBacktestError(error).message }));
       }
     },
   };

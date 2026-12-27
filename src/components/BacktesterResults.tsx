@@ -1,4 +1,5 @@
 import React, { memo } from 'react';
+import { BacktesterCharts } from '@/components/BacktesterCharts';
 import type { BacktestRun, SymbolQueryPatch } from '@/features/backtester/backtestRun';
 import {
   averageText,
@@ -179,6 +180,14 @@ export const BacktesterResults = memo(function BacktesterResults({
         priceOnlyAverageReturnPct={complete.priceOnlyAverageReturnPct}
       />
 
+      <BacktesterCharts
+        analytics={run.analytics}
+        loading={run.analyticsLoading}
+        errorText={run.analyticsError}
+        exitBreakdown={complete.figures.exitBreakdown ?? []}
+        tradeStudy
+      />
+
       <div style={symbolsHeaderStyle}>
         <h4 style={subheadingStyle}>{`Symbols (${countText(complete.symbols.tested)} tested of ${countText(complete.symbols.requested)})`}</h4>
         <div style={controlsRowStyle}>
@@ -339,6 +348,20 @@ function Figures({
             <Figure name="Average loss" text={percentText(rates.averageLossPct)} />
             <Figure name="Expected for each trade" text={percentText(rates.expectancyPct)} />
             <Figure name="Largest fall of the running profit" text={moneyText(rates.largestFall)} />
+            <Figure name="Profit factor" text={averageText(rates.profitFactor ?? null)} />
+            <Figure name="Payoff ratio" text={averageText(rates.payoffRatio ?? null)} />
+            <Figure name="Median return" text={percentText(rates.medianReturnPct ?? null)} />
+            <Figure
+              name="Max win / loss streak"
+              text={rates.maxWinStreak !== undefined ? `${countText(rates.maxWinStreak)} / ${countText(rates.maxLossStreak ?? 0)}` : NOTHING}
+            />
+            <Figure name="SQN" text={averageText(rates.sqn ?? null)} />
+            <Figure
+              name="Avg MAE / MFE (before costs)"
+              text={rates.averageMaePct !== undefined || rates.averageMfePct !== undefined
+                ? `${percentText(rates.averageMaePct ?? null)} / ${percentText(rates.averageMfePct ?? null)}`
+                : NOTHING}
+            />
           </>
         ) : <Figure name="Win rate and averages" text={figures.note ?? 'too few to judge'} />}
       </dl>
@@ -390,14 +413,22 @@ function TradeList({ run }: { run: BacktestRun }) {
   const offsetOf = (exchange: string, symbol: string): number =>
     symbolOffsets.get(`${exchange}:${symbol}`) ?? intradaySettingsForExchange(exchange).marketUtcOffsetMinutes;
   const headers = isIntraday
-    ? ['Symbol', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'Return', 'Profit', 'Note']
-    : ['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'Return', 'Profit', 'Note'];
+    ? ['Symbol', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note']
+    : ['Symbol', 'Entry date', 'Entry price', 'Entry raw', 'Exit date', 'Exit price', 'Exit raw', 'Reason', 'Bars', 'MAE %', 'MFE %', 'Return', 'Profit', 'Note'];
   return (
     <div style={{ ...tableWrapStyle, maxHeight: 420 }}>
       <table style={tableStyle} aria-label="Trades of this run">
         <thead>
           <tr>
-            {headers.map((name) => <th key={name} style={thStyle}>{name}</th>)}
+            {headers.map((name) => (
+              <th
+                key={name}
+                style={thStyle}
+                title={name === 'MAE %' || name === 'MFE %' ? 'Before costs, from entry fill price' : undefined}
+              >
+                {name}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -421,6 +452,8 @@ function TradeList({ run }: { run: BacktestRun }) {
                 ) : null}
                 <td style={tdStyle}>{EXIT_REASON_NAMES[trade.reason]}</td>
                 <td style={numberCellStyle}>{countText(trade.barsHeld)}</td>
+                <td style={numberCellStyle} title="Before costs, from entry fill price">{percentText(trade.maePct ?? null)}</td>
+                <td style={numberCellStyle} title="Before costs, from entry fill price">{percentText(trade.mfePct ?? null)}</td>
                 <td style={numberCellStyle}>{percentText(trade.returnPct)}</td>
                 <td style={numberCellStyle}>{moneyText(trade.profit)}</td>
                 <td style={tdStyle}>

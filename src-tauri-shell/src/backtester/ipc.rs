@@ -9,11 +9,13 @@ use super::admission::{
     MAX_CHART_PATTERN_TARGETS, MAX_TARGETS,
 };
 use super::contract::{
-    codes, events, BacktestCancelledV1, BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1,
-    DeleteSavedBacktestRunInputV1, OpenSavedBacktestRunInputV1, OpenedSavedBacktestRunV1,
-    RefusalV1, RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1, SavedBacktestRunSummaryV1,
-    SavedRunDeletedV1, SavedRunsDatabaseInputV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1,
-    SymbolPageRequestV1, SymbolPageV1, TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
+    codes, events, BacktestAnalyticsRequestV1, BacktestAnalyticsV1, BacktestCancelledV1,
+    BacktestCapabilitiesV1, BacktestErrorV1, BacktestStartedV1, DeleteSavedBacktestRunInputV1,
+    OpenSavedBacktestRunInputV1, OpenedSavedBacktestRunV1, RefusalV1,
+    RenameSavedBacktestRunInputV1, SaveBacktestRunInputV1, SavedBacktestAnalyticsInputV1,
+    SavedBacktestRunSummaryV1, SavedRunDeletedV1, SavedRunsDatabaseInputV1,
+    SavedSymbolPageRequestV1, SavedTradePageRequestV1, SymbolPageRequestV1, SymbolPageV1,
+    TradePageRequestV1, TradePageV1, CONTRACT_VERSION,
 };
 use super::figures::MIN_TRADES_FOR_RATES;
 use super::intraday::{DatabaseIntradayBacktestSource, MAX_INTRADAY_BARS};
@@ -23,9 +25,9 @@ use super::job::{
 };
 use super::run::{BacktestSource, DatabaseBacktestSource, MAX_FULL_HISTORY_BARS};
 use super::saved_runs::{
-    delete_saved_run_in_folder, list_saved_runs_in_folder, open_saved_run_in_folder,
-    page_saved_symbols_in_folder, page_saved_trades_in_folder, rename_saved_run_in_folder,
-    save_run_to_folder, verify_database_path,
+    delete_saved_run_in_folder, get_saved_analytics_in_folder, list_saved_runs_in_folder,
+    open_saved_run_in_folder, page_saved_symbols_in_folder, page_saved_trades_in_folder,
+    rename_saved_run_in_folder, save_run_to_folder, verify_database_path,
 };
 use crate::database::database_use::acquire_use;
 use crate::database::{
@@ -583,6 +585,45 @@ pub async fn page_saved_backtest_trades(
         error(
             codes::FAILED,
             format!("The saved run trades could not be read: {reason}"),
+        )
+    })?
+}
+
+/// Curves, monthly P&L, histogram, and MAE/MFE analytics for the last live run.
+#[tauri::command]
+pub async fn get_backtest_analytics(
+    app: AppHandle,
+    request: BacktestAnalyticsRequestV1,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = active_selection(&app)?;
+        app.state::<BacktestState>()
+            .analytics(&request, &active.database_identity)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The analytics cannot be computed: {reason}"),
+        )
+    })?
+}
+
+/// Curves, monthly P&L, histogram, and MAE/MFE analytics for a saved run.
+#[tauri::command]
+pub async fn get_saved_backtest_analytics(
+    app: AppHandle,
+    input: SavedBacktestAnalyticsInputV1,
+) -> Result<BacktestAnalyticsV1, BacktestErrorV1> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let active = guarded_selection(&app, &input.expected_database_path)?;
+        get_saved_analytics_in_folder(&active.folder, &input.saved_run_id)
+    })
+    .await
+    .map_err(|reason| {
+        error(
+            codes::FAILED,
+            format!("The saved run analytics could not be computed: {reason}"),
         )
     })?
 }

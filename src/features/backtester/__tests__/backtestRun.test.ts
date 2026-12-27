@@ -6,7 +6,7 @@ import type { BacktestCompleteEvent, BacktestRequest, BacktestSymbolResult, Back
 import { useUiStore } from '@/store/uiStore';
 
 const engine = vi.hoisted(() => ({
-  start: vi.fn(), cancel: vi.fn(), page: vi.fn(), pageSymbols: vi.fn(), stop: vi.fn(),
+  start: vi.fn(), cancel: vi.fn(), page: vi.fn(), pageSymbols: vi.fn(), analytics: vi.fn(), stop: vi.fn(),
   heard: null as BacktestEventHandlers | null,
   subscribe: vi.fn(),
 }));
@@ -16,6 +16,7 @@ vi.mock('@/platform', async (importOriginal) => ({
   cancelBacktest: engine.cancel,
   pageBacktestSymbols: engine.pageSymbols,
   pageBacktestTrades: engine.page,
+  getBacktestAnalytics: engine.analytics,
   subscribeToBacktest: engine.subscribe,
 }));
 
@@ -24,7 +25,7 @@ const scope: BacktestScope = { kind: 'chart', target };
 const request = (runId: string) => ({ version: 1, runId, targets: [target] }) as unknown as BacktestRequest;
 const started = { notes: ['A note.'] };
 const complete = (patch: Partial<BacktestCompleteEvent> = {}) =>
-  ({ cancelled: false, notes: ['A note.', 'Another.'], keptTrades: 0, ...patch }) as BacktestCompleteEvent;
+  ({ cancelled: false, notes: ['A note.', 'Another.'], keptTrades: 0, figures: { closedTrades: 0 }, ...patch }) as BacktestCompleteEvent;
 const trades = (count: number, from = 0) => Array.from({ length: count }, (_, index) => ({ entryDate: from + index }) as BacktestTradeRow);
 const symbolsPage = (count: number, total = count, from = 0) => ({
   runId: 'one',
@@ -41,6 +42,7 @@ beforeEach(() => {
   engine.start.mockResolvedValue(started);
   engine.cancel.mockResolvedValue({});
   engine.pageSymbols.mockResolvedValue(symbolsPage(1));
+  engine.analytics.mockResolvedValue({ runId: 'one', closedTrades: 0, equityCurve: [], drawdownCurve: [], maxDrawdown: 0, monthlyReturns: [], returnHistogram: [], maeMfePoints: [], maeMfeTotalCount: 0, maeMfeSampled: false, tradesCut: false, cancelled: false, isIntraday: false });
   engine.subscribe.mockImplementation(async (_runId: string, handlers: BacktestEventHandlers) => {
     engine.heard = handlers;
     return engine.stop;

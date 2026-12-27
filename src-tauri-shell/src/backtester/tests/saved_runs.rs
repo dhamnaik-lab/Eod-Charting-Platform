@@ -619,6 +619,8 @@ fn b6_run_of_250000_trades_saves_200000_and_marks_cut() {
         signal_time_us: None,
         entry_time_us: None,
         exit_time_us: None,
+        mae_pct: Some(-0.5),
+        mfe_pct: Some(2.0),
     };
     kept.symbols.clear();
     kept.symbols.push(crate::backtester::job::KeptSymbol {
@@ -660,4 +662,155 @@ fn b6_run_of_250000_trades_saves_200000_and_marks_cut() {
     assert_eq!(last_page.total, 200_000);
     assert_eq!(last_page.trades.len(), 10);
     assert!(last_page.trades_cut);
+}
+
+#[test]
+fn v1_analytics_match_live_and_open_legacy_saved_run_without_mae_mfe() {
+    use crate::backtester::saved_runs::get_saved_analytics_in_folder;
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = MadeUp::with(&[("INFY", walk(400, 21))]);
+    let req = admitted(request(&["INFY"]));
+    let (_, kept) = run_symbols(
+        &source,
+        &req,
+        RunLimits {
+            workers: 1,
+            kept_trades: MAX_KEPT_TRADES,
+        },
+        &AtomicBool::new(false),
+        |_| {},
+    );
+    let saved = save_run_to_folder(dir.path(), &kept, "V1 Analytics", None, "NSE:INFY").unwrap();
+    let live_analytics = kept.analytics();
+    let saved_analytics = get_saved_analytics_in_folder(dir.path(), &saved.id).unwrap();
+    assert_eq!(
+        live_analytics.equity_curve.len(),
+        saved_analytics.equity_curve.len()
+    );
+    for (a, b) in live_analytics
+        .equity_curve
+        .iter()
+        .zip(&saved_analytics.equity_curve)
+    {
+        assert_eq!((a.date, a.time_us), (b.date, b.time_us));
+        assert_f64_close(a.value, b.value, "equity_curve.value");
+    }
+    assert_eq!(
+        live_analytics.drawdown_curve.len(),
+        saved_analytics.drawdown_curve.len()
+    );
+    for (a, b) in live_analytics
+        .drawdown_curve
+        .iter()
+        .zip(&saved_analytics.drawdown_curve)
+    {
+        assert_eq!((a.date, a.time_us), (b.date, b.time_us));
+        assert_f64_close(a.value, b.value, "drawdown_curve.value");
+    }
+    assert_eq!(
+        live_analytics.monthly_returns.len(),
+        saved_analytics.monthly_returns.len()
+    );
+    for (a, b) in live_analytics
+        .monthly_returns
+        .iter()
+        .zip(&saved_analytics.monthly_returns)
+    {
+        assert_eq!(
+            (a.year, a.month, a.trade_count),
+            (b.year, b.month, b.trade_count)
+        );
+        assert_f64_close(a.total_profit, b.total_profit, "monthly.total_profit");
+        assert_f64_close(a.avg_return_pct, b.avg_return_pct, "monthly.avg_return_pct");
+    }
+    assert_eq!(
+        live_analytics.return_histogram,
+        saved_analytics.return_histogram
+    );
+    assert_eq!(
+        live_analytics.mae_mfe_points.len(),
+        saved_analytics.mae_mfe_points.len()
+    );
+    for (a, b) in live_analytics
+        .mae_mfe_points
+        .iter()
+        .zip(&saved_analytics.mae_mfe_points)
+    {
+        assert_eq!(
+            (&a.exchange, &a.symbol, a.entry_date, a.exit_date, a.is_win),
+            (&b.exchange, &b.symbol, b.entry_date, b.exit_date, b.is_win)
+        );
+        assert_f64_close(a.mae_pct, b.mae_pct, "mae_pct");
+        assert_f64_close(a.mfe_pct, b.mfe_pct, "mfe_pct");
+        assert_f64_close(a.return_pct, b.return_pct, "return_pct");
+    }
+    assert_eq!(
+        live_analytics.mae_mfe_total_count,
+        saved_analytics.mae_mfe_total_count
+    );
+
+    // Strip V1 optional fields to simulate a legacy B6 schema_version = 1 saved run.
+    let db_path = backtests_runs_path(dir.path()).unwrap();
+    let conn = Connection::open(&db_path).unwrap();
+    let (complete_json,): (String,) = conn
+        .query_row(
+            "SELECT complete_json FROM runs WHERE id = ?1",
+            params![saved.id],
+            |row| Ok((row.get(0)?,)),
+        )
+        .unwrap();
+    let mut complete_val: serde_json::Value = serde_json::from_str(&complete_json).unwrap();
+    complete_val["figures"]
+        .as_object_mut()
+        .unwrap()
+        .remove("exitBreakdown");
+    if let Some(rates) = complete_val["figures"]["rates"].as_object_mut() {
+        for key in [
+            "profitFactor",
+            "payoffRatio",
+            "medianReturnPct",
+            "maxWinStreak",
+            "maxLossStreak",
+            "sqn",
+            "averageMaePct",
+            "averageMfePct",
+        ] {
+            rates.remove(key);
+        }
+    }
+    conn.execute(
+        "UPDATE runs SET complete_json = ?1 WHERE id = ?2",
+        params![serde_json::to_string(&complete_val).unwrap(), saved.id],
+    )
+    .unwrap();
+    let mut stmt = conn
+        .prepare("SELECT place, trade_json FROM run_trades WHERE run_id = ?1")
+        .unwrap();
+    let rows: Vec<(i64, String)> = stmt
+        .query_map(params![saved.id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    drop(stmt);
+    for (place, json) in rows {
+        let mut trade_val: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let obj = trade_val.as_object_mut().unwrap();
+        obj.remove("maePct");
+        obj.remove("mfePct");
+        conn.execute(
+            "UPDATE run_trades SET trade_json = ?1 WHERE run_id = ?2 AND place = ?3",
+            params![serde_json::to_string(&trade_val).unwrap(), saved.id, place],
+        )
+        .unwrap();
+    }
+    drop(conn);
+
+    let opened = open_saved_run_in_folder(dir.path(), &saved.id).unwrap();
+    assert!(opened.complete.figures.exit_breakdown.is_empty());
+    let legacy_analytics = get_saved_analytics_in_folder(dir.path(), &saved.id).unwrap();
+    assert_eq!(legacy_analytics.closed_trades, live_analytics.closed_trades);
+    assert_eq!(legacy_analytics.equity_curve, live_analytics.equity_curve);
+    assert!(legacy_analytics.mae_mfe_points.is_empty());
+    assert_eq!(legacy_analytics.mae_mfe_total_count, 0);
 }

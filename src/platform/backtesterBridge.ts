@@ -6,6 +6,8 @@ import {
   BACKTEST_CONTRACT_VERSION,
   BACKTEST_ERROR_CODES,
   BACKTEST_EVENT_NAMES,
+  type BacktestAnalytics,
+  type BacktestAnalyticsRequest,
   type BacktestCancelled,
   type BacktestCapabilities,
   type BacktestCompleteEvent,
@@ -23,6 +25,7 @@ import {
   type OpenedSavedBacktestRun,
   type RenameSavedBacktestRunInput,
   type SaveBacktestRunInput,
+  type SavedBacktestAnalyticsInput,
   type SavedBacktestRunSummary,
   type SavedRunDeleted,
   type SavedRunsDatabaseInput,
@@ -108,6 +111,14 @@ export function pageSavedBacktestSymbols(request: SavedSymbolPageRequest): Promi
 
 export function pageSavedBacktestTrades(request: SavedTradePageRequest): Promise<BacktestTradePage> {
   return call('page_saved_backtest_trades', { request });
+}
+
+export function getBacktestAnalytics(request: BacktestAnalyticsRequest): Promise<BacktestAnalytics> {
+  return call('get_backtest_analytics', { request });
+}
+
+export function getSavedBacktestAnalytics(input: SavedBacktestAnalyticsInput): Promise<BacktestAnalytics> {
+  return call('get_saved_backtest_analytics', { input });
 }
 
 export interface BacktestEventHandlers {

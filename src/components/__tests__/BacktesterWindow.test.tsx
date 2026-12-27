@@ -26,7 +26,7 @@ const read = (path: string) => readFileSync(path, 'utf8');
 const label = 'Adjusted prices (Split + Bonus + Demerger + Rights). Price return, dividends not included.';
 const figures: BacktestFigures = {
   closedTrades: 2, openAtEnd: 1, wins: 1, losses: 1, unchanged: 0, entriesWithoutRange: 3, signalsOnLastBar: 0, signalsWhileInPosition: 4,
-  exitsThatWaited: 1, waitedBars: 2, totalProfit: -1_234.5, averageBarsHeld: 7.25, barsInPositionPct: 12.5, rates: null, note: 'too few to judge',
+  exitsThatWaited: 1, waitedBars: 2, totalProfit: -1_234.5, averageBarsHeld: 7.25, barsInPositionPct: 12.5, exitBreakdown: [], rates: null, note: 'too few to judge',
 };
 const trade: BacktestTradeRow = {
   exchange: 'NSE', symbol: 'TCS', builtBars: false, signalDate: 20260101, entryDate: 20260102, entryPrice: 1_234.5, entryRawPrice: 2_469, exitSignalDate: null,
@@ -46,7 +46,8 @@ const run = (patch: Partial<BacktestRun> = {}, complete: Partial<BacktestComplet
     entriesUnderTurnover: 0, entriesAfterSquareOff: 0, unclosedDayTrades: 0, unclosedDayValue: 0, tradesWithDividend: 1, dividendsUnpriced: 0, calculatedSymbols: 0, builtSymbols: 0, builtSymbolsExcluded: 0, symbolsWithoutBars: 0,
     cutSymbols: 1, inactiveWithoutSeriesSkipped: 0, stoppedTradingTrades: 0, stoppedTradingProfit: 0, tradeCount: 3, keptTrades: 3, tradesCut: false, ...complete,
   } as BacktestCompleteEvent,
-  trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '', ...patch,
+  trades: [trade, { ...trade, entryDate: 20260112, reason: 'open-at-end', returnPct: null, profit: null, entryRawPrice: null, dividendDuringTrade: false }], tradeTotal: 3, tradesLoading: false, tradesError: '',
+  analytics: null, analyticsLoading: false, analyticsError: '', ...patch,
 });
 const results = (patch: Partial<Parameters<typeof BacktesterResults>[0]> = {}) => text(renderToStaticMarkup(
   <BacktesterResults
@@ -74,8 +75,8 @@ describe('the results', () => {
       expect(shown).toContain(`|${figure}|`);
     }
     expect(shown).toContain('Buy and hold, after the same costs: 2,295.20%, ₹22,95,200.00.');
-    expect(shown).toContain('|NSE:TCS|2026-01-02|1,234.50|2,469.00|2026-01-12|1,172.78|2,350.00 (close)|Stop|7|-5.19%|-₹5,189.81|A dividend was paid during this trade and is not in the return.|');
-    expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|');
+    expect(shown).toContain('|NSE:TCS|2026-01-02|1,234.50|2,469.00|2026-01-12|1,172.78|2,350.00 (close)|Stop|7|–|–|-5.19%|-₹5,189.81|A dividend was paid during this trade and is not in the return.|');
+    expect(shown).toContain('|NSE:TCS|2026-01-12|1,234.50|–|2026-01-12, last bar|1,172.78|2,350.00 (close)|Still open|7|–|–|–|–|');
     expect(shown).toContain('Only the latest 20,000 daily bars were read. Symbols with older bars: 1.');
     expect(shown).toContain('|Showing 2 of 3 trades.|Show more|');
   });
