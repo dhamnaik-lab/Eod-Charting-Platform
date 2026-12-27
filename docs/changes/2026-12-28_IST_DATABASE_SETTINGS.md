@@ -45,7 +45,7 @@ The switches and the watchlist of a broker still exist inside `eod-broker-host`,
 | `cargo check` of the application with all its tests | PASS. One warning, in a file that was not changed |
 | Rustfmt of the changed files | PASS |
 
-- **Not run:** the tests of `src-tauri-shell`, among them five new ones for the data source. They are too large for the memory of this PC; GitHub runs them after a push.
+- **Not run:** the tests of `src-tauri-shell`, among them five new ones for the data source. They are too large for the memory of this PC; GitHub runs them in the draft [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427).
 - **Not tested:** the application itself, and a real broker.
 
 ## Checks in the application, for the owner

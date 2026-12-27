@@ -63,7 +63,7 @@
 
 ## Database Settings: the data source of a database — 28 December 2026 IST
 
-- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the local branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). Not pushed. Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
+- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). In the draft [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
 - **Built:** **Database > Database Settings**: Local or a broker, the watchlist, login, Connect. The status bar names the database of a feed. **Settings > Brokers** only adds, logs in and removes.
 - **Affected paths:** `src/features/dataSource/`, `src/features/brokers/`, `src-tauri-shell/src/database/data_source.rs`, `src-tauri-shell/src/brokers.rs`, `crates/eod-broker-host/src/desk.rs`, menus, status bar, Live window.
 - **Checks:** whole renderer suite 5,118 PASS, typecheck PASS, tests of the broker host and the sample broker PASS, `cargo check` with all tests PASS, Rustfmt PASS. **Not run:** the tests of `src-tauri-shell` (GitHub runs them), and the application.
