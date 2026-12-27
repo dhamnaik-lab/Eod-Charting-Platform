@@ -9,6 +9,57 @@
 - **Checks:** `rustfmt --edition 2021 --check` PASS (all changed Rust files); `Invoke-EOD-SharedCargo.ps1 -Mode Preview/Run -CargoAction test -CargoArguments @('-j','1','--lib','backtester::')` **113 passed, 0 failed, 2 ignored** (`target\debug`: 7.0 GB); `native_scanner::` **179 passed, 0 failed, 1 ignored**; `npm run typecheck:renderer` PASS; full `npx vitest run` **5,087 passed, 2 failed, 1 skipped** (fixed 2 V2 test/param items and re-ran `BacktesterWindow.test.tsx`, `BacktesterCharts.test.tsx`, `backtestRun.test.ts`: **60/60 PASS**); `backtesterBridge.test.ts` **55/55 PASS**; portable build `20261227.210734` **5/5 Section 15 checks PASS** (both `Compare (2/2)` and `Compare with current` verified after fixing `CompareRunRefV1` variant-level `#[serde(rename_all = "camelCase")]`). `TRADE_V1_SIZE_BYTES = 208` bytes (`208,000,000` bytes / `198.4 MiB` at 1M trades).
 - **Remaining:** merge `origin/main` + PR to `main`; remove `tmp/fixtures/backtester-v2a-app-test/`; Tier V2-B (`V3–V6`) and V2-C (`V7–V9`).
 
+## A delete by date asks first, for every exchange — 27 December 2026 IST
+
+- **Resume point:** merged as [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), `main @ f4b4ec29`. Tested in the application before the merge, build `20261227.141338`. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Built:** in the Quote Editor, mode "All Symbols / Date Tools", Delete asks for every exchange, not only for ALL. The question names the exchange, the date or range and, for one date, the number of quotations.
+- **Affected paths:** `src/components/QuoteEditorDialog.tsx`, `src/features/quoteEditor/quoteEditorExchangeScope.ts`, its test and one new test.
+- **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,075 passed, 1 skipped. No Rust changed. In the application, on a copy of a database: Cancel changes nothing, and a confirmed delete removes only the 3,600 quotations of that NSE date.
+- **Backup (in the worktree `sweet-torvalds-ea95a4`, `backups/`):** `pre_opencode_changes_20261227_134044_date-delete-asks`.
+- **Test build and copy:** in the worktree `sweet-torvalds-ea95a4`, `release/tauri-portable-win/` and `tmp/fixtures/date-delete-asks-app-test-20261227/`. The portable app of the main folder does not have this change yet.
+- **Remaining:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
+
+## Three clearer texts for live feeds — 27 December 2026 IST
+
+- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
+- **Built:** texts only, in **Chart > Live Feed and Replay** and **Settings > Brokers**. They were found in the test of Broker step 4 in the application.
+- **Affected paths:** `src/components/LiveFeedSection.tsx`, `src/features/intraday/liveFeed.ts`, `src/features/brokers/brokerTexts.ts` and three tests.
+- **Checks:** renderer typecheck PASS; 169 tests of these parts PASS. No Rust changed.
+- **Backup:** see the change record.
+- **Remaining:** the merge on the owner's word, and a look at the texts after the next rebuild.
+
+## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
+
+- **Resume point:** merged as [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`, together with the help texts below. Tested in the application before the merge, build `20261227.130028`. Full details: [change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md).
+- **Built:** the delete reports the instruments that lost a quotation, and only their adjusted files are refreshed.
+- **Limit:** a whole trading day still takes minutes, because thousands of adjusted files are written again. Whether that goes to the background is the owner's decision.
+- **Affected paths:** `src-tauri-shell/src/database.rs`, `imports.rs`, `database/quotes.rs`, `database/quotes/bulk_recovery.rs`, `database/adjusted_eod.rs`.
+- **Checks:** Rustfmt PASS on the five files; all eight checks of the pull request PASS, with 2,114 Rust tests. In the application, on the owner's database: deleting one quotation took 0.185 seconds, and the price files are the same as before.
+- **Backup:** in the worktree `new-session-f4aa29`, `backups/pre_opencode_changes_20261227_125253_delete-refresh-changed-symbols`; before joining `main`, in the worktree `help-and-date-delete-30f214`, `backups/pre_opencode_changes_20261227_125657_join-main-help-delete`. The build before this one is kept in `release/tauri-portable-win/EOD Chart Portable before 418`.
+- **Found, not changed:** with one exchange chosen, Delete in the Quote Editor removes a date or a range for all its symbols without a confirmation; only ALL asks. Corrected in the section above.
+- **Remaining:** nothing, except the owner's decision under Limit.
+
+## The help names the new tab features — 27 December 2026 IST
+
+- **Resume point:** merged as [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`, together with the change above. Looked at in the application, build `20261227.130028`: the texts are there and none is cut off. Full details: [change record](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md).
+- **Built:** a new section "Tabs with Several Charts" and three more answers in Help > FAQ; F2 in Help > Keyboard Shortcuts. Texts only.
+- **Affected paths:** `src/components/FAQDialog.tsx`, `src/components/KeyboardShortcutsDialog.tsx` and one new test.
+- **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,067 passed, 1 skipped. No Rust changed.
+- **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
+- **Remaining:** nothing.
+
+## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
+
+- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
+- **Owner's decision (27 December 2026):** each broker gets a plugin of its own that talks to it directly (section 10 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md)). EOD Chart is standalone, and DhamTaHub-X is a separate application. A plugin for its API is an optional extra, for one login that serves several applications on this PC. It is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet.
+- **Written after it:** the [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), for brokers, indicators, scanners, strategies, widgets, alerts and a bridge for other programs. Pine Script is to be run directly, in an engine beside the app, after a trial. **Accepted by the owner on 27 December 2026.** It is a plan: each of its eight phases needs its own yes, and none is begun.
+- **Built:** the guide [Add a broker](docs/ADD_A_BROKER.md); `broker-plugins/starter`, the plugin to start from; `crates/eod-broker-kit`, what is the same for every broker; `crates/eod-broker-check`, which runs a plugin as the app does and says what is wrong; the scripts `scripts/New-EOD-BrokerPlugin.ps1` and `scripts/Check-EOD-BrokerPlugin.ps1`.
+- **Not changed:** the application. In `crates/eod-broker-host`, four names of the browser login are public now, so that the checking tool uses the same code. No rebuild is needed.
+- **Affected paths:** the above, `crates/eod-broker-host/src/browser.rs` and `lib.rs`, `.github/workflows/rust-cargo-ci.yml`, and the project notes.
+- **Checks:** see the change record. No real broker was tried.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_132416_broker_guide_starter_kit`.
+- **Next:** phase 1 of the SDK design, the plugin for the first real broker, on the owner's word. Proposed: Definedge, directly. It allows one live connection for each user, so another application cannot have its live prices with the same login at the same time.
+
 ## Backtester remaining phases B3 to B9 — 27 December 2026 IST
 
 - **Resume point:** nothing is running. All seven phases (B3 -> B4 -> B7 -> B8 -> B9 -> B5 -> B6) and remaining docs/FAQ are built, rebuilt into Windows portable build `20261227.110909` (`EOD Chart.exe` SHA-256 `157D18EA9CC71E768BD37DC82F3D6FA918871EF5800BDB9CA0BCD92412B09A77`), verified in the rebuilt application, and merged into `main @ 479fa5b2` as [#417](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/417) (8/8 GitHub Actions CI checks PASS). Source branch `antigravity/backtester-b3-b9` (from `origin/main @ 231b44f9`; commits `5f3cad1e`, `c75e96f5`, `febb0fc8`, `561d7555`, `424183dd`, `953e500d`, `77f00011`, `eba4adf1`, `8c5e0b0b`, `a6480f65`). B10 (paper trades) is out of scope because Bar Replay does not exist. Full details: [change record](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md) and [application test results](docs/changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md).
@@ -35,7 +86,7 @@
 - **Affected paths:** `src-tauri-shell/src/imports.rs`, `manual_import_recovery.rs`, `nifty_history.rs`, `database/adjusted_eod.rs`.
 - **Checks:** Rustfmt and the Rust tests PASS in the checks of the pull request. In the application, on the owner's database: the window is ready about 1 second after an import of one row and about 3 seconds after its undo, and the price files are the same as before.
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_031146_import-refresh-changed-symbols`.
-- **Next:** the help inside the application, which does not name the new tab features yet.
+- **Next:** the help inside the application: written, see the section above.
 - **A build that runs out of memory** (Windows error 1455, "The paging file is too small") can be repeated with `$env:CARGO_BUILD_JOBS = '3'` set in the same PowerShell window. It happened once for this build.
 
 ## The line of a linked crosshair goes away with the pointer — 27 December 2026 IST
@@ -195,15 +246,15 @@ Written before the merges; the first section of this file replaces it. The four 
 
 ## Broker section: step 4, a broker as live feed — 26 December 2026 IST
 
-- **Resume point:** step 4 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396). Not merged and not tested in the application when this was written. Full details: [change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md).
+- **Resume point:** step 4 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) is written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), merged on `main @ 18a73ea9`. Not tested in the application. Full details: [change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md).
 - **Changed:** on a broker's card in **Settings > Brokers**: **Use for live prices** (one broker), the choice of one watchlist with "n of m allowed", **Connect**, **Disconnect** and a status in plain words. A connected broker's program runs until Disconnect, its switch, the section switch or the app ends it. Its prices go into the live tick log, the day files and the 1-minute bars as a replay's do, and the live scan reads them. One feed runs at a time: a broker and a replay never together. A lost connection or an ended program records a gap and is tried again after 5, 15, 30 and 60 seconds; 5 failures within 10 minutes stop the tries; an ended login is not tried again.
 - **Choices made here, for the owner to confirm:** a price becomes a tick only when something traded or the price moved; the first total volume of a symbol, also after a gap, gives no volume; the watchlist is remembered by number and name in `live.json` of the broker folder; a broker that keeps nothing for the next login cannot be connected yet; a silent program is shown as Stale and not started again.
 - **Affected paths:** new `feed.rs`, `live.rs` and `hidden.rs` in `crates/eod-broker-host/src`, with `desk.rs` and `lib.rs`; new `src-tauri-shell/src/database/live_feed_broker.rs` and its tests, `live_feed_command.rs`, `database.rs`, `brokers.rs` and `main.rs`; `src/features/brokers/BrokersPage.tsx`, `brokerTexts.ts` and their test; `src/platform/` and `src/types/desktop.ts`; `broker-plugins/sample-broker` (version 1.2.0, a way to end its program for tests, new `tests/live.rs`).
 - **Checks:** 42 host tests and 14 tests with the sample broker PASS; typecheck PASS; 25 renderer tests of the page and the bridge PASS, and the whole renderer suite (4,389 passed, 1 skipped); `rustfmt --check` PASS; the app compiles with and without India plugins, and its tests compile. **Not run:** the tests of `src-tauri-shell` (four are new; the PC has too little memory for their test program, GitHub runs them with a pull request), and the application.
 - **Measured with the sample broker:** 500 symbols give 475 prices a second and 2,000 symbols give 1,900, none left out, each tick within a second of its own time; the program takes about 4 MB.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261226_010720_broker_step4_live_feed`.
-- **Remaining:** the GitHub checks of [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), the merge on the owner's word, a rebuild by the owner, and the eleven checks in the change record. Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
-- **Next:** step 5, the plugin for DhamTaHub-X.
+- **Remaining:** merged on `main @ 18a73ea9` with all GitHub checks passed. The eleven checks in the change record are open; the build `20261227.024253` and later ones hold this step. Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
+- **Next:** step 5, real brokers, each with a plugin of its own. See the entry of 27 December 2026.
 
 ## Scanner: three fixes after the application test of step 6a — 26 December 2026 IST
 

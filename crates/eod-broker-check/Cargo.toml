@@ -1,0 +1,24 @@
+[package]
+name = "eod-broker-check"
+version = "0.1.0"
+description = "Checks a broker plugin folder as the EOD Charting Platform would use it"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+[[bin]]
+name = "check_broker"
+path = "src/main.rs"
+
+# Only for the tests, which run it as a broker that breaks the rules.
+[[bin]]
+name = "wrong_broker"
+path = "tests/programs/wrong_broker.rs"
+test = false
+
+[dependencies]
+eod-broker-host = { path = "../eod-broker-host" }
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+tempfile = "3.10"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_System_Console"] }

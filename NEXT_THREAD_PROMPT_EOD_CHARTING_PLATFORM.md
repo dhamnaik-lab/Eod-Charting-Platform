@@ -1,11 +1,22 @@
+## A delete by date asks first — 27 December 2026 IST
+
+- **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), merged as [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420), `main @ f4b4ec29`. See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Running:** nothing.
+- **Next:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
+
+## Three clearer texts for live feeds — 27 December 2026 IST
+
+- **Completed:** the texts and their tests, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written ([change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md)).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word. The owner's next rebuild shows them.
+
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
 - **Completed:** steps 1 to 4 of several charts in one tab (UX-25 to UX-28), the small fixes (UX-21 to UX-24), and a time frame only when the symbol has the data (UX-26): merged as #409, #410, #412, #413, #414 and #411, `main @ 60bab95d`, and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md), build `20261227.024253`.
 - **Completed after it:** the line of a [linked crosshair](docs/changes/2026-12-27_IST_LINKED_CROSSHAIR_LEAVES.md) goes away with the pointer, and a [manual import](docs/changes/2026-12-27_IST_IMPORT_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols it changed. Merged as #416 and tested in the application, build `20261227.031842`.
+- **Completed after that,** merged as [#418](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/418), `main @ cb3cbffa`: the [help inside the application](docs/changes/2026-12-27_IST_HELP_TABS_AND_LINKS.md) names the new tab features, and [deleting quotations by date](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md) refreshes only the symbols that lost one. All checks pass, and both are tested in the application, build `20261227.130028`.
 - **Running:** nothing.
-- **Next:**
-  1. The help inside the application: tabs with several charts, the links, F2 to rename a tab, "Open as one tab".
-  2. The scalping tab comes after the live broker work.
+- **Next:** the scalping tab comes after the live broker work.
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
@@ -123,16 +134,17 @@
 - **Completed:** [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md) approved. Step 1, Scanner and Gann built in ([change record](docs/changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)), merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368); its five checks in the application pass.
 - **Completed:** step 2, broker plugins and a sample broker with made-up prices ([change record](docs/changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)), in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026. All GitHub checks pass. No rebuild is needed.
 - **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
-- **Completed, not merged:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396). Tested with the sample broker and made-up data; not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
+- **Completed:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), merged on `main @ 18a73ea9`; all GitHub checks pass. Tested with the sample broker and made-up data; not tested in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
+- **Completed, in a pull request, not merged when this was written:** the first part of step 5, on 27 December 2026: the guide [Add a broker](docs/ADD_A_BROKER.md), a starter plugin, a kit and a checking tool ([change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)). **Owner's decision:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application; a plugin for its API is an optional extra ([PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422)).
 - **Running:** nothing.
 - **Next:**
-  1. Step 4: the GitHub checks of [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), the merge on the owner's word, a rebuild by the owner, and the eleven checks in the change record. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
-  2. Step 5, on the owner's word: the plugin for DhamTaHub-X (section 10 of the design), in a new `broker-plugins/dhamtahub-x/`:
-     - a program that speaks the contract in `crates/eod-plugin-sdk/src/broker.rs` and asks DhamTaHub-X on this PC (`/v1/status`, `/v1/symbols`, `/v1/live`). The sample broker is the example to start from.
-     - the key of DhamTaHub-X is its login. `NSE` is a share on NSE, `NSE_INDEX` is an index. BSE names have to be compared with the real list first.
-     - the app's side needs no change for it, if the plugin keeps to the contract. A broker that keeps nothing for the next login cannot be connected yet.
-     - then one trading day in the application, and a comparison of prices and 5-minute bars with DhamTaHub-X.
-  3. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
+  1. Step 4: the eleven checks in the change record. The build `20261227.024253` and later ones hold it. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
+  2. The [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) is accepted by the owner (27 December 2026). Each of its eight phases needs its own yes before anything is built. Open: the licence of the SDK. Phase 1 is the next point.
+  3. Step 5, on the owner's word for each plugin, made as in [Add a broker](docs/ADD_A_BROKER.md). Proposed: Definedge first, then Dhan, FYERS and Upstox, each directly.
+     - Definedge allows one live connection for each user, so another application cannot have its live prices with the same login at the same time.
+     - A plugin probably needs a library for the live connection. Ask the owner before adding one. The plugins in `E:\TA Projects\DhamTaHub-X\plugins` are examples to read, not to change or to take over.
+     - Then one trading day in the application, and a comparison of prices and 5-minute bars.
+  4. Step 6 after that: history for gaps and for the earlier part of the day. Until then, the first and last minute of a session and the minutes around a gap can be incomplete.
 
 ## Scanner: candle and signal rules on intraday bars (part 7c) — 25 December 2026 IST
 

@@ -1,0 +1,19 @@
+[package]
+name = "eod-broker-kit"
+version = "0.1.0"
+description = "The plugin's side of a broker program for the EOD Charting Platform"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+# Only for the tests, which check it as the app would run it.
+[[bin]]
+name = "small_broker"
+path = "tests/programs/small_broker.rs"
+test = false
+
+[dependencies]
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+
+[dev-dependencies]
+eod-broker-check = { path = "../eod-broker-check" }
+tempfile = "3.10"

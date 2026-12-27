@@ -2562,7 +2562,10 @@ pub async fn delete_quote_date(
                 Some(&|progress| emit_quote_delete_progress(&app_handle, progress)),
             )?;
             if scope_result.result.deleted > 0 {
-                adjusted_eod::try_sync_adjusted_eod_after_commit(&folder_path);
+                adjusted_eod::try_refresh_adjusted_eod_after_price_change(
+                    &folder_path,
+                    &scope_result.changed_instruments,
+                );
             }
 
             invalidate_cached_db_stats(&app_handle, &folder_path)?;

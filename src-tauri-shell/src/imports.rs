@@ -558,7 +558,7 @@ pub(crate) fn notify_import_result(
             .unwrap_or(false);
     if changed_state {
         if let Some(folder_path) = database_file_path.parent() {
-            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_import(
+            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_price_change(
                 folder_path,
                 &result.changed_instruments,
             );
@@ -663,7 +663,7 @@ pub async fn undo_manual_import_recovery(
         )?;
 
         if let Some(folder_path) = database_file_path.parent() {
-            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_import_with_connection(
+            crate::database::adjusted_eod::try_refresh_adjusted_eod_after_price_change_with_connection(
                 folder_path,
                 &connection,
                 &result.changed_instruments,
@@ -2529,7 +2529,7 @@ mod tests {
     fn a_manual_import_and_its_undo_refresh_only_the_changed_adjusted_files() {
         use crate::database::adjusted_eod::{
             is_symbol_adjusted_eod_fresh, sync_adjusted_eod_for_folder,
-            try_refresh_adjusted_eod_after_import_with_connection as refresh,
+            try_refresh_adjusted_eod_after_price_change_with_connection as refresh,
         };
         let dir = tempdir().unwrap();
         let folder = dir.path();
