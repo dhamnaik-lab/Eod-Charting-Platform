@@ -1,7 +1,7 @@
 # Backtester: design and build plan
 
 - **Date:** 25 December 2026 IST
-- **Status:** the owner took decisions D1 to D8 on 25 December 2026 and E1 to E10 on 27 December 2026. Merged on `main`: B1, the engine ([record](../changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), and B2, the window ([record](../changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md)). Built on local branch `antigravity/backtester-b3-b9` (awaiting owner rebuild, application checks, and merge): B3, B4, B7, B8, B9, B5, and B6 ([record](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md)). B10 (paper trades) remains out of scope until Bar Replay exists.
+- **Status:** the owner took decisions D1 to D8 on 25 December 2026 and E1 to E10 on 27 December 2026. Merged on `main`: B1, the engine ([record](../changes/2026-12-25_IST_BACKTESTER_B1_ENGINE.md)), and B2, the window ([record](../changes/2026-12-26_IST_BACKTESTER_B2_WINDOW.md)). Built, rebuilt (`20261227.110909`), and verified (9/9 application checks PASS) on local branch `antigravity/backtester-b3-b9`: B3, B4, B7, B8, B9, B5, and B6 ([record](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md), [app test results](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md)), awaiting push/PR/merge. B10 (paper trades) remains out of scope until Bar Replay exists.
 - **Project root:** `E:\TA Projects\EOD Charting Platform`
 - **Code state it was written against:** `main @ abbec568`. Line numbers will drift; file and function names are the reference.
 - **Replaces:** the short text of step 4.3 in `docs/plans/2026-12-24_1225_IST_ADVANCED_CHARTING_PLAN_CORRECTED.html`, and answers its open decision 5.

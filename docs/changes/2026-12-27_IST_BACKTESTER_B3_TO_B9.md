@@ -118,6 +118,6 @@ Plan: [2026-12-27_IST_BACKTESTER_REMAINING_PHASES_PLAN.md](../plans/2026-12-27_I
 - `Invoke-EOD-SharedCargo.ps1 -Mode Preview/Run -CargoAction test -CargoArguments @('--lib','native_scanner::')`: **PASS** (179 passed, 0 failed, 1 ignored timing benchmark).
 - `npm run typecheck:renderer`: **PASS** (0 errors).
 - `npx vitest run` (full renderer suite): **PASS** (530 passed, 1 pre-existing skipped; 5,064 tests passed, 1 skipped).
-- `scripts/validate-change.ps1 -Profile docs`: **PASS** (Live documentation references PASS; Whitespace check PASS; backup `pre_opencode_changes_20261227_054439_backtester_b3_b9_docs`).
-- **Owner application checks (plan section 13, 9 checks):** NOT RUN (pending owner portable Windows rebuild).
-- **Disposable timing copy left for owner deletion:** `tmp/fixtures/backtester-timing/` (marked with `DISPOSABLE_SCAN_TIMING_COPY`).
+- `scripts/validate-change.ps1 -Profile docs`: **PASS** (Live documentation references PASS; Whitespace check PASS; backups `pre_opencode_changes_20261227_054439_backtester_b3_b9_docs`, `pre_opencode_changes_20261227_110809_backtester_b3_b9_remaining_docs`, `pre_opencode_changes_20261227_114250_backtester_b3_b9_app_results_docs`).
+- **Windows portable rebuild & Section 13 application checks:** **PASS (9/9 + Help FAQ)** on rebuilt portable build `20261227.110909` (`EOD Chart.exe` SHA-256 `157D18EA9CC71E768BD37DC82F3D6FA918871EF5800BDB9CA0BCD92412B09A77`, isolated database copies, 0 diffs on real databases/profile). Full details: [2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md](2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md).
+- **Temporary folders left for owner deletion:** `tmp/fixtures/backtester-timing/`, `tmp/fixtures/backtester-b3-b9-app-test/`, and preserved prior portable `release/tauri-portable-win/EOD Chart Portable before backtester-b3-b9/`.
