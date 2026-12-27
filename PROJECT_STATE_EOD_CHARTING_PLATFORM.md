@@ -1,6 +1,6 @@
 # Project state — source snapshot audit baseline
 
-> **27 December 2026 IST — Quote Editor: a delete by date asks first, for every exchange (not merged, not tested in the application).** The question names the exchange, the date or range and, for one date, the number of quotations ([change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md)).
+> **27 December 2026 IST — Quote Editor: a delete by date asks first, for every exchange (draft PR #420, not merged; tested in the application, build `20261227.141338`).** The question names the exchange, the date or range and, for one date, the number of quotations ([change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md)).
 
 > **27 December 2026 IST — Quote Editor: deleting quotations by date refreshes only the symbols that lost one (draft PR #418, not merged; tested in the application, build `20261227.130028`).** Deleting one quotation took 0.185 seconds. A whole trading day still takes minutes ([change record](docs/changes/2026-12-27_IST_DATE_DELETE_REFRESHES_CHANGED_SYMBOLS.md)).
 

@@ -1,8 +1,8 @@
 ## A delete by date asks first — 27 December 2026 IST
 
-- **Completed:** the code and the renderer tests, on the branch `claude/date-delete-asks` in a draft pull request. See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
+- **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), in the draft pull request [#420](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/420). See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
 - **Running:** nothing.
-- **Next:** the owner's rebuild, the three checks in the application of the change record, and the merge on the owner's word.
+- **Next:** the merge on the owner's word, then a rebuild in the main folder.
 
 ## Several charts in one tab, and the time frame rule — 27 December 2026 IST
 
