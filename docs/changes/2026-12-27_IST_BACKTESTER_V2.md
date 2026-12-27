@@ -9,8 +9,8 @@
 
 | Phase | Tier | State | Commit | Backup | Tests run, with result | Left open |
 | --- | --- | --- | --- | --- | --- | --- |
-| V1 | V2-A | done | `e57b6859` | `pre_opencode_changes_20261227_135910_backtester-v1`, `pre_opencode_changes_20261227_140313_backtester-v1-uitest`, `pre_opencode_changes_20261227_140324_backtester-v1-runtest` | Rust `backtester::` 107 passed, 0 failed, 2 ignored (`-j 1`); `cargo check --lib` PASS; `rustfmt --edition 2021 --check` PASS (14 files); `npm run typecheck:renderer` PASS; Vitest targeted 175/175 PASS | Portable rebuild + Section 15 checks #1–#5 |
-| V2 | V2-A | done | `9cbad4c7` | `pre_opencode_changes_20261227_191207_backtester-v2`, `pre_opencode_changes_20261227_191827_backtester-v2-charts-param`, `pre_opencode_changes_20261227_192219_backtester-v2a-docs` | Rust `backtester::` 112 passed, 0 failed, 2 ignored (`-j 1`); Rust `native_scanner::` 179 passed, 0 failed, 1 ignored (`-j 1`); `rustfmt --edition 2021 --check` PASS (9 files); `npm run typecheck:renderer` PASS; full `npx vitest run` 5,087 passed / 2 failed / 1 skipped, fixed 2 failures and re-ran affected 3 files 60/60 PASS | Portable rebuild + Section 15 checks #1–#5 before starting V2-B (F10) |
+| V1 | V2-A | done | `e57b6859` | `pre_opencode_changes_20261227_135910_backtester-v1`, `pre_opencode_changes_20261227_140313_backtester-v1-uitest`, `pre_opencode_changes_20261227_140324_backtester-v1-runtest` | Rust `backtester::` 107 passed, 0 failed, 2 ignored (`-j 1`); `cargo check --lib` PASS; `rustfmt --edition 2021 --check` PASS (14 files); `npm run typecheck:renderer` PASS; Vitest targeted 175/175 PASS; Section 15 #1 & #5 PASS on build `20261227.210734` | PR to main; ready for V2-B (F10) |
+| V2 | V2-A | done | `9cbad4c7` (+ `CompareRunRefV1` fix) | `pre_opencode_changes_20261227_191207_backtester-v2`, `pre_opencode_changes_20261227_191827_backtester-v2-charts-param`, `pre_opencode_changes_20261227_192219_backtester-v2a-docs`, `pre_opencode_changes_20261227_210112_backtester-v2-compare-serde`, `pre_opencode_changes_20261227_214614_backtester-v2a-app-results-docs` | Rust `backtester::` 113 passed, 0 failed, 2 ignored (`-j 1`); Rust `native_scanner::` 179 passed, 0 failed, 1 ignored (`-j 1`); `rustfmt --edition 2021 --check` PASS; `npm run typecheck:renderer` PASS; full `npx vitest run` 5,087 passed / 2 failed / 1 skipped, fixed 2 failures and re-ran affected 3 files 60/60 PASS; `backtesterBridge.test.ts` 55/55 PASS; Section 15 #2–#4 PASS on build `20261227.210734` | PR to main; ready for V2-B (F10) |
 | V3 | V2-B | not started | | | | |
 | V4 | V2-B | not started | | | | |
 | V5 | V2-B | not started | | | | |
@@ -52,9 +52,27 @@
 - `src/components/__tests__/BacktesterWindow.test.tsx`: added V2 trade-query defaults to `run()` mock, export/filter render test, and added `BacktesterCharts.tsx` and `BacktesterCompareDialog.tsx` to the static no-calculation / platform-boundary test.
 - `src/components/BacktesterCharts.tsx`: renamed two local SVG/color helper parameters (`pct` -> `v`, `profit` -> `amount`) to satisfy the static regex in `BacktesterWindow.test.tsx` without changing behavior.
 
-## Measurements
-
+- **Measurements:**
 - **Phase V1 `std::mem::size_of::<TradeV1>()`:** **`208` bytes** (`208,000,000` bytes / `198.4 MiB` at `MAX_KEPT_TRADES = 1_000_000`; `+32` bytes from `176`).
-- **Rust `backtester::` (`-j 1`):** V1 `107 passed, 2 ignored` (compile `3m 05s`, run `9.08s`); V2 `112 passed, 2 ignored` (compile `3m 05s`, run `9.05s`), `target\debug`: `7.0 GB`.
+- **Rust `backtester::` (`-j 1`):** V1 `107 passed, 2 ignored` (compile `3m 05s`, run `9.08s`); V2 `112 passed, 2 ignored` (compile `3m 05s`, run `9.05s`); after `CompareRunRefV1` serde fix `113 passed, 0 failed, 2 ignored` (compile `3m 01s`, run `8.96s`), `target\debug`: `7.0 GB`.
 - **Rust `native_scanner::` (`-j 1`):** `179 passed, 0 failed, 1 ignored` (run `7.74s`).
-- **Vitest:** full run `5,087 passed, 2 failed, 1 skipped` (fixed the 2 V2 test/param items and re-ran `BacktesterWindow.test.tsx`, `BacktesterCharts.test.tsx`, `backtestRun.test.ts`: `60/60 PASS`).
+- **Vitest:** full run `5,087 passed, 2 failed, 1 skipped` (fixed the 2 V2 test/param items and re-ran `BacktesterWindow.test.tsx`, `BacktesterCharts.test.tsx`, `backtestRun.test.ts`: `60/60 PASS`); `backtesterBridge.test.ts` re-run after serde fix: `55/55 PASS`.
+
+## CompareRunRefV1 serde bug caught in app test & fixed
+
+- Live Check #4 on portable build `20261227.200601` (`SHA-256 B86D5C977E495697822C6D6C49547690F8BE42174B715D4844513DFE88644366`) caught: `invalid args 'input' for command 'compare_saved_backtest_runs': unknown field 'savedRunId', expected 'saved_run_id'`.
+- **Root cause:** In `src-tauri-shell/src/backtester/contract.rs`, enum-level `#[serde(rename_all = "camelCase")]` on `CompareRunRefV1` renamed variant tags (`saved`, `current`) but not struct-variant fields (`saved_run_id`, `run_id`).
+- **Fix (backup `pre_opencode_changes_20261227_210112_backtester-v2-compare-serde`):** added `#[serde(rename_all = "camelCase")]` to `CompareRunRefV1::Saved` and `CompareRunRefV1::Current`; added unit test `v2_compare_runs_input_deserializes_camel_case_saved_and_current_refs` in `src-tauri-shell/src/backtester/tests/saved_runs.rs` (accepts camelCase `savedRunId`/`runId`, rejects snake_case `saved_run_id`/`run_id`). Verified with `rustfmt --edition 2021 --check` (PASS), `backtester::` (`113 passed, 0 failed, 2 ignored`), and `backtesterBridge.test.ts` (`55/55 PASS`).
+
+## Section 15 application checks (Tier V2-A) — build `20261227.210734`
+
+Verified via WebView2 CDP strictly against isolated copies (`tmp/fixtures/backtester-v2a-app-test/`); before/after manifests confirmed **0 differences** on real `EOD DATABASE` (no `backtests/` created) and real `Documents\EOD Chart Profile` (`14/14` files unchanged). Portable EXE `release\tauri-portable-win\EOD Chart Portable\EOD Chart.exe` (`43,966,976` bytes, **SHA-256 `D7C58CD0A4C0A69D93120050B9C71EE43C2B86ACA559C42BD6EFAC743561040B`**).
+
+| Check | Verdict | Observed |
+| --- | --- | --- |
+| #1a (`B2 check SMA50`, `NSE:TCS`) | **PASS** | `8` closed trades (< 30): `RatesV1` withheld (`too few to judge`); charts and exit breakdown still render |
+| #1b (`SMA10` xover/xunder, max 20, SL 5%) | **PASS** | `362` closed trades; all 6 rich `RatesV1` metrics populated; honesty subtitle, 3 SVGs (combined equity+DD, histogram, scatter), monthly heatmap, exit breakdown (`315+17+29+1=362`), `MAE %`/`MFE %` columns (`medianReturnPct: -0.79%`, `maxDrawdown: ₹1,19,149.53`) |
+| #2 (Filter, sort, chart jump) | **PASS** | `239` losses sorted `MAE %` asc starting `-8.86%`; clicking row highlighted it, enabled `Hide on chart` (empty `marksNote`), and jumped chart from `16 Jul 26 -> 24 Dec 26` to `23 Apr 08 -> 15 Oct 08` |
+| #3 (CSV/HTML export + path guard) | **PASS** | `tcs_trades.csv` (`362` rows, raw negative decimals); `tcs_tearsheet.html` (`90,424` bytes, inline SVG, zero external URLs/`<script`/`<link`); `db_copy\blocked.csv` refused (`Choose a folder outside the active database folder for exports.`) |
+| #4 (Saved-Run A/B Compare, retest on `20261227.210734`) | **PASS** | Both `Compare (2/2)` (`V2A TCS SL5 DivOff` vs `V2A TCS SL10 DivOn`: `2` warnings for price basis + dividend mismatch, `9` rows, exact `B - A` deltas, `1` SVG with `4` paths) and `Compare with current` (`0` warnings, `9` rows, `4` paths) opened cleanly with zero console/page errors or unexpected alerts |
+| #5 (Legacy B6 `schema_version = 1` clone) | **PASS** | Zero alerts/console/page errors; exact B1–B9 figure parity; equity/DD/histogram/heatmap render cleanly; MAE/MFE displays graceful legacy fallback message |

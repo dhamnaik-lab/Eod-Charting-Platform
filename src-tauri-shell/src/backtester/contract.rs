@@ -869,7 +869,9 @@ pub struct ExportBacktestResultV1 {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum CompareRunRefV1 {
+    #[serde(rename_all = "camelCase")]
     Saved { saved_run_id: String },
+    #[serde(rename_all = "camelCase")]
     Current { run_id: String },
 }
 

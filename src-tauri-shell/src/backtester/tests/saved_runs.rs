@@ -8,9 +8,10 @@
 
 use super::*;
 use crate::backtester::contract::{
-    codes, BaselinesV1, ExitReasonV1, FiguresV1, RawPriceOfV1, SavedSymbolPageRequestV1,
-    SavedTradePageRequestV1, SymbolFilterV1, SymbolResultV1, SymbolSortByV1, TargetV1, TradeV1,
-    ADJUSTED_PRICE_LABEL, ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, INTRADAY_PRICE_LABEL,
+    codes, BaselinesV1, CompareBacktestRunsInputV1, CompareRunRefV1, ExitReasonV1, FiguresV1,
+    RawPriceOfV1, SavedSymbolPageRequestV1, SavedTradePageRequestV1, SymbolFilterV1,
+    SymbolResultV1, SymbolSortByV1, TargetV1, TradeV1, ADJUSTED_PRICE_LABEL,
+    ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, INTRADAY_PRICE_LABEL,
 };
 use crate::backtester::intraday::{IntradayBar, IntradaySymbolBars};
 use crate::backtester::job::{run_symbols, RunLimits, MAX_KEPT_TRADES};
@@ -948,4 +949,41 @@ fn v2_saved_trade_filter_sort_parity_and_ab_comparison_warnings_and_readonly() {
         .compatibility_warnings
         .iter()
         .any(|w| w.contains("Different dividend settings")));
+}
+
+#[test]
+fn v2_compare_runs_input_deserializes_camel_case_saved_and_current_refs() {
+    let camel = r#"{
+        "expectedDatabasePath": "E:\\db",
+        "runA": { "kind": "saved", "savedRunId": "saved-1" },
+        "runB": { "kind": "current", "runId": "run-2" }
+    }"#;
+    let parsed: CompareBacktestRunsInputV1 = serde_json::from_str(camel).unwrap();
+    assert_eq!(parsed.expected_database_path, r"E:\db");
+    assert_eq!(
+        parsed.run_a,
+        CompareRunRefV1::Saved {
+            saved_run_id: "saved-1".into(),
+        }
+    );
+    assert_eq!(
+        parsed.run_b,
+        CompareRunRefV1::Current {
+            run_id: "run-2".into(),
+        }
+    );
+
+    let snake_saved = r#"{
+        "expectedDatabasePath": "E:\\db",
+        "runA": { "kind": "saved", "saved_run_id": "saved-1" },
+        "runB": { "kind": "saved", "saved_run_id": "saved-2" }
+    }"#;
+    assert!(serde_json::from_str::<CompareBacktestRunsInputV1>(snake_saved).is_err());
+
+    let snake_current = r#"{
+        "expectedDatabasePath": "E:\\db",
+        "runA": { "kind": "current", "run_id": "run-1" },
+        "runB": { "kind": "current", "run_id": "run-2" }
+    }"#;
+    assert!(serde_json::from_str::<CompareBacktestRunsInputV1>(snake_current).is_err());
 }
