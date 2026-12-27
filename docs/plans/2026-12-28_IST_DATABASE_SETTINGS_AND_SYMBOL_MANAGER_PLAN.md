@@ -13,7 +13,7 @@
 | Live prices go into the database that is open when the user presses Connect. No page names it | A wrong database can be filled without a warning |
 | The watchlist is remembered by its number and name | A copy of a database has the same ones, so this check does not notice a copy |
 | Three switches, the login, the watchlist and Connect are on **Settings > Brokers**, the intraday options in **File > Intraday Settings**, the status in **Chart > Live Feed and Replay** | Nobody finds the way through |
-| "Add symbol" of a watchlist searches only what the database already has | A new live database is empty: `Intraday Database Test` has no row in its symbol list. So nothing can be added |
+| "Add symbol" of a watchlist searches only what the database already has | Only a symbol that was imported before can be added. In a new database that is none |
 | The app can only ask a plugin "do you have this very symbol?" | It cannot show what the broker has |
 | The Definedge plugin reads shares and indices only | No futures, options or MCX |
 
@@ -68,6 +68,26 @@ One window, **Database > Database Settings**, beside "Open Database". (The first
 - Paste a list, or import a text file. The window shows first what was found and what not, and adds nothing before the user agrees.
 - With **Local** as the data source it says that a broker is needed for a search. Import Data works as today.
 
+### Built into the app, or a plugin?
+
+**Built in,** as the owner suggested on 28 December 2026, and plugins work with it:
+
+- **The Symbol Manager is a part of the app.** It writes into the user's database and decides under which name prices are stored. That needs one set of rules, not one for each plugin.
+- **A broker plugin gives its list and its codes.** It never writes into the database and never decides a name.
+- **Add-ons** (indicators, scanners, a bridge to another program) may read symbols and watchlists later, with the user's permission, as the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) says. Adding symbols from outside is not planned here.
+
+### Taken from DhamTaHub-X
+
+Its program was read and not changed. It does it the same way: the lists come from the brokers, and the names and the matching are in the program.
+
+| There | Here |
+| --- | --- |
+| **AmiBroker Import, Custom Catalog Search:** search, exchange, category, the list on the left and the selection on the right | The search of the Symbol Manager |
+| **AmiBroker Import, Watchlist Import:** official lists such as Nifty 50 | Exists here already in **Watchlist**. Its symbols get their links in step 4 |
+| **Symbols:** each live symbol with price, ticks per second and status | A "Live" view with symbol, last price, time and status, in step 4 |
+| One name for each symbol, the same at every broker, and the broker's own code beside it | The links of section 5 |
+| An index comes before a share, NSE before BSE, because a name has no exchange there | **Not taken over.** Here every symbol has its exchange, and a question is asked instead |
+
 ## 4. The two kinds of names
 
 **The kind belongs to each symbol, not to the app.** Prices are stored under a name, so an app-wide switch would store the same share twice.
@@ -110,7 +130,10 @@ One window, **Database > Database Settings**, beside "Open Database". (The first
 1. The same exchange and name. For a contract: the same underlying, expiry, strike and side.
 2. For a share, the ISINs are compared. If both have one and they differ, the user is told and asked. `NSE:MITTAL` is such a case today.
 3. Another name with the same ISIN, such as `TAJGVK` and `KRISHNAGVK`, is **shown as a question**, and linked only when the user agrees.
-4. Otherwise: not found. **Never a similar one.**
+4. **Symbols that came from AmiBroker.** Its names have no exchange, so an index was imported under `NSE`. `Intraday Database Test` has `NSE:NIFTY` and `NSE:BANKNIFTY`, while Bhavcopy has `NSE_INDEX:NIFTY`. When the exchange has no share of that name but an index, the app asks: "`NSE:BANKNIFTY` is the index Nifty Bank at Definedge?" After a yes it is linked, and **the stored prices stay where they are, under their name.** `M-M` for `M&M` is asked in the same way.
+5. Otherwise: not found. **Never a similar one.**
+
+**A symbol without a link stays in the database** with all its prices and charts. `CRYPTO:BTCUSD` is an example: Definedge does not have it, so it gets no live prices, and nothing else changes.
 
 **Later changes.** At each new list the links are checked. A code that now means something else is not used, and the user is told. An expired contract keeps its prices and is not asked for any more. When symbols are merged after a rename, their links go along.
 
@@ -139,7 +162,7 @@ Each is a pull request of its own and needs its own yes. The owner rebuilds the 
 | 5 | Futures, options and MCX, with expiry | `NIFTY-29DEC2026-FUT` live |
 | 6 | The broker's own names, paste and import of a list | Everything of section 3 |
 
-**No copy of `EOD DATABASE` is needed,** on the owner's word of 28 December 2026: a live database is one of its own. Who wants to test in the app before step 4 still needs a database that has the symbols.
+**No copy of `EOD DATABASE` is needed,** on the owner's word of 28 December 2026: a live database is one of its own. `Intraday Database Test` has six symbols from imports: `BAJAJ-AUTO`, `BANKNIFTY` and `NIFTY` of `NSE`, and `BTCUSD` of `CRYPTO`, `REPLAY` and `REPLAY2`. With the plugin of today, `NSE:BAJAJ-AUTO` can get live prices there. `NSE:NIFTY` and `NSE:BANKNIFTY` need the question of section 5, so they come with step 4.
 
 Step 2 does not need the live test, but a fault found there is cheaper to repair before more is built on it. Filling missing bars, step 6 of the Broker design, comes after step 4: it needs the links.
 
@@ -168,6 +191,7 @@ Step 2 does not need the live test, but a fault found there is cheaper to repair
 | Futures: each month is a contract of its own, so a chart ends with it | Said in the window. One continuous chart is later work with a design of its own |
 | More than 500 symbols at Definedge | The number is shown beside the watchlist. Connect does not start with too many, as today |
 | MCX trades until late in the evening | The session times of `MCX` have to be set in Intraday Settings, which can do it for each exchange. The Symbol Manager says so when the first one is added |
+| An index had volume in the import from AmiBroker, and Definedge sends none for an index | Shown as it comes. Volume rules do not work on the new bars of such an index |
 | Open interest is not stored | Not part of this plan |
 | A 151,000-line list makes the search slow | Searched in SQLite with an index, and measured before step 4 is called done |
 
@@ -179,4 +203,5 @@ Step 2 does not need the live test, but a fault found there is cheaper to repair
 | 2 | Exchange names as the standard, and the broker's own names for single symbols only? | Yes |
 | 3 | The contract names of DhamTaHub-X, such as `NIFTY-29DEC2026-25000-CE`? | Yes |
 | 4 | The change of the messages in section 6? | Yes, before others write plugins |
-| 5 | The order of section 7? | Yes: the live test first, then step 2 |
+| 5 | The Symbol Manager is built in, and plugins give their lists to it? | Yes, as the owner suggested |
+| 6 | The order of section 7? | Yes: the live test first, then step 2 |
