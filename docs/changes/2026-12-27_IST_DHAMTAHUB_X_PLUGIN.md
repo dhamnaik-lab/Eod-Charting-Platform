@@ -1,6 +1,6 @@
 # The broker plugin for DhamTaHub-X — 27 December 2026 IST
 
-The first half of phase 1 of the [SDK design](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), and part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged at the time. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
+Part 2 of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). **It is an optional extra, by the owner's decision of 27 December 2026.** EOD Chart is standalone, and its direct broker plugins are the main way. This plugin lets one login in DhamTaHub-X serve AmiBroker and this app at the same time. Written on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which was not merged at the time. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
 
 **The application is not changed, and no rebuild is needed. The plugin was tried with a simulated DhamTaHub-X only, not with the real one.**
 
@@ -60,7 +60,7 @@ On the owner's PC:
 
 ## Found on the way, not changed
 
-1. **The app stops trying after about two minutes.** Five failures within 10 minutes end the feed: that is about 118 seconds when DhamTaHub-X stays closed. Check 7 of the Broker design closes it for two minutes, which is too long. Use one minute.
+1. **The app stops trying after about two minutes.** Five failures within 10 minutes end the feed: that is about 118 seconds when DhamTaHub-X stays closed. Check 7 of the Broker design had two minutes, which is too long. It says one minute now.
 2. **The first price after Connect can be an old one.** DhamTaHub-X sends the last known price at once, with its own time. Before the market opens, that is a price of the last trading day. The app may then build the bar of that old minute anew from this one price. This concerns every broker, and belongs to the rule for incomplete minutes in step 6.
 3. **The limit of symbols can depend on the login.** The contract has a place for it only before the login. A field in `loginState` would be better, and it is easier to add before the SDK is given to anyone.
 4. **History blocks other questions** in the kit until it is there, up to 55 seconds here. Live prices go on, but a "stop the prices" waits. To be looked at in step 6, when the app begins to ask for history.

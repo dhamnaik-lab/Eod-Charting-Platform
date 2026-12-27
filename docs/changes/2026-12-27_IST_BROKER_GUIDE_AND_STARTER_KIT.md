@@ -6,7 +6,9 @@ The first part of step 5 of the [Broker design](../plans/2026-12-25_IST_BROKER_S
 
 ## The owner's correction
 
-The design had one plugin, which takes its prices from DhamTaHub-X. The owner said on 27 December 2026 that each broker shall have a plugin of its own. "DhamTaHub-X is just an example" was first understood as "no plugin for it", and it was taken out. **The owner then made clear that both are wanted,** so it is in section 10 of the design again, beside the direct brokers. The same day the [design of the SDK](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md) was written. Neither changes the code of this record.
+The design had one plugin, which takes its prices from DhamTaHub-X. The owner corrected this on 27 December 2026: **each broker gets a plugin of its own that talks to it directly. EOD Chart is standalone, and DhamTaHub-X is a separate application.**
+
+The documents were changed several times that day. In the end the owner decided: a plugin for the API of DhamTaHub-X is an **optional extra** beside the direct brokers, because one login there can serve several applications. It is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422). Both designs say so: section 10 of the Broker design, and the [design of the SDK](../plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), which was written the same day. This does not change the code of this record.
 
 ## What there is now
 

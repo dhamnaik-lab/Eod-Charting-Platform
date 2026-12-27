@@ -186,6 +186,6 @@ All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sa
 - **History is not asked for by the app.** That is step 6 of the [design](plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). The checking tool does test it.
 - **Orders.** They need a later version of the messages and a design of their own.
 - **Contract version 1 is the only one.** A later app that knows version 2 should go on accepting version 1, or every plugin has to be built again.
-- **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X itself gives its prices to this app through a [plugin of its own](../broker-plugins/dhamtahub-x/src/main.rs).
+- **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional [plugin for its API](../broker-plugins/dhamtahub-x/src/main.rs) is here.
 - **This guide needs the repository.** A package that works without it is planned in the [design of the SDK](plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 - **No real prices have come yet.** The kit was tried with made-up brokers, and the plugin for DhamTaHub-X with a simulated one ([change record](changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)). The first real test may show that something is missing.

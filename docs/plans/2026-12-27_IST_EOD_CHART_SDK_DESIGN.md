@@ -2,6 +2,7 @@
 
 **Status:** **accepted by the owner on 27 December 2026,** with the recommendations of section 13. This is the plan, not yet a yes for building: each phase of section 10 needs its own. Open is only the licence of the SDK (question 9).
 **Changed on 27 December 2026, on the owner's word:** Pine Script of TradingView is run directly (section 6). Before, it was only to be translated.
+**Corrected on 27 December 2026, on the owner's word, after the acceptance:** EOD Chart is standalone, and each broker is connected directly. DhamTaHub-X is a separate application. The accepted text had it as the first real source of prices. Now a plugin for its API is an optional extra (sections 1, 2, 5, 10, 11 and 13).
 **Baseline:** the code was read at `main @ 520e7525`, together with the broker guide and starter kit of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419). DhamTaHub-X was read and not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md), which stays in force for brokers.
@@ -15,7 +16,7 @@
 - **Way B, an add-on inside the app:** indicators, scanners, strategies, drawing tools and widgets. First as formulas in a text file, which need no sandbox. Then as scripts in a sandbox.
 - **Pine Script of TradingView is run directly,** by an engine in a program of its own beside the app. A trial comes first.
 - **Way C, a bridge into the app:** the owner's own backtester, and a trading terminal outside. Not built.
-- **Brokers come both ways:** directly, each with a plugin of its own, and through another app on this PC, such as DhamTaHub-X.
+- **Brokers are connected directly,** each with a plugin of its own. A plugin for the API of DhamTaHub-X is an optional extra.
 - **Orders come last,** with a design of their own.
 
 ## 2. What the owner wants
@@ -24,7 +25,7 @@ From the messages of 27 December 2026. The order of work that the owner agreed t
 
 | # | The owner's point | Here |
 | --- | --- | --- |
-| 1 | Brokers are added directly, for data and for trading. The app also takes a broker from another app on the PC, such as DhamTaHub-X | Way A, section 5 |
+| 1 | Brokers are added directly, for data and for trading. The API of DhamTaHub-X can be used as an optional extra | Way A, section 5 |
 | 2 | Indicators from outside, like those of AmiBroker and TradingView | Way B, section 6 |
 | 3 | The data source is part of the broker. Fundamentals can come from outside, later | Sections 5 and 8 |
 | 4 | Alerts can go to a phone, another app or email | Section 8 |
@@ -66,7 +67,7 @@ No outside add-on has ever run, so these shapes can still be changed without bre
 
 ```text
             A  programs beside the app          B  add-ons inside the app
-            brokers, DhamTaHub-X,               formulas, scripts in a sandbox,
+            brokers,                            formulas, scripts in a sandbox,
             Pine engine, fundamentals,          widgets
             alert senders
                        │                                   │
@@ -100,17 +101,11 @@ No outside add-on has ever run, so these shapes can still be changed without bre
 
 ## 5. Way A: programs beside the app
 
-### Brokers, directly
+### Brokers
 
-As built and described in the Broker design. Each broker has a plugin of its own, and anyone can add one later.
+As built and described in the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md#10-the-plugins-one-for-each-broker). Each broker has a plugin of its own that talks to it directly, and anyone can add one later. No other application is needed for that.
 
-### Brokers, through another app on this PC
-
-DhamTaHub-X already has a [connection for other apps](2026-12-25_IST_BROKER_SECTION_DESIGN.md#10-the-plugins-direct-brokers-and-dhamtahub-x) with symbols, live prices and history. What is missing is the plugin on this side. For the app it is a broker like any other: the same page, the same checks, the same messages.
-
-- **Needed in practice:** Definedge allows [one live connection for each user, with up to 500 symbols](https://www.definedgesecurities.com/api-docs/docs/websocket). While DhamTaHub-X has it, a direct plugin here cannot have it too. Then prices come through DhamTaHub-X.
-- **Data only.** DhamTaHub-X has no trades for other apps. Its own design has Paper trades as a part that the owner has not approved, and real orders are left out there.
-- Another app can offer itself the same way: someone writes a plugin that talks to it.
+**Optional: the API of DhamTaHub-X.** It gives the data of one login to several applications on the same PC. Its plugin is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet. It is useful when AmiBroker and this app shall both be live with one login, because Definedge allows [one live connection for each user](https://www.definedgesecurities.com/api-docs/docs/websocket). Data only.
 
 ### Data and trading are two permissions
 
@@ -360,7 +355,7 @@ Each phase is work of its own, with its own yes, backup, change record and pull 
 
 | Phase | What | New library |
 | --- | --- | --- |
-| **1. First real prices** | The plugin for DhamTaHub-X, then one trading day of tests. After it, Definedge directly | Probably none for DhamTaHub-X. Probably one in the Definedge plugin |
+| **1. First real prices** | The plugin for a first real broker, then one trading day of tests. Proposed: Definedge. The optional plugin for DhamTaHub-X is written and gets its own live test | Probably one, in the broker's plugin |
 | **2. The SDK as a package** | The broker part of the SDK in a crate of its own. A ZIP with guide, instructions for AI agents, starter, sample and checking tool, that works without this repository | None |
 | **3. Formulas** | One formula language. Indicators, scanners and strategies as text files that can be imported | None |
 | **4. Pine Script** | The trial. If it is good: the engine beside the app, import, indicators on charts. Then strategies and `request.security` | PineTS and Deno, both only in the engine's own program |
@@ -375,7 +370,7 @@ History for gaps and charts that move with each price are steps 6 and 7 of the B
 
 **Different from the owner's order:** the bridge comes earlier, because the own backtester needs it. Drawing tools come later, because they are the hardest. Alerts can be taken earlier at any time; they depend on nothing else.
 
-**Why DhamTaHub-X first:** its side works with the owner's real login already. So it is the quickest real test of the whole broker system, and the messages are proven before the SDK is given to anyone.
+**Why a real broker first:** it is the first real test of the whole broker system, and the messages are proven before the SDK is given to anyone. Definedge is proposed because the owner has a login there.
 
 ## 11. The package
 
@@ -400,7 +395,7 @@ EOD-Chart-SDK/
 ### Versions
 
 - `0.x` is a preview. It may still change.
-- **`1.0` for brokers comes after DhamTaHub-X and one direct broker work with it.** From then on, newer versions of the app go on accepting plugins of version 1.
+- **`1.0` for brokers comes after two real brokers work with it.** From then on, newer versions of the app go on accepting plugins of version 1.
 - Each part of the SDK has its own version, so a change of the scripts does not touch brokers.
 
 ### Windows and Mac
@@ -452,7 +447,7 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 | # | Question | Accepted |
 | --- | --- | --- |
 | 1 | One SDK with three ways? | Yes |
-| 2 | Which real broker first? | DhamTaHub-X, then Definedge directly |
+| 2 | Which real broker first? | Corrected after the acceptance: DhamTaHub-X is no broker, and its plugin is an optional extra. Proposed: Definedge, directly. It needs the owner's yes |
 | 3 | Formulas as text files before scripts? | Yes. They are safe and fast, and need no sandbox |
 | 4 | One formula language for indicators, Scanner and Backtester? | Yes. Existing scans and saved strategies must give the same results as before |
 | 5 | How do scripts run? | In a QuickJS sandbox, if the measurement is good enough |
@@ -465,7 +460,7 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 
 | Risk | Answer |
 | --- | --- |
-| The SDK is fixed too early and has to change | It stays a preview until two real sources of prices work |
+| The SDK is fixed too early and has to change | It stays a preview until two real brokers work |
 | Too much at once | Eight phases, each useful alone. The owner can stop after any of them |
 | A Pine script gives other values than TradingView | Compared in the trial. The app says that small differences are possible, and why |
 | PineTS ends, changes its licence or cannot follow a new version of Pine | It is a program of its own that can be exchanged. The app only knows the messages |
@@ -481,8 +476,8 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 
 - Bhavcopy, Corporate Actions with their three steps, raw `.eod` files and the adjusted store.
 - The present Scanner rules, own signal rules, saved strategies and the Backtester.
-- The Broker design, but for its section 10, which has DhamTaHub-X in it again.
-- DhamTaHub-X. If something is needed there, that is separate work with its own yes.
+- The Broker design.
+- DhamTaHub-X. It is a separate application. If the optional plugin needs something there, that is separate work with its own yes.
 - With no add-on and the bridge switched off, the app works as it does today.
 
 ## 16. What was not checked
@@ -495,4 +490,4 @@ The owner accepted the design on 27 December 2026, and with it these recommendat
 - The present protection of Zed and Figma. What is said here is from their own articles.
 - Anything on a Mac.
 
-**Next step:** phase 1, the plugin for DhamTaHub-X, on the owner's word.
+**Next step:** phase 1, the plugin for the first real broker, on the owner's word. Proposed: Definedge.
