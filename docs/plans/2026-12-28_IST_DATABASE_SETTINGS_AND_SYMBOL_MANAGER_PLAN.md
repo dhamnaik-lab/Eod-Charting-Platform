@@ -1,6 +1,6 @@
 # Database Settings and Symbol Manager · plan · 28 December 2026 IST
 
-**Status: a proposal. Nothing is built.** The owner asked for one plan for both on 28 December 2026. Each step of section 7 needs its own yes.
+**Status: approved by the owner on 28 December 2026. Step 2, Database Settings, is built** ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)); the other steps are not. Each step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 869ec85d` with [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426).
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). Where the two differ about switches and the watchlist, this plan is the newer one.
 

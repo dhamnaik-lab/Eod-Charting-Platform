@@ -246,6 +246,13 @@ impl LiveFeedSession {
         locked(&self.board).signs.symbols.clone()
     }
 
+    /// The database the feed saves into, from its start on.
+    pub fn database_folder(&self) -> Option<PathBuf> {
+        let board = locked(&self.board);
+        let folder = &board.signs.database_folder;
+        (!folder.as_os_str().is_empty()).then(|| folder.clone())
+    }
+
     /// Whether the feed has started and saves into this database.
     pub fn saves_into(&self, database_folder: &Path) -> bool {
         locked(&self.board).signs.database_folder == database_folder

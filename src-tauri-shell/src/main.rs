@@ -37,6 +37,7 @@ const MENU_INTRADAY_SETTINGS: &str = "intraday_settings";
 const MENU_NEW_CHART: &str = "new_chart";
 const MENU_OPEN_LAYOUTS: &str = "open_layouts";
 const MENU_CREATE_DATABASE: &str = "create_database";
+const MENU_DATABASE_SETTINGS: &str = "database_settings";
 const MENU_OPEN_DATABASE: &str = "open_database";
 const MENU_OPEN_RECENT_DATABASES: &str = "open_recent_databases";
 const MENU_CLOSE_DATABASE: &str = "close_database";
@@ -132,6 +133,7 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_NEW_CHART,
     MENU_OPEN_LAYOUTS,
     MENU_CREATE_DATABASE,
+    MENU_DATABASE_SETTINGS,
     MENU_OPEN_DATABASE,
     MENU_OPEN_RECENT_DATABASES,
     MENU_CLOSE_DATABASE,
@@ -1157,6 +1159,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
             .text(MENU_CREATE_DATABASE, "New Database")
             .text(MENU_OPEN_DATABASE, "Open Database")
             .text(MENU_OPEN_RECENT_DATABASES, "Recent Databases")
+            .text(MENU_DATABASE_SETTINGS, "Database Settings")
             .text(MENU_SAVE_ACTIVE_DATABASE, "Save Active Database")
             .text(MENU_CLOSE_DATABASE, "Close Database")
             .separator()
@@ -1607,6 +1610,7 @@ fn main() {
             MENU_IMPORT_INTRADAY_CSV => emit_menu_command(app, "menu:importIntradayCsv", None),
             MENU_INTRADAY_SETTINGS => emit_menu_command(app, "menu:openIntradaySettings", None),
             MENU_CREATE_DATABASE => emit_menu_command(app, "menu:createDatabaseInteractive", None),
+            MENU_DATABASE_SETTINGS => emit_menu_command(app, "menu:openDatabaseSettings", None),
             MENU_OPEN_DATABASE => emit_menu_command(app, "menu:openDatabaseInteractive", None),
             MENU_OPEN_RECENT_DATABASES => emit_menu_command(app, "menu:openRecentDatabases", None),
             MENU_CLOSE_DATABASE => emit_menu_command(app, "menu:closeDatabase", None),
@@ -1934,8 +1938,6 @@ fn main() {
             brokers::get_brokers,
             brokers::pick_broker_folder,
             brokers::approve_broker,
-            brokers::set_brokers_on,
-            brokers::set_broker_enabled,
             brokers::remove_broker,
             brokers::start_broker_login,
             brokers::answer_broker_login,
@@ -1943,10 +1945,10 @@ fn main() {
             brokers::end_broker_login,
             brokers::log_out_broker,
             brokers::forget_broker_login,
-            brokers::use_broker_for_live_prices,
-            brokers::set_broker_watchlist,
             brokers::disconnect_broker,
-            connect_broker,
+            get_data_source,
+            set_data_source,
+            connect_data_source,
             get_daily_market_snapshot,
             get_latest_closes,
             cancel_daily_market_snapshot,

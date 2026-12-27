@@ -288,6 +288,38 @@ impl BrokerDesk {
         self.store.install(&package).map(|_| ())
     }
 
+    /// Lets an approved broker be used. For an app without switches of its own,
+    /// in which the approval is what allows a broker. One whose files have
+    /// changed since then is refused.
+    pub fn allow(&self, id: &str) -> Result<(), String> {
+        self.store.set_enabled(id, true)?;
+        self.store.set_on(true)
+    }
+
+    /// The name of an installed broker, and `None` for any other.
+    pub fn name_of(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(self.store.get(id)?.as_ref().map(name_of))
+    }
+
+    /// Whether an installed broker offers this. The error is for the user.
+    pub fn check_offer(&self, id: &str, offer: BrokerOfferV1) -> Result<(), String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        let offers = installed
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.offers(offer));
+        if !offers {
+            let what = match offer {
+                BrokerOfferV1::Symbols => "symbols",
+                BrokerOfferV1::LivePrices => "live prices",
+                BrokerOfferV1::History => "history",
+                BrokerOfferV1::Trading => "trading",
+            };
+            return Err(format!("{} offers no {what}.", name_of(&installed)));
+        }
+        Ok(())
+    }
+
     /// Switches the section. Switching it off ends every broker program.
     pub fn set_on(&self, on: bool) -> Result<(), String> {
         // First the switch, so that nothing starts again meanwhile.
@@ -341,20 +373,14 @@ impl BrokerDesk {
     /// Makes this broker the one that gives live prices, or takes that away.
     /// Only one broker has it.
     pub fn use_for_live_prices(&self, id: &str, used: bool) -> Result<(), String> {
-        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         if !used {
+            self.store.get(id)?.ok_or(NOT_INSTALLED)?;
             self.end_feed_of(id);
             return self.live.change(|live| {
                 live.live_broker.take_if(|live| live == id);
             });
         }
-        let offers = installed
-            .manifest
-            .as_ref()
-            .is_some_and(|manifest| manifest.offers(BrokerOfferV1::LivePrices));
-        if !offers {
-            return Err(format!("{} offers no live prices.", name_of(&installed)));
-        }
+        self.check_offer(id, BrokerOfferV1::LivePrices)?;
         // The broker that had it before is disconnected.
         self.end_feed_if(|feed| feed.status().broker != id);
         self.live

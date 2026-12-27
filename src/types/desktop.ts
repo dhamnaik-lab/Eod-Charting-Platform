@@ -484,6 +484,34 @@ export interface BrokerWatchlistChoice {
   name: string;
 }
 
+/** A database by its folder. The name inside a database is the same in a copy. */
+export interface NamedDatabase {
+  path: string;
+  name: string;
+}
+
+/** The data source of the open database (Database > Database Settings). */
+export interface DataSourceOverview {
+  /** Missing when no database is open. */
+  database: NamedDatabase | null;
+  /** Missing for a local database. */
+  broker: string | null;
+  /** Missing when the broker is not installed on this PC. */
+  brokerName: string | null;
+  watchlist: BrokerWatchlistChoice | null;
+  /** False when the database was copied or moved since the choice. */
+  confirmed: boolean;
+  /** The database that a running feed saves into. It can be another one. */
+  feedDatabase: NamedDatabase | null;
+}
+
+export interface SetDataSourceInput {
+  /** The database that the user saw. Another one is not changed. */
+  databasePath: string;
+  broker: string | null;
+  watchlist: BrokerWatchlistChoice | null;
+}
+
 export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
@@ -3826,14 +3854,12 @@ export interface DesktopBridgeApi {
   stopLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
   /** Phase 9: saves the ticks a feed left in the log when the app was closed. */
   saveWaitingLiveTicks(input: LiveFeedInput): Promise<SaveWaitingTicksResult>;
-  /** Broker section: the switches and the installed brokers. Starts nothing. */
+  /** Broker section: the installed brokers, and the one that is connected. Starts nothing. */
   getBrokers(): Promise<BrokerOverview>;
   /** Lets the user pick a plugin folder and reads it. `null` when none was picked. */
   pickBrokerFolder(): Promise<BrokerReview | null>;
-  /** Installs the folder that was shown last, switched off. */
+  /** Installs the folder that was shown last. Nothing of it runs yet. */
   approveBroker(fingerprint: string): Promise<void>;
-  setBrokersOn(on: boolean): Promise<void>;
-  setBrokerEnabled(id: string, enabled: boolean): Promise<void>;
   /** Removes a broker, its own files and its login. */
   removeBroker(id: string): Promise<void>;
   /** Starts the broker's program for a login. A rejected call of a login means that it is over. */
@@ -3846,12 +3872,12 @@ export interface DesktopBridgeApi {
   logOutBroker(id: string): Promise<BrokerLogOut>;
   /** Deletes the saved login on this PC. The broker is not told. */
   forgetBrokerLogin(id: string): Promise<void>;
-  /** Makes this broker the one that gives live prices, or takes that away. Only one has it. */
-  useBrokerForLivePrices(id: string, used: boolean): Promise<void>;
-  /** Picks the watchlist whose symbols get live prices from this broker. */
-  setBrokerWatchlist(id: string, watchlist: BrokerWatchlistChoice | null): Promise<void>;
-  /** Starts the broker's program with the saved login and feeds its prices into the live feed. */
-  connectBroker(id: string): Promise<LiveFeedOverview>;
+  /** The data source of the open database: local, or a broker with a watchlist. */
+  getDataSource(): Promise<DataSourceOverview>;
+  /** Keeps the choice in the open database. Nothing is connected. */
+  setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
+  /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
+  connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
   /** Ends the connection for live prices. It resolves when the broker's program has ended. */
   disconnectBroker(): Promise<void>;
   /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */

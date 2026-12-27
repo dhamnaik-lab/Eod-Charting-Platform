@@ -15,11 +15,11 @@ Each broker is a plugin of its own: a folder with a small program and a `broker.
 1. Get the plugin's folder from someone you trust. **A plugin is a program with your own rights on this PC.** The approval shows which files run, not that they are safe.
 2. Open **Settings > Brokers**, choose **Add broker plugin…** and pick the folder.
 3. Look at the name, the publisher and the fingerprint, and choose **Approve and add**.
-4. Switch on **Brokers**, and **Enabled** at the new broker.
-5. Choose **Log in…**.
-6. Tick **Use for live prices**, pick a watchlist and choose **Connect**.
+4. Open the database that should get the live prices, and then **Database > Database Settings**.
+5. Choose the broker as the **Data source**, pick a watchlist for the **Live symbols**, and choose **Log in…**.
+6. Choose **Connect**. The status bar names the database that the prices are saved into.
 
-You can add and enable several brokers. One at a time gives live prices.
+You can add several brokers. Each database has one, or is local. One feed runs at a time.
 
 A new version is added the same way and takes the place of the old one. If a file of a plugin changes in any other way, it does not start until you add it again.
 

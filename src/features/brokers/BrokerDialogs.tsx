@@ -65,7 +65,7 @@ export function BrokerApprovalDialog({ review, busy, onApprove, onClose }: Broke
       {replaces ? (
         <div style={noticeStyle}>
           {replaces.sameFiles
-            ? 'These are the files you approved before. The broker is switched off until you switch it on again.'
+            ? 'These are the files you approved before.'
             : `It takes the place of ${replaces.manifest
               ? `${replaces.manifest.name} ${replaces.manifest.version} by ${replaces.manifest.publisher}`
               : 'the installed broker with the same id'}.`}

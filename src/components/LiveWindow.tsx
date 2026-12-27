@@ -1,8 +1,8 @@
 // The Live window (UX-09): everything about a running feed in one place.
 //
 // Shows how the feed stands, starts and stops it, opens its symbols on charts
-// and starts the live scan. The parts were in Intraday Settings, the Scanner
-// and Settings > Brokers. Nothing runs until a button is pressed.
+// and starts the live scan. A broker is chosen and connected in Database
+// Settings. Nothing runs until a button is pressed.
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -46,7 +46,7 @@ export function LiveWindow() {
   const dialog = useUiStore((state) => state.liveWindow);
   const closeDialog = useUiStore((state) => state.closeLiveWindow);
   const openIntradaySettings = useUiStore((state) => state.openIntradaySettingsDialog);
-  const openSettings = useUiStore((state) => state.openSettingsDialog);
+  const openDatabaseSettings = useUiStore((state) => state.openDatabaseSettingsDialog);
   const openScanner = useUiStore((state) => state.openScannerWindow);
   const registerWindow = useWindowStore((state) => state.registerWindow);
   const openWindow = useWindowStore((state) => state.openWindow);
@@ -136,7 +136,7 @@ export function LiveWindow() {
           onStartScan={() => void startScan()}
           onStopScan={() => { if (api) void stopLiveScan(api); }}
           onOpenScanner={() => openScanner('intraday')}
-          onOpenBrokers={() => openSettings('brokers')}
+          onOpenDatabaseSettings={openDatabaseSettings}
           onOpenIntradaySettings={openIntradaySettings}
         />
       </div>
@@ -152,7 +152,7 @@ export interface LiveWindowActionsProps {
   onStartScan: () => void;
   onStopScan: () => void;
   onOpenScanner: () => void;
-  onOpenBrokers: () => void;
+  onOpenDatabaseSettings: () => void;
   onOpenIntradaySettings: () => void;
 }
 
@@ -165,7 +165,7 @@ export function LiveWindowActions({
   onStartScan,
   onStopScan,
   onOpenScanner,
-  onOpenBrokers,
+  onOpenDatabaseSettings,
   onOpenIntradaySettings,
 }: LiveWindowActionsProps) {
   const instruments = (feed?.symbols ?? []).map(instrumentKeyOf).filter((item): item is InstrumentKey => item !== null);
@@ -223,7 +223,7 @@ export function LiveWindowActions({
       <div style={sectionStyle}>
         <div style={sectionLabelStyle}>More</div>
         <div style={buttonsRowStyle}>
-          <button type="button" style={buttonStyle} onClick={onOpenBrokers}>Broker logins</button>
+          <button type="button" style={buttonStyle} onClick={onOpenDatabaseSettings}>Database Settings</button>
           <button type="button" style={buttonStyle} onClick={onOpenIntradaySettings}>Intraday Settings</button>
         </div>
       </div>

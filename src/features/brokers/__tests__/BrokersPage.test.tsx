@@ -9,7 +9,6 @@ import type {
   BrokerReview,
   BrokerRow,
   LiveFeedStatus,
-  Watchlist,
 } from '@/platform';
 import { BrokerApprovalDialog, BrokerLoginContent } from '../BrokerDialogs';
 import { BrokersPage } from '../BrokersPage';
@@ -27,11 +26,6 @@ const BROKER: BrokerRow = {
   id: 'sample', manifest: { ...MANIFEST, offers: [...MANIFEST.offers] }, fingerprint: 'ab'.repeat(32),
   enabled: true, problem: null, login: 'nothing', watchlist: null, maxSymbols: null,
 };
-const item = (symbol: string) => ({ symbol, exchange: 'NSE' }) as Watchlist['items'][number];
-const WATCHLISTS: Watchlist[] = [
-  { id: 3, name: 'My Scanner', items: [item('ABC'), item('XYZ')] },
-  { id: 4, name: 'Large', items: Array.from({ length: 12 }, (_, index) => item(`S${index}`)) },
-];
 const FEED: BrokerFeedStatus = {
   broker: 'sample', name: 'Sample broker', phase: 'connected', retryInSeconds: null, problem: null,
   symbolCount: 2, maxSymbols: 10, unknownCount: 0, unknown: [], removedCount: 0, removed: [],
@@ -46,13 +40,11 @@ const LIVE: LiveFeedStatus = {
   endNote: null, failed: false,
 };
 
-const draw = (overview?: Partial<BrokerOverview>, live: LiveFeedStatus | null = null) =>
+const draw = (overview?: Partial<BrokerOverview>) =>
   renderToStaticMarkup(
     <BrokersPage
       api={{} as never}
       initialOverview={{ on: true, savesLogins: true, brokers: [BROKER], liveBroker: null, feed: null, ...overview }}
-      initialWatchlists={WATCHLISTS}
-      initialLive={live}
     />,
   );
 const tag = (markup: string, pattern: string) => new RegExp(pattern).exec(markup)?.[0] ?? 'not there';
@@ -60,10 +52,9 @@ const button = (markup: string, label: string) => tag(markup, `<button[^>]*>${la
 const box = (markup: string, label: string) => tag(markup, `<input[^>]*aria-label="${label}"[^>]*>`);
 
 describe('Settings > Brokers', () => {
-  it('is empty and switched off at first', () => {
+  it('is empty at first', () => {
     const markup = draw({ on: false, brokers: [] });
     expect(markup).toContain('No broker is installed.');
-    expect(tag(markup, '<input type="checkbox"[^>]*>')).not.toContain('checked');
     expect(button(markup, 'Add broker plugin…')).not.toContain('disabled');
     expect(markup).not.toContain('Log in');
   });
@@ -79,103 +70,31 @@ describe('Settings > Brokers', () => {
     expect(trading).toContain('disabled');
     expect(trading).not.toContain('checked');
     expect(markup).toContain('Not available in this version');
-    // Live prices are chosen first: nothing can be connected before.
-    expect(box(markup, 'Use Sample broker for live prices')).not.toMatch(/checked|disabled/);
-    expect(markup).not.toMatch(/>Connect<|>Disconnect<|Pick a watchlist/);
+    // What a database uses is not chosen here.
+    expect(markup).toContain('Database &gt; Database Settings');
+    expect(markup).not.toMatch(/>Connect<|>Disconnect<|Pick a watchlist|aria-label="Enable|<select/);
   });
 
-  it('lets a broker that offers no live prices not be chosen for them', () => {
-    const manifest = { ...BROKER.manifest!, offers: ['symbols' as const] };
-    const markup = draw({ brokers: [{ ...BROKER, manifest }] });
-    expect(box(markup, 'Use Sample broker for live prices')).toContain('disabled');
-    expect(markup).toContain('This plugin offers no live prices.');
-  });
-
-  it('asks for a watchlist before it connects, and says how many symbols are allowed', () => {
-    const chosen = draw({ liveBroker: 'sample' });
-    expect(box(chosen, 'Use Sample broker for live prices')).toContain('checked');
-    expect(chosen).toContain('Pick a watchlist…');
-    expect(chosen).toContain('>Not connected</span>');
-    expect(button(chosen, 'Connect')).toContain('disabled');
-    expect(button(chosen, 'Disconnect')).toContain('disabled');
-
-    const picked = { ...BROKER, watchlist: { id: 3, name: 'My Scanner' }, maxSymbols: 10 };
-    const ready = draw({ liveBroker: 'sample', brokers: [picked] });
-    expect(ready).toContain('<span>2 of 10 allowed</span>');
-    expect(button(ready, 'Connect')).not.toContain('disabled');
-    // Before the broker's program ran once, its limit is not known.
-    expect(draw({ liveBroker: 'sample', brokers: [{ ...picked, maxSymbols: null }] })).toContain('<span>2 symbols</span>');
-
-    const large = draw({ liveBroker: 'sample', brokers: [{ ...picked, watchlist: { id: 4, name: 'Large' } }] });
-    expect(large).toContain('<span>12 of 10 allowed</span>');
-    expect(large).toContain('Pick one with at most 10 symbols.');
-    expect(button(large, 'Connect')).toContain('disabled');
-
-    // In another database the number can be another list.
-    const other = draw({ liveBroker: 'sample', brokers: [{ ...picked, watchlist: { id: 3, name: 'Old name' } }] });
-    expect(other).toContain('“Old name” is not in the open database.');
-    expect(button(other, 'Connect')).toContain('disabled');
-
-    for (const off of [{ on: false }, { brokers: [{ ...picked, enabled: false }] }]) {
-      expect(button(draw({ liveBroker: 'sample', brokers: [picked], ...off }), 'Connect')).toContain('disabled');
-    }
-  });
-
-  it('shows a connected broker, and only Disconnect ends it', () => {
-    const picked = { ...BROKER, login: 'saved' as const, watchlist: { id: 3, name: 'My Scanner' }, maxSymbols: 10 };
-    const markup = draw({ liveBroker: 'sample', brokers: [picked], feed: FEED }, LIVE);
-    expect(markup).toContain('Connected · last price 11:42:07');
-    expect(markup).toContain('40 ticks in the live log, 30 of them saved to the day files.');
-    expect(button(markup, 'Connect')).toContain('disabled');
-    expect(button(markup, 'Disconnect')).not.toContain('disabled');
+  it('lets nobody log in or out while the broker is connected, but forget a login', () => {
+    const brokers = [{ ...BROKER, login: 'saved' as const }];
+    const markup = draw({ brokers, feed: FEED });
     expect(button(markup, 'Log in…')).toContain('disabled');
     expect(button(markup, 'Log out')).toContain('disabled');
-    expect(tag(markup, '<select[^>]*>')).toContain('disabled');
-
-    // The status of another feed, such as a replay, is not this broker's.
-    const replay = draw({ liveBroker: 'sample', brokers: [picked], feed: FEED }, { ...LIVE, feedName: 'Replay of 20261001' });
-    expect(replay).toContain('Connected · no price yet');
-    expect(replay).not.toContain('in the live log');
-
-    const ended = draw({
-      liveBroker: 'sample',
-      brokers: [picked],
-      feed: { ...FEED, phase: 'ended', problem: 'The login of Sample broker has ended. Choose Log in…, then Connect.' },
-    });
-    expect(ended).toContain('The login of Sample broker has ended.');
-    expect(button(ended, 'Connect')).not.toContain('disabled');
-    expect(button(ended, 'Disconnect')).toContain('disabled');
-    expect(button(ended, 'Log in…')).not.toContain('disabled');
-  });
-
-  it('lists the symbols a broker does not know', () => {
-    const picked = { ...BROKER, watchlist: { id: 3, name: 'My Scanner' }, maxSymbols: 10 };
-    const feed = { ...FEED, unknownCount: 8, unknown: ['NSE:AAA', 'NSE:BBB'] };
-    const markup = draw({ liveBroker: 'sample', brokers: [picked], feed }, LIVE);
-    expect(markup).toContain('8 symbols are not known to this broker and get no prices.');
-    expect(markup).toContain('NSE:AAA, NSE:BBB and 6 more');
-
-    const one = draw({ liveBroker: 'sample', brokers: [picked], feed: { ...FEED, unknownCount: 1, unknown: ['NSE:AAA'] } }, LIVE);
-    expect(one).toContain('1 symbol is not known to this broker and gets no prices.');
-  });
-
-  it('lets nobody log in while a switch is off, but forget a login', () => {
-    for (const overview of [
-      { on: false, brokers: [{ ...BROKER, login: 'saved' as const }] },
-      { on: true, brokers: [{ ...BROKER, login: 'saved' as const, enabled: false }] },
-    ]) {
-      const markup = draw(overview);
-      expect(button(markup, 'Log in…')).toContain('disabled');
-      expect(button(markup, 'Log out')).toContain('disabled');
-      expect(button(markup, 'Forget login…')).not.toContain('disabled');
-      expect(markup).toContain('encrypted for your Windows user');
+    expect(button(markup, 'Forget login…')).not.toContain('disabled');
+    expect(markup).toContain('encrypted for your Windows user');
+    for (const feed of [null, { ...FEED, phase: 'ended' as const }, { ...FEED, broker: 'another' }]) {
+      expect(button(draw({ brokers, feed }), 'Log in…')).not.toContain('disabled');
     }
+  });
+
+  it('needs no switch: a broker of before that was off can be used', () => {
+    expect(button(draw({ on: false, brokers: [{ ...BROKER, enabled: false }] }), 'Log in…')).not.toContain('disabled');
   });
 
   it('names a problem, and such a broker can only be removed', () => {
     const markup = draw({ brokers: [{ ...BROKER, manifest: null, enabled: false, problem: 'Its files have changed.' }] });
     expect(markup).toContain('role="alert">Its files have changed.</div>');
-    expect(box(markup, 'Enable sample')).toContain('disabled');
+    expect(button(markup, 'Log in…')).toContain('disabled');
     expect(button(markup, 'Remove…')).not.toContain('disabled');
   });
 

@@ -181,6 +181,9 @@ export type {
   BrokerReview,
   BrokerRow,
   BrokerWatchlistChoice,
+  DataSourceOverview,
+  NamedDatabase,
+  SetDataSourceInput,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedState,
@@ -457,8 +460,6 @@ export type DesktopApi = Pick<
   | 'getBrokers'
   | 'pickBrokerFolder'
   | 'approveBroker'
-  | 'setBrokersOn'
-  | 'setBrokerEnabled'
   | 'removeBroker'
   | 'startBrokerLogin'
   | 'answerBrokerLogin'
@@ -466,9 +467,9 @@ export type DesktopApi = Pick<
   | 'endBrokerLogin'
   | 'logOutBroker'
   | 'forgetBrokerLogin'
-  | 'useBrokerForLivePrices'
-  | 'setBrokerWatchlist'
-  | 'connectBroker'
+  | 'getDataSource'
+  | 'setDataSource'
+  | 'connectDataSource'
   | 'disconnectBroker'
   | 'runIntradayScan'
   | 'cancelIntradayScan'

@@ -186,6 +186,12 @@ export function buildAppMenuBar(
       },
       {
         kind: 'command',
+        id: 'database-settings',
+        label: 'Database Settings',
+        command: 'menu:openDatabaseSettings',
+      },
+      {
+        kind: 'command',
         id: 'save-database',
         label: 'Save Active Database',
         command: 'menu:saveDatabase',

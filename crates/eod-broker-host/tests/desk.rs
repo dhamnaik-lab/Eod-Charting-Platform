@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use eod_broker_host::{
     BrokerDesk, BrokerLoginAnswer, BrokerLoginKept, BrokerLoginStep, BrokerTimes, DeskTimes,
 };
-use eod_plugin_sdk::broker::{BrokerSecretV1, BrokerValuesV1};
+use eod_plugin_sdk::broker::{BrokerOfferV1, BrokerSecretV1, BrokerValuesV1};
 use tempfile::TempDir;
 
 const TIMES: DeskTimes = DeskTimes {
@@ -117,6 +117,29 @@ fn everything_is_off_at_first_and_nothing_is_made() {
     setup.desk.set_on(true).unwrap();
     assert!(off(&setup).contains("switched off"));
     assert!(!setup.root.join("data").exists());
+}
+
+/// For an app without switches: its approval is what allows a broker.
+#[test]
+fn an_approved_broker_can_be_allowed_and_others_cannot() {
+    let setup = setup("", TIMES);
+    assert!(setup.desk.allow("bad").unwrap_err().contains("installed"));
+    assert_eq!(setup.desk.name_of("bad").unwrap(), None);
+    let review = setup.desk.review(&setup.picked).unwrap();
+    setup.desk.approve(&review.fingerprint).unwrap();
+    setup.desk.allow("bad").unwrap();
+    let page = setup.desk.overview().unwrap();
+    assert!(page.on && page.brokers[0].broker.enabled);
+    let name = setup.desk.name_of("bad").unwrap();
+    assert_eq!(name, Some(review.manifest.name.clone()));
+    let offers = |offer| setup.desk.check_offer("bad", offer);
+    assert_eq!(offers(BrokerOfferV1::LivePrices), Ok(()));
+    let history = offers(BrokerOfferV1::History).unwrap_err();
+    assert_eq!(history, "Bad broker offers no history.");
+    // A file that changed since the approval.
+    let installed = setup.root.join("installed").join("bad");
+    fs::write(installed.join("broker.json"), "{}").unwrap();
+    assert!(setup.desk.allow("bad").is_err());
 }
 
 #[test]

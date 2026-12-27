@@ -76,7 +76,7 @@ The status names a problem in plain words, for example "The login has ended" or 
 
 ## 5. Rules of the switches
 
-**A newer plan is proposed, not approved yet:** in [Database Settings and Symbol Manager](2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md) the data source belongs to the database, and the switches go away. Until it is built, the rules here are in force.
+**Changed on 28 December 2026, on the owner's word:** the data source belongs to the database, and the switches of rules 1 to 3 are gone ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)). Approving a plugin allows it, and a database uses it. Rules 4 and 6 stay, and so does "one feed at a time" of rule 5.
 
 1. **Everything starts switched off:** the section, each new broker, and trading.
 2. **Section off:** every broker program stops, the live feed ends and its ticks are saved. Logins and settings stay.

@@ -159,6 +159,12 @@ export interface LiveWindowState {
   openRequestCount: number;
 }
 
+/** Database > Database Settings. It reads the data source itself each time it opens. */
+export interface DatabaseSettingsDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
 export interface IntradaySettingsDialogState {
   open: boolean;
@@ -221,6 +227,7 @@ interface UiStoreState {
   intradayImportDialog: IntradayImportDialogState;
   importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
+  databaseSettingsDialog: DatabaseSettingsDialogState;
   liveWindow: LiveWindowState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
@@ -310,6 +317,8 @@ interface UiStoreState {
   openImportDataDialog: () => void;
   closeImportDataDialog: () => void;
   openIntradaySettingsDialog: () => void;
+  openDatabaseSettingsDialog: () => void;
+  closeDatabaseSettingsDialog: () => void;
   closeIntradaySettingsDialog: () => void;
   openLiveWindow: () => void;
   closeLiveWindow: () => void;
@@ -422,6 +431,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   intradayImportDialog: { open: false, openRequestCount: 0 },
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
+  databaseSettingsDialog: { open: false, openRequestCount: 0 },
   liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
@@ -572,6 +582,12 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({
       intradaySettingsDialog: { ...state.intradaySettingsDialog, open: false },
     })),
+  openDatabaseSettingsDialog: () =>
+    set((state) => ({
+      databaseSettingsDialog: { open: true, openRequestCount: state.databaseSettingsDialog.openRequestCount + 1 },
+    })),
+  closeDatabaseSettingsDialog: () =>
+    set((state) => ({ databaseSettingsDialog: { ...state.databaseSettingsDialog, open: false } })),
   openLiveWindow: () =>
     set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
   closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),

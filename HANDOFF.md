@@ -61,6 +61,15 @@
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** nothing.
 
+## Database Settings: the data source of a database — 28 December 2026 IST
+
+- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the local branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). Not pushed. Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
+- **Built:** **Database > Database Settings**: Local or a broker, the watchlist, login, Connect. The status bar names the database of a feed. **Settings > Brokers** only adds, logs in and removes.
+- **Affected paths:** `src/features/dataSource/`, `src/features/brokers/`, `src-tauri-shell/src/database/data_source.rs`, `src-tauri-shell/src/brokers.rs`, `crates/eod-broker-host/src/desk.rs`, menus, status bar, Live window.
+- **Checks:** whole renderer suite 5,118 PASS, typecheck PASS, tests of the broker host and the sample broker PASS, `cargo check` with all tests PASS, Rustfmt PASS. **Not run:** the tests of `src-tauri-shell` (GitHub runs them), and the application.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_031236_database_settings`.
+- **Remaining:** the owner's rebuild and the ten checks of the change record.
+
 ## Broker section: step 5, part 3, the plugin for Definedge — 28 December 2026 IST
 
 - **Resume point:** written in the worktree `first-direct-broker-f7d539`, branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and `main @ 869ec85d`. In the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).

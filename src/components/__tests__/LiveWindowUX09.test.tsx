@@ -22,7 +22,7 @@ const draw = (runningFeed: RunningFeed | null, live: Partial<IntradayScanStore['
       onStartScan={nothing}
       onStopScan={nothing}
       onOpenScanner={nothing}
-      onOpenBrokers={nothing}
+      onOpenDatabaseSettings={nothing}
       onOpenIntradaySettings={nothing}
     />,
   );

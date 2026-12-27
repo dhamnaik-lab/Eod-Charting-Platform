@@ -6,6 +6,7 @@ import { formatTimeForExchange } from '@/plugins/exchangeProfiles';
 import { NotificationCenterButton } from './NotificationCenterButton';
 import { DrawingToolStatusChip } from './DrawingToolStatusChip';
 import { StatusBarDataStatus } from './ChartDataStatusTag';
+import { DataSourceStatus } from '@/features/dataSource/DataSourceStatus';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -36,6 +37,8 @@ export function StatusBar() {
         <span style={{ ...dotStyle, background: dbStatusColor }} />
         <span style={{ fontWeight: 600, color: 'var(--text)' }}>{dbName}</span>
       </span>
+
+      <DataSourceStatus />
 
       <span
         className="eod-status-item"
