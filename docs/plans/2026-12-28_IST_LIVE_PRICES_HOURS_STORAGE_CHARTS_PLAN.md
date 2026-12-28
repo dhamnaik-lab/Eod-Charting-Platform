@@ -172,7 +172,7 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 
 **After it: the backfill,** with a plan of its own. This plan prepares it: the hours say which bars belong to a day, 1-second bars of a broker have a place, and ticks of the last two sessions are made smaller like live ones. Definedge has [about 150 days of 1-minute bars and the last 2 sessions of ticks](https://www.definedgesecurities.com/api-docs/).
 
-If missing history hurts more than a slow chart, the backfill can come before step 3. It needs steps 1 and 2.
+The owner decided on 28 December that moving charts come before the backfill.
 
 ## 8. What does not change
 
@@ -211,7 +211,7 @@ An approval takes the recommendations, unless the owner says otherwise.
 | 2 | What do new databases with a broker keep? | 1 minute |
 | 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
 | 4 | Does Renko in seconds begin anew each trading day? | **Decided: no,** the bricks continue. The first recommendation was yes, because older days would change the bricks of today. With fixed levels they do not |
-| 5 | What comes first, moving charts or the backfill? | Moving charts, for scalping |
+| 5 | What comes first, moving charts or the backfill? | **Decided: moving charts** |
 | 6 | Which symbols and brick sizes are used on Renko? | For the tests. In AmiBroker 25 and 10 points; the symbols are open |
 
 ## 12. Sources
