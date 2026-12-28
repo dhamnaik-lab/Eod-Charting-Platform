@@ -1,5 +1,7 @@
 # Database Settings and Symbol Manager: test in the application, and five corrections — 28 December 2026 IST
 
+**Later the same day:** merged in [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), and the first [live test](2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) with a real login passed.
+
 ## The test
 
 Portable build `20261228.110330` from `c509ef47`, `EOD Chart.exe` SHA-256 `0C146841DC710048873F885069B3210858E788FC4C2F1DA3A2FE5A5E4CBF6559`, built by the owner. It ran on a copy of `Intraday Database Test` and on new databases, with a profile of its own. The files of the owner's `Intraday Database Test` and broker folder, and those at the top of `EOD DATABASE`, were the same before and after.

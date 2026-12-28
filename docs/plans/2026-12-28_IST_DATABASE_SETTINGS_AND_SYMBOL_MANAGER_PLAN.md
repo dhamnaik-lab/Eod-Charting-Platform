@@ -1,6 +1,6 @@
 # Database Settings and Symbol Manager · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December 2026. Built are step 2, Database Settings** ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)), **step 3, the symbol list** ([change record](../changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)), **and step 4, the Symbol Manager for shares and indices** ([change record](../changes/2026-12-28_IST_SYMBOL_MANAGER.md)); the other steps are not. Each step of section 7 needs its own yes.
+**Status: approved by the owner on 28 December 2026. Built are step 2, Database Settings** ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)), **step 3, the symbol list** ([change record](../changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)), **and step 4, the Symbol Manager for shares and indices** ([change record](../changes/2026-12-28_IST_SYMBOL_MANAGER.md)); the other steps are not. **All of it is merged since 28 December 2026** ([PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430)). Step 1 was done in the application instead of the checking tool: see the [live test](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md). Each step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 869ec85d` with [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426).
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). Where the two differ about switches and the watchlist, this plan is the newer one.
 

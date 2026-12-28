@@ -1,6 +1,6 @@
 # The broker plugin for Definedge · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December 2026, with the recommendations of section 9, and built.** What is different from this plan is in the [change record](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md). The live test is still to come.
+**Status: approved by the owner on 28 December 2026, with the recommendations of section 9, and built.** What is different from this plan is in the [change record](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md). The first part of the [live test](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) passed the same day.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 869ec85d`, with the branch of [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md) and the guide [Add a broker](../ADD_A_BROKER.md).
 

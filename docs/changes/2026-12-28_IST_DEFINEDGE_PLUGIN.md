@@ -2,6 +2,8 @@
 
 The first plugin that talks to a broker directly. It follows its [plan](../plans/2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md), which the owner approved on 28 December 2026.
 
+**Later the same day:** merged in [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), and the first [live test](2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) with a real login passed.
+
 **The application is not changed, and no rebuild is needed. The plugin was tried with a simulated Definedge only. No real login and no real price was used.**
 
 **A login here ends the API login of every other program of the same user,** such as DhamTaHub-X with AmiBroker. Definedge allows one.

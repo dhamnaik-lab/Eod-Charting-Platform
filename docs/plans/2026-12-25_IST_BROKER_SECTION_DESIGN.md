@@ -208,7 +208,7 @@ Real orders will need the plugin of a broker, and a later version of the message
 
 | Plugin | Live symbols | Note |
 | --- | --- | --- |
-| **Definedge** (first, [built](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md) on 28 December 2026, not tried with a real login) | 500 | One API login and one live connection for each user. 1-minute history of about 150 days |
+| **Definedge** (first, [built](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md) on 28 December 2026; [login and live prices work](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md)) | 500 | One API login and one live connection for each user. 1-minute history of about 150 days |
 | Dhan | 5,000 | Needs its Data API, ₹499 a month |
 | FYERS Standard | 100 | Whether it gives history of shares has to be read there |
 | Upstox | 5,000 | Without volume and open interest, so the rules for volume spike and VWAP cannot work |
@@ -311,4 +311,4 @@ An approval of this design takes the recommendations, unless the owner says othe
 | 4 | Is the login saved? | Yes on Windows, encrypted. |
 | 5 | Does a broker connect when the app starts? | No. The user presses **Connect**. |
 
-**Next step:** the plugin for the first real broker (step 5), on the owner's word. Proposed: Definedge.
+**Next step:** loading missing bars from the broker (step 6), on the owner's word. Step 5 is built and merged: Definedge.
