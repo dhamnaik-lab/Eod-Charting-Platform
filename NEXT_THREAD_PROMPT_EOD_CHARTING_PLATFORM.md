@@ -1,14 +1,23 @@
-## Continue here: brokers — 28 December 2026 IST
+## Continue here: brokers, Database Settings, Symbol Manager — 28 December 2026 IST
 
-- **Decided by the owner:** EOD Chart is standalone, and each broker is connected directly by a plugin of its own. DhamTaHub-X is a separate application; the plugin for its API is an optional extra.
-- **Merged:** the guide, starter and checking tool ([PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419)) and three clearer texts ([PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423)), `main @ 0b9ee7e3`. The eleven checks of step 4 [pass in the application](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md) with the sample broker.
-- **Open:** [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422), the optional plugin for DhamTaHub-X and these notes. A draft; all GitHub checks pass.
+- **Decided by the owner:** EOD Chart is standalone, and each broker is connected directly by a plugin of its own. DhamTaHub-X is a separate application; the plugin for its API is an optional extra. A database has one data source, local or a broker, as in AmiBroker. The Symbol Manager is built in, and plugins give it their lists. Names of the exchange are the standard. Contracts are named as in DhamTaHub-X, such as `NIFTY-29DEC2026-25000-CE`.
+- **Nothing of this is merged.** Five draft pull requests, each with those above it, in this order:
+
+| | What | Left for the owner |
+| --- | --- | --- |
+| [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) | The optional DhamTaHub-X plugin ([record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)) | Live test, eight steps |
+| [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426) | The Definedge plugin ([record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md)) | Live test, nine steps |
+| [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427) | Database Settings ([record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md)) | Rebuild, ten checks |
+| [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428) | The symbol list of a plugin ([record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)) | Nothing |
+| [PR #429](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/429) | Symbol Manager for shares and indices ([record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md)) | The same rebuild, nine checks |
+
+- **One rebuild is enough for all:** from the branch `claude/symbol-manager`, in the worktree `first-direct-broker-f7d539`. The Definedge plugin 0.2.0 is in its `release/broker-plugins/definedge`.
+- **No real login and no real price was tried yet.** A new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X, and AmiBroker gets no prices then. The live tests are for a trading day after 28 December 2026.
 - **Next:**
-  1. **Definedge is the first direct broker,** chosen by the owner on 28 December 2026. Its plugin is built after the approved [plan](docs/plans/2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md), in the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426), and tested only with a simulated Definedge ([change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md)).
-  2. The owner's live test of it, nine steps in the change record, on a trading day after 28 December 2026 when DhamTaHub-X does not need Definedge. The merge on the owner's word, after PR #422. Important: a new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X.
-  3. The owner's live test of the DhamTaHub-X plugin, on a trading day after 28 December 2026: eight steps in its [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md). Then the merge of PR #422 on the owner's word.
-  4. The [plan for Database Settings and the Symbol Manager](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): a database has one data source, and symbols are added from the broker's list. Approved. **Step 2, Database Settings, is built**, in the draft [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427), and waits for the owner's rebuild and test ([change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md)). Step 3, the symbol list of a plugin, is built, in the draft [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428) ([change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)). Step 4, the Symbol Manager for shares and indices, is built on the local branch `claude/symbol-manager` ([change record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md)). It needs the Definedge plugin 0.2.0, which is not built as a folder yet. Next is step 5, futures, options and MCX. **Each step needs its own yes.**
-  5. After its step 4: step 6 of the Broker design, loading missing bars. A click on the status label that opens the broker's details was suggested, not decided.
+  1. What the owner finds in the checks and the live test.
+  2. Step 5 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): futures, options and MCX, with expiry. Then step 6: the broker's own names, and list import. **Each step needs its own yes.**
+  3. Step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md): loading missing bars from the broker. First see in the live test whether Definedge writes the start or the end of a minute.
+- **Small things noticed, not decided:** the checking tool ends at a refused daily history and leaves out its last three points; a click on the status label could open the broker's details.
 - **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.
 
 ## A delete by date asks first — 27 December 2026 IST

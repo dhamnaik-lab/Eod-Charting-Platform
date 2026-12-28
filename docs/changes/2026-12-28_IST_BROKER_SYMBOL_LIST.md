@@ -41,7 +41,7 @@ A copy of the list of 27 December, which DhamTaHub-X keeps on this PC; only read
 
 ## Good to know
 
-- **The plugin folder was not built again.** `release/broker-plugins/definedge` is still version 0.1.0, which the owner's live test is written for. Version 0.2.0 is needed from step 4 on, and is built on the owner's word.
+- **The plugin folder was built again later the same day,** with step 4: `release/broker-plugins/definedge` is version 0.2.0 now ([change record](2026-12-28_IST_SYMBOL_MANAGER.md)).
 - Version 0.2.0 loads the list anew once, because it keeps more of each line.
 
 Backup, in this worktree's `backups`: `pre_opencode_changes_20261228_100427_broker_symbol_list`. **Recovery:** revert the commit.

@@ -2,7 +2,7 @@
 
 Step 4 of the [plan for Database Settings and the Symbol Manager](../plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the owner's word. **The application is changed, so the owner's rebuild is needed.** It was not tried in the application yet.
 
-**It needs version 0.2.0 of the Definedge plugin.** The folder `release/broker-plugins/definedge` still has 0.1.0, which gives no list. The Symbol Manager says so then.
+**It needs version 0.2.0 of the Definedge plugin.** That is built, on the owner's word, in `release/broker-plugins/definedge` of the worktree `first-direct-broker-f7d539`, 1.9 MB. SHA-256 of `eod-broker-definedge.exe`: `306CC53DEEDC384EE344CEB9A4E17DA68F9A4F9F2413338EA876FFBBC71F90E8`. With 0.1.0, the Symbol Manager says that this version gives no list.
 
 ## What you see
 
@@ -47,7 +47,7 @@ Definedge's list of 27 December and the owner's two databases, all only read, wi
 | `cargo check` of the application with all its tests | PASS |
 | Clippy of `eod-symbols`, and Rustfmt of the changed files | PASS |
 
-- **Not run:** the tests of `src-tauri-shell`, among them two new ones. GitHub runs them after a push.
+- **Not run:** the tests of `src-tauri-shell`, among them two new ones. GitHub runs them in the draft [PR #429](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/429).
 - **Not tested:** the application, and the real Definedge.
 
 ## Checks in the application, for the owner

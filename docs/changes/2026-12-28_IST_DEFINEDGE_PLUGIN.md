@@ -23,6 +23,8 @@ The first plugin that talks to a broker directly. It follows its [plan](../plans
 
 Built, as approved: `release/broker-plugins/definedge` in the worktree `first-direct-broker-f7d539`, version 0.1.0, 1.9 MB. SHA-256 of `eod-broker-definedge.exe`: `D7D55FBC26F6500C2B8DF36767877C739400A54C33A89E0E85223B6829959AB9`.
 
+**Since then the folder has version 0.2.0,** which also gives its list of symbols ([change record](2026-12-28_IST_SYMBOL_MANAGER.md)). The live test below is the same; the checking tool shows one point more, "Its list of symbols".
+
 **New libraries, only in this plugin:** `tungstenite` 0.30, `ureq` 3.5.2, `native-tls` 0.2, `zip` 9.9.0 and what they need. `sha2` was there before. The encryption is that of Windows.
 
 ## Different from the plan
