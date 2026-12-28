@@ -10,7 +10,7 @@
 
 | # | Finding | From |
 | --- | --- | --- |
-| 1 | **The app never asks for past data.** The Definedge plugin can give it since version 0.2.0 | Code of both |
+| 1 | **The app never asks for past data.** The Definedge plugin can give it already | Code of both |
 | 2 | DhamTaHub-X loads it when a symbol is opened, also after the close: 8,157 minutes in 0.5 seconds | Its `HANDOFF.md` and code |
 | 3 | A new symbol gets the whole period there. A known one gets what is missing at the new end, with an overlap of 5 minutes, at the old end, and once between the two | `HubProtocolRouter.DataPlane.cs` |
 | 4 | It remembers which period was asked for, so that a holiday is not asked for again | `PersistentBarCacheCoverage.cs` |
