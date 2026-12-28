@@ -1,6 +1,6 @@
 # Live prices: trading hours, what is kept, and charts that move · plan · 28 December 2026 IST
 
-**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), and not merged or tested in the application. Each further step of section 7 needs its own yes.
+**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. Each further step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 0650c5c8`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). It comes before step 6 there (backfill) and contains step 7 (charts that move). Where this plan and the [intraday design](2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) differ about stored 1-second bars, this plan is the newer one.
 
@@ -28,7 +28,7 @@ Measured on 28 December in the owner's live feed of Definedge (10 symbols, 13:12
 | 4 | It also has stray bars: BANKNIFTY at 01:39 on 13 November and at 16:18 on 20 November, NIFTY at 12:35 on Saturday, 26 September | Hours and weekdays both count |
 | 5 | And real special sessions: Friday 1 November 2024 from 18:00, Saturday 1 February 2025, Sunday 1 February 2026, Sunday 8 November 2026 from 14:20 | There must be an easy way to save them |
 | 6 | Definedge sends a share about once a second (40 to 70 prices a minute), BANKNIFTY about 200 and NIFTY about 475 times a minute | 1-second bars save space for indices, not for shares |
-| 7 | **Open charts are drawn again only about once a minute** | Section 5 |
+| 7 | **Open charts are drawn again only about once a minute.** Later that day they stood still for almost 38 minutes: a fault in the saves, [corrected](../changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md) | Section 5 |
 | 8 | One save of these 10 symbols took about 1.7 seconds. If that grows evenly, 500 symbols take about 85 seconds, and the next save would come after about 14 minutes | Step 5, and a measurement in step 2 |
 | 9 | Each save reads all ticks of the month again, to build its 1-minute bars. Near the end of a month that is about 270 MB a minute for these 10 symbols, and over 6 GB for 500 shares | Section 4, rule 7 |
 | 10 | Renko bricks can disappear or change: section 6 | Section 6 |
@@ -189,6 +189,11 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 **After it: the backfill,** with a plan of its own. This plan prepares it: the hours say which bars belong to a day, 1-second bars of a broker have a place, and ticks of the last two sessions are made smaller like live ones. Definedge has [about 150 days of 1-minute bars and the last 2 sessions of ticks](https://www.definedgesecurities.com/api-docs/).
 
 The owner decided on 28 December that moving charts come before the backfill.
+
+**Simpler settings, wanted by the owner on 28 December,** proposed before step 2, and not approved yet:
+
+- The trading hours are typed in Database Settings, beside each exchange, and not in Intraday Settings.
+- One time zone, which the broker fills in, and which the charts use. Today there are two: the market time zone of a database and the chart clock of the app.
 
 ## 8. What does not change
 
