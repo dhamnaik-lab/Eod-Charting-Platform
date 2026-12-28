@@ -36,7 +36,7 @@ A copy of the list of 27 December, which DhamTaHub-X keeps on this PC; only read
 
 - All tests of the messages, the kit, the host, the checking tool and the four plugins: PASS. Clippy with warnings as errors, and Rustfmt: PASS.
 - `cargo check` of the application with all its tests: PASS.
-- **Not run:** the tests of `src-tauri-shell` (GitHub runs them). **Not tested:** the real Definedge.
+- **Not run:** the tests of `src-tauri-shell` (GitHub runs them in the draft [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428)). **Not tested:** the real Definedge.
 - The tests of the checking tool take about 90 seconds on this PC, because each starts new copies of an unsigned program.
 
 ## Good to know
