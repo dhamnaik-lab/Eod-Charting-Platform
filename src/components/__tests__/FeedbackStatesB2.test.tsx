@@ -134,6 +134,8 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     expect(source).toContain('<ChartLoadingSkeleton');
     expect(source).toContain('{loading && instrument && bars.length === 0 && !intradayNotice ? (');
     expect(source).toContain('{!loading && instrument && bars.length === 0 && !intradayNotice && historyLoaded ? (');
+    expect(source).toContain('const awaitsFirstBars = isSymbolOfFeed && intradayChartHasNothingStored(chartTab);');
+    expect(source).toContain('{intradayNotice && !awaitsFirstBars ? (');
     expect(source).toContain('const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;');
     expect(source).toContain("const bhavcopyActive = usePluginActive('india-bhavcopy');");
     expect(source.replace(/\s+/g, ' ')).toContain(

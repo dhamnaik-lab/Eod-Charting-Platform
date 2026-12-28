@@ -37,7 +37,19 @@ Portable build `20261228.110330` from `c509ef47`, `EOD Chart.exe` SHA-256 `0C146
 | Renderer: the whole suite | 5,133 passed, 1 skipped |
 | Renderer: typecheck | PASS |
 
-**Not yet seen in the application.** It needs the owner's next rebuild.
+## Second test in the application
+
+Build `20261228.121220` from `d11995ec`, SHA-256 `B099F2E475EF54530EB53245214E6FA6827BC4DB24847A475549747449F222FA`, on the same copies. The owner's own data was the same before and after.
+
+| Correction | Result |
+| --- | --- |
+| Symbols panel after adding and removing | PASS |
+| The watchlist offered from "Add symbol to watchlist" | PASS |
+| The folder name of a copied database: status bar, side panels, Recent Databases | PASS. Delete Databases was not opened |
+| Connect and Disconnect in sight, "Undo link" on one line | PASS |
+| Waiting for the first live prices | PASS on a daily chart and in the time frame menu. **On an intraday chart it still asked for an import**, although the bars came by themselves |
+
+**The last point is corrected after this build:** an intraday chart of the running feed says that it waits, too. It has a test, and was **not yet seen in the application**.
 
 ## Noticed, not changed
 

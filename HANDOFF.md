@@ -1,10 +1,10 @@
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
-- **Resume point:** nothing is running. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`, on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).
+- **Resume point:** nothing is running. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`. The corrections were tested in build `20261228.121220`; one message (an empty intraday chart of the running feed) was finished after it. The branch is, on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).
 - **Affected:** `src/features/symbolManager`, `src/features/dataSource` (new `firstPrices.ts`), `src/store/uiStore.ts`, and in `src/components` the side panel, the status bar, the empty chart, the time frame menu, Recent Databases and Delete Databases.
 - **Backup:** in the worktree `symbol-manager-contracts-c770ad`, `backups/pre_opencode_changes_20261228_120657_symbol_manager_fixes`.
 - **Checks:** the whole renderer suite, 5,133 passed and 1 skipped; typecheck PASS.
-- **Remaining:** push and pull request on the owner's word, a rebuild, a look at the five corrections in the application, and the live test with Definedge.
+- **Remaining:** push and pull request on the owner's word, a look at the message of an empty intraday chart after the next rebuild, and the live test with Definedge.
 
 ## Backtester V2 Tier V2-B (Phases V3–V6) — 27 December 2026 IST
 

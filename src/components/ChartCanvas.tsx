@@ -9,7 +9,7 @@ import {
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartHasNothingStored, intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -350,6 +350,8 @@ export function ChartCanvas({
   );
   const intradayNotice = intradayChartNotice(chartTab);
   const isSymbolOfFeed = useIsSymbolOfFeed(instrument);
+  // An intraday chart waits too, instead of asking for an import.
+  const awaitsFirstBars = isSymbolOfFeed && intradayChartHasNothingStored(chartTab);
   // Set only by a completed read, so a tile still waiting for its bars never claims "No data".
   const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;
   // IEOD-01: the notes belong to the bars shown, so only to the chart they were read for.
@@ -2317,7 +2319,10 @@ export function ChartCanvas({
             Drop indicator here
           </div>
         ) : null}
-        {intradayNotice ? (
+        {awaitsFirstBars && instrument ? (
+          <ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} awaitsPrices onCommand={runAppCommand} />
+        ) : null}
+        {intradayNotice && !awaitsFirstBars ? (
           <IntradayChartNotice
             text={intradayNotice}
           />
