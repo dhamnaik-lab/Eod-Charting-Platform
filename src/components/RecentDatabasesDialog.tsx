@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
+import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
 import { getDesktopApi } from '@/platform';
 import type { KnownDatabase } from '@/types/desktop';
 import { useChartStore } from '@/store/chartStore';
@@ -111,7 +112,7 @@ export function RecentDatabasesDialog({ onClose }: RecentDatabasesDialogProps) {
               <div key={database.path} style={rowStyle}>
                 <div style={rowInfoStyle}>
                   <div style={rowTitleLineStyle}>
-                    <div style={rowTitleStyle}>{database.label}</div>
+                    <div style={rowTitleStyle}>{databaseNameOf(database.path)}</div>
                     {database.isActive ? <span style={activeBadgeStyle}>Active</span> : null}
                   </div>
                   <div style={rowMetaStyle}>Last opened: {database.lastOpenedLabel}</div>

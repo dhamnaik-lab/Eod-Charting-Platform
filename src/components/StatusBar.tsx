@@ -7,6 +7,7 @@ import { NotificationCenterButton } from './NotificationCenterButton';
 import { DrawingToolStatusChip } from './DrawingToolStatusChip';
 import { StatusBarDataStatus } from './ChartDataStatusTag';
 import { DataSourceStatus } from '@/features/dataSource/DataSourceStatus';
+import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
 
 export function StatusBar() {
   const snapshot = useChartStore((state) => state.snapshot);
@@ -23,7 +24,10 @@ export function StatusBar() {
 
   const dbName = isDatabaseTransitioning
     ? (databaseTransitionMessage ?? 'Opening DB...')
-    : snapshot?.dbStats?.dbName ?? (snapshot?.activeDatabasePath ? 'Loading DB...' : 'No DB');
+    : !snapshot?.activeDatabasePath
+      ? snapshot?.dbStats?.dbName ?? 'No DB'
+      // The name of the folder, as everywhere: the name inside a database is the same in a copy.
+      : snapshot.dbStats ? databaseNameOf(snapshot.activeDatabasePath) : 'Loading DB...';
 
   const dbStatusColor = isDatabaseTransitioning
     ? 'var(--yellow-text)'

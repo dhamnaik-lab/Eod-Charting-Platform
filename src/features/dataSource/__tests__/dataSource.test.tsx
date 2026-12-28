@@ -21,6 +21,7 @@ import {
   type DataSourceApi,
 } from '../dataSourceStore';
 import { databaseNameOf, dataSourceStatus } from '../dataSourceTexts';
+import { isSymbolOfFeed } from '../firstPrices';
 
 const LIVE_DB = { path: 'E:\\Data\\Live One', name: 'Live One' };
 const OTHER_DB = { path: 'E:\\Data\\Test Copy', name: 'Test Copy' };
@@ -283,5 +284,39 @@ describe('the data source store', () => {
     stop();
     useRunningFeedStore.setState({ feed: null });
     expect(api.getDataSource).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('faults of the first test in the application', () => {
+  it('keeps Connect and Disconnect out of the part that scrolls', () => {
+    const markup = draw({ ...CHOSEN, feedDatabase: LIVE_DB }, { feed: FEED }, LIVE);
+    const scrolling = markup.indexOf('overflow-y:auto');
+    let depth = 0;
+    let end = -1;
+    for (const found of markup.slice(markup.lastIndexOf('<div', scrolling)).matchAll(/<(\/?)div/g)) {
+      depth += found[1] ? -1 : 1;
+      if (depth === 0) {
+        end = markup.lastIndexOf('<div', scrolling) + found.index;
+        break;
+      }
+    }
+    expect(end).toBeGreaterThan(markup.indexOf('Status'));
+    expect(markup.indexOf('>Disconnect</button>')).toBeGreaterThan(end);
+  });
+
+  it('knows whether a symbol without data waits for the first prices of the feed', () => {
+    const here = { ...CHOSEN, feedDatabase: LIVE_DB };
+    const abc = { exchange: 'NSE', symbol: 'ABC' };
+    const xyz = { exchange: 'NSE', symbol: 'XYZ' };
+    expect(isSymbolOfFeed(abc, RUNNING, here, FEED, WATCHLISTS)).toBe(true);
+    expect(isSymbolOfFeed(xyz, RUNNING, here, FEED, WATCHLISTS)).toBe(false);
+    // A large feed names only its first symbols: then the watchlist tells.
+    const large = { ...RUNNING, symbolCount: 2 };
+    expect(isSymbolOfFeed(xyz, large, here, FEED, WATCHLISTS)).toBe(true);
+    expect(isSymbolOfFeed(xyz, large, here, { ...FEED, unknownCount: 1, unknown: ['NSE:XYZ'] }, WATCHLISTS)).toBe(false);
+    expect(isSymbolOfFeed({ exchange: 'BSE', symbol: 'XYZ' }, large, here, FEED, WATCHLISTS)).toBe(false);
+    // No feed, or one that saves into another database.
+    expect(isSymbolOfFeed(abc, null, here, null, WATCHLISTS)).toBe(false);
+    expect(isSymbolOfFeed(abc, RUNNING, { ...here, feedDatabase: OTHER_DB }, FEED, WATCHLISTS)).toBe(false);
   });
 });

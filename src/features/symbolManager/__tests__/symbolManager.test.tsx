@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
 import type {
   BrokerListedSymbol,
@@ -9,8 +9,9 @@ import type {
   SymbolManagerOverview,
   Watchlist,
 } from '@/platform';
+import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState } from '@/store/uiStore';
-import { SymbolManagerContent, type SymbolManagerContentProps } from '../SymbolManagerDialog';
+import { showChangedSymbols, SymbolManagerContent, type SymbolManagerContentProps } from '../SymbolManagerDialog';
 import { addedText, isListOfToday, listText, stateText } from '../symbolManagerTexts';
 
 const NOW = new Date(2026, 11, 29, 10, 0, 0);
@@ -177,4 +178,32 @@ it('the texts say what it means for live prices', () => {
     '1 symbol is new in the database. 2 were there before. 3 symbols were put into “My Live”.',
   );
   expect(addedText({ added: 2, already: 0, inWatchlist: 0 }, null)).toBe('2 symbols are new in the database.');
+});
+
+describe('faults of the first test in the application', () => {
+  const { refreshSnapshot, refreshSymbolBrowser } = useChartStore.getState();
+  afterEach(() => useChartStore.setState({ refreshSnapshot, refreshSymbolBrowser }));
+
+  it('reads the Symbols panel again after symbols were added or removed', async () => {
+    const calls: string[] = [];
+    useChartStore.setState({
+      refreshSnapshot: vi.fn(async () => void calls.push('snapshot')),
+      refreshSymbolBrowser: vi.fn(async () => void calls.push('symbols')),
+    });
+    await showChangedSymbols();
+    expect(calls).toEqual(['snapshot', 'symbols']);
+  });
+
+  it('remembers the watchlist it was opened for, and forgets it the next time', () => {
+    getUiStoreState().openSymbolManagerDialog('infy', 3);
+    expect(getUiStoreState().symbolManagerDialog).toMatchObject({ query: 'infy', watchlistId: 3 });
+    getUiStoreState().openSymbolManagerDialog();
+    expect(getUiStoreState().symbolManagerDialog.watchlistId).toBeNull();
+  });
+
+  it('keeps the text of its buttons on one line', () => {
+    const linked = managed('NIFTY', { kind: 'linked', name: 'Nifty 50' });
+    const button = /<button[^>]*>Undo link<\/button>/.exec(draw({ view: 'mine', overview: { ...OVERVIEW, symbols: [linked] } }))?.[0];
+    expect(button).toContain('white-space:nowrap');
+  });
 });

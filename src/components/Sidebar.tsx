@@ -53,6 +53,7 @@ import { ListEmptyState, SkeletonRows, focusWatchlistQuickAdd } from '@/componen
 import { searchChartSymbols } from '@/features/charts/chartSymbolSearchService';
 import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
 import { useDataSourceStore } from '@/features/dataSource/dataSourceStore';
+import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
 import { startWatchlistQuickAddSearch } from '@/features/watchlists/watchlistQuickAddSearch';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
@@ -1490,7 +1491,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
             <div style={headerTitleStyle}>{panelTitle(activePanel)}</div>
             <div style={headerMetaStyle}>
               {dbStats
-                ? `${dbStats.dbName} | ${dbStats.symbolCount} symbols`
+                ? `${activeDatabasePath ? databaseNameOf(activeDatabasePath) : dbStats.dbName} | ${dbStats.symbolCount} symbols`
                 : isDatabaseTransitioning
                   ? 'Opening database...'
                   : activeDatabasePath
@@ -2049,7 +2050,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                     <button
                       type="button"
                       style={{ marginTop: 4, padding: '3px 6px', border: 'none', background: 'transparent', color: 'var(--accent-text)', cursor: 'pointer', fontSize: 11, textAlign: 'left' }}
-                      onClick={() => openSymbolManager(watchlistQuickAddQuery)}
+                      onClick={() => openSymbolManager(watchlistQuickAddQuery, selectedWatchlist?.id)}
                     >
                       Not in this database. Search in the list of {brokerList}…
                     </button>

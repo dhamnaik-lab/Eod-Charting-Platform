@@ -219,132 +219,134 @@ export function DatabaseSettingsContent({
   const status = own ? brokerStatusLines(own, live !== null && live.feedName === own.name ? live : null) : [];
 
   return (
-    <div style={bodyStyle}>
-      <Line label="Database">
-        <strong title={database.path}>{database.name}</strong>
-      </Line>
+    <div style={frameStyle}>
+      <div style={bodyStyle}>
+        <Line label="Database">
+          <strong title={database.path}>{database.name}</strong>
+        </Line>
 
-      <Line label="Data source">
-        <select
-          aria-label="Data source"
-          style={selectStyle}
-          value={source.broker ?? ''}
-          disabled={locked}
-          onChange={(event) => onChoose(event.target.value || null, event.target.value ? picked : null)}
-        >
-          <option value="">Local (no live prices)</option>
-          {usable.map((one) => <option key={one.id} value={one.id}>{one.manifest?.name ?? one.id}</option>)}
-          {source.broker !== null && !usable.some((one) => one.id === source.broker) ? (
-            <option value={source.broker}>{name} (not installed)</option>
-          ) : null}
-        </select>
-        <button type="button" style={buttonStyle} onClick={onOpenBrokers}>
-          {usable.length === 0 ? 'Add a broker…' : 'Brokers…'}
-        </button>
-      </Line>
+        <Line label="Data source">
+          <select
+            aria-label="Data source"
+            style={selectStyle}
+            value={source.broker ?? ''}
+            disabled={locked}
+            onChange={(event) => onChoose(event.target.value || null, event.target.value ? picked : null)}
+          >
+            <option value="">Local (no live prices)</option>
+            {usable.map((one) => <option key={one.id} value={one.id}>{one.manifest?.name ?? one.id}</option>)}
+            {source.broker !== null && !usable.some((one) => one.id === source.broker) ? (
+              <option value={source.broker}>{name} (not installed)</option>
+            ) : null}
+          </select>
+          <button type="button" style={buttonStyle} onClick={onOpenBrokers}>
+            {usable.length === 0 ? 'Add a broker…' : 'Brokers…'}
+          </button>
+        </Line>
 
-      {source.broker === null ? (
-        <div style={hintStyle}>
-          A local database gets no live prices. Imports and end-of-day downloads work as always.
-        </div>
-      ) : null}
-
-      {!source.confirmed ? (
-        <div style={errorStyle} role="alert">
-          This database was copied or moved. Is it the one that should get the live prices of {name}?
-          <div style={{ ...buttonsStyle, marginTop: 8 }}>
-            <button type="button" style={buttonStyle} disabled={locked} onClick={() => onChoose(source.broker, picked)}>
-              Yes, use {name} here
-            </button>
-            <button type="button" style={buttonStyle} disabled={locked} onClick={() => onChoose(null, null)}>
-              No, make it local
-            </button>
+        {source.broker === null ? (
+          <div style={hintStyle}>
+            A local database gets no live prices. Imports and end-of-day downloads work as always.
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {source.broker !== null ? (
-        <>
-          <Line label="Live symbols">
-            <select
-              aria-label="Watchlist of the live symbols"
-              style={selectStyle}
-              value={list !== null ? String(list.id) : ''}
-              disabled={locked || !source.confirmed}
-              onChange={(event) => {
-                const next = watchlists.find((one) => String(one.id) === event.target.value);
-                onChoose(source.broker, next ? { id: next.id, name: next.name } : null);
-              }}
-            >
-              <option value="">Pick a watchlist…</option>
-              {watchlists.map((one) => <option key={one.id} value={String(one.id)}>{one.name}</option>)}
-            </select>
-            {list !== null ? <span>{symbolsText(list.items.length, allowed)}</span> : null}
-            <button type="button" style={buttonStyle} onClick={onOpenSymbolManager}>Symbol Manager…</button>
-          </Line>
-          {picked !== null && list === null ? (
-            <div style={hintStyle}>The watchlist “{picked.name}” is not there any more. Pick another one.</div>
-          ) : null}
-          {list !== null && list.items.length === 0 ? (
-            <div style={hintStyle}>This watchlist has no symbols. Add some in the Symbol Manager.</div>
-          ) : null}
-          {tooMany ? (
-            <div style={errorStyle} role="alert">
-              This watchlist has more symbols than {name} allows. Pick one with at most {allowed?.toLocaleString('en-US')} symbols.
-            </div>
-          ) : null}
-          {broker !== null ? (
-            <Line label="Login">
-              <span>{loginText(broker.login)}</span>
-              <button
-                type="button"
-                style={buttonStyle}
-                disabled={busy || brokerFeed?.broker === broker.id || broker.problem !== null}
-                onClick={() => onLogIn(broker.id, name)}
-              >
-                Log in…
+        {!source.confirmed ? (
+          <div style={errorStyle} role="alert">
+            This database was copied or moved. Is it the one that should get the live prices of {name}?
+            <div style={{ ...buttonsStyle, marginTop: 8 }}>
+              <button type="button" style={buttonStyle} disabled={locked} onClick={() => onChoose(source.broker, picked)}>
+                Yes, use {name} here
               </button>
+              <button type="button" style={buttonStyle} disabled={locked} onClick={() => onChoose(null, null)}>
+                No, make it local
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {source.broker !== null ? (
+          <>
+            <Line label="Live symbols">
+              <select
+                aria-label="Watchlist of the live symbols"
+                style={selectStyle}
+                value={list !== null ? String(list.id) : ''}
+                disabled={locked || !source.confirmed}
+                onChange={(event) => {
+                  const next = watchlists.find((one) => String(one.id) === event.target.value);
+                  onChoose(source.broker, next ? { id: next.id, name: next.name } : null);
+                }}
+              >
+                <option value="">Pick a watchlist…</option>
+                {watchlists.map((one) => <option key={one.id} value={String(one.id)}>{one.name}</option>)}
+              </select>
+              {list !== null ? <span>{symbolsText(list.items.length, allowed)}</span> : null}
+              <button type="button" style={buttonStyle} onClick={onOpenSymbolManager}>Symbol Manager…</button>
             </Line>
-          ) : (
-            <div style={errorStyle} role="alert">{name} is not installed on this PC. Add it with Brokers….</div>
-          )}
-          {broker?.problem ? <div style={errorStyle} role="alert">{broker.problem}</div> : null}
-          {status.length > 0 ? (
-            <Line label="Status">
-              <div role="status" aria-live="polite" style={statusStyle}>
-                {status.map((line, index) => (
-                  <span key={index} style={index === 0 ? undefined : hintStyle}>{line}</span>
-                ))}
-                {own !== null && own.unknownCount > 0 ? (
-                  <details>
-                    <summary style={hintStyle}>Symbols this broker does not know</summary>
-                    <span style={hintStyle}>
-                      {own.unknown.join(', ')}
-                      {own.unknownCount > own.unknown.length ? ` and ${(own.unknownCount - own.unknown.length).toLocaleString('en-US')} more` : ''}
-                    </span>
-                  </details>
-                ) : null}
+            {picked !== null && list === null ? (
+              <div style={hintStyle}>The watchlist “{picked.name}” is not there any more. Pick another one.</div>
+            ) : null}
+            {list !== null && list.items.length === 0 ? (
+              <div style={hintStyle}>This watchlist has no symbols. Add some in the Symbol Manager.</div>
+            ) : null}
+            {tooMany ? (
+              <div style={errorStyle} role="alert">
+                This watchlist has more symbols than {name} allows. Pick one with at most {allowed?.toLocaleString('en-US')} symbols.
               </div>
-            </Line>
-          ) : null}
-        </>
-      ) : null}
+            ) : null}
+            {broker !== null ? (
+              <Line label="Login">
+                <span>{loginText(broker.login)}</span>
+                <button
+                  type="button"
+                  style={buttonStyle}
+                  disabled={busy || brokerFeed?.broker === broker.id || broker.problem !== null}
+                  onClick={() => onLogIn(broker.id, name)}
+                >
+                  Log in…
+                </button>
+              </Line>
+            ) : (
+              <div style={errorStyle} role="alert">{name} is not installed on this PC. Add it with Brokers….</div>
+            )}
+            {broker?.problem ? <div style={errorStyle} role="alert">{broker.problem}</div> : null}
+            {status.length > 0 ? (
+              <Line label="Status">
+                <div role="status" aria-live="polite" style={statusStyle}>
+                  {status.map((line, index) => (
+                    <span key={index} style={index === 0 ? undefined : hintStyle}>{line}</span>
+                  ))}
+                  {own !== null && own.unknownCount > 0 ? (
+                    <details>
+                      <summary style={hintStyle}>Symbols this broker does not know</summary>
+                      <span style={hintStyle}>
+                        {own.unknown.join(', ')}
+                        {own.unknownCount > own.unknown.length ? ` and ${(own.unknownCount - own.unknown.length).toLocaleString('en-US')} more` : ''}
+                      </span>
+                    </details>
+                  ) : null}
+                </div>
+              </Line>
+            ) : null}
+          </>
+        ) : null}
 
-      {feedHere ? (
-        <div style={hintStyle}>
-          {brokerFeed ? 'Live prices are saved into this database.' : 'A replay is saved into this database.'} Stop it before you change the data source.
-        </div>
-      ) : null}
-      {feedDatabase !== null && !feedHere ? (
-        <div style={errorStyle} role="alert">
-          {brokerFeed
-            ? `${brokerFeed.name} is connected and saves into another database: ${feedDatabase.name}. Disconnect it before you connect here.`
-            : `A replay is running and saves into another database: ${feedDatabase.name}. Stop it in Chart > Live Feed and Replay before you connect here.`}
-        </div>
-      ) : null}
-      {problem}
+        {feedHere ? (
+          <div style={hintStyle}>
+            {brokerFeed ? 'Live prices are saved into this database.' : 'A replay is saved into this database.'} Stop it before you change the data source.
+          </div>
+        ) : null}
+        {feedDatabase !== null && !feedHere ? (
+          <div style={errorStyle} role="alert">
+            {brokerFeed
+              ? `${brokerFeed.name} is connected and saves into another database: ${feedDatabase.name}. Disconnect it before you connect here.`
+              : `A replay is running and saves into another database: ${feedDatabase.name}. Stop it in Chart > Live Feed and Replay before you connect here.`}
+          </div>
+        ) : null}
+        {problem}
+      </div>
 
-      <div style={rowStyle}>
+      <div style={footerStyle}>
         <button type="button" style={buttonStyle} onClick={onOpenIntradaySettings}>Intraday Settings…</button>
         <span role="status" aria-live="polite" style={hintStyle}>{note}</span>
         <span style={buttonsStyle}>
@@ -371,12 +373,22 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+// Only the part above the buttons scrolls, so Connect and Disconnect are always seen.
+const frameStyle: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 };
+const footerStyle: CSSProperties = {
+  ...rowStyle,
+  flexShrink: 0,
+  padding: '10px 14px',
+  borderTop: '1px solid var(--border2)',
+};
+
 const bodyStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 12,
   padding: 14,
-  height: '100%',
+  flex: '1 1 auto',
+  minHeight: 0,
   boxSizing: 'border-box',
   overflowY: 'auto',
 };

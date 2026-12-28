@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChartTimeframe } from '@/engine/types';
+import { useIsSymbolOfFeed } from '@/features/dataSource/firstPrices';
 import {
   CHART_TIMEFRAME_PREFERENCES_CHANGED_EVENT,
   addCustomChartTimeframe,
@@ -161,6 +162,7 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
   const activeTimeframe: ChartTimeframe = activeTab?.timeframe ?? 'D';
   const symbol = activeTab?.instrument?.symbol ?? null;
   const exchange = activeTab?.instrument?.exchange ?? null;
+  const isSymbolOfFeed = useIsSymbolOfFeed(activeTab?.instrument);
 
   const [preferences, updatePreferences] = useChartTimeframePreferences();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -278,6 +280,7 @@ export function ChartHeader({ inline = false }: ChartHeaderProps) {
                 onRemoveCustom={(timeframe) =>
                   updatePreferences((current) => removeCustomChartTimeframe(current, timeframe))
                 }
+                awaitsPrices={isSymbolOfFeed}
                 onOpenImportData={() => {
                   setMenuOpen(false);
                   useUiStore.getState().openImportDataDialog();

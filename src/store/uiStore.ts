@@ -170,6 +170,8 @@ export interface SymbolManagerDialogState {
   open: boolean;
   openRequestCount: number;
   query: string;
+  /** The watchlist it was opened for, or null. */
+  watchlistId: number | null;
 }
 
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
@@ -327,7 +329,7 @@ interface UiStoreState {
   openIntradaySettingsDialog: () => void;
   openDatabaseSettingsDialog: () => void;
   closeDatabaseSettingsDialog: () => void;
-  openSymbolManagerDialog: (query?: string) => void;
+  openSymbolManagerDialog: (query?: string, watchlistId?: number | null) => void;
   closeSymbolManagerDialog: () => void;
   closeIntradaySettingsDialog: () => void;
   openLiveWindow: () => void;
@@ -442,7 +444,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
   databaseSettingsDialog: { open: false, openRequestCount: 0 },
-  symbolManagerDialog: { open: false, openRequestCount: 0, query: '' },
+  symbolManagerDialog: { open: false, openRequestCount: 0, query: '', watchlistId: null },
   liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
@@ -599,12 +601,13 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     })),
   closeDatabaseSettingsDialog: () =>
     set((state) => ({ databaseSettingsDialog: { ...state.databaseSettingsDialog, open: false } })),
-  openSymbolManagerDialog: (query) =>
+  openSymbolManagerDialog: (query, watchlistId) =>
     set((state) => ({
       symbolManagerDialog: {
         open: true,
         openRequestCount: state.symbolManagerDialog.openRequestCount + 1,
         query: typeof query === 'string' ? query.trim() : '',
+        watchlistId: watchlistId ?? null,
       },
     })),
   closeSymbolManagerDialog: () =>

@@ -46,6 +46,12 @@ export interface SymbolSearch {
   exchange: string | null;
 }
 
+/** Watchlists and the Symbols panel are read again. The panel keeps the list it read first otherwise. */
+export async function showChangedSymbols(): Promise<void> {
+  await useChartStore.getState().refreshSnapshot();
+  await useChartStore.getState().refreshSymbolBrowser();
+}
+
 export function SymbolManagerDialog() {
   const dialog = useUiStore((state) => state.symbolManagerDialog);
   const closeDialog = useUiStore((state) => state.closeSymbolManagerDialog);
@@ -142,9 +148,13 @@ export function SymbolManagerDialog() {
     );
   }, [api, dialog.open, dialog.openRequestCount, databasePath, load]);
 
-  // The first watchlist to offer is the one of the live symbols.
+  // The first watchlist to offer is the one the window was opened for, then the one of the live symbols.
   useEffect(() => {
     if (!api || !dialog.open) return;
+    if (dialog.watchlistId !== null) {
+      setWatchlistId(dialog.watchlistId);
+      return;
+    }
     let shown = true;
     api.getDataSource().then(
       (source) => {
@@ -157,7 +167,7 @@ export function SymbolManagerDialog() {
     return () => {
       shown = false;
     };
-  }, [api, dialog.open, databasePath]);
+  }, [api, dialog.open, dialog.openRequestCount, dialog.watchlistId, databasePath]);
 
   const path = overview?.database?.path ?? null;
   const loadedAt = overview?.list?.loadedAtMs ?? null;
@@ -214,7 +224,7 @@ export function SymbolManagerDialog() {
         watchlistId: watchlist?.id ?? null,
       });
       // The Symbols and Watchlist panels show them too.
-      await useChartStore.getState().refreshSnapshot();
+      await showChangedSymbols();
       const [next, nextFound] = await Promise.all([
         api.getSymbolManager(),
         api.searchBrokerSymbols({ databasePath: path, ...search }),
@@ -238,7 +248,7 @@ export function SymbolManagerDialog() {
         databasePath: path, exchange: symbol.exchange, symbol: symbol.symbol, decision, code,
       });
       if (read === reading.current) setOverview(next);
-      if (decision === 'remove') await useChartStore.getState().refreshSnapshot();
+      if (decision === 'remove') await showChangedSymbols();
       // A broker that is connected keeps the symbols it was started with.
       const source = await readDataSource(api).then(() => api.getDataSource());
       return source.feedDatabase?.path === path ? 'This counts from the next Connect on.' : '';
@@ -500,7 +510,7 @@ function MySymbols({ overview, broker, prices, busy, onDecide }: PartProps) {
   const button = (symbol: ManagedSymbol, decision: SymbolDecision, label: string) => (
     <button
       type="button"
-      style={buttonStyle}
+      style={{ ...buttonStyle, whiteSpace: 'nowrap' }}
       aria-label={`${label}: ${symbolName(symbol)}`}
       disabled={busy}
       onClick={() => onDecide(symbol, decision)}
@@ -527,7 +537,7 @@ function MySymbols({ overview, broker, prices, busy, onDecide }: PartProps) {
                     {price ? <>{price.price} <span style={hintStyle}>{priceTimeText(price.timeUs)}</span></> : null}
                   </td>
                   <td style={cellStyle}>
-                    <span style={buttonsStyle}>
+                    <span style={{ ...buttonsStyle, flexWrap: 'nowrap' }}>
                       {kind === 'question' ? <>{button(symbol, 'yes', 'Yes')}{button(symbol, 'no', 'No')}</> : null}
                       {kind === 'linked' || kind === 'gone' ? button(symbol, 'undo', 'Undo link') : null}
                       {kind === 'notTheSame' ? button(symbol, 'undo', 'Ask again') : null}
