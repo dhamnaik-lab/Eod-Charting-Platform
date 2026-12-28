@@ -141,6 +141,7 @@ impl Broker for SmallBroker {
         to_us: i64,
     ) -> Result<Vec<BrokerBarV1>, String> {
         let length = match size {
+            BrokerBarSizeV1::Second => SECOND_US,
             BrokerBarSizeV1::Minute => 60 * SECOND_US,
             BrokerBarSizeV1::Day => 24 * 3_600 * SECOND_US,
         };

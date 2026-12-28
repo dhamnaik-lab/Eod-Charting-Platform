@@ -60,7 +60,7 @@ Open `src/main.rs`. The places are marked `TODO 1` to `TODO 5`:
 | `log_in` | Logs in, and keeps a token for the next time |
 | `find` | Says whether the broker has a symbol, by its exact name |
 | `start_prices` | Connects and hands over the prices |
-| `history` | Gives 1-minute and daily bars. Leave it out if there are none |
+| `history` | Gives 1-minute and daily bars, and 1-second bars if there are any. Leave it out if there are none |
 
 A sixth, `symbol_list`, is not in the starter. It gives the broker's whole list, so that a user can search in it. See [the list of symbols](#the-list-of-symbols).
 
@@ -115,10 +115,11 @@ Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Ma
 - `history` in `ready` has a line for each exchange, and for a kind of its own where that differs: how many days back the minutes and the days go, whether the days are adjusted for splits and bonuses, whether the broker still has expired contracts, and what the volume counts, in the past and live (`units`, `lots` or `notKnown`). **Say only what is proven.** A symbol without a line has no past bars.
 - **The app has no limit of its own.** When it is not known how far back the broker goes, name a large number, such as 36,500 days. The app then asks further back until two answers in a row have no bar. Answer a period that the broker refuses for its age with no bars, and not with a problem.
 - **A contract may have only its own past.** Some brokers give a series that goes on from one contract to the next under the name of the present one. Compare a contract with its real prices of some weeks ago, and leave out what is of an older one.
-- Without any line, the app asks for minutes in this way, and for no days.
+- Without any line, the app asks for minutes in this way, and for no days and no seconds.
+- **1-second bars** are asked for only when `second_days` is more than 0. The app keeps them for 30 days, so it never asks for older ones. If the broker has only ticks, make the bars from them in the plugin: the first, highest, lowest and last price of each second, and the sum of what was traded. A second without a trade has no bar. The Definedge plugin does it in [ticks.rs](../broker-plugins/definedge/src/ticks.rs).
 - `history_pause_ms` is the pause that the broker wants between two questions. Without it, the app waits a second.
 - The time of a bar is its start, and its volume is that of this bar alone.
-- One question has at most 60 days of minutes, or all days at once. Answer within 90 seconds.
+- One question has at most 60 days of minutes, 3 days of seconds, or all days at once. Answer within 90 seconds.
 
 ### 3. Build it
 
@@ -186,7 +187,7 @@ app     {"type":"stop"}
 - Leave out a message that you do not know. It can be from a later version.
 - `volume` in `ready` is `dayTotal` or `none`.
 - `ready` can have `"tradingHours":[{"exchange":"NSE","startMinute":555,"endMinute":945}]`. Without it, every live price is saved.
-- `ready` can have `"history":[{"exchange":"NSE","minuteDays":149,"dailyDays":7300,"dailyAdjusted":true,"volume":"units","liveVolume":"units"}],"historyPauseMs":350`. The app then sends `{"type":"history","requestId":3,"symbol":{...},"size":"1m","fromUs":...,"toUs":...}`, or `"1d"`. The answer is `bars` with at most 5,000 `bars`, the oldest first, and `"more":true` when another one follows.
+- `ready` can have `"history":[{"exchange":"NSE","minuteDays":149,"dailyDays":7300,"dailyAdjusted":true,"volume":"units","liveVolume":"units"}],"historyPauseMs":350`. The app then sends `{"type":"history","requestId":3,"symbol":{...},"size":"1m","fromUs":...,"toUs":...}`, or `"1d"`, or `"1s"` when the line has `"secondDays":7`. The answer is `bars` with at most 5,000 `bars`, the oldest first, and `"more":true` when another one follows.
 - With `"givesSymbolList":true` in `ready`, the app can also send `{"type":"listSymbols","requestId":2,"kinds":["share","index"]}`. The answer is `symbolList` with at most 1,000 `symbols`, and `"more":true` when another one follows. Without it, neither `listSymbols` nor a `code` is sent.
 
 All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.

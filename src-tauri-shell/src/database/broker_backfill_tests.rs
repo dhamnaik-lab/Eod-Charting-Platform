@@ -3,6 +3,9 @@
 
 use super::*;
 use crate::database::broker_daily::read_broker_days;
+use crate::database::broker_seconds::{
+    read_second_partition, second_file_days, second_partition_path,
+};
 use crate::database::intraday_bar_store::{
     bar_file_months, bar_partition_path, read_bar_partition,
 };
@@ -143,6 +146,7 @@ fn says(minute_days: u32, daily_days: u32) -> BrokerHistoryV1 {
         exchange: "X".to_string(),
         kinds: Vec::new(),
         minute_days,
+        second_days: 0,
         daily_days,
         daily_adjusted: true,
         expired_contracts: false,
@@ -166,6 +170,7 @@ fn bar(time_us: i64, price: i64) -> BrokerBarV1 {
 /// One minute at noon of every day in UTC, and every day, at this price.
 fn quotes(asked: &PastBars, price: i64) -> Bars {
     let place = match asked.size {
+        BrokerBarSizeV1::Second => 720 * MINUTE + 1_000_000,
         BrokerBarSizeV1::Minute => 720 * MINUTE,
         BrokerBarSizeV1::Day => 0,
     };
@@ -259,6 +264,15 @@ fn stored_minutes(target: &TestDatabase, symbol: &str) -> usize {
     months.iter().map(count).sum()
 }
 
+fn stored_seconds(target: &TestDatabase, symbol: &str) -> usize {
+    let days = second_file_days(target.root(), "X", symbol).unwrap();
+    let count = |day: &i64| {
+        let path = second_partition_path(target.root(), "X", symbol, *day).unwrap();
+        read_second_partition(&path).unwrap().unwrap().1.len()
+    };
+    days.iter().map(count).sum()
+}
+
 fn stored_days(target: &TestDatabase, symbol: &str) -> Vec<i64> {
     let days = read_broker_days(target.root(), &target.connection, "X", symbol).unwrap();
     let records = days.map(|days| days.records).unwrap_or_default();
@@ -306,6 +320,7 @@ fn without_a_limit_it_goes_back_until_nothing_older_comes() {
     let first = |days: i64| now_us() - days * DAY;
     let answer = move |asked: &PastBars| {
         let days = match asked.size {
+            BrokerBarSizeV1::Second => panic!("nobody said that there are seconds"),
             BrokerBarSizeV1::Minute => 400,
             BrokerBarSizeV1::Day => 900,
         };
@@ -404,6 +419,86 @@ fn a_refusal_is_said_and_the_others_go_on() {
     });
     assert_eq!(asked.len(), SAME_REFUSALS);
     assert_eq!(told.problems.last().unwrap(), "Too many requests.");
+}
+
+fn with_seconds(minute_days: u32, second_days: u32) -> Vec<BrokerHistoryV1> {
+    vec![BrokerHistoryV1 {
+        second_days,
+        ..says(minute_days, 0)
+    }]
+}
+
+#[test]
+fn seconds_come_before_the_older_minutes_and_only_once() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    use BrokerBarSizeV1::{Minute, Second};
+    let answer = |asked: &PastBars| quotes(asked, 10);
+    let (told, changed, asked) = load(&live, &["ONE"], with_seconds(100, 7), answer);
+    assert!(told.problems.is_empty(), "{told:?}");
+    assert_eq!((told.symbols_done, changed.is_empty()), (1, false));
+    let sizes: Vec<_> = asked.iter().map(|one| one.size).collect();
+    assert_eq!(sizes, [Minute, Second, Second, Minute]);
+    // One second each day at noon. Its minutes have nothing to do with them.
+    assert!((5..=7).contains(&stored_seconds(&live, "ONE")));
+    assert!((99..=101).contains(&stored_minutes(&live, "ONE")));
+
+    let (_, changed, asked) = load(&live, &["ONE"], with_seconds(100, 7), answer);
+    assert!(changed.is_empty() && asked.len() <= 2, "{asked:?}");
+    assert!(asked
+        .iter()
+        .all(|one| one.to_us - one.from_us < 10 * MINUTE));
+}
+
+#[test]
+fn seconds_are_not_asked_for_longer_than_they_are_kept() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    let answer = |asked: &PastBars| quotes(asked, 10);
+    let (_, _, asked) = load(&live, &["ONE"], with_seconds(0, 36_500), answer);
+    assert_eq!(asked.len(), 10);
+    let oldest = now_us() - 31 * DAY;
+    assert!(asked.iter().all(|one| one.from_us > oldest));
+    assert!((29..=31).contains(&stored_seconds(&live, "ONE")));
+}
+
+#[test]
+fn a_program_that_does_not_name_seconds_is_not_asked_for_them() {
+    let _scope = test_price_store_scope();
+    for history in [with_seconds(30, 0), Vec::new()] {
+        let live = database();
+        let (told, _, asked) = load(&live, &["ONE"], history, |asked| {
+            let bars = quotes(asked, 10)?.into_iter();
+            let oldest = now_us() - 20 * DAY;
+            Ok(bars.filter(|bar| bar.time_us >= oldest).collect())
+        });
+        assert!(told.problems.is_empty() && !asked.is_empty());
+        assert!(asked.iter().all(|one| one.size == BrokerBarSizeV1::Minute));
+        assert_eq!(stored_seconds(&live, "ONE"), 0);
+    }
+}
+
+#[test]
+fn seconds_that_are_refused_do_not_stop_the_minutes() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    let names = ["A", "B", "C", "D", "E"];
+    let (told, _, asked) = load(&live, &names, with_seconds(100, 7), |asked| {
+        if asked.size == BrokerBarSizeV1::Second {
+            return Err("No ticks today.".to_string());
+        }
+        quotes(asked, 10)
+    });
+    assert_eq!((told.symbols_done, told.symbols_total), (5, 5));
+    let seconds = asked
+        .iter()
+        .filter(|one| one.size == BrokerBarSizeV1::Second);
+    assert_eq!(seconds.count(), SAME_REFUSALS);
+    assert_eq!(told.problems[0], "X:A, 1-second bars: No ticks today.");
+    assert_eq!(told.problem_count, SAME_REFUSALS as u64);
+    for name in names {
+        assert!((99..=101).contains(&stored_minutes(&live, name)), "{name}");
+    }
 }
 
 #[test]

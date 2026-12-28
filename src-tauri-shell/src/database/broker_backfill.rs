@@ -2,13 +2,16 @@
 //
 // Plan: docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md.
 //
-// While a broker is connected, its program is asked for the 1-minute and daily
-// bars that the database does not have yet: for every live symbol after
+// While a broker is connected, its program is asked for the 1-minute, daily and
+// 1-second bars that the database does not have yet: for every live symbol after
 // Connect and after a lost connection is back, and for the symbol of a chart
 // that is opened. The rules are here, so they are the same for every broker.
 //
 // - One question at a time, with a pause between two. The prices go on.
-// - Each symbol gets its newest part first, then its days, then what is older.
+// - Each symbol gets its newest part first, then its days, then its seconds, then
+//   what is older. Seconds are only asked for when the program says that it has
+//   them, and never further back than they are kept.
+// - When seconds do not come, the minutes and days go on.
 // - Only the connected broker is asked, and only for the very symbol.
 // - A failure ends the question, never the prices. It is tried again later.
 // - Nothing here is called when the app starts. The way to it from the page is in
@@ -31,9 +34,12 @@ use super::broker_daily::{
     asked_period, broker_days_owner, joined_days, read_broker_days, store_broker_days, BrokerBars,
     DaysOwner,
 };
-use super::broker_minutes::{days_to_store, minutes_to_store, store_broker_minutes};
+use super::broker_minutes::{bars_to_store, days_to_store, minutes_to_store, store_broker_minutes};
+use super::broker_seconds::{store_broker_seconds, SECONDS_KEPT_DAYS};
 use super::intraday_daily_build::{date_start_us, DailyBarClock};
-use super::intraday_format::{civil_from_days, MICROS_PER_DAY, MICROS_PER_MINUTE};
+use super::intraday_format::{
+    civil_from_days, MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND,
+};
 use super::intraday_settings_store::stored_daily_bar_clock;
 use super::price_store_operation_lock::PRICE_STORE_OPERATION_BUSY_REASON;
 
@@ -89,6 +95,7 @@ struct Job {
     /// Its newest part was asked for.
     began: bool,
     days_done: bool,
+    seconds_done: bool,
     /// Answers in a row without a bar, on the way back.
     empty_parts: usize,
 }
@@ -100,6 +107,7 @@ impl Job {
             newest_us: None,
             began: false,
             days_done: false,
+            seconds_done: false,
             empty_parts: 0,
         }
     }
@@ -132,6 +140,8 @@ struct Work {
     queue: VecDeque<Job>,
     /// Those of charts, each once for a connection.
     charts: HashSet<(String, String)>,
+    /// Symbols in a row whose seconds were refused, in this round.
+    seconds_refused: usize,
     status: PastPricesStatus,
 }
 
@@ -303,6 +313,7 @@ impl Backfill {
     /// Puts every live symbol into the queue that is not there yet.
     fn start_round(&self) {
         let mut work = hold(&self.work);
+        work.seconds_refused = 0;
         if work.queue.is_empty() {
             work.status.symbols_done = 0;
             work.status.symbols_total = 0;
@@ -384,7 +395,8 @@ impl Backfill {
             .newest_us
             .get_or_insert_with(|| AskedPeriod::finished_minutes(now));
         let wants_days = !job.days_done && limits.daily_days > 0;
-        if !(wants_days && job.began) {
+        let wants_seconds = !job.seconds_done && limits.second_days > 0;
+        if !((wants_days || wants_seconds) && job.began) {
             let known = asked_period(
                 connection,
                 &self.owner.broker,
@@ -411,13 +423,72 @@ impl Backfill {
                 job.began = true;
                 return Ok(true);
             }
-            if !wants_days {
+            if !wants_days && !wants_seconds {
                 return Ok(false);
             }
+            job.began = true;
         }
-        self.days(connection, symbol, &limits, now, &clock)?;
-        job.days_done = true;
-        Ok(limits.minute_days > 0)
+        if wants_days {
+            self.days(connection, symbol, &limits, now, &clock)?;
+            job.days_done = true;
+        } else {
+            job.seconds_done = self.seconds(connection, symbol, &limits, now, newest_us)?;
+        }
+        Ok(limits.minute_days > 0 || (limits.second_days > 0 && !job.seconds_done))
+    }
+
+    /// One question for 1-second bars. True when nothing more is asked for: all
+    /// is there, or the broker refused. A refusal does not end the job.
+    fn seconds(
+        &self,
+        connection: &Connection,
+        symbol: &BrokerSymbolV1,
+        limits: &PastLimits,
+        now: i64,
+        newest_us: i64,
+    ) -> Result<bool, Trouble> {
+        if hold(&self.work).seconds_refused >= SAME_REFUSALS {
+            return Ok(true);
+        }
+        let names = (symbol.exchange.as_str(), symbol.symbol.as_str());
+        let kept_us = i64::from(SECONDS_KEPT_DAYS) * MICROS_PER_DAY;
+        let back_us = kept_us.min(i64::from(limits.second_days) * MICROS_PER_DAY);
+        let (broker, bars) = (&self.owner.broker, BrokerBars::Seconds);
+        let known =
+            asked_period(connection, broker, names.0, names.1, bars).map_err(Trouble::Left)?;
+        let Some(period) = AskedPeriod::next_seconds(known, now - back_us, newest_us) else {
+            return Ok(true);
+        };
+        let bars = match self.ask(symbol, BrokerBarSizeV1::Second, period) {
+            Err(Trouble::Refused(reason)) => {
+                hold(&self.work).seconds_refused += 1;
+                let (exchange, name) = names;
+                self.problem(format!("{exchange}:{name}, 1-second bars: {reason}"));
+                return Ok(true);
+            }
+            answer => answer?,
+        };
+        hold(&self.work).seconds_refused = 0;
+        let hours = self.feed.hours_of(names.0);
+        let keeps_volume = limits.same_volume;
+        let bars = bars_to_store(&bars, MICROS_PER_SECOND, hours.as_ref(), keeps_volume);
+        let asked = period.with(known);
+        let (folder, owner) = (&self.folder, &self.owner);
+        let changed = self.store(|| {
+            store_broker_seconds(
+                folder,
+                connection,
+                owner,
+                names,
+                &bars,
+                asked,
+                now - kept_us,
+            )
+        })?;
+        if changed {
+            self.changed(symbol);
+        }
+        Ok(false)
     }
 
     fn ask(

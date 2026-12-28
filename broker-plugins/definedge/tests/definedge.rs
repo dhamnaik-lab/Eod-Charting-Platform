@@ -453,7 +453,7 @@ fn five_hundred_symbols_are_asked_for_in_groups() {
     assert!(message.contains("allows 500"), "{message}");
 }
 
-/// Asks for 1-minute or daily bars of RELIANCE on NSE.
+/// Asks for past bars of RELIANCE on NSE.
 fn history(plugin: &mut Plugin, size: &str, from: i64, to: i64) -> Result<Vec<i64>, String> {
     plugin.say(&format!(
         r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NSE","symbol":"RELIANCE"}},"size":"{size}","fromUs":{},"toUs":{}}}"#,
@@ -507,6 +507,56 @@ fn history_keeps_to_the_period_and_the_limits() {
     let years = history(&mut plugin, "1d", now - 30 * 365 * DAY, now + DAY).unwrap();
     let asked = definedge.asked("/history/NSE/2885/day/");
     assert_eq!((years, asked.len()), (vec![OPEN - 33_300], 1));
+}
+
+#[test]
+fn ticks_come_as_bars_of_one_second() {
+    let definedge = Definedge::start(Play {
+        history: Box::new(|wanted| {
+            // It has today's session only.
+            if wanted != "NSE/2885/tick/241220260000/241220260916" {
+                return (400, "No data".to_string());
+            }
+            let tick = |after: i64, price: &str, quantity: u32| {
+                format!("{},{price},{quantity},0\n", OPEN + after)
+            };
+            let ticks = [
+                tick(0, "1234.05", 10),
+                tick(0, "1236", 5),
+                tick(0, "1235.15", 1),
+                tick(3, "1235", 2),
+                tick(120, "1235", 2),
+            ];
+            (200, ticks.concat())
+        }),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    let bars = history(&mut plugin, "1s", OPEN - DAY, OPEN + 120).unwrap();
+    assert_eq!(bars, [OPEN, OPEN + 3]);
+    let asked = definedge.asked("/history/");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(asked[0], "/history/NSE/2885/tick/231220260915/241220260916");
+}
+
+#[test]
+fn a_future_has_no_ticks_of_the_contract_before() {
+    let definedge = Definedge::start(Play {
+        history: Box::new(|_| (200, format!("{OPEN},1,1,1\n"))),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    // Its series began before the contract of December had ended.
+    plugin.say(&format!(
+        r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NFO","symbol":"RELIANCE-28JAN2027-FUT"}},"size":"1s","fromUs":{},"toUs":{}}}"#,
+        OPEN * 1_000_000,
+        (OPEN + 60) * 1_000_000
+    ));
+    let BrokerMessageV1::Bars { bars, .. } = plugin.next() else {
+        panic!("no bars");
+    };
+    assert!(bars.is_empty(), "{bars:?}");
+    assert!(definedge.asked("/history/").is_empty());
 }
 
 #[test]

@@ -121,6 +121,7 @@ impl Sample {
                     exchange: prices::EXCHANGE.to_string(),
                     kinds: Vec::new(),
                     minute_days: 90,
+                    second_days: 2,
                     daily_days: 730,
                     daily_adjusted: false,
                     expired_contracts: false,

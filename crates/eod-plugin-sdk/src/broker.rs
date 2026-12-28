@@ -318,6 +318,12 @@ pub struct BrokerHistoryV1 {
     /// and further back until two answers in a row are empty.
     #[serde(default)]
     pub minute_days: u32,
+    /// How many days back its 1-second bars go. Zero for none. The app asks for
+    /// [`BrokerBarSizeV1::Second`] only when this is more, so an older program
+    /// never gets a size that it does not know. A broker that has only ticks
+    /// makes the bars from them, in its program.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub second_days: u32,
     /// How many days back its daily bars go. Zero for none.
     #[serde(default)]
     pub daily_days: u32,
@@ -416,6 +422,7 @@ impl BrokerReadyV1 {
             && self.history.iter().all(|one| {
                 is_plain_text(&one.exchange, 16)
                     && one.minute_days <= MAX_DAYS_BACK
+                    && one.second_days <= MAX_DAYS_BACK
                     && one.daily_days <= MAX_DAYS_BACK
             });
         if !good_history || self.history_pause_ms > 60_000 {
@@ -638,6 +645,10 @@ pub struct BrokerPriceV1 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BrokerBarSizeV1 {
+    /// Only when the program says how many days it has, in
+    /// [`BrokerHistoryV1::second_days`]. A second without a trade has no bar.
+    #[serde(rename = "1s")]
+    Second,
     #[serde(rename = "1m")]
     Minute,
     #[serde(rename = "1d")]
@@ -1197,6 +1208,19 @@ mod tests {
         // What is not said is not promised.
         let one = &good.history[0];
         assert!(one.daily_days == 0 && !one.expired_contracts && !one.daily_adjusted);
+        assert_eq!(one.second_days, 0);
+        // An app of before does not see that there is something new.
+        assert!(!broker_line(&good).unwrap().contains("secondDays"));
+        let seconds = ready(json!([{"exchange": "MCX", "secondDays": 7}]), 0);
+        assert!(seconds.check().is_ok());
+        assert_eq!(seconds.history[0].second_days, 7);
+        let size = serde_json::to_value(BrokerBarSizeV1::Second).unwrap();
+        assert_eq!(size, json!("1s"));
+        assert!(
+            ready(json!([{"exchange": "MCX", "secondDays": 1_000_000}]), 0)
+                .check()
+                .is_err()
+        );
         assert_eq!(one.volume, BrokerVolumeUnitV1::NotKnown);
         let none = ready(json!([]), 0);
         assert!(!broker_line(&none).unwrap().contains("history"));

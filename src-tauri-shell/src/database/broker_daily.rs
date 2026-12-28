@@ -36,6 +36,7 @@ pub const BROKER_DAILY_DIR: &str = "broker_daily";
 /// Which bars were asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrokerBars {
+    Seconds,
     Minutes,
     Days,
 }
@@ -43,6 +44,7 @@ pub enum BrokerBars {
 impl BrokerBars {
     fn text(self) -> &'static str {
         match self {
+            Self::Seconds => "1s",
             Self::Minutes => "1m",
             Self::Days => "1d",
         }

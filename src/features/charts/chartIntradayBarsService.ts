@@ -158,13 +158,20 @@ export async function readIntradayChartPage(
   };
 }
 
+/** True when a chart is built from trades and the symbol has none. A chart in seconds can have 1-second bars instead. */
+function needsFinerData(timeframe: string, finestTimeFrame: string | null): boolean {
+  if (finestTimeFrame === '1t' || !isTradeBuiltChartTimeframe(timeframe)) return false;
+  return !(finestTimeFrame === '1s' && /^\d+s$/.test(timeframe));
+}
+
 /** What an intraday chart says when the read found nothing to draw. */
 export function emptyIntradayMessage(symbol: string, timeframe: string, finestTimeFrame: string | null): string {
   if (finestTimeFrame === null) {
     return `${symbol} has no intraday data. Import ticks or 1-minute bars with File > Import Data.`;
   }
-  if (finestTimeFrame !== '1t' && isTradeBuiltChartTimeframe(timeframe)) {
-    return `${symbol} has 1-minute bars; a ${timeframe} chart needs ticks.`;
+  if (needsFinerData(timeframe, finestTimeFrame)) {
+    const bars = finestTimeFrame === '1s' ? '1-second' : '1-minute';
+    return `${symbol} has ${bars} bars; a ${timeframe} chart needs ticks.`;
   }
   return `${symbol} has no bars to show on a ${timeframe} chart.`;
 }
@@ -498,7 +505,7 @@ export function intradayChartNeedsImport(
   const intraday = tab?.intraday;
   if (!tab || !intraday || intraday.status !== 'ready' || intradayChartNotice(tab) === null) return false;
   if (intraday.finestTimeFrame === null) return true;
-  return intraday.finestTimeFrame !== '1t' && isTradeBuiltChartTimeframe(tab.timeframe);
+  return needsFinerData(tab.timeframe, intraday.finestTimeFrame);
 }
 
 interface IntradayControllerDeps {

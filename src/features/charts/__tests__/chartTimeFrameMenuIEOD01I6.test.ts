@@ -174,6 +174,14 @@ describe('IEOD-01 I6 what the stored data can build', () => {
     expect(chartTimeframeAvailability('2h', '1m', 'BANKNIFTY').available).toBe(true);
   });
 
+  it('offers seconds, and no ticks, when 1-second bars are stored', () => {
+    for (const timeframe of ['1s', '30s', '5m', '2h'] as ChartTimeframe[]) {
+      expect(chartTimeframeAvailability(timeframe, '1s', 'TCS')).toEqual({ available: true, reason: null });
+    }
+    expect(chartTimeframeAvailability('100t', '1s', 'TCS').reason).toBe('TCS has 1-second bars; 100 ticks needs ticks');
+    expect(chartTimeframeAvailability('10r', '1s', 'TCS', '0.05').available).toBe(false);
+  });
+
   it('gives the reason when no intraday data is stored', () => {
     expect(chartTimeframeAvailability('5m', null, 'RELIANCE')).toEqual({
       available: false,

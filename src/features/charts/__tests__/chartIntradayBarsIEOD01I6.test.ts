@@ -246,6 +246,8 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
     );
     expect(emptyIntradayMessage('BANKNIFTY', '30s', '1m')).toBe('BANKNIFTY has 1-minute bars; a 30s chart needs ticks.');
     expect(emptyIntradayMessage('BANKNIFTY', '100t', '1m')).toBe('BANKNIFTY has 1-minute bars; a 100t chart needs ticks.');
+    expect(emptyIntradayMessage('TCS', '100t', '1s')).toBe('TCS has 1-second bars; a 100t chart needs ticks.');
+    expect(emptyIntradayMessage('TCS', '5s', '1s')).toBe('TCS has no bars to show on a 5s chart.');
     expect(emptyIntradayMessage('BTCUSD', '5m', '1t')).toBe('BTCUSD has no bars to show on a 5m chart.');
 
     const key = intradayChartKey(BTC, '5m');

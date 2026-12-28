@@ -127,7 +127,11 @@ impl Broker for MyBroker {
         _to_us: i64,
     ) -> Result<Vec<BrokerBarV1>, String> {
         match size {
-            BrokerBarSizeV1::Minute | BrokerBarSizeV1::Day => Err(NOT_WRITTEN.to_string()),
+            // The app asks for 1-second bars only when `ready` says how many
+            // days there are: `second_days`.
+            BrokerBarSizeV1::Second | BrokerBarSizeV1::Minute | BrokerBarSizeV1::Day => {
+                Err(NOT_WRITTEN.to_string())
+            }
         }
     }
 }

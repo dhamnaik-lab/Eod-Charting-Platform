@@ -16,6 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+use super::broker_seconds::second_file_days;
 use super::intraday_bar_store::{bar_file_months, PARTITION_STORE_BARS};
 use super::intraday_format::{civil_from_days, utc_day_number};
 use super::intraday_history::tick_file_days;
@@ -148,8 +149,8 @@ pub struct IntradayCoverage {
     pub version: u32,
     pub symbol: String,
     pub exchange: String,
-    /// `1t` when the symbol has ticks, `1m` when it has only 1-minute bars,
-    /// none when it has neither. The same rule as the history read.
+    /// `1t` when the symbol has ticks, else `1s` when it has 1-second bars, `1m`
+    /// when it has only 1-minute bars, none when it has none of them. The same rule as the history read.
     pub finest_time_frame: Option<String>,
     pub has_ticks: bool,
     pub has_minute_bars: bool,
@@ -175,6 +176,8 @@ pub fn read_intraday_coverage(
     let has_minute_bars = !bar_file_months(database_folder, &exchange, &symbol)?.is_empty();
     let finest_time_frame = if has_ticks {
         Some(TimeFrame::new(1, TimeFrameUnit::Tick)?.to_text())
+    } else if !second_file_days(database_folder, &exchange, &symbol)?.is_empty() {
+        Some(TimeFrame::new(1, TimeFrameUnit::Second)?.to_text())
     } else if has_minute_bars {
         Some(TimeFrame::new(1, TimeFrameUnit::Minute)?.to_text())
     } else {

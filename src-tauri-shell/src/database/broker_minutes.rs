@@ -27,7 +27,7 @@ use super::intraday_tick_csv::TICK_CSV_PRICE_SCALE;
 use super::live_tick_join::fill_gaps;
 
 /// A broker counts whole units, live and in the past.
-const SIZE_SCALE: u32 = 1;
+pub(super) const SIZE_SCALE: u32 = 1;
 
 fn prices(bar: &BrokerBarV1) -> Option<[i64; 4]> {
     let [open, high, low, close] =
@@ -35,16 +35,26 @@ fn prices(bar: &BrokerBarV1) -> Option<[i64; 4]> {
     Some([open?, high?, low?, close?])
 }
 
-/// The bars as they are stored: only those within the trading hours, when the
-/// exchange has any. Without `keeps_volume`, theirs counts something else than
-/// the live one and is left out.
+/// The 1-minute bars as they are stored: only those within the trading hours,
+/// when the exchange has any. Without `keeps_volume`, theirs counts something
+/// else than the live one and is left out.
 pub fn minutes_to_store(
     bars: &[BrokerBarV1],
     hours: Option<&TradingHours>,
     keeps_volume: bool,
 ) -> Vec<BarRecord> {
+    bars_to_store(bars, MICROS_PER_MINUTE, hours, keeps_volume)
+}
+
+/// The same for bars of this length.
+pub(super) fn bars_to_store(
+    bars: &[BrokerBarV1],
+    length_us: i64,
+    hours: Option<&TradingHours>,
+    keeps_volume: bool,
+) -> Vec<BarRecord> {
     bars.iter()
-        .filter(|bar| bar.time_us % MICROS_PER_MINUTE == 0)
+        .filter(|bar| bar.time_us % length_us == 0)
         .filter(|bar| hours.is_none_or(|hours| hours.count_in_the_past(bar.time_us)))
         .filter_map(|bar| {
             let [open, high, low, close] = prices(bar)?;

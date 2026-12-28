@@ -10,6 +10,7 @@
 mod history;
 mod list;
 mod live;
+mod ticks;
 mod time;
 mod web;
 
@@ -45,6 +46,9 @@ const ENDED: &str = "Definedge ends every login at 5:30 in the morning. Log in a
 
 /// In days, for the app: it asks until nothing older comes.
 const NO_LIMIT_DAYS: u32 = 36_500;
+/// Its document says that it has the ticks of the last two sessions. With a
+/// weekend and holidays between them, they are not older than this.
+const TICK_DAYS: u32 = 7;
 
 /// Where Definedge is.
 pub struct Addresses {
@@ -432,12 +436,15 @@ fn trading_hours() -> Vec<BrokerHoursV1> {
 /// A contract has no days here. They would be those of older contracts, and
 /// would change with each one that ends. The app makes them from the minutes,
 /// of which [`List::own_start`] keeps only those of the contract.
+///
+/// Its ticks are given as 1-second bars, see `ticks.rs`.
 fn past() -> Vec<BrokerHistoryV1> {
     let has_contracts = |exchange: &str| matches!(exchange, "NFO" | "BFO" | "MCX");
     let one = |(exchange, volume): (&str, BrokerVolumeUnitV1)| BrokerHistoryV1 {
         exchange: exchange.to_string(),
         kinds: Vec::new(),
         minute_days: NO_LIMIT_DAYS,
+        second_days: TICK_DAYS,
         daily_days: if has_contracts(exchange) {
             0
         } else {

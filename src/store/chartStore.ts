@@ -24,6 +24,7 @@ import {
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
 import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
+import { finestStoredTimeFrameOf } from '@/features/charts/chartTimeFrameMenu';
 import { createFallbackNotice, createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
@@ -434,7 +435,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       const group = findChartGroup(get().chartGroups, tabId);
       const message = fallbackNotice(
         group && group.chartIds.length > 1 ? group.id : null,
-        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null),
+        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, finestStoredTimeFrameOf(stored)),
       );
       set((state) => ({ ...updateActiveTab(state, (current) => applyTimeframeToTab(current, 'D'), tabId) }));
       if (message) get().addToast(message, 'info', 'Time frame');

@@ -16,6 +16,9 @@
 //   are the ones `emit_tick_bars`, `emit_range_bars` and `emit_time_bars`
 //   give for the same day in memory. The tests read every fixture both ways.
 //
+// The 1-second bars of a broker are few, so those of the day are in memory, and
+// they join the trades as they pass (`intraday_history_seconds.rs`).
+//
 // A page inside such a day reads the day's files again from their start: a
 // tick bar and a range bar are counted from the first trade of the day, and
 // the spike filter from the first trade of the UTC day.
@@ -27,8 +30,8 @@ use super::super::intraday_format::{IntradayStore, TickRecord, MICROS_PER_DAY};
 use super::super::intraday_range::{range_in_price_units, RangeBarCutter};
 use super::super::intraday_tick_stream::TickFileStream;
 use super::{
-    intraday_bar_bounds_us, DailyBarClock, DayTick, Flow, OpenBar, PageBuilder, PendingTickFile,
-    Piece, Position, Request, Store, TimeFrameUnit, TradingDay,
+    intraday_bar_bounds_us, DailyBarClock, DayTick, Flow, OpenBar, PageBuilder, PastSeconds,
+    PendingTickFile, Piece, Position, Request, SecondPiece, Store, TimeFrameUnit, TradingDay,
 };
 
 /// How many records of a tick file are in memory at a time: 512 KB of file.
@@ -125,11 +128,13 @@ impl DayBars<'_> {
         !matches!(self.cut, Cut::Clock)
     }
 
-    /// Takes the next trade of the day that a chart shows.
-    fn push(&mut self, tick: DayTick) -> Result<(), String> {
+    /// Takes the next trade of the day that a chart shows, or for second bars
+    /// the next 1-second bar of a broker.
+    fn push(&mut self, piece: SecondPiece) -> Result<(), String> {
         if self.done {
             return Ok(());
         }
+        let time_us = piece.time_us();
         let starts_a_bar = match &mut self.cut {
             Cut::Trades { count, left } => {
                 let starts_a_bar = *left == 0;
@@ -139,11 +144,14 @@ impl DayBars<'_> {
                 *left -= 1;
                 starts_a_bar
             }
-            Cut::Range(cutter) => cutter.takes((!tick.left_out).then_some(tick.price)),
+            Cut::Range(cutter) => cutter.takes(match piece {
+                SecondPiece::Tick(tick) => (!tick.left_out).then_some(tick.price),
+                SecondPiece::Past(_) => None,
+            }),
             Cut::Clock => !self
                 .building
                 .as_ref()
-                .is_some_and(|building| tick.time_us < building.end_us),
+                .is_some_and(|building| time_us < building.end_us),
         };
         if starts_a_bar {
             self.close();
@@ -151,17 +159,17 @@ impl DayBars<'_> {
                 // Bars are in time order: once one starts at or after the end
                 // of the range, or has a number the page does not take, so
                 // does every later one.
-                if tick.time_us >= self.request.to_us
+                if time_us >= self.request.to_us
                     || self.index_limit.is_some_and(|limit| self.index >= limit)
                 {
                     self.done = true;
                     return Ok(());
                 }
-                (tick.time_us, tick.time_us)
+                (time_us, time_us)
             } else {
                 // A bar on the clock is read when one of its trades is before
                 // the upper bound, and its first trade is its earliest.
-                if tick.time_us >= self.request.start_upper_us {
+                if time_us >= self.request.start_upper_us {
                     self.done = true;
                     return Ok(());
                 }
@@ -169,7 +177,7 @@ impl DayBars<'_> {
                     &self.clock.settings,
                     self.clock.pc_utc_offset_minutes,
                     self.request.time_frame,
-                    tick.time_us,
+                    time_us,
                 )?
             };
             self.building = Some(Building {
@@ -179,9 +187,9 @@ impl DayBars<'_> {
             });
         }
         if let Some(building) = &mut self.building {
-            tick.add_to(&mut building.bar)?;
+            piece.add_to(&mut building.bar)?;
             if !matches!(self.cut, Cut::Clock) {
-                building.end_us = tick.time_us;
+                building.end_us = time_us;
             }
         }
         Ok(())
@@ -232,11 +240,12 @@ impl DayBars<'_> {
 }
 
 /// Reads one trading day whose tick files hold more records than a request
-/// may load. `files` are the day's files, oldest first.
+/// may load. `files` are the day's files, oldest first. The 1-second bars come
+/// with the day.
 pub(super) fn read_day_in_parts(
     store: &mut Store<'_>,
     files: Vec<PendingTickFile>,
-    day: &TradingDay,
+    (day, mut past): (&TradingDay, PastSeconds),
     request: &Request,
     clock: &DailyBarClock,
     index_limit: Option<u64>,
@@ -301,12 +310,13 @@ pub(super) fn read_day_in_parts(
             {
                 return Ok::<(), String>(());
             }
-            bars.push(DayTick {
+            let tick = DayTick {
                 time_us: tick.time_us,
                 price: tick.price,
                 size: tick.size,
                 left_out,
-            })
+            };
+            past.tick(tick, &mut |piece| bars.push(piece))
         };
         // To the end of the file, also when the page needs no later trade:
         // the checksum is only known there.
@@ -322,7 +332,10 @@ pub(super) fn read_day_in_parts(
         }
     }
     Ok(match bars {
-        Some(bars) => bars.finish(page),
+        Some(mut bars) => {
+            past.finish(&mut |piece| bars.push(piece))?;
+            bars.finish(page)
+        }
         // A day is only read in parts when it has files.
         None => Flow::Continue,
     })

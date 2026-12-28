@@ -1,5 +1,5 @@
-//! 1-minute and daily bars of the past. An answer has one line for each bar,
-//! without a heading: time, open, high, low, close, volume.
+//! 1-minute and daily bars of the past; those of a second are in `ticks.rs`.
+//! An answer has one line for each bar, without a heading: time, open, high, low, close, volume.
 //!
 //! The time of a minute is its start. Minutes are as they were traded, and the
 //! days of NSE are adjusted for splits and bonuses. Past prices have small errors, such as
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use eod_broker_kit::broker::{price_from_text, BrokerBarSizeV1, BrokerBarV1};
 use eod_broker_kit::price_text;
 
+use crate::ticks::{self, FirstDays};
 use crate::time::{minute_text, now, read_minute, start_of_day, DAY_S, SECOND_US};
 use crate::web::{Problem, Web};
 
@@ -42,6 +43,7 @@ pub struct Wanted<'a> {
 pub struct Reach {
     minutes: Option<i64>,
     days: Option<i64>,
+    ticks: FirstDays,
 }
 
 /// Two, or more where the smallest step of the price has more.
@@ -77,6 +79,10 @@ pub fn load(
             i64::MAX / 2,
             &mut reach.days,
         ),
+        BrokerBarSizeV1::Second => {
+            let (period, days) = ((from_us, to_us), &mut reach.ticks);
+            return ticks::load(web, address, session_key, wanted, period, days, until);
+        }
     };
     let mut from = from_us.div_euclid(SECOND_US);
     // There, the end belongs to the period. In the app it does not.
@@ -209,7 +215,7 @@ fn read_bar(line: &str, wanted: &Wanted) -> Option<BrokerBarV1> {
 }
 
 /// The price in the smallest units of so many decimals. A half goes up.
-fn rounded(text: &str, decimals: usize) -> Option<u64> {
+pub fn rounded(text: &str, decimals: usize) -> Option<u64> {
     let unit = 10_i64.pow((MOST_DECIMALS - decimals) as u32);
     let price = price_from_text(text)?.checked_add(unit / 2)? / unit;
     u64::try_from(price).ok().filter(|price| *price > 0)

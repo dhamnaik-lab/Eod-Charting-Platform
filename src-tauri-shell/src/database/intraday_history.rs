@@ -17,6 +17,9 @@
 //   kept. The bars are the ones a read of the whole day would give.
 // - Tick, second and range time frames are built from the tick store. Minute
 //   and hour time frames are built from the 1-minute bar store.
+// - Second time frames also read the 1-second bars that a broker gave of the
+//   past, where the live feed saw nothing or only a part
+//   (`intraday_history_seconds.rs`).
 // - Range bars (phase I8) are counted from the first trade of each trading
 //   day, as tick bars are. Their rule is in `intraday_range.rs`.
 // - Everything here only reads. Nothing is created, written or rebuilt.
@@ -30,6 +33,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::broker_seconds::{read_second_partition, second_file_days, second_partition_path};
 use super::intraday_bar_build::{spike_marks, SpikeFilter};
 use super::intraday_bar_refresh::read_spike_filter;
 use super::intraday_bar_store::{
@@ -43,6 +47,7 @@ use super::intraday_format::{
     IntradayStore, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_DAY,
     MICROS_PER_MINUTE,
 };
+use super::intraday_partial_minutes::partial_minutes;
 use super::intraday_range::{
     format_price_step, range_bar_starts, range_in_price_units, read_price_step,
 };
@@ -174,7 +179,8 @@ pub struct IntradayHistoryMetadata {
     pub price_scale: Option<u32>,
     pub size_scale: Option<u32>,
     /// The finest time frame the symbol's stored data can show: `1t` when it
-    /// has ticks, `1m` when it has only 1-minute bars, `None` when it has neither.
+    /// has ticks, else `1s` when it has 1-second bars, `1m` when it has only
+    /// 1-minute bars, `None` when it has none of them.
     pub finest_time_frame: Option<String>,
     pub spike_filter: IntradaySpikeFilterSummary,
     /// Stored records this request read: trades, or 1-minute bars.
@@ -667,6 +673,12 @@ struct TickFile {
     left_out: Vec<bool>,
 }
 
+/// One day file of 1-second bars in memory.
+struct SecondFile {
+    day_number: i64,
+    records: Vec<BarRecord>,
+}
+
 /// One 1-minute bar month file in memory.
 struct BarFile {
     month_start_us: i64,
@@ -753,10 +765,14 @@ struct Store<'a> {
     tick_days: BTreeSet<i64>,
     tick_months: BTreeSet<i64>,
     bar_months: BTreeSet<i64>,
+    /// The days with 1-second bars of a broker. Empty for a time frame that
+    /// does not read them.
+    second_days: BTreeSet<i64>,
     /// The files of the trading day being read. Two days next to each other
     /// can share a file; it is read and counted once.
     tick_files: Vec<TickFile>,
     bar_files: Vec<BarFile>,
+    second_files: Vec<SecondFile>,
     has_state_table: bool,
     bar_months_not_current: BTreeSet<i64>,
     visibility: Visibility,
@@ -771,6 +787,7 @@ impl<'a> Store<'a> {
         clock: &DailyBarClock,
         filter: SpikeFilter,
         max_records: u64,
+        reads_seconds: bool,
     ) -> Result<Store<'a>, String> {
         let tick_days = tick_file_days(database_folder, exchange, symbol)?;
         let mut tick_months = BTreeSet::new();
@@ -799,8 +816,14 @@ impl<'a> Store<'a> {
             tick_days,
             tick_months,
             bar_months: bar_file_months(database_folder, exchange, symbol)?,
+            second_days: if reads_seconds {
+                second_file_days(database_folder, exchange, symbol)?
+            } else {
+                BTreeSet::new()
+            },
             tick_files: Vec::new(),
             bar_files: Vec::new(),
+            second_files: Vec::new(),
             has_state_table,
             bar_months_not_current: BTreeSet::new(),
             visibility: Visibility::new(clock.settings),
@@ -869,10 +892,9 @@ impl<'a> Store<'a> {
         from_us: i64,
     ) -> Result<Option<(i64, i64)>, String> {
         if source == BarSource::Ticks {
-            let newest = self
-                .tick_days
-                .range(..=(bound_us - 1).div_euclid(MICROS_PER_DAY))
-                .next_back();
+            let last = (bound_us - 1).div_euclid(MICROS_PER_DAY);
+            let newest_of = |days: &BTreeSet<i64>| days.range(..=last).next_back().copied();
+            let newest = newest_of(&self.tick_days).max(newest_of(&self.second_days));
             return Ok(newest.map(|day| (day * MICROS_PER_DAY, (day + 1) * MICROS_PER_DAY)));
         }
         let newest = self.bar_months.range(..bound_us).next_back().copied();
@@ -970,6 +992,77 @@ impl<'a> Store<'a> {
             }
         }
         Ok(TickDay::Loaded(ticks))
+    }
+
+    /// The 1-second bars of one trading day that a chart shows, with how many
+    /// were read for it, or `None` when they belong to the next request. The
+    /// caller adds them to the records read: the ticks of the day are looked
+    /// at first, and a day whose ticks are too many needs a request that has
+    /// read nothing yet. They are few beside those, one for each second.
+    fn load_past_seconds(
+        &mut self,
+        day: &TradingDay,
+    ) -> Result<Option<(PastSeconds, u64)>, String> {
+        let first = day.start_us.div_euclid(MICROS_PER_DAY);
+        let last = (day.end_us - 1).div_euclid(MICROS_PER_DAY);
+        let needed: Vec<i64> = self.second_days.range(first..=last).copied().collect();
+        self.second_files
+            .retain(|file| needed.contains(&file.day_number));
+        let mut to_read = Vec::new();
+        for &day_number in &needed {
+            let is_it = |file: &SecondFile| file.day_number == day_number;
+            if !self.second_files.iter().any(is_it) {
+                let (folder, exchange) = (self.database_folder, self.exchange);
+                let path = second_partition_path(folder, exchange, self.symbol, day_number)?;
+                let header = read_partition_header(&path)?
+                    .ok_or_else(|| format!("The bar file {} is gone.", path.display()))?;
+                to_read.push((day_number, path, header));
+            }
+        }
+        let fresh = to_read.iter().map(|(.., header)| header.record_count).sum();
+        if self.records_read > 0 && self.records_read + fresh > self.max_records {
+            return Ok(None);
+        }
+        for (day_number, path, expected) in to_read {
+            let (header, records) = read_second_partition(&path)?
+                .ok_or_else(|| format!("The bar file {} is gone.", path.display()))?;
+            if header != expected {
+                return Err(format!(
+                    "The bar file {} changed while it was read. Read again.",
+                    path.display()
+                ));
+            }
+            if !self.belongs(&header, IntradayStore::Bars1s, day_number * MICROS_PER_DAY) {
+                return Err(self.misplaced(&path, &header));
+            }
+            self.note_scales(&header)?;
+            self.second_files.push(SecondFile {
+                day_number,
+                records,
+            });
+        }
+        self.second_files.sort_by_key(|file| file.day_number);
+        let mut bars = Vec::new();
+        for record in self.second_files.iter().flat_map(|file| &file.records) {
+            if (day.start_us..day.end_us).contains(&record.start_us)
+                && self.visibility.shows(record.start_us)?
+            {
+                bars.push(*record);
+            }
+        }
+        let partial = if bars.is_empty() {
+            BTreeSet::new()
+        } else {
+            let (start_us, end_us) = (day.start_us, day.end_us);
+            partial_minutes(
+                self.connection,
+                self.exchange,
+                self.symbol,
+                start_us,
+                end_us,
+            )?
+        };
+        Ok(Some((PastSeconds::new(bars, partial), fresh)))
     }
 
     /// Whether a month's bar file is the one its row describes, built from
@@ -1088,6 +1181,14 @@ impl<'a> Store<'a> {
         let mut paths = Vec::new();
         if let Some(&day_number) = self.tick_days.last() {
             paths.push(tick_partition_path(
+                self.database_folder,
+                self.exchange,
+                self.symbol,
+                day_number,
+            )?);
+        }
+        if let Some(&day_number) = self.second_days.last() {
+            paths.push(second_partition_path(
                 self.database_folder,
                 self.exchange,
                 self.symbol,
@@ -1232,6 +1333,7 @@ pub(crate) fn read_intraday_history_with(
         clock,
         filter,
         limits.max_records,
+        time_frame.unit() == TimeFrameUnit::Second,
     )?;
     let mut page = PageBuilder::new(input.limit);
     let (stopped_by, resume) = read_days(&mut store, &request, clock, cursor, bound_us, &mut page)?;
@@ -1249,6 +1351,8 @@ pub(crate) fn read_intraday_history_with(
     };
     let finest_time_frame = if !store.tick_days.is_empty() {
         Some(TimeFrame::new(1, TimeFrameUnit::Tick)?.to_text())
+    } else if !second_file_days(database_folder, &exchange, &symbol)?.is_empty() {
+        Some(TimeFrame::new(1, TimeFrameUnit::Second)?.to_text())
     } else if !store.bar_months.is_empty() {
         Some(TimeFrame::new(1, TimeFrameUnit::Minute)?.to_text())
     } else {
@@ -1323,10 +1427,16 @@ fn read_days(
             }
         };
         let flow = if source == BarSource::Ticks {
-            match store.load_tick_day(&day)? {
+            let Some((past, past_read)) = store.load_past_seconds(&day)? else {
+                return Ok((IntradayHistoryStop::Records, resume));
+            };
+            let ticks = store.load_tick_day(&day)?;
+            store.records_read += past_read;
+            match ticks {
                 TickDay::NextRequest => return Ok((IntradayHistoryStop::Records, resume)),
                 TickDay::InParts(files) => {
-                    parts::read_day_in_parts(store, files, &day, request, clock, index_limit, page)?
+                    let day = (&day, past);
+                    parts::read_day_in_parts(store, files, day, request, clock, index_limit, page)?
                 }
                 TickDay::Loaded(ticks) => match (request.time_frame.unit(), request.price_step) {
                     (TimeFrameUnit::Tick, _) => {
@@ -1340,7 +1450,7 @@ fn read_days(
                             range_in_price_units(request.time_frame.count(), step, price_scale)?;
                         emit_range_bars(&ticks, range, &day, request, index_limit, page)?
                     }
-                    _ => emit_time_bars(&ticks, &day, request, clock, page)?,
+                    _ => emit_time_bars(&past.with(&ticks)?, &day, request, clock, page)?,
                 },
             }
         } else {
@@ -1404,6 +1514,10 @@ pub fn encode_intraday_history_page(page: &IntradayHistoryPage) -> Result<Vec<u8
 
 #[path = "intraday_history_parts.rs"]
 mod parts;
+
+#[path = "intraday_history_seconds.rs"]
+mod seconds;
+use seconds::{PastSeconds, SecondPiece};
 
 #[cfg(test)]
 #[path = "intraday_history_tests.rs"]

@@ -1,3 +1,12 @@
+## Past seconds from the broker — 29 December 2026 IST
+
+- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Not pushed, not built, not tried with the real account.** [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-broker-check`, the Definedge plugin 0.6.0, `src-tauri-shell/src/database` (new `broker_seconds.rs` and `intraday_history_seconds.rs`), `src/features/charts`.
+- **Backup:** `backups/pre_opencode_changes_20261229_023603_past-seconds` in that worktree.
+- **Checks:** in the record.
+- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.6.0. Then a look with the real account: a chart in 5 seconds of yesterday, and the volume of one full minute beside its 1-minute bar.
+- **Next step, with a yes of its own:** "Store prices as", step 2 of the live prices plan: live prices as 1-second bars instead of ticks.
+
 ## Past prices from the broker (backfill) — 29 December 2026 IST
 
 - **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434), which stands on #433. The last commits, without limits of ours and with only the own past of a future (plugin 0.5.1), are **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).

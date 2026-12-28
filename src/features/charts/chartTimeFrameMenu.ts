@@ -193,8 +193,13 @@ export function buildCustomChartTimeframe(countText: string, unit: CustomInterva
 // What a symbol's stored data can build
 // ---------------------------------------------------------------------------
 
-/** `1t`, `1m` or `null`, as the coverage read reports it. `undefined` while it is not known yet. */
-export type FinestStoredTimeFrame = '1t' | '1m' | null | undefined;
+/** `1t`, `1s`, `1m` or `null`, as the coverage read reports it. `undefined` while it is not known yet. */
+export type FinestStoredTimeFrame = '1t' | '1s' | '1m' | null | undefined;
+
+/** What a read reported, as one of these. */
+export function finestStoredTimeFrameOf(text: string | null | undefined): '1t' | '1s' | '1m' | null {
+  return text === '1t' || text === '1s' || text === '1m' ? text : null;
+}
 
 export interface ChartTimeframeAvailability {
   available: boolean;
@@ -228,8 +233,9 @@ export function chartTimeframeAvailability(
       reason: `${name} has no intraday data; ${wanted} needs ${source === 'ticks' ? 'ticks' : '1-minute bars or ticks'}`,
     };
   }
-  if (source === 'ticks' && finest !== '1t') {
-    return { available: false, reason: `${name} has 1-minute bars; ${wanted} needs ticks` };
+  if (source === 'ticks' && finest !== '1t' && !(finest === '1s' && timeFrame.unit === 'second')) {
+    const bars = finest === '1s' ? '1-second' : '1-minute';
+    return { available: false, reason: `${name} has ${bars} bars; ${wanted} needs ticks` };
   }
   if (timeFrame.unit === 'range' && priceStep === null) {
     return { available: false, reason: `Set the price step of ${name} first` };

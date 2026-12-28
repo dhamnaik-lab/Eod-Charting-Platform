@@ -75,6 +75,7 @@ pub fn bars(
     now_us: i64,
 ) -> impl Iterator<Item = BrokerBarV1> {
     let (length, step) = match size {
+        BrokerBarSizeV1::Second => (SECOND_US, SECOND_US),
         BrokerBarSizeV1::Minute => (MINUTE_US, SECOND_US),
         BrokerBarSizeV1::Day => (DAY_US, 5 * MINUTE_US),
     };

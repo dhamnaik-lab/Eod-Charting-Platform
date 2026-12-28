@@ -13,6 +13,8 @@ const NO_LIMIT_DAYS: u32 = 36_500;
 pub struct PastLimits {
     /// How many days back its 1-minute bars go. Zero for none.
     pub minute_days: u32,
+    /// How many days back its 1-second bars go. Zero for none.
+    pub second_days: u32,
     /// How many days back its daily bars go. Zero for none.
     pub daily_days: u32,
     pub daily_adjusted: bool,
@@ -34,6 +36,7 @@ impl PastLimits {
         if history.is_empty() {
             return Some(Self {
                 minute_days: NO_LIMIT_DAYS,
+                second_days: 0,
                 daily_days: 0,
                 daily_adjusted: false,
                 expired_contracts: false,
@@ -52,8 +55,10 @@ impl PastLimits {
         let same_volume = one.volume == one.live_volume
             || one.volume == BrokerVolumeUnitV1::NotKnown
             || one.live_volume == BrokerVolumeUnitV1::NotKnown;
-        (one.minute_days > 0 || one.daily_days > 0).then_some(Self {
+        let has_any = one.minute_days > 0 || one.second_days > 0 || one.daily_days > 0;
+        has_any.then_some(Self {
             minute_days: one.minute_days,
+            second_days: one.second_days,
             daily_days: one.daily_days,
             daily_adjusted: one.daily_adjusted,
             expired_contracts: one.expired_contracts,
@@ -67,6 +72,8 @@ const DAY_US: i64 = 1_440 * MINUTE_US;
 /// Of our own, so that one answer stays small and holds up no other question
 /// for long. It is no limit: the next question asks for the days before.
 const MINUTES_AT_ONCE_US: i64 = 60 * DAY_US;
+/// Even where trading never stops, these are less bars than an answer may have.
+const SECONDS_AT_ONCE_US: i64 = 3 * DAY_US;
 /// The last minutes are asked for once more. A closing price can come late.
 const OVERLAP_US: i64 = 5 * MINUTE_US;
 /// A minute is over for this long before its bar counts as finished.
@@ -92,21 +99,30 @@ impl AskedPeriod {
     /// has minutes from `oldest_us` on. First the new end, then further back,
     /// the newest part first. `None` when nothing is missing.
     pub fn next_minutes(known: Option<Self>, oldest_us: i64, newest_us: i64) -> Option<Self> {
+        Self::next(known, oldest_us, newest_us, MINUTES_AT_ONCE_US)
+    }
+
+    /// The same for 1-second bars. The period is one of whole minutes too.
+    pub fn next_seconds(known: Option<Self>, oldest_us: i64, newest_us: i64) -> Option<Self> {
+        Self::next(known, oldest_us, newest_us, SECONDS_AT_ONCE_US)
+    }
+
+    fn next(known: Option<Self>, oldest_us: i64, newest_us: i64, at_once_us: i64) -> Option<Self> {
         let oldest_us = oldest_us.div_euclid(MINUTE_US) * MINUTE_US;
         let period = |from_us: i64, to_us: i64| {
             let from_us = from_us.max(oldest_us);
             (from_us < to_us).then_some(Self { from_us, to_us })
         };
         let Some(known) = known else {
-            return period(newest_us - MINUTES_AT_ONCE_US, newest_us);
+            return period(newest_us - at_once_us, newest_us);
         };
         if newest_us > known.to_us {
             let from_us = (known.to_us - OVERLAP_US).max(oldest_us);
-            return period(from_us, newest_us.min(from_us + MINUTES_AT_ONCE_US));
+            return period(from_us, newest_us.min(from_us + at_once_us));
         }
         // The oldest day moves on by itself, so a part of a day is no reason.
         if known.from_us > oldest_us + DAY_US {
-            return period(known.from_us - MINUTES_AT_ONCE_US, known.from_us);
+            return period(known.from_us - at_once_us, known.from_us);
         }
         None
     }
@@ -170,6 +186,19 @@ mod tests {
     }
 
     #[test]
+    fn seconds_are_asked_for_in_smaller_parts() {
+        let newest = 1_000 * DAY_US;
+        let day = |days: i64| newest - days * DAY_US;
+        let first = AskedPeriod::next_seconds(None, day(7), newest).unwrap();
+        assert_eq!((first.from_us, first.to_us), (day(3), newest));
+        let next = AskedPeriod::next_seconds(Some(first), day(7), newest).unwrap();
+        assert_eq!((next.from_us, next.to_us), (day(6), day(3)));
+        let last = AskedPeriod::next_seconds(Some(next.with(Some(first))), day(7), newest);
+        // Less than a day is no reason for one more question.
+        assert_eq!(last, None);
+    }
+
+    #[test]
     fn a_minute_counts_only_when_it_is_over() {
         let ten = 1_000 * DAY_US;
         // At 10:02:59 the bar of 10:00 is over since 10:01, not long enough.
@@ -185,6 +214,7 @@ mod tests {
             exchange: exchange.to_string(),
             kinds: kinds.to_vec(),
             minute_days,
+            second_days: 0,
             daily_days: 0,
             daily_adjusted: false,
             expired_contracts: false,
@@ -213,6 +243,7 @@ mod tests {
         // Its minutes have no limit. Whether its days are adjusted is not known.
         let silent = PastLimits::of(&[], "A", None).unwrap();
         assert_eq!((silent.minute_days, silent.daily_days), (NO_LIMIT_DAYS, 0));
+        assert_eq!(silent.second_days, 0);
         assert!(!silent.expired_contracts);
     }
 

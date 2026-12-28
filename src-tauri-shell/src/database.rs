@@ -35,6 +35,7 @@ mod broker_backfill;
 mod broker_backfill_command;
 pub mod broker_daily;
 pub mod broker_minutes;
+pub mod broker_seconds;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod corporate_action_history;
 #[cfg(feature = "plugin-india-ca")]

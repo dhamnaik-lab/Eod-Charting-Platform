@@ -275,8 +275,8 @@ export interface IntradayCoverage {
   version: 1;
   symbol: string;
   exchange: string;
-  /** 1t when the symbol has ticks, 1m when it has only 1-minute bars, null when it has neither. */
-  finestTimeFrame: '1t' | '1m' | null;
+  /** 1t when the symbol has ticks, else 1s with 1-second bars, 1m with only 1-minute bars, null with none of them. */
+  finestTimeFrame: '1t' | '1s' | '1m' | null;
   hasTicks: boolean;
   hasMinuteBars: boolean;
 }

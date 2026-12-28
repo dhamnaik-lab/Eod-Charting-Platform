@@ -94,7 +94,11 @@ fn it_keeps_every_rule_with_a_simulated_definedge() {
         history: Box::new(|wanted| {
             let parts: Vec<_> = wanted.split('/').collect();
             let time = parts[if parts[2] == "day" { 4 } else { 3 }];
-            let text = format!("{time},1,1,1,1,1\n");
+            let text = if parts[2] == "tick" {
+                format!("{},1,1,1\n", now() - 3_600)
+            } else {
+                format!("{time},1,1,1,1,1\n")
+            };
             // The period can begin in the middle of its first minute.
             (200, text)
         }),
@@ -109,7 +113,7 @@ fn it_keeps_every_rule_with_a_simulated_definedge() {
     let all = findings(env!("CARGO_BIN_EXE_definedge_simulated"), &symbols);
     // Also what comes after the history: valid messages, no secret in a text,
     // and the end of the program.
-    assert_eq!(all.len(), 15, "{all:?}");
+    assert_eq!(all.len(), 16, "{all:?}");
     for one in &all {
         assert_ne!(one.outcome, Outcome::Fail, "{one:?}");
         if one.what.contains("history") {

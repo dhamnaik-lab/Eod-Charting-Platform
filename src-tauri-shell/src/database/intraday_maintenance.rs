@@ -10,7 +10,8 @@
 //   line with the ticks and the settings, for a chart that reported a stale
 //   month.
 // - Deleting removes the intraday data of one symbol: its tick files, its
-//   1-minute bar files, its built daily file, their rows in
+//   1-minute bar files, the 1-second and daily bars of a broker, its built daily
+//   file, their rows in
 //   `intraday_partition_state` and its price step. The daily files in
 //   `eod_data/` and `eod_adjusted/` are never touched.
 // - Nothing here names a market: an exchange name is only a label.
@@ -24,6 +25,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use super::broker_daily::{broker_daily_path, delete_broker_history, BROKER_DAILY_DIR};
+use super::broker_seconds::delete_second_files;
 use super::intraday_bar_build::{
     SpikeFilter, SPIKE_FILTER_DEFAULT_BASIS_POINTS, SPIKE_FILTER_MAX_BASIS_POINTS,
 };
@@ -373,6 +375,7 @@ pub fn delete_intraday_data(
             bar_files_removed += 1;
         }
     }
+    let second_files_removed = delete_second_files(database_folder, &exchange, &symbol)?;
     let built_daily_file_removed =
         remove_file(&daily_built_path(database_folder, &exchange, &symbol)?)?;
     remove_file(&broker_daily_path(database_folder, &exchange, &symbol)?)?;
@@ -427,7 +430,7 @@ pub fn delete_intraday_data(
     crate::runtime::log_data_path_event(
         "INFO",
         &format!(
-            "intraday-data-deleted exchange={exchange} symbol={symbol} tick_files={tick_files_removed} bar_files={bar_files_removed}"
+            "intraday-data-deleted exchange={exchange} symbol={symbol} tick_files={tick_files_removed} bar_files={bar_files_removed} second_files={second_files_removed}"
         ),
     );
     Ok(DeleteIntradayDataResult {
