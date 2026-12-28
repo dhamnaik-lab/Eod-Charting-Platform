@@ -2,7 +2,7 @@
 
 The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **Not pushed.** The portable build `20261229.003853` has it, made from `733e8589` and not started yet. It needs the Definedge plugin 0.5.0, which is built and not installed yet.
 
-**Add plugin 0.5.0 before the first Connect in the new build.** With 0.4.0 the new application would load past minutes too, but unrounded, such as 62242.8516 for 62242.85. They would be stored, and correct ones would not replace them later.
+**Add plugin 0.5.0 before the first Connect in the new build.** With 0.4.0 the new application would load past minutes too, but unrounded, such as 12345.8516 for 12345.85. They would be stored, and correct ones would not replace them later.
 
 ## What is different
 

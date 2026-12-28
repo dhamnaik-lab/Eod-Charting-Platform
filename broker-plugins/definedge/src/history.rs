@@ -3,7 +3,7 @@
 //!
 //! The time of a minute is its start. Minutes are as they were traded, and days
 //! are adjusted for splits and bonuses. Past prices have small errors, such as
-//! 62242.8516 for 62242.85, so they are rounded to the decimals of the symbol.
+//! 12345.8516 for 12345.85, so they are rounded to the decimals of the symbol.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -156,10 +156,10 @@ mod tests {
 
     #[test]
     fn a_past_price_loses_its_small_error() {
-        let line = "241220260915,62242.8516,62243.0039,62242.7461,62242.8496,1";
+        let line = "241220260915,12345.8516,12346.0039,12345.7461,12345.8496,1";
         let bar = read_bar(line, &wanted(Minute, true)).unwrap();
         let prices = [&bar.open, &bar.high, &bar.low, &bar.close];
-        assert_eq!(prices, ["62242.85", "62243.00", "62242.75", "62242.85"]);
+        assert_eq!(prices, ["12345.85", "12346.00", "12345.75", "12345.85"]);
         for (step, decimals) in [(None, 2), (Some("0.05"), 2), (Some("1"), 2)] {
             assert_eq!(decimals_of(step), decimals);
         }

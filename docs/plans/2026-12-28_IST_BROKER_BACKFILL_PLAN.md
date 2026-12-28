@@ -18,7 +18,7 @@
 | 4 | It remembers which period was asked for, so that a holiday is not asked for again | `PersistentBarCacheCoverage.cs` |
 | 5 | **The time of a bar is the start of its minute.** This was open until now. In real bars of Definedge that DhamTaHub-X has saved, 103 of 104 days of NIFTY and SENSEX begin at 09:15 (the other one was the special session at 14:20), and none has a normal last minute after 15:29 | Its bar cache, only read |
 | 6 | The closing price comes as a bar of its own, mostly between 15:30 and 15:42 | The same |
-| 7 | **Definedge's past prices are not clean:** 62,242.8516 instead of 62,242.85. The largest error was 0.0038 | The same |
+| 7 | **Definedge's past prices are not clean:** such as 12,345.8516 for 12,345.85 (made-up numbers). The largest error was 0.0038 | The same |
 | 8 | EOD Chart keeps a bar made from ticks before an imported one, also when the feed began in the middle of that minute | `intraday_bar_refresh.rs` |
 | 9 | A chart in minutes loads 4,096 bars at a time while the user scrolls back, and at most 250,000. That is about 2.6 years of NSE. The store has no such limit | `chartIntradayBarsService.ts` |
 | 10 | Definedge gives daily bars of up to 20 years, **adjusted** for splits and bonuses. Its minutes are as traded. The plugin refuses daily bars today for this reason | Its documents, and `lib.rs` |
