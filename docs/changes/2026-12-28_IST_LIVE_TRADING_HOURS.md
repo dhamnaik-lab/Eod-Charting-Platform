@@ -36,7 +36,7 @@ One correction on the way: after a lost connection, a gap is now also closed whe
 ## To know
 
 - **The clock of the PC matters.** "Today" is the date of the PC. With a wrong date, every price is left out, and the count shows it.
-- **Hours that the user sets are on the market time zone of the same window.** In the owner's `Intraday Database Test` that zone is `+00:00`, because of `BTCUSD`. For hours of their own, the shares need their own copy of the settings with `+05:30`. Without such hours nothing has to be set. Database Settings names the zone of hours that the user has set.
+- **Hours that the user sets are on the market time zone of the same window.** In the owner's `Intraday Database Test` that zone was `+00:00`, because of `BTCUSD`, until the owner set it to `+05:30` on 28 December at 16:01. Without own hours, the hours of the plugin count, whatever this zone is. Database Settings names the zone of hours that the user has set.
 
 ## Checks
 

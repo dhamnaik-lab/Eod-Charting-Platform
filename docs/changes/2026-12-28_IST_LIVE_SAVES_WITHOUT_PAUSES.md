@@ -4,7 +4,7 @@ Found in the owner's live feed of Definedge and corrected on the owner's word "F
 
 ## What was wrong
 
-- The day files, and with them the open charts, stood at 15:20:19. At 15:49 they had still not been saved again. **No price was lost:** the live log had every one until the last at 15:42:26.
+- The day files, and with them the open charts, stood at 15:20:19. The next save came at 15:58:03, almost 38 minutes later. In the quiet closing session the saves then came once a minute, as they should. The market time zone of the database had nothing to do with it: it was changed at 16:01, after the saves had come back. **No price was lost:** the live log had every one until the last at 15:42:26.
 - A save went through the live log until nothing new was in it. A live feed always has something new, so one save followed the other without a pause. After such a run, the app waits ten times as long as the run took.
 - Seen in the files: saves within 8 seconds of each other at 14:41, then pauses of many minutes. The arrival times of the day, played against the old rule, gave pauses of more than an hour.
 - The fault is as old as the live feed (22 December). Replays did not show it, because they come to an end.

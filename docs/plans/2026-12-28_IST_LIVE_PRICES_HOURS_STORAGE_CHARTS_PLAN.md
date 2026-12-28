@@ -33,6 +33,21 @@ Measured on 28 December in the owner's live feed of Definedge (10 symbols, 13:12
 | 9 | Each save reads all ticks of the month again, to build its 1-minute bars. Near the end of a month that is about 270 MB a minute for these 10 symbols, and over 6 GB for 500 shares | Section 4, rule 7 |
 | 10 | Renko bricks can disappear or change: section 6 | Section 6 |
 
+### What Definedge sent after 15:30 on 28 December
+
+The feed was connected until about 16:01. Read from the saved ticks of the 10 symbols.
+
+| Time | What came |
+| --- | --- |
+| 15:31 to 15:39 | NSE shares: up to 174 updates each, all at the price of 15:30 |
+| 15:39:41 to 15:39:51 | The closing price of the auction with its volume, for the five NSE shares. TCS of BSE one trade |
+| 15:40:04 and 15:42:26 | The last value of NIFTY and BANKNIFTY, and of SENSEX |
+| 15:42:27 to 15:49:59 | Nothing |
+| 15:50:00 to 15:59:51 | The closing session: 60 updates in 7 symbols, each at one price. For the NSE shares it is the closing price they had already |
+| After 16:00 | Nothing until about 16:01, when the feed was connected again |
+
+**One closing price came only after 15:45:** NSE on BSE stood at 2,538.30 at 15:30 and had no price from an auction. From 15:50:00 on it had 2,542.45. An end at 15:45 leaves that out. **Open: until when BSE shares are saved.**
+
 ### Space
 
 For a full trading day, worked out from finding 6. "500 shares" is an average share of this list, 500 times.
@@ -197,8 +212,8 @@ The owner decided on 28 December that moving charts come before the backfill.
 
 ## 10. To confirm
 
-- **What Definedge really sends between 15:30 and 15:45, and after it.** The feed of 28 December can show it, if it stays connected until 15:45.
-- **When the closing session after the auction begins.** NSE's page says 15:40, reports say 15:50. Its trades are at the closing price, so they do not harm.
+- **What Definedge sends after 15:30:** read on 28 December, see section 2. The closing session began at 15:50.
+- What comes later in the evening, and before 09:15. Not covered on 28 December.
 - The hours of MCX, before step 5 of the other plan (futures, options and MCX).
 
 ## 11. Questions for the owner
