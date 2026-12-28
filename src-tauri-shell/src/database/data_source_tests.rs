@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::database::intraday_settings_store::write_intraday_settings;
-use crate::database::intraday_time::{IntradaySettings, SessionHours};
+use crate::database::intraday_time::IntradaySettings;
 
 fn settings() -> Connection {
     let connection = Connection::open_in_memory().unwrap();
@@ -82,33 +82,61 @@ fn without_a_watchlist_nothing_is_connected() {
 }
 
 #[test]
-fn hours_of_the_user_are_the_sessions_of_the_intraday_settings() {
+fn hours_that_the_user_typed_stay_until_they_are_taken_back() {
     let connection = settings();
-    let read = || own_hours(&connection, ["NSE", "MCX", "NSE"]).unwrap();
-    // Nothing is set, so the hours of the broker count.
-    assert!(read().is_empty());
-
-    let session = |start_minute, end_minute| SessionHours {
+    let folder = Path::new("Live");
+    let session = |start_minute, end_minute| TradingSession {
         start_minute,
         end_minute,
     };
-    let mut values = IntradaySettings::neutral(330);
-    values.day_session = session(555, 945);
-    write_intraday_settings(&connection, None, &values).unwrap();
-    // One exchange has a copy of its own, with an evening.
-    values.day_session = session(540, 1_020);
-    values.night_session = session(1_020, 1_435);
-    write_intraday_settings(&connection, Some("MCX"), &values).unwrap();
-    let hours = read();
-    assert_eq!(hours.len(), 2);
-    assert_eq!(hours["NSE"].utc_offset_minutes, 330);
-    assert_eq!(hours["NSE"].sessions.len(), 1);
-    assert_eq!(hours["NSE"].sessions[0].end_minute, 945);
-    assert_eq!(hours["MCX"].sessions[1].start_minute, 1_020);
+    let kept = || read_data_source(&connection).unwrap().unwrap().hours;
+    let write = |exchange, hours| write_hours(&connection, folder, exchange, hours);
+    // A local database has no entry, and gets none.
+    assert_eq!(write("NSE", Some(session(555, 945))).unwrap_err(), LOCAL);
+    assert_eq!(entries(&connection), 0);
 
-    // A copy without a session has the hours of the broker, not of the database.
-    write_intraday_settings(&connection, Some("NSE"), &IntradaySettings::neutral(330)).unwrap();
-    assert!(!read().contains_key("NSE"));
+    write_data_source(&connection, folder, Some("sample".into()), watchlist()).unwrap();
+    let text = read_setting_value(&connection, DATA_SOURCE_KEY).unwrap();
+    assert!(!text.unwrap().contains("hours"));
+    write("NSE", Some(session(555, 945))).unwrap();
+    // An evening may end on the next day.
+    assert_eq!(write("MCX", Some(session(1_020, 60))).unwrap().len(), 2);
+    for wrong in [session(555, 555), session(555, 1_440), session(1_440, 60)] {
+        assert!(write("NSE", Some(wrong)).is_err());
+    }
+    assert_eq!(kept()["NSE"], session(555, 945));
+
+    // Another watchlist or broker trades at the same exchanges.
+    write_data_source(&connection, folder, Some("other".into()), None).unwrap();
+    assert_eq!(kept().len(), 2);
+    assert!(!write("NSE", None).unwrap().contains_key("NSE"));
+    assert_eq!(kept().len(), 1);
+
+    // Nothing is changed in a copy before it is confirmed.
+    let copy = write_hours(&connection, Path::new("Copy"), "MCX", None);
+    assert_eq!(copy.unwrap_err(), NOT_CONFIRMED);
+    assert_eq!(kept().len(), 1);
+}
+
+#[test]
+fn a_broker_gives_its_time_zone_only_to_a_database_without_one() {
+    let connection = settings();
+    let zone = || read_intraday_settings(&connection, None).unwrap().settings;
+    // Its program has not run yet.
+    fill_time_zone(&connection, None).unwrap();
+    assert_eq!(
+        (chosen_time_zone(&connection).unwrap(), entries(&connection)),
+        (None, 0)
+    );
+    fill_time_zone(&connection, Some(330)).unwrap();
+    assert_eq!(chosen_time_zone(&connection).unwrap(), Some(330));
+    assert_eq!(zone(), IntradaySettings::neutral(330));
+
+    // UTC that the user has chosen is a choice as well.
+    write_intraday_settings(&connection, None, &IntradaySettings::neutral(0)).unwrap();
+    fill_time_zone(&connection, Some(330)).unwrap();
+    assert_eq!(chosen_time_zone(&connection).unwrap(), Some(0));
+    assert_eq!(zone(), IntradaySettings::neutral(0));
 }
 
 #[test]

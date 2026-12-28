@@ -79,12 +79,12 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 | `NFO`, `BFO` (later) | 09:15 to 15:45 | |
 | `MCX` (later) | Its own, also the evening | To be read at MCX before futures and options are built |
 
-**The user can change them** without a new version of anything, because the exchange has changed its hours more than once this year. They are the day and night session of **Intraday Settings**, which can already be set for one exchange. Hours that are set there come before those of the plugin.
+**The user can change them** without a new version of anything, because the exchange has changed its hours more than once this year. They are typed in Database Settings, beside each exchange, and come before those of the plugin. Until the [simpler settings](../changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md) of 28 December they were the sessions of Intraday Settings.
 
 **What the user sees** in Database Settings:
 
 ```
- Trading hours:  NSE, BSE 09:15 to 15:45                       [ Change… ]
+ Save prices:    NSE  [09:15] to [15:45]
  Status:         Connected · last price 15:44:58
                  212 prices outside the trading hours were left out.
                  [ Save today's prices anyway ]
@@ -190,10 +190,10 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 
 The owner decided on 28 December that moving charts come before the backfill.
 
-**Simpler settings, wanted by the owner on 28 December,** proposed before step 2, and not approved yet:
+**Simpler settings, wanted by the owner on 28 December:** [built](../changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md) on the local branch `claude/simpler-live-settings`, not pushed and not in the application yet.
 
 - The trading hours are typed in Database Settings, beside each exchange, and not in Intraday Settings.
-- One time zone, which the broker fills in, and which the charts use. Today there are two: the market time zone of a database and the chart clock of the app.
+- One time zone, which the broker fills in, and which the charts use. Before, there were two: the market time zone of a database and the chart clock of the app.
 
 ## 8. What does not change
 
@@ -208,7 +208,7 @@ The owner decided on 28 December that moving charts come before the backfill.
 
 | Risk | Answer |
 | --- | --- |
-| The exchange changes its hours | The user changes them in Intraday Settings, at once and without a rebuild |
+| The exchange changes its hours | The user types the new ones in Database Settings, at once and without a rebuild |
 | Real prices are left out in a special session | They are counted and shown, with a button to save them. The backfill can fetch what is missing |
 | Ticks are deleted too early | Rules 2 and 3 of section 4, with tests that stop the app at each point |
 | 1-minute bars get lost when their ticks go. Today's code would drop them at the next rebuild | The bars are marked as standing on their own first. This is the most delicate part of step 2 and gets its own tests |

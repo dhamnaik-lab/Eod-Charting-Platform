@@ -2,11 +2,12 @@
 //! trading hours of their exchange.
 //!
 //! No hours are built in. They come from the broker's program, and hours that
-//! the user has set come before them. Without any, every price counts.
+//! the user has typed come before them, on the same clock. Without any, every
+//! price counts.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MINUTE_US: i64 = 60_000_000;
 const DAY_US: i64 = 1_440 * MINUTE_US;
@@ -17,11 +18,18 @@ const FIRST_WEEKDAY: i64 = 3;
 
 /// From a minute after midnight to the first one that no longer counts. An end
 /// before the start is on the next day.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TradingSession {
     pub start_minute: u16,
     pub end_minute: u16,
+}
+
+impl TradingSession {
+    /// Two different times of a day.
+    pub fn is_valid(self) -> bool {
+        self.start_minute < 1_440 && self.end_minute < 1_440 && self.start_minute != self.end_minute
+    }
 }
 
 /// When an exchange trades, on a clock of its own.

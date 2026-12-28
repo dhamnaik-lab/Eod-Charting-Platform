@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use eod_broker_host::{BrokerWatchlist, TradingHours, TradingSession};
+use eod_broker_host::{BrokerWatchlist, TradingSession};
 use eod_plugin_sdk::broker::BrokerOfferV1;
 use eod_symbols::links::{self, AppSymbol};
 use rusqlite::{params, Connection};
@@ -28,12 +28,16 @@ use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
-use super::intraday_settings_store::read_intraday_settings;
+use super::intraday_settings_store::{
+    read_intraday_settings, save_intraday_settings, IntradaySettingsValues,
+    SaveIntradaySettingsInput, INTRADAY_SETTINGS_VERSION,
+};
+use super::intraday_store::INTRADAY_MARKET_TIME_ZONE_KEY;
+use super::intraday_time::{format_utc_offset, parse_utc_offset};
 use super::live_feed_broker::watchlist_symbols;
 use super::live_feed_command::{
     current, is_running, overview, start_feed, LiveFeedOverview, NO_DATABASE,
 };
-use super::live_feed_session::LiveFeedSession;
 use super::settings::{read_setting_value, write_setting_value};
 use super::symbol_manager::list_of;
 use super::AppResult;
@@ -43,6 +47,7 @@ pub(super) const ANOTHER_DATABASE: &str =
     "Another database was opened meanwhile. Look at Database Settings again.";
 const NOT_CONFIRMED: &str =
     "This database was copied or moved. Confirm its data source in Database Settings first.";
+const LOCAL: &str = "This database is local. Choose a broker as its data source first.";
 
 /// What the database keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +57,10 @@ pub(crate) struct StoredDataSource {
     pub(super) watchlist: Option<BrokerWatchlist>,
     /// Where the database was when the user chose this.
     folder: String,
+    /// The hours for saving that the user has typed, by exchange and on the
+    /// clock of the broker. An exchange without them has those of the broker.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    hours: BTreeMap<String, TradingSession>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -77,6 +86,11 @@ pub struct DataSourceOverview {
     pub confirmed: bool,
     /// The database that a running feed saves into. It can be another one.
     pub feed_database: Option<NamedDatabase>,
+    /// The hours for saving that the user has typed, by exchange.
+    pub saving_hours: BTreeMap<String, TradingSession>,
+    /// The time zone of the database, as minutes from UTC. Missing when none
+    /// was ever chosen.
+    pub time_zone_minutes: Option<i16>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +115,24 @@ pub struct ConnectDataSourceInput {
 pub struct SaveAllTodayInput {
     /// The database that the user saw.
     database_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetSavingHoursInput {
+    /// The database that the user saw.
+    database_path: String,
+    exchange: String,
+    /// Missing for the hours of the broker.
+    hours: Option<TradingSession>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetDatabaseTimeZoneInput {
+    /// The database that the user saw.
+    database_path: String,
+    utc_offset_minutes: i16,
 }
 
 pub(super) fn named(folder: &Path) -> NamedDatabase {
@@ -144,12 +176,22 @@ pub(crate) fn write_data_source(
             .map(|_| ())
             .map_err(|error| error.to_string());
     };
-    let source = StoredDataSource {
-        broker,
-        watchlist,
-        folder: named(folder).path,
-    };
-    let text = serde_json::to_string(&source).map_err(|error| error.to_string())?;
+    // The hours are those of the exchanges, so they stay with another
+    // watchlist or broker.
+    let hours = read_data_source(connection)?.map(|source| source.hours);
+    write_source(
+        connection,
+        &StoredDataSource {
+            broker,
+            watchlist,
+            folder: named(folder).path,
+            hours: hours.unwrap_or_default(),
+        },
+    )
+}
+
+fn write_source(connection: &Connection, source: &StoredDataSource) -> Result<(), String> {
+    let text = serde_json::to_string(source).map_err(|error| error.to_string())?;
     write_setting_value(connection, DATA_SOURCE_KEY, &text)
 }
 
@@ -170,57 +212,49 @@ impl StoredDataSource {
     }
 }
 
-/// The trading hours that the user has set for these exchanges in Intraday
-/// Settings: the day and the night session, on the clock of those settings. An
-/// exchange without a session is left out, and has the hours of the broker.
-pub(super) fn own_hours<'a>(
+/// Keeps the hours that the user has typed for an exchange, or forgets them.
+/// The answer has those of every exchange.
+fn write_hours(
     connection: &Connection,
-    exchanges: impl IntoIterator<Item = &'a str>,
-) -> Result<BTreeMap<String, TradingHours>, String> {
-    let mut hours = BTreeMap::new();
-    for exchange in exchanges {
-        if hours.contains_key(exchange) {
-            continue;
+    folder: &Path,
+    exchange: &str,
+    hours: Option<TradingSession>,
+) -> Result<BTreeMap<String, TradingSession>, String> {
+    let mut source = read_data_source(connection)?.ok_or(LOCAL)?;
+    if !source.belongs_to(folder) {
+        return Err(NOT_CONFIRMED.to_string());
+    }
+    match hours {
+        Some(hours) if hours.is_valid() && !exchange.is_empty() => {
+            source.hours.insert(exchange.to_string(), hours);
         }
-        let settings = read_intraday_settings(connection, Some(exchange))?.settings;
-        let sessions: Vec<TradingSession> = [settings.day_session, settings.night_session]
-            .into_iter()
-            .filter(|session| session.is_set())
-            .map(|session| TradingSession {
-                start_minute: session.start_minute,
-                end_minute: session.end_minute,
-            })
-            .collect();
-        if !sessions.is_empty() {
-            let utc_offset_minutes = settings.market_utc_offset_minutes;
-            hours.insert(
-                exchange.to_string(),
-                TradingHours {
-                    utc_offset_minutes,
-                    sessions,
-                },
-            );
+        Some(_) => return Err("Type two different times, such as 09:15 and 15:45.".to_string()),
+        None => {
+            source.hours.remove(exchange);
         }
     }
-    Ok(hours)
+    write_source(connection, &source)?;
+    Ok(source.hours)
 }
 
-/// The Intraday settings of a database were changed. A broker that is connected
-/// into it goes by the new hours from the next price on.
-pub(super) fn hours_changed(
-    app: &AppHandle,
-    folder: &Path,
-    connection: &Connection,
-) -> Result<(), String> {
-    let feeds_it = |session: &std::sync::Arc<LiveFeedSession>| {
-        session.is_running() && session.saves_into(folder)
-    };
-    if let Some(session) = current().filter(feeds_it) {
-        let symbols = session.symbols();
-        let exchanges = symbols.iter().map(|(exchange, _)| exchange.as_str());
-        crate::brokers::desk(app)?.set_own_hours(own_hours(connection, exchanges)?);
+/// The time zone that was chosen for the database, by the user, by an import or
+/// by a broker.
+fn chosen_time_zone(connection: &Connection) -> Result<Option<i16>, String> {
+    read_setting_value(connection, INTRADAY_MARKET_TIME_ZONE_KEY)?
+        .map(|text| parse_utc_offset(&text))
+        .transpose()
+}
+
+/// Gives the database the time zone of its broker, unless it has one already.
+fn fill_time_zone(connection: &Connection, utc_offset_minutes: Option<i16>) -> Result<(), String> {
+    match utc_offset_minutes {
+        Some(offset) if chosen_time_zone(connection)?.is_none() => write_setting_value(
+            connection,
+            INTRADAY_MARKET_TIME_ZONE_KEY,
+            &format_utc_offset(offset),
+        ),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// The folder a running feed saves into.
@@ -231,9 +265,14 @@ fn feed_folder() -> Option<NamedDatabase> {
 
 fn data_source_overview(app: &AppHandle) -> AppResult<DataSourceOverview> {
     let folder = resolve_active_database_folder(app)?;
-    let source = match folder.as_deref() {
-        Some(folder) => read_data_source(&open_read_only_connection_for_folder(folder)?)?,
-        None => None,
+    let (source, time_zone_minutes) = match folder.as_deref() {
+        Some(folder) => {
+            let connection = open_read_only_connection_for_folder(folder)?;
+            let source = read_data_source(&connection)?;
+            // One that cannot be read counts as none here.
+            (source, chosen_time_zone(&connection).unwrap_or_default())
+        }
+        None => (None, None),
     };
     let confirmed = match (&source, folder.as_deref()) {
         (Some(source), Some(folder)) => source.belongs_to(folder),
@@ -243,16 +282,19 @@ fn data_source_overview(app: &AppHandle) -> AppResult<DataSourceOverview> {
         Some(source) => crate::brokers::desk(app)?.name_of(&source.broker)?,
         None => None,
     };
-    let (broker, watchlist) = source
-        .map(|source| (source.broker, source.watchlist))
-        .unzip();
+    let (broker, watchlist, saving_hours) = match source {
+        Some(source) => (Some(source.broker), source.watchlist, source.hours),
+        None => (None, None, BTreeMap::new()),
+    };
     Ok(DataSourceOverview {
         database: folder.as_deref().map(named),
         broker,
         broker_name,
-        watchlist: watchlist.flatten(),
+        watchlist,
         confirmed,
         feed_database: feed_folder(),
+        saving_hours,
+        time_zone_minutes,
     })
 }
 
@@ -277,10 +319,12 @@ pub async fn set_data_source(
         if feed_folder().is_some_and(|feed| same_folder(&feed.path, &named(&folder).path)) {
             return Err("A feed is running in this database. Stop it first.".to_string());
         }
-        if let Some(broker) = &input.broker {
-            crate::brokers::desk(&app)?.check_offer(broker, BrokerOfferV1::LivePrices)?;
-        }
         let connection = open_connection_for_folder(&folder, false)?;
+        if let Some(broker) = &input.broker {
+            let desk = crate::brokers::desk(&app)?;
+            desk.check_offer(broker, BrokerOfferV1::LivePrices)?;
+            fill_time_zone(&connection, desk.utc_offset_of(broker))?;
+        }
         write_data_source(&connection, &folder, input.broker, input.watchlist)?;
         data_source_overview(&app)
     })
@@ -302,9 +346,9 @@ pub async fn connect_data_source(
             return Err(ANOTHER_DATABASE.to_string());
         }
         let connection = open_connection_for_folder(&folder, false)?;
-        let (broker, watchlist) = read_data_source(&connection)?
-            .ok_or("This database is local. Choose a broker as its data source first.")?
-            .to_connect(&folder)?;
+        let source = read_data_source(&connection)?.ok_or(LOCAL)?;
+        let hours = source.hours.clone();
+        let (broker, watchlist) = source.to_connect(&folder)?;
         let symbols = watchlist_symbols(&connection, &watchlist)?;
         // Before the program is started. `start_feed` looks once more.
         if is_running() {
@@ -326,7 +370,6 @@ pub async fn connect_data_source(
             .collect();
         let decided = links::read_links(&connection, &broker)?;
         let codes = links::codes(&decided, list_of(&app, &broker)?.as_ref(), &named)?;
-        let hours = own_hours(&connection, symbols.iter().map(|one| one.exchange.as_str()))?;
         // The user's word for today still counts after Disconnect and Connect.
         let all_today =
             current().is_some_and(|last| last.saves_into(&folder)) && desk.saves_all_today();
@@ -334,8 +377,62 @@ pub async fn connect_data_source(
         if all_today {
             desk.save_all_today()?;
         }
+        // Its program has run now, and nothing is saved yet.
+        fill_time_zone(&connection, desk.utc_offset_of(&broker))?;
         start_feed(app, folder, connection, Box::new(feed))?;
         overview(None)
+    })
+    .await
+}
+
+/// Keeps the hours for saving that the user has typed for an exchange. A broker
+/// that is connected into this database goes by them from the next price on.
+#[tauri::command]
+pub async fn set_saving_hours(
+    app: AppHandle,
+    input: SetSavingHoursInput,
+) -> AppResult<DataSourceOverview> {
+    crate::ui_thread::run_off_main_thread_write(move || {
+        let folder =
+            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
+        if !same_folder(&input.database_path, &named(&folder).path) {
+            return Err(ANOTHER_DATABASE.to_string());
+        }
+        let connection = open_connection_for_folder(&folder, false)?;
+        let hours = write_hours(&connection, &folder, &input.exchange, input.hours)?;
+        if feed_folder().is_some_and(|feed| same_folder(&feed.path, &named(&folder).path)) {
+            crate::brokers::desk(&app)?.set_own_hours(hours);
+        }
+        data_source_overview(&app)
+    })
+    .await
+}
+
+/// Gives the open database another time zone. The other Intraday settings stay
+/// as they are. The answer says why the daily files built from intraday data
+/// could not be brought in line now, if so.
+#[tauri::command]
+pub async fn set_database_time_zone(
+    app: AppHandle,
+    input: SetDatabaseTimeZoneInput,
+) -> AppResult<Option<String>> {
+    crate::ui_thread::run_off_main_thread(move || {
+        let folder =
+            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
+        if !same_folder(&input.database_path, &named(&folder).path) {
+            return Err(ANOTHER_DATABASE.to_string());
+        }
+        let connection = open_connection_for_folder(&folder, false)?;
+        let mut settings = read_intraday_settings(&connection, None)?.settings;
+        settings.market_utc_offset_minutes = input.utc_offset_minutes;
+        let input = SaveIntradaySettingsInput {
+            version: INTRADAY_SETTINGS_VERSION,
+            exchange: None,
+            settings: Some(IntradaySettingsValues::from_settings(&settings)),
+        };
+        let pc_utc_offset_minutes = crate::runtime::pc_utc_offset_minutes();
+        save_intraday_settings(&folder, &connection, &input, pc_utc_offset_minutes)
+            .map(|saved| saved.daily_files_pending)
     })
     .await
 }

@@ -1,3 +1,10 @@
+## Trading hours and one time zone in Database Settings — 28 December 2026 IST
+
+- **Resume point:** built on the local branch `claude/simpler-live-settings`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/live-trading-hours` (draft #431). Not pushed, not in the owner's build. [Record](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md).
+- **Affected:** `crates/eod-broker-host`, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/intraday/intradayViewSettings.ts`, `src/components/IntradaySettingsDialog.tsx`, `src/store/chartStore.ts`.
+- **Backup:** `backups/pre_opencode_changes_20261228_171519_simpler-live-settings` and `..._172133_simpler-live-settings-docs` in that worktree.
+- **Remaining:** the shell's own tests on GitHub, after the owner's yes for a push; a look in the application after a rebuild. First comes the live check of #431, on the next trading day.
+
 ## Live prices only within the trading hours — 28 December 2026 IST
 
 - **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431). [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).

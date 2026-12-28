@@ -2,6 +2,8 @@
 
 Step 1 of the [plan for live prices](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), on the owner's word "Build step 1".
 
+**Changed later that day, on another branch:** the hours are typed in Database Settings, and the sessions of Intraday Settings no longer decide what is saved. See [the record](2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md).
+
 **It needs both parts to work:** the application rebuilt, and the Definedge plugin 0.3.0. With an older plugin nothing is left out, as before.
 
 ## What it does

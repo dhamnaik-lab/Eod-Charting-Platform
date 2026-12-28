@@ -150,7 +150,7 @@ export function FAQDialog() {
           />
           <Item
             question="Which live prices are saved?"
-            answer="Those of today, Monday to Friday, within the trading hours of the exchange. Database Settings shows these hours while the broker is connected, and how many other prices were left out. Change… opens Intraday Settings: a day or night session that you set there comes before the hours of the broker. On a special trading day, choose Save today’s prices anyway. Imports and replays save every price."
+            answer="Those of today, Monday to Friday, within the trading hours of the exchange. Database Settings has these hours beside each exchange, filled in by the broker. Type other times there when the exchange changes its hours: they count from the next price on, and one click brings the hours of the broker back. The window also shows how many prices were left out. On a special trading day, choose Save today’s prices anyway. Imports and replays save every price."
           />
           <Item
             question="How do I replay a day?"

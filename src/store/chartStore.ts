@@ -34,7 +34,7 @@ import {
   onBuiltDailyFilesChanged,
   onIntradayViewSettingsChanged,
   pcUtcOffsetMinutesNow,
-  readChartClock,
+  chartClockInUse,
   resetIntradayViewSettings,
   weekStartsFingerprint,
   whenIntradayViewSettingsRead,
@@ -421,7 +421,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     whenViewReady: whenIntradayViewSettingsRead,
     getView: (exchange) => createIntradayChartView(
       intradaySettingsForExchange(exchange),
-      readChartClock(),
+      chartClockInUse(),
       pcUtcOffsetMinutesNow(),
     ),
     // UX-26: a chart never stays on a time frame its symbol has no data for. This happens when

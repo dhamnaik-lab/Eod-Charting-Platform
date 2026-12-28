@@ -3,12 +3,24 @@
 
 import { create } from 'zustand';
 import { messageOf } from '@/features/brokers/brokerLoginFlow';
+import {
+  applySavedIntradaySettings,
+  loadIntradayViewSettings,
+  setChartsShowDatabaseZone,
+} from '@/features/intraday/intradayViewSettings';
 import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
-import type { BrokerOverview, BrokerWatchlistChoice, DataSourceOverview, DesktopApi } from '@/platform';
+import type {
+  BrokerOverview,
+  BrokerWatchlistChoice,
+  DataSourceOverview,
+  DesktopApi,
+  TradingSession,
+} from '@/platform';
 
 export type DataSourceApi = Pick<
   DesktopApi,
-  'getDataSource' | 'setDataSource' | 'connectDataSource' | 'saveAllPricesToday' | 'disconnectBroker' | 'getBrokers'
+  | 'getDataSource' | 'setDataSource' | 'connectDataSource' | 'saveAllPricesToday' | 'disconnectBroker' | 'getBrokers'
+  | 'setSavingHours' | 'setDatabaseTimeZone' | 'getIntradaySettings'
 >;
 
 export interface DataSourceState {
@@ -33,7 +45,9 @@ let reads = 0;
 export async function readDataSource(api: DataSourceApi): Promise<void> {
   const read = ++reads;
   const [source, brokers] = await Promise.all([api.getDataSource(), api.getBrokers()]);
-  if (read === reads) useDataSourceStore.setState({ source, brokers });
+  if (read !== reads) return;
+  useDataSourceStore.setState({ source, brokers });
+  setChartsShowDatabaseZone(source.broker !== null && source.timeZoneMinutes !== null);
 }
 
 /** Does one thing at a time, and reads again whether it worked or not. False when it did not work. */
@@ -75,18 +89,56 @@ export function chooseDataSource(
 ): Promise<boolean> {
   return run(api, async () => {
     await api.setDataSource({ databasePath: shownPath(), broker, watchlist });
+    // The broker gives a database without a time zone its own.
+    await loadIntradayViewSettings(api);
   });
 }
 
 export function connectDataSource(api: DataSourceApi): Promise<boolean> {
   return run(api, async () => {
     await api.connectDataSource(shownPath());
+    await loadIntradayViewSettings(api);
   }, `Connecting ${brokerName()}…`);
 }
 
 /** For a special session, such as one on a Sunday. */
 export function saveAllPricesToday(api: DataSourceApi): Promise<boolean> {
   return run(api, () => api.saveAllPricesToday(shownPath()));
+}
+
+/** Resolves when the work that is under way has ended. */
+function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!useDataSourceStore.getState().busy) return resolve();
+    const stop = useDataSourceStore.subscribe((state) => {
+      if (state.busy) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/** The hours that the user typed for an exchange, or `null` for those of the broker. */
+export async function changeSavingHours(
+  api: DataSourceApi,
+  exchange: string,
+  hours: TradingSession | null,
+): Promise<boolean> {
+  const seen = useDataSourceStore.getState().source?.database?.path;
+  // What was typed while the broker connects is not lost.
+  while (useDataSourceStore.getState().busy) await whenIdle();
+  if (seen !== useDataSourceStore.getState().source?.database?.path) return false;
+  return run(api, async () => {
+    await api.setSavingHours({ databasePath: shownPath(), exchange, hours });
+  });
+}
+
+export function changeTimeZone(api: DataSourceApi, utcOffsetMinutes: number): Promise<boolean> {
+  return run(api, async () => {
+    const pending = await api.setDatabaseTimeZone(shownPath(), utcOffsetMinutes);
+    await applySavedIntradaySettings(api);
+    if (pending) return `The daily files built from intraday data could not follow now: ${pending}`;
+  }, 'Changing the time zone…');
 }
 
 export function disconnectDataSource(api: DataSourceApi): Promise<boolean> {

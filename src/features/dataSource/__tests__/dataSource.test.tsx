@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatchMenuCommand } from '@/features/app/menuCommandRouter';
+import { chartClockInUse, resetIntradayViewSettings } from '@/features/intraday/intradayViewSettings';
 import { useRunningFeedStore, type RunningFeed } from '@/features/intraday/liveFeedStore';
+import { neutralIntradaySettings } from '@/features/intraday/intradaySettings';
+import { intradaySettingsToValues } from '@/features/intraday/intradaySettingsValues';
 import type {
   BrokerFeedStatus,
   BrokerOverview,
@@ -13,6 +16,8 @@ import type {
 import { getUiStoreState } from '@/store/uiStore';
 import { DatabaseSettingsContent } from '../DatabaseSettingsDialog';
 import {
+  changeSavingHours,
+  changeTimeZone,
   chooseDataSource,
   connectDataSource,
   followDataSource,
@@ -21,13 +26,14 @@ import {
   useDataSourceStore,
   type DataSourceApi,
 } from '../dataSourceStore';
-import { databaseNameOf, dataSourceStatus } from '../dataSourceTexts';
+import { databaseNameOf, dataSourceStatus, savingHoursRows, typedHours, typedMinute } from '../dataSourceTexts';
 import { isSymbolOfFeed } from '../firstPrices';
 
 const LIVE_DB = { path: 'E:\\Data\\Live One', name: 'Live One' };
 const OTHER_DB = { path: 'E:\\Data\\Test Copy', name: 'Test Copy' };
 const LOCAL: DataSourceOverview = {
   database: LIVE_DB, broker: null, brokerName: null, watchlist: null, confirmed: true, feedDatabase: null,
+  savingHours: {}, timeZoneMinutes: null,
 };
 const CHOSEN: DataSourceOverview = {
   ...LOCAL, broker: 'sample', brokerName: 'Sample broker', watchlist: { id: 3, name: 'My Live' },
@@ -39,6 +45,15 @@ const BROKER: BrokerRow = {
     offers: ['symbols', 'livePrices'],
   },
   fingerprint: 'ab'.repeat(32), enabled: true, problem: null, login: 'saved', watchlist: null, maxSymbols: 10,
+  utcOffsetMinutes: null, tradingHours: [],
+};
+const INDIAN: BrokerRow = {
+  ...BROKER,
+  utcOffsetMinutes: 330,
+  tradingHours: [
+    { exchange: 'NSE', startMinute: 555, endMinute: 945 },
+    { exchange: 'BSE', startMinute: 555, endMinute: 960 },
+  ],
 };
 const ONLY_SYMBOLS: BrokerRow = {
   ...BROKER, id: 'names', manifest: { ...BROKER.manifest!, id: 'names', name: 'Only names', offers: ['symbols'] },
@@ -89,6 +104,8 @@ const draw = (
       onConnect={nothing}
       onDisconnect={nothing}
       onSaveAllToday={nothing}
+      onHours={nothing}
+      onTimeZone={nothing}
       onLogIn={nothing}
       onOpenBrokers={nothing}
       onOpenSymbolManager={nothing}
@@ -162,26 +179,58 @@ describe('Database Settings', () => {
     expect(button(ended, 'Connect')).not.toContain('disabled');
   });
 
-  it('shows the trading hours, and offers to save a special session', () => {
-    const nse = { utcOffsetMinutes: 330, sessions: [{ startMinute: 555, endMinute: 945 }], own: false };
-    const feed = { ...FEED, tradingHours: [{ ...nse, exchange: 'NSE' }, { ...nse, exchange: 'BSE' }] };
+  it('offers to save a special session', () => {
     const here = { ...CHOSEN, feedDatabase: LIVE_DB };
-    const quiet = draw(here, { feed }, LIVE);
-    expect(quiet).toContain('NSE, BSE: 09:15 to 15:45');
-    expect(button(quiet, 'Change…')).not.toBe('not there');
-    expect(button(quiet, 'Save today’s prices anyway')).toBe('not there');
-
-    const outside = draw(here, { feed: { ...feed, pricesOutsideHours: 212 } }, LIVE);
+    expect(button(draw(here, { feed: FEED }, LIVE), 'Save today’s prices anyway')).toBe('not there');
+    const outside = draw(here, { feed: { ...FEED, pricesOutsideHours: 212 } }, LIVE);
     expect(outside).toContain('212 prices outside today’s trading hours were left out.');
     expect(button(outside, 'Save today’s prices anyway')).not.toContain('disabled');
-    const saving = draw(here, { feed: { ...feed, pricesOutsideHours: 212, savesAllToday: true } }, LIVE);
+    const saving = draw(here, { feed: { ...FEED, pricesOutsideHours: 212, savesAllToday: true } }, LIVE);
     expect(saving).toContain('Every price of today is saved now');
     expect(button(saving, 'Save today’s prices anyway')).toBe('not there');
     // Nothing is offered after Disconnect.
-    const ended = draw(CHOSEN, { feed: { ...feed, phase: 'ended', pricesOutsideHours: 212, savesAllToday: true } });
-    expect(ended).not.toContain('09:15');
+    const ended = draw(CHOSEN, { feed: { ...FEED, phase: 'ended', pricesOutsideHours: 212, savesAllToday: true } });
     expect(ended).not.toContain('is saved now');
     expect(button(ended, 'Save today’s prices anyway')).toBe('not there');
+  });
+
+  it('has the hours beside each exchange, also while connected and after Disconnect', () => {
+    const field = (markup: string, label: string) =>
+      /value="([^"]*)"/.exec(tag(markup, `<input[^>]*aria-label="${label}"[^>]*>`))?.[1];
+    const zoned = { ...CHOSEN, timeZoneMinutes: 330 };
+    for (const source of [zoned, { ...zoned, feedDatabase: LIVE_DB }]) {
+      const markup = draw(source, { brokers: [INDIAN], feed: source.feedDatabase ? FEED : null }, LIVE);
+      expect([field(markup, 'NSE from'), field(markup, 'NSE to')]).toEqual(['09:15', '15:45']);
+      expect(tag(markup, '<input[^>]*aria-label="NSE to"[^>]*>')).not.toContain('disabled');
+      // No line for an exchange that has no live symbol.
+      expect(markup).not.toContain('aria-label="BSE from"');
+      expect(markup).not.toContain('>changed<');
+      expect(markup).not.toContain('on the clock of');
+    }
+    const typed = draw({ ...zoned, savingHours: { NSE: { startMinute: 555, endMinute: 990 } } }, { brokers: [INDIAN] });
+    expect(field(typed, 'NSE to')).toBe('16:30');
+    expect(button(typed, 'Use 09:15 to 15:45')).not.toBe('not there');
+    // Its program has not run yet.
+    const unknown = draw(CHOSEN);
+    expect(field(unknown, 'NSE from')).toBe('');
+    expect(unknown).toContain('Sample broker fills in its hours after Log in or Connect.');
+    expect(draw(LOCAL)).not.toContain('Save prices');
+    expect(tag(draw({ ...zoned, confirmed: false }, { brokers: [INDIAN] }), '<input[^>]*aria-label="NSE to"[^>]*>')).toContain('disabled');
+  });
+
+  it('has one time zone, that of the broker unless another was chosen', () => {
+    const zone = 'Time zone of the database';
+    const same = draw({ ...CHOSEN, timeZoneMinutes: 330 }, { brokers: [INDIAN] });
+    expect(select(same, zone)).not.toContain('disabled');
+    expect(same).toContain('<option value="330" selected="">India (UTC+05:30)</option>');
+    expect(same).toContain('as Sample broker');
+    // The hours stay on the clock of the broker, so no price is lost.
+    const other = draw({ ...CHOSEN, timeZoneMinutes: 0 }, { brokers: [INDIAN] });
+    expect(other).toContain('<option value="0" selected="">UTC</option>');
+    expect(button(other, 'Use India \\(UTC\\+05:30\\)')).not.toBe('not there');
+    expect(other).toContain('These hours are on the clock of Sample broker, India (UTC+05:30).');
+    expect(draw(CHOSEN)).toContain('Sample broker fills it in');
+    expect(select(draw(LOCAL), zone)).toBe('not there');
   });
 
   it('names the other database that gets the prices', () => {
@@ -245,6 +294,13 @@ describe('the data source store', () => {
     saveAllPricesToday: vi.fn(async () => undefined),
     disconnectBroker: vi.fn(async () => undefined),
     getBrokers: vi.fn(async () => OVERVIEW),
+    setSavingHours: vi.fn(async () => source),
+    setDatabaseTimeZone: vi.fn(async (): Promise<string | null> => null),
+    getIntradaySettings: vi.fn(async () => ({
+      version: 1 as const, exchange: null, source: 'database' as const, exchangesWithOwnSettings: [],
+      pcUtcOffsetMinutes: 330,
+      settings: intradaySettingsToValues(neutralIntradaySettings(source.timeZoneMinutes ?? 0)),
+    })),
   }) satisfies DataSourceApi;
 
   beforeEach(() => {
@@ -261,6 +317,41 @@ describe('the data source store', () => {
     expect(api.saveAllPricesToday).toHaveBeenCalledWith(LIVE_DB.path);
     await chooseDataSource(api, null, null);
     expect(api.setDataSource).toHaveBeenCalledWith({ databasePath: LIVE_DB.path, broker: null, watchlist: null });
+  });
+
+  it('keeps typed hours, and the charts follow the time zone of a database with a broker', async () => {
+    resetIntradayViewSettings();
+    const api = makeApi({ ...CHOSEN, timeZoneMinutes: 345 });
+    await readDataSource(api);
+    const hours = { startMinute: 555, endMinute: 990 };
+    expect(await changeSavingHours(api, 'NSE', hours)).toBe(true);
+    expect(api.setSavingHours).toHaveBeenCalledWith({ databasePath: LIVE_DB.path, exchange: 'NSE', hours });
+    api.setDatabaseTimeZone.mockResolvedValueOnce('A file is in use.');
+    expect(await changeTimeZone(api, 345)).toBe(true);
+    expect(api.setDatabaseTimeZone).toHaveBeenCalledWith(LIVE_DB.path, 345);
+    expect(useDataSourceStore.getState().note).toContain('A file is in use.');
+    expect(chartClockInUse(null)).toEqual({ kind: 'offset', minutes: 345 });
+    // Without a chosen zone, and in a local database, the clock is as before.
+    for (const source of [CHOSEN, { ...LOCAL, timeZoneMinutes: 345 }]) {
+      await readDataSource(makeApi(source));
+      expect(chartClockInUse(null)).toEqual({ kind: 'pcLocal' });
+    }
+  });
+
+  it('keeps hours that were typed while the broker connects', async () => {
+    const api = makeApi();
+    await readDataSource(api);
+    let connected = nothing;
+    api.connectDataSource.mockImplementationOnce(() => new Promise((resolve) => { connected = () => resolve({} as never); }));
+    const connecting = connectDataSource(api);
+    const hours = { startMinute: 555, endMinute: 990 };
+    const both = [changeSavingHours(api, 'NSE', hours), changeSavingHours(api, 'BSE', null)];
+    await Promise.resolve();
+    expect(api.setSavingHours).not.toHaveBeenCalled();
+    connected();
+    expect(await connecting).toBe(true);
+    expect(await Promise.all(both)).toEqual([true, true]);
+    expect(api.setSavingHours).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the reason when something did not work, and does one thing at a time', async () => {
@@ -311,6 +402,38 @@ describe('the data source store', () => {
     stop();
     useRunningFeedStore.setState({ feed: null });
     expect(api.getDataSource).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('typed hours', () => {
+  const NSE = { startMinute: 555, endMinute: 945 };
+  const [row] = savingHoursRows(['NSE', 'NSE'], {}, INDIAN.tradingHours);
+
+  it('are read as people write them', () => {
+    for (const text of ['9:15', '09:15', '0915', ' 9.15 ']) expect(typedMinute(text)).toBe(555);
+    for (const text of ['', '9', '24:00', '09:60', '9-15', 'nine']) expect(typedMinute(text)).toBeNull();
+  });
+
+  it('are a change only when they differ from the broker', () => {
+    expect(row).toMatchObject({ exchange: 'NSE', hours: NSE, own: false, ofBroker: '09:15 to 15:45' });
+    expect(typedHours(row, '9:15', '15:45')).toEqual({ kind: 'same' });
+    expect(typedHours(row, '9:15', '16:30')).toEqual({ kind: 'save', hours: { startMinute: 555, endMinute: 990 } });
+    expect(typedHours(row, '9:15', '')).toMatchObject({ kind: 'wrong' });
+    expect(typedHours(row, '9:15', '9:15')).toMatchObject({ kind: 'wrong' });
+    expect(typedHours(row, '', '')).toEqual({ kind: 'same' });
+
+    const [own] = savingHoursRows([], { NSE: { startMinute: 555, endMinute: 990 } }, INDIAN.tradingHours);
+    expect(own).toMatchObject({ exchange: 'NSE', own: true, ofBroker: '09:15 to 15:45' });
+    // The hours of the broker again, typed or left empty.
+    expect(typedHours(own, '09:15', '15:45')).toEqual({ kind: 'save', hours: null });
+    expect(typedHours(own, '', '')).toEqual({ kind: 'save', hours: null });
+  });
+
+  it('show two sessions of a broker as text', () => {
+    const evening = { exchange: 'NSE', startMinute: 1020, endMinute: 1435 };
+    const [two] = savingHoursRows(['NSE'], {}, [{ exchange: 'NSE', ...NSE }, evening]);
+    expect(two).toMatchObject({ hours: null, ofBroker: '09:15 to 15:45 and 17:00 to 23:55' });
+    expect(typedHours(two, '', '')).toEqual({ kind: 'same' });
   });
 });
 

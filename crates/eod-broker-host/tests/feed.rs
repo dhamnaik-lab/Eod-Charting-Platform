@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use eod_broker_host::{
     BrokerEvent, BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedPhase, BrokerWire,
-    FeedTimes, TradingHours, TradingSession,
+    FeedTimes, TradingSession,
 };
 use eod_plugin_sdk::broker::{
     BrokerFoundV1, BrokerHoursV1, BrokerLogLevelV1, BrokerLoginFieldV1, BrokerMessageV1,
@@ -632,12 +632,9 @@ fn hours_of_the_user_come_first_and_a_special_session_can_be_saved() {
         setup.handle.status().prices_outside_hours == 1
     });
     // Other hours, while it runs.
-    let own = TradingHours {
-        utc_offset_minutes: 330,
-        sessions: vec![TradingSession {
-            start_minute: 17 * 60,
-            end_minute: 17 * 60 + 35,
-        }],
+    let own = TradingSession {
+        start_minute: 17 * 60,
+        end_minute: 17 * 60 + 35,
     };
     setup
         .handle

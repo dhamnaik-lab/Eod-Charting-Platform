@@ -476,6 +476,16 @@ export interface BrokerRow {
   watchlist: BrokerWatchlistChoice | null;
   /** How many symbols the broker allows. Known once its program has run. */
   maxSymbols: number | null;
+  /** The clock of the broker. Known once its program has run. */
+  utcOffsetMinutes: number | null;
+  /** When its exchanges trade, on that clock. */
+  tradingHours: ({ exchange: string } & TradingSession)[];
+}
+
+/** From a minute after midnight to the first one that no longer counts. An end before the start is on the next day. */
+export interface TradingSession {
+  startMinute: number;
+  endMinute: number;
 }
 
 /** A watchlist of the open database, by its number and its name. */
@@ -503,6 +513,18 @@ export interface DataSourceOverview {
   confirmed: boolean;
   /** The database that a running feed saves into. It can be another one. */
   feedDatabase: NamedDatabase | null;
+  /** The hours for saving that the user has typed, by exchange and on the clock of the broker. */
+  savingHours: Record<string, TradingSession>;
+  /** The time zone of the database, as minutes from UTC. Missing when none was ever chosen. */
+  timeZoneMinutes: number | null;
+}
+
+export interface SetSavingHoursInput {
+  /** The database that the user saw. Another one is not changed. */
+  databasePath: string;
+  exchange: string;
+  /** `null` for the hours of the broker. */
+  hours: TradingSession | null;
 }
 
 export interface SetDataSourceInput {
@@ -620,8 +642,8 @@ export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 export interface BrokerFeedHours {
   exchange: string;
   utcOffsetMinutes: number;
-  sessions: { startMinute: number; endMinute: number }[];
-  /** The user has set them in Intraday Settings, and not the broker. */
+  sessions: TradingSession[];
+  /** The user has typed them, and not the broker. */
   own: boolean;
 }
 
@@ -3997,6 +4019,10 @@ export interface DesktopBridgeApi {
   connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
   /** Saves every price of today from now on, also outside the trading hours. */
   saveAllPricesToday(databasePath: string): Promise<void>;
+  /** Keeps the hours for saving that the user has typed for an exchange. They count from the next price on. */
+  setSavingHours(input: SetSavingHoursInput): Promise<DataSourceOverview>;
+  /** Gives the open database another time zone. Resolves with why its built daily files could not follow now, if so. */
+  setDatabaseTimeZone(databasePath: string, utcOffsetMinutes: number): Promise<string | null>;
   /** What the Symbol Manager shows for the open database. Starts nothing. */
   getSymbolManager(): Promise<SymbolManagerOverview>;
   /** Asks the broker of the database for its whole list and keeps it outside the database. */

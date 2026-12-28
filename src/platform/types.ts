@@ -198,6 +198,8 @@ export type {
   DataSourceOverview,
   NamedDatabase,
   SetDataSourceInput,
+  SetSavingHoursInput,
+  TradingSession,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedState,
@@ -485,6 +487,8 @@ export type DesktopApi = Pick<
   | 'setDataSource'
   | 'connectDataSource'
   | 'saveAllPricesToday'
+  | 'setSavingHours'
+  | 'setDatabaseTimeZone'
   | 'getSymbolManager'
   | 'loadBrokerSymbols'
   | 'searchBrokerSymbols'

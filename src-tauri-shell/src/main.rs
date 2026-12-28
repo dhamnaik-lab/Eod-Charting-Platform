@@ -1954,6 +1954,8 @@ fn main() {
             set_data_source,
             connect_data_source,
             save_all_prices_today,
+            set_saving_hours,
+            set_database_time_zone,
             get_symbol_manager,
             load_broker_symbols,
             search_broker_symbols,

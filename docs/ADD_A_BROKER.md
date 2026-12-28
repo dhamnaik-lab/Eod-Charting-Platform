@@ -90,7 +90,7 @@ Name them in `trading_hours` of `ready`: the exchange, and the first and the end
 - Include every session that a real price may come from, such as a closing auction and the minutes for its result.
 - An exchange with a break has two entries. An end before the start is on the next day.
 - An exchange that is not named has no hours, and every price of it is saved.
-- Hours that the user sets in Intraday Settings come before these.
+- Hours that the user types in Database Settings come before these, on the clock of your `utcOffsetMinutes`. A database without a time zone gets that offset as well.
 
 #### The list of symbols
 

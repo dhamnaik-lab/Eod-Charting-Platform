@@ -39,6 +39,7 @@ import type {
   SymbolManagerOverview,
   DataSourceOverview,
   SetDataSourceInput,
+  SetSavingHoursInput,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedStatus,
@@ -506,6 +507,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<LiveFeedOverview>('connect_data_source', { input: { databasePath } }),
     saveAllPricesToday: async (databasePath: string) =>
       tauriInvoke<void>('save_all_prices_today', { input: { databasePath } }),
+    setSavingHours: async (input: SetSavingHoursInput) => tauriInvoke<DataSourceOverview>('set_saving_hours', { input }),
+    setDatabaseTimeZone: async (databasePath: string, utcOffsetMinutes: number) =>
+      tauriInvoke<string | null>('set_database_time_zone', { input: { databasePath, utcOffsetMinutes } }),
     getSymbolManager: async () => tauriInvoke<SymbolManagerOverview>('get_symbol_manager'),
     loadBrokerSymbols: async (databasePath: string) =>
       tauriInvoke<SymbolManagerOverview>('load_broker_symbols', { input: { databasePath } }),

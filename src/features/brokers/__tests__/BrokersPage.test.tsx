@@ -12,7 +12,7 @@ import type {
 } from '@/platform';
 import { BrokerApprovalDialog, BrokerLoginContent } from '../BrokerDialogs';
 import { BrokersPage } from '../BrokersPage';
-import { brokerStatusLines, doneText, fingerprintText, logOutText, symbolsText, tradingHoursLines } from '../brokerTexts';
+import { brokerStatusLines, doneText, fingerprintText, logOutText, symbolsText } from '../brokerTexts';
 
 // The page as it is drawn. Clicks are not driven here: the login is in
 // brokerLoginFlow.test.ts, and what the buttons do is tested in Rust, in
@@ -24,7 +24,7 @@ const MANIFEST = {
 };
 const BROKER: BrokerRow = {
   id: 'sample', manifest: { ...MANIFEST, offers: [...MANIFEST.offers] }, fingerprint: 'ab'.repeat(32),
-  enabled: true, problem: null, login: 'nothing', watchlist: null, maxSymbols: null,
+  enabled: true, problem: null, login: 'nothing', watchlist: null, maxSymbols: null, utcOffsetMinutes: null, tradingHours: [],
 };
 const FEED: BrokerFeedStatus = {
   broker: 'sample', name: 'Sample broker', phase: 'connected', retryInSeconds: null, problem: null,
@@ -205,17 +205,7 @@ describe('the status of a connected broker', () => {
     expect(first({ sendsVolume: false }).join(' ')).toContain('No volume: this broker sends none');
   });
 
-  it('names the trading hours and what was left out', () => {
-    const day = { startMinute: 555, endMinute: 945 };
-    expect(tradingHoursLines([])).toEqual(['None are set, so every price is saved.']);
-    expect(tradingHoursLines([
-      { exchange: 'NSE', utcOffsetMinutes: 330, sessions: [day], own: false },
-      { exchange: 'MCX', utcOffsetMinutes: 330, sessions: [day, { startMinute: 1020, endMinute: 1435 }], own: true },
-      { exchange: 'BSE', utcOffsetMinutes: 330, sessions: [day], own: false },
-    ])).toEqual([
-      'NSE, BSE: 09:15 to 15:45',
-      'MCX: 09:15 to 15:45 and 17:00 to 23:55 (UTC+05:30), from Intraday Settings',
-    ]);
+  it('names what was left out', () => {
     expect(first({ pricesOutsideHours: 1 })).toContain('1 price outside today’s trading hours was left out.');
   });
 

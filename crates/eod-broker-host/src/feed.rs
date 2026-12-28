@@ -131,9 +131,9 @@ pub struct BrokerFeedParts {
     pub start: StartBroker,
     pub keep: KeepLogin,
     pub times: FeedTimes,
-    /// The hours that the user has set, by exchange. They come before those of
-    /// the broker.
-    pub own_hours: BTreeMap<String, TradingHours>,
+    /// The hours that the user has typed, by exchange and on the clock of the
+    /// broker. They come before those of the broker.
+    pub own_hours: BTreeMap<String, TradingSession>,
     /// The time of this PC, in UTC microseconds.
     pub clock: fn() -> i64,
 }
@@ -166,7 +166,7 @@ pub struct BrokerFeedHours {
     pub exchange: String,
     #[serde(flatten)]
     pub hours: TradingHours,
-    /// The user has set them, and not the broker.
+    /// The user has typed them, and not the broker.
     pub own: bool,
 }
 
@@ -230,7 +230,7 @@ struct Board {
     /// As the broker's program said.
     broker_hours: Vec<BrokerHoursV1>,
     utc_offset_minutes: i16,
-    own_hours: BTreeMap<String, TradingHours>,
+    own_hours: BTreeMap<String, TradingSession>,
     /// What counts now, by exchange.
     hours: Arc<BTreeMap<String, TradingHours>>,
     /// Until then, every price of the day is saved.
@@ -241,25 +241,27 @@ impl Board {
     fn choose_hours(&mut self) {
         let mut shown = Vec::new();
         for exchange in &self.exchanges {
-            let own = self.own_hours.get(exchange).cloned();
-            let sessions = self.broker_hours.iter();
-            let sessions: Vec<TradingSession> = sessions
-                .filter(|hours| hours.exchange == *exchange)
-                .map(|hours| TradingSession {
-                    start_minute: hours.start_minute,
-                    end_minute: hours.end_minute,
-                })
-                .collect();
-            let is_own = own.is_some();
-            let of_broker = (!sessions.is_empty()).then_some(TradingHours {
-                utc_offset_minutes: self.utc_offset_minutes,
-                sessions,
-            });
-            if let Some(hours) = own.or(of_broker) {
+            let own = self.own_hours.get(exchange);
+            let sessions: Vec<TradingSession> = match own {
+                Some(own) => vec![*own],
+                None => self
+                    .broker_hours
+                    .iter()
+                    .filter(|hours| hours.exchange == *exchange)
+                    .map(|hours| TradingSession {
+                        start_minute: hours.start_minute,
+                        end_minute: hours.end_minute,
+                    })
+                    .collect(),
+            };
+            if !sessions.is_empty() {
                 shown.push(BrokerFeedHours {
                     exchange: exchange.clone(),
-                    hours,
-                    own: is_own,
+                    hours: TradingHours {
+                        utc_offset_minutes: self.utc_offset_minutes,
+                        sessions,
+                    },
+                    own: own.is_some(),
                 });
             }
         }
@@ -327,7 +329,7 @@ impl BrokerFeedHandle {
     }
 
     /// Takes other hours of the user. They count from the next price on.
-    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingHours>) {
+    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingSession>) {
         let mut board = self.0.board();
         board.own_hours = own_hours;
         board.choose_hours();

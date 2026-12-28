@@ -179,6 +179,7 @@ pub use self::corporate_action_imports::{
 pub use self::daily_market_snapshot::{cancel_daily_market_snapshot, get_daily_market_snapshot};
 pub use self::data_source::{
     connect_data_source, get_data_source, save_all_prices_today, set_data_source,
+    set_database_time_zone, set_saving_hours,
 };
 pub use self::dnn_research_export::export_dnn_research_dataset;
 #[cfg(feature = "plugin-india-ca")]

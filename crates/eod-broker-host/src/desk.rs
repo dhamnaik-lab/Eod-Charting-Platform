@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    is_broker_id, shown_text, BrokerListedV1, BrokerLoginFieldV1, BrokerManifestV1,
+    is_broker_id, shown_text, BrokerHoursV1, BrokerListedV1, BrokerLoginFieldV1, BrokerManifestV1,
     BrokerMessageV1, BrokerOfferV1, BrokerSecretV1, BrokerSymbolKindV1, BrokerValuesV1,
     HostMessageV1,
 };
@@ -29,7 +29,7 @@ use crate::feed::{
     BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire, FeedTimes,
 };
 use crate::hidden::Hidden;
-use crate::hours::{now_us, TradingHours};
+use crate::hours::{now_us, TradingSession};
 use crate::live::{BrokerWatchlist, LiveChoices};
 use crate::logins::{BrokerLoginKept, LoginStore};
 use crate::package::BrokerPackage;
@@ -95,6 +95,10 @@ pub struct BrokerRow {
     pub watchlist: Option<BrokerWatchlist>,
     /// How many symbols the broker allows. Known once its program has run.
     pub max_symbols: Option<u32>,
+    /// The clock of the broker. Known once its program has run.
+    pub utc_offset_minutes: Option<i16>,
+    /// When its exchanges trade, on that clock.
+    pub trading_hours: Vec<BrokerHoursV1>,
 }
 
 /// A picked folder, for the user to approve.
@@ -244,6 +248,8 @@ impl BrokerDesk {
                 login: self.logins.kept(&broker.id),
                 watchlist: choice.watchlist,
                 max_symbols: choice.max_symbols,
+                utc_offset_minutes: choice.utc_offset_minutes,
+                trading_hours: choice.trading_hours,
                 broker,
             }
         };
@@ -410,6 +416,12 @@ impl BrokerDesk {
         })
     }
 
+    /// The clock of a broker, as minutes from UTC. Known once its program has
+    /// run.
+    pub fn utc_offset_of(&self, id: &str) -> Option<i16> {
+        self.live.read().brokers.remove(id)?.utc_offset_minutes
+    }
+
     /// The watchlist that was picked for this broker.
     pub fn watchlist_of(&self, id: &str) -> Option<BrokerWatchlist> {
         self.live.read().brokers.remove(id)?.watchlist
@@ -421,7 +433,7 @@ impl BrokerDesk {
     ///
     /// `codes` has the broker's own code of each symbol that the user has
     /// linked to the broker's list, and may be empty. `own_hours` has the
-    /// trading hours that the user has set, by exchange.
+    /// trading hours that the user has typed, by exchange.
     ///
     /// Nothing is tried twice here. An error names what the user can do.
     pub fn connect(
@@ -429,7 +441,7 @@ impl BrokerDesk {
         id: &str,
         symbols: Vec<LiveSymbolV1>,
         codes: Vec<Option<String>>,
-        own_hours: BTreeMap<String, TradingHours>,
+        own_hours: BTreeMap<String, TradingSession>,
     ) -> Result<BrokerFeed, String> {
         let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         let name = name_of(&installed);
@@ -473,7 +485,7 @@ impl BrokerDesk {
             start: Box::new(move |given_up| {
                 let approved = store.open(&broker)?;
                 let process = BrokerProcess::start_unless(&approved, times, given_up)?;
-                live.learn(&broker, process.ready().max_symbols);
+                live.learn(&broker, process.ready());
                 Ok(Box::new(process) as Box<dyn BrokerWire>)
             }),
             keep: Box::new(move |saved| logins.write(&kept_for, saved)),
@@ -485,7 +497,7 @@ impl BrokerDesk {
     }
 
     /// The user has changed the trading hours while a broker is connected.
-    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingHours>) {
+    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingSession>) {
         if let Some(feed) = hold(&self.feed).as_ref() {
             feed.set_own_hours(own_hours);
         }
@@ -526,7 +538,7 @@ impl BrokerDesk {
             ));
         }
         let process = BrokerProcess::start(&self.store.open(id)?, self.times.broker)?;
-        self.live.learn(id, process.ready().max_symbols);
+        self.live.learn(id, process.ready());
         let list = if process.ready().gives_symbol_list {
             self.read_list(&process, &name, kinds)
         } else {
@@ -772,7 +784,7 @@ impl BrokerDesk {
                 return Err(problem);
             }
         };
-        self.live.learn(&login.broker, process.ready().max_symbols);
+        self.live.learn(&login.broker, process.ready());
         let (saved, unread) = match self.logins.read(&login.broker) {
             Ok(saved) => (saved, None),
             Err(problem) => (BTreeMap::new(), Some(problem)),

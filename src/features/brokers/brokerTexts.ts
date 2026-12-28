@@ -1,8 +1,6 @@
 // The texts of the page Settings > Brokers.
 
-import { formatSessionMinute, formatUtcOffset } from '@/features/intraday/intradaySettings';
 import type {
-  BrokerFeedHours,
   BrokerFeedStatus,
   BrokerLogOut,
   BrokerLoginKept,
@@ -72,24 +70,6 @@ export function symbolsText(symbols: number, allowed: number | null): string {
   return allowed === null
     ? count(symbols, 'symbol', 'symbols')
     : `${symbols.toLocaleString('en-US')} of ${allowed.toLocaleString('en-US')} allowed`;
-}
-
-/**
- * The trading hours of a feed, one line for all exchanges that have the same.
- * Hours of the user name their clock, because the settings have one of their own.
- */
-export function tradingHoursLines(hours: BrokerFeedHours[]): string[] {
-  if (hours.length === 0) return ['None are set, so every price is saved.'];
-  const exchanges = new Map<string, string[]>();
-  for (const one of hours) {
-    const times = one.sessions
-      .map((session) => `${formatSessionMinute(session.startMinute)} to ${formatSessionMinute(session.endMinute)}`)
-      .join(' and ');
-    const from = one.own ? ` (UTC${formatUtcOffset(one.utcOffsetMinutes)}), from Intraday Settings` : '';
-    const text = `${times}${from}`;
-    exchanges.set(text, [...(exchanges.get(text) ?? []), one.exchange]);
-  }
-  return [...exchanges].map(([text, names]) => `${names.join(', ')}: ${text}`);
 }
 
 /** The time of the last price on this PC's clock, such as 11:42:07. */
