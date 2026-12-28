@@ -45,12 +45,11 @@ One correction on the way: after a lost connection, a gap is now also closed whe
 | Contract, broker host, kit, starter, checking tool | PASS |
 | Definedge, sample broker and DhamTaHub-X plugins | PASS |
 | `cargo check --tests` of the desktop shell | PASS |
-| Tests of the desktop shell, with one new one for the user's hours | **Not run here:** they are too large for this PC. GitHub runs them in the pull request |
+| Tests of the desktop shell, with one new one for the user's hours | PASS on GitHub, Windows and Linux, in pull request #431. They are too large for this PC |
 | Whole renderer suite, 5,135 tests, and the type check | PASS |
 | `rustfmt --edition 2021 --check` on every changed Rust file | PASS |
-| The application itself | **Not tested yet.** It needs the owner's rebuild |
+| The application, build `20261228.161420`, with the owner's own database and profile, at 16:36 | PASS as far as the hour allowed: the plugin was replaced and kept its login, Connect worked, Database Settings showed "BSE_INDEX, NSE_INDEX, NSE: 09:15 to 15:45" and "BSE: 09:15 to 16:00", Change… opened Intraday Settings, Disconnect worked, and no day file changed |
 
 ## Left
 
-- The owner's rebuild and the new plugin folder, after step 2, as planned.
-- Then a test in the application on copies, and one with the real Definedge after 15:45.
+- Definedge sent no price at that hour. **So the count of prices that were left out, and "Save today's prices anyway", have not been seen in the application.** The closing session of a trading day shows the first.

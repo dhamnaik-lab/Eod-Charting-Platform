@@ -23,8 +23,8 @@ Changed: `src-tauri-shell/src/database/live_feed_session.rs` (`join_all`), and o
 | --- | --- |
 | `cargo check --tests` of the desktop shell | PASS |
 | `rustfmt --edition 2021 --check` on both files | PASS |
-| The new test and the other tests of the live feed | **Not run here:** the shell's tests are too large for this PC. GitHub runs them in the pull request |
-| In the application | **Not tested yet.** It needs the owner's rebuild |
+| The new test and all others of the desktop shell | PASS on GitHub, Windows and Linux, in pull request #431 |
+| In the application | **Not seen yet.** Build `20261228.161420` has the correction, and no price came after it was made. The next trading day shows it |
 
 ## Left
 

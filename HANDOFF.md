@@ -1,11 +1,11 @@
 ## Live prices only within the trading hours — 28 December 2026 IST
 
-- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, committed on this PC only. [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
+- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431). [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host` (new `hours.rs`), the Definedge plugin 0.3.0, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/brokers/brokerTexts.ts`.
 - **Backup:** in the worktree `stoic-haibt-dc1bd4`, `backups/pre_opencode_changes_20261228_151509_live-trading-hours` and `..._152156_live-trading-hours-docs`.
-- **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests run on GitHub, in the pull request.
-- **Also on this branch:** the correction of [live saves that ran on and then paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), in `live_feed_session.rs`. Backup `..._154829_live-save-rounds`. Its test has not run yet, only compiled.
-- **Remaining:** the owner's yes for a pull request (it runs the shell's tests), the plugin folder 0.3.0 and the rebuild; the test in the application; the owner's yes for step 2.
+- **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests pass on GitHub.
+- **Also on this branch:** the correction of [live saves that ran on and then paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), in `live_feed_session.rs`. Backup `..._154829_live-save-rounds`. Its test passes on GitHub.
+- **Remaining:** a look at the owner's build `20261228.161420` on the next trading day (saves once a minute, prices left out after 15:45); the merge; the owner's yes for step 2. The owner also wants fewer clicks: the hours in Database Settings, and one time zone instead of two clocks.
 
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
