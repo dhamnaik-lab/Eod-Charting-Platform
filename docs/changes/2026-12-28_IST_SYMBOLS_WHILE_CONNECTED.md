@@ -10,7 +10,7 @@ The Symbol Manager refused to load the list of a broker that was connected: "can
 
 - **The list comes from the program that is connected.** The prices go on meanwhile.
 - **The live watchlist is followed.** A symbol that is added to it, or taken out, counts by itself after about 2 seconds, from wherever the watchlist is changed. A changed link in the Symbol Manager counts too.
-- For that the app ends the connection and makes it again. **The prices pause for some seconds.** This is recorded as a gap in the live log. What traded in the pause is missing, also its volume, until there is a backfill.
+- For that the app ends the connection and makes it again. **The prices pause for some seconds.** This is recorded as a gap in the live log. What traded in the pause is missing at first, also its volume. The [backfill](2026-12-29_IST_BROKER_BACKFILL.md) of 29 December fills it.
 - With more symbols than the broker allows, the prices go on as they were, and the app says why.
 - When the new connection fails, it is tried three times. Then the app says so, and the user chooses Connect.
 - A broker that is not connected stays so. A replay is not touched.

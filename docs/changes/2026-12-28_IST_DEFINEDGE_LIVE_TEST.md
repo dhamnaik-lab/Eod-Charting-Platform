@@ -19,4 +19,4 @@ Done by the owner in the application, build `20261228.121220`, with the Definedg
 - A login in DhamTaHub-X meanwhile, and the next morning after the login has ended.
 - Linked symbols with real prices. The owner's watchlist has the indices of `NSE_INDEX`, not the imported `NSE:NIFTY` and `NSE:BANKNIFTY`.
 - Prices after the market has closed. What came is in the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), section 2. The [trading hours](2026-12-28_IST_LIVE_TRADING_HOURS.md) keep them out since the same evening; the count of them is not seen yet.
-- Real history. The app does not load any from a broker yet. Whether Definedge writes the start or the end of a minute is still open.
+- Real history. The app loads it since the [backfill](2026-12-29_IST_BROKER_BACKFILL.md) of 29 December, not seen with the real account yet. Definedge writes the start of a minute.

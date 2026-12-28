@@ -70,6 +70,8 @@ Built, as approved: `release/broker-plugins/definedge` in the worktree `first-di
 8. Log in to Definedge in DhamTaHub-X. Expect that EOD Chart says that the login has ended. It may say so only at the next connection.
 9. The next morning: Connect says that the login has ended. **Log in…** with both fields empty asks only for the one-time password.
 
+**Answered on 28 December: the time of a bar is the start of its minute,** by 104 days of real bars. With plugin 0.5.0, daily bars are given, so the `FAIL` named above is gone ([record](2026-12-29_IST_BROKER_BACKFILL.md)). What stood here before:
+
 **Before step 6 of the design (missing bars) is built:** see whether the first 1-minute bar of a day has 09:15 and the last one 15:29. Definedge does not document whether it writes the start or the end of a minute. The checking tool cannot see it.
 
 ## Risks

@@ -272,7 +272,7 @@ Later, each with its own approval: more brokers, and the design of the Trading A
 | --- | --- |
 | A broker program is unsafe | Approval, fingerprint, only its own login, and the warning in section 7. It is no protection against a bad program. |
 | Wrong symbol, wrong prices | Exact match only. Names that are not known are listed. |
-| Wrong bar at a start or a gap | The new rule and its tests in step 6. Until then, the first and last minute of a session can be incomplete. |
+| Wrong bar at a start or a gap | The new rule and its tests in step 6. Built on 29 December 2026. Minutes that were saved before can be incomplete. |
 | Wrong volume after a restart | The first total of a session gives no volume, because what traded before is not known. |
 | Many symbols slow the app | The feed waits and loses nothing. Measured with the sample broker at 500 and 2,000 symbols before step 5. |
 | A virus scanner stops the program | The app names the file and the reason. The program is not signed. |
@@ -311,4 +311,4 @@ An approval of this design takes the recommendations, unless the owner says othe
 | 4 | Is the login saved? | Yes on Windows, encrypted. |
 | 5 | Does a broker connect when the app starts? | No. The user presses **Connect**. |
 
-**Next step:** the [plan for trading hours, what is kept, and charts that move](2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), which contains step 7, and then loading missing bars from the broker (step 6). Both wait for the owner's word. Step 5 is built and merged: Definedge.
+**Next step:** the [plan for trading hours, what is kept, and charts that move](2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), which contains step 7 and waits for the owner's word. Step 6, loading missing bars from the broker, is [built](../changes/2026-12-29_IST_BROKER_BACKFILL.md) on a local branch, and not tested with the real account. Step 5 is built and merged: Definedge.

@@ -1,6 +1,8 @@
 # Past prices from the broker (backfill) — 29 December 2026 IST
 
-The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **Not pushed, and not in the owner's application yet.** It needs a new portable build and the Definedge plugin 0.5.0.
+The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **Not pushed.** The portable build `20261229.003853` has it, made from `733e8589` and not started yet. It needs the Definedge plugin 0.5.0, which is built and not installed yet.
+
+**Add plugin 0.5.0 before the first Connect in the new build.** With 0.4.0 the new application would load past minutes too, but unrounded, such as 62242.8516 for 62242.85. They would be stored, and correct ones would not replace them later.
 
 ## What is different
 
@@ -40,6 +42,7 @@ The owner on 28 December: "Still I am not getting historical data, only current 
 | Whole renderer suite, 5,152 tests, and the type check | PASS |
 | `rustfmt --edition 2021 --check` on every changed Rust file | PASS |
 | Plugin folder 0.5.0, program SHA-256 `39910C2C…A5DCB4` | Built, not installed |
+| Portable build `20261229.003853`, `EOD Chart.exe` SHA-256 `1A6AA3D6…32655C5C` | Built and its file checked, not started. The build before it is kept as `EOD Chart Portable before backfill` |
 
 The tests of the store cannot be compiled with the whole shell on this PC. They were run from the same files in a small program of their own, outside the project. `symbols_and_months_are_found_from_the_folders` fails there: it makes a folder with the name `CON`, which this Windows refuses. Neither that test nor its file was changed.
 
