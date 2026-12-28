@@ -98,7 +98,11 @@ impl Broker for SmallBroker {
             description: None,
             kind,
             exchange: "TEST".to_string(),
-            symbol: "ONE".to_string(),
+            symbol: if number == 1 {
+                "ONE".to_string()
+            } else {
+                format!("ONE{number}")
+            },
             expiry: kind.is_contract().then(|| "2030-12-31".to_string()),
             strike: None,
             lot_size: None,

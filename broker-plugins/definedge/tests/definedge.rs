@@ -70,6 +70,10 @@ fn live_prices_count_until_the_last_closing_price_is_there() {
         ("BSE", 555, 960),
         ("NSE_INDEX", 555, 945),
         ("BSE_INDEX", 555, 945),
+        ("NFO", 555, 945),
+        ("BFO", 555, 945),
+        // The evening of MCX, in winter.
+        ("MCX", 540, 1_435),
     ];
     assert_eq!(hours, expected);
 }
@@ -185,6 +189,30 @@ fn the_list_is_given_without_a_login_and_a_code_counts() {
 }
 
 #[test]
+fn a_contract_is_found_by_its_name_and_has_prices_with_a_volume() {
+    let time = now() - 5;
+    let definedge = Definedge::start(Play {
+        live: says(&[format!(
+            r#"{{"t":"tf","e":"NFO","tk":"48757","lp":"1301.50","v":"4500","ft":"{time}"}}"#
+        )]),
+        ..Play::default()
+    });
+    let folder = folder();
+    let mut plugin = Plugin::logged_in(&definedge, &folder);
+    let asked = "NFO:RELIANCE-28JAN2027-FUT NFO:RELIANCE-25FEB2027-FUT NFO:RELIANCE";
+    let found = plugin.find(asked).unwrap();
+    let names: Vec<_> = found.iter().map(|one| one.name.as_deref()).collect();
+    assert_eq!(names, [Some("NFO|48757"), None, None]);
+    plugin.start_prices("NFO:RELIANCE-28JAN2027-FUT");
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    let price = plugin.next_price();
+    assert_eq!(
+        (price.price.as_str(), price.volume),
+        ("1301.50", Some(4_500))
+    );
+}
+
+#[test]
 fn an_older_list_helps_for_some_days() {
     let definedge = Definedge::start(Play {
         list: None,
@@ -195,7 +223,7 @@ fn an_older_list_helps_for_some_days() {
     let problem = plugin.find("NSE:RELIANCE").unwrap_err();
     assert!(problem.contains("not there (HTTP 503)"), "{problem}");
     let old = |days: i64| {
-        let text = format!("2 {}\n{LIST}", now() - days * DAY);
+        let text = format!("3 {}\n{LIST}", now() - days * DAY);
         fs::write(folder.path().join("symbols.csv"), text).unwrap();
     };
     old(5);

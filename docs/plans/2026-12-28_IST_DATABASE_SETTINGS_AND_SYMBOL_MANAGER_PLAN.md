@@ -159,7 +159,7 @@ Each is a pull request of its own and needs its own yes. The owner rebuilds the 
 | 2 | Database Settings, the status bar, the short Brokers page | One place for everything |
 | 3 | The messages, the kit, the checking tool, and the list of the Definedge plugin (shares and indices) | Nothing yet |
 | 4 | Symbol Manager for shares and indices, with links | Symbols can be added to an empty database. The rest of the live test is done now, in `Intraday Database Test` or a new database |
-| 5 | Futures, options and MCX, with expiry | `NIFTY-29DEC2026-FUT` live |
+| 5 | Futures, options and MCX, with expiry. [Written](../changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md) on 28 December, on a local branch | `NIFTY-29DEC2026-FUT` live |
 | 6 | The broker's own names, paste and import of a list | Everything of section 3 |
 
 **No copy of `EOD DATABASE` is needed,** on the owner's word of 28 December 2026: a live database is one of its own. `Intraday Database Test` has six symbols from imports: `BAJAJ-AUTO`, `BANKNIFTY` and `NIFTY` of `NSE`, and `BTCUSD` of `CRYPTO`, `REPLAY` and `REPLAY2`. With the plugin of today, `NSE:BAJAJ-AUTO` can get live prices there. `NSE:NIFTY` and `NSE:BANKNIFTY` need the question of section 5, so they come with step 4.
@@ -190,7 +190,7 @@ Step 2 does not need the live test, but a fault found there is cheaper to repair
 | Prices under a wrong name | Only exact matches, the ISIN as a second check, a question instead of a guess |
 | Futures: each month is a contract of its own, so a chart ends with it | Said in the window. One continuous chart is later work with a design of its own |
 | More than 500 symbols at Definedge | The number is shown beside the watchlist. Connect does not start with too many, as today |
-| MCX trades until late in the evening | The session times of `MCX` have to be set in Intraday Settings, which can do it for each exchange. The Symbol Manager says so when the first one is added |
+| MCX trades until late in the evening | The plugin names its hours, 09:00 to 23:55, and they can be changed in Database Settings |
 | An index had volume in the import from AmiBroker, and Definedge sends none for an index | Shown as it comes. Volume rules do not work on the new bars of such an index |
 | Open interest is not stored | Not part of this plan |
 | A 151,000-line list makes the search slow | Searched in SQLite with an index, and measured before step 4 is called done |

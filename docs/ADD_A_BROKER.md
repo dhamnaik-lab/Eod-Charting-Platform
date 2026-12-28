@@ -97,7 +97,7 @@ Name them in `trading_hours` of `ready`: the exchange, and the first and the end
 Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Manager of the app searches in it. The app asks for it once a day at most, without a login, and keeps it on the PC.
 
 - Each symbol has the broker's own **code**, which is there only once, and its **name** for the user. A share or an index has the very `exchange` and `symbol` that `find` knows.
-- A future or an option has the symbol of its underlying, its last day (`2026-12-29`), and an option its strike. The app makes the name of a contract from them.
+- A future or an option has the symbol of its underlying, its last day (`2026-12-29`), and an option its strike. The app makes the name of a contract from them, such as `NIFTY-29DEC2026-FUT` or `NIFTY-29DEC2026-25000-CE`. **It asks `find`, `start_prices` and `history` for a contract by this name and without a code,** because an exchange can give the code of an old contract to a new one. `BrokerListedV1::app_symbol` makes the name. `lot_size` is how many times the price one lot is worth.
 - Leave out what the app did not ask for, and symbols that cannot be told apart by their names.
 - **From then on, a symbol can come with a `code`.** Then only the code counts, in `find`, `start_prices` and `history`, because the user can have linked `NSE:BANKNIFTY` to your `Nifty Bank`. A code that is not in your list any more is not known.
 - No login should be needed for it, if the broker allows that.

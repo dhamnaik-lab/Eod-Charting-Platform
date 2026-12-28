@@ -625,20 +625,16 @@ impl Check<'_> {
             if !codes.insert(&one.code) {
                 return Err(at(format!("The code {} is there twice.", one.code)));
             }
-            let name = (&one.exchange, &one.symbol);
-            if !one.kind.is_contract() && !names.insert(name) {
-                return Err(at(format!(
-                    "{}:{} is there twice.",
-                    one.exchange, one.symbol
-                )));
+            let name = format!("{}:{}", one.exchange, one.app_symbol());
+            if names.contains(&name) {
+                return Err(at(format!("{name} is there twice.")));
             }
+            names.insert(name);
         }
         for symbol in wanted.iter_mut() {
-            let listed = all.iter().find(|one| {
-                !one.kind.is_contract()
-                    && one.exchange == symbol.exchange
-                    && one.symbol == symbol.symbol
-            });
+            let listed = all
+                .iter()
+                .find(|one| one.exchange == symbol.exchange && one.app_symbol() == symbol.symbol);
             let name = format!("{}:{}", symbol.exchange, symbol.symbol);
             let listed = listed.ok_or_else(|| at(format!("{name} is known, but not in it.")))?;
             symbol.code = Some(listed.code.clone());

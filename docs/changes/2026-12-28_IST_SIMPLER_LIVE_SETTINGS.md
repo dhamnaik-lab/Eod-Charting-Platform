@@ -1,6 +1,6 @@
 # Trading hours and one time zone in Database Settings — 28 December 2026 IST
 
-On the owner's word "Yes, build it", after a comparison with other platforms. On the local branch `claude/simpler-live-settings`, which stands on `claude/live-trading-hours` (draft #431). **Not in the owner's application yet, and not pushed.**
+On the owner's word "Yes, build it", after a comparison with other platforms. On the local branch `claude/simpler-live-settings`, which stands on `claude/live-trading-hours` (draft #431). In draft [#432](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/432). **Not in the owner's application yet.**
 
 ## What it does
 

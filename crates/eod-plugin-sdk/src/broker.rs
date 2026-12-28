@@ -432,7 +432,7 @@ pub struct BrokerListedV1 {
     /// there by this very exchange and symbol.
     pub exchange: String,
     /// The exchange's own symbol, without a series. For a contract, that of
-    /// its underlying.
+    /// its underlying: [`Self::app_symbol`] makes its name.
     pub symbol: String,
     /// The last day of a contract, such as `2026-12-29`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,6 +450,40 @@ pub struct BrokerListedV1 {
 }
 
 impl BrokerListedV1 {
+    /// The name in the app, and in [`HostMessageV1::FindSymbols`]: the symbol
+    /// of a share or an index. A contract also has its last day, such as
+    /// `NIFTY-29DEC2026-FUT`, and an option its strike and side, such as
+    /// `NIFTY-29DEC2026-25000-CE`. No two contracts have the same.
+    pub fn app_symbol(&self) -> String {
+        const MONTHS: [&str; 12] = [
+            "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+        ];
+        let Some(expiry) = self.expiry.as_deref().filter(|expiry| is_date(expiry)) else {
+            return self.symbol.clone();
+        };
+        let month = expiry[5..7].parse().map_or(0, |month: usize| month - 1);
+        let name = format!(
+            "{}-{}{}{}",
+            self.symbol,
+            &expiry[8..],
+            MONTHS[month],
+            &expiry[..4]
+        );
+        let side = match self.kind {
+            BrokerSymbolKindV1::Call => "CE",
+            BrokerSymbolKindV1::Put => "PE",
+            _ => return format!("{name}-FUT"),
+        };
+        // `25000.00` and `25000` are one strike.
+        let strike = self.strike.as_deref().and_then(price_from_text);
+        let strike = strike.unwrap_or_default();
+        let whole = strike / LIVE_PRICE_SCALE;
+        let part = format!("{:08}", strike % LIVE_PRICE_SCALE);
+        let part = part.trim_end_matches('0');
+        let point = if part.is_empty() { "" } else { "." };
+        format!("{name}-{whole}{point}{part}-{side}")
+    }
+
     pub fn check(&self) -> Result<(), String> {
         let refuse = |problem: &str| Err(format!("The broker's list has a symbol {problem}."));
         let fits = |text: &str, most: usize| {
@@ -622,6 +656,8 @@ pub enum HostMessageV1 {
         #[serde(default)]
         address: Option<BrokerSecretV1>,
     },
+    /// Whether the broker has these very symbols. A contract is asked for by
+    /// its [`BrokerListedV1::app_symbol`].
     FindSymbols {
         request_id: u64,
         symbols: Vec<BrokerSymbolV1>,
@@ -996,6 +1032,28 @@ mod tests {
         ] {
             assert!(listed(wrong.clone()).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_contract_has_a_name_of_its_own() {
+        let name = |change| match listed(change).unwrap() {
+            BrokerMessageV1::SymbolList { symbols, .. } => symbols[0].app_symbol(),
+            other => panic!("{other:?}"),
+        };
+        let nifty = |kind: &str, strike: Option<&str>| {
+            let mut one = json!({"symbol": "NIFTY", "kind": kind, "expiry": "2026-12-29"});
+            if let Some(strike) = strike {
+                one["strike"] = strike.into();
+            }
+            name(one)
+        };
+        assert_eq!(name(json!({"symbol": "BAJAJ-AUTO"})), "BAJAJ-AUTO");
+        assert_eq!(nifty("future", None), "NIFTY-29DEC2026-FUT");
+        for strike in ["25000", "25000.00", "025000"] {
+            assert_eq!(nifty("call", Some(strike)), "NIFTY-29DEC2026-25000-CE");
+        }
+        assert_eq!(nifty("put", Some("102.50")), "NIFTY-29DEC2026-102.5-PE");
+        assert_eq!(nifty("put", Some("0.05")), "NIFTY-29DEC2026-0.05-PE");
     }
 
     /// A program of today does not know the list, and an app of today does

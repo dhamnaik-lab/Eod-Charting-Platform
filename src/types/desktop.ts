@@ -566,6 +566,8 @@ export type ManagedSymbolState =
   | { kind: 'question'; reason: 'sameIsin' | 'isAnIndex' | 'otherSigns'; offered: BrokerListedSymbol }
   | { kind: 'notTheSame' }
   | { kind: 'gone'; name: string }
+  /** A contract whose last day is over, such as `2026-12-29`. */
+  | { kind: 'expired'; on: string }
   | { kind: 'unknown' };
 
 export interface ManagedSymbol {
@@ -600,7 +602,8 @@ export interface SearchBrokerSymbolsInput {
 }
 
 export interface FoundBrokerSymbols {
-  symbols: (BrokerListedSymbol & { inDatabase: boolean })[];
+  /** `appSymbol` is its name in the app. That of a contract has its last day, such as `NIFTY-29DEC2026-FUT`. */
+  symbols: (BrokerListedSymbol & { inDatabase: boolean; appSymbol: string })[];
   total: number;
 }
 

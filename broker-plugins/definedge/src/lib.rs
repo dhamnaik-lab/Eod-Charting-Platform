@@ -291,7 +291,7 @@ impl Broker for Definedge {
 
     fn find(&mut self, symbol: &BrokerSymbolV1) -> Result<Option<String>, String> {
         let list = self.list(ANSWER).map_err(|problem| problem.text)?;
-        Ok(list.find(symbol).map(|one| one.code.clone()))
+        Ok(list.find(symbol).map(|one| one.code))
     }
 
     fn symbol_list(&mut self, kinds: &[BrokerSymbolKindV1]) -> Result<Vec<BrokerListedV1>, String> {
@@ -318,7 +318,8 @@ impl Broker for Definedge {
         let mut wanted = Vec::with_capacity(symbols.len());
         for (place, symbol) in symbols.iter().enumerate() {
             let one = list.find(symbol).ok_or_else(|| not_there(symbol))?;
-            wanted.push((one.code.clone(), place as u32, is_index(one)));
+            let is_index = is_index(&one);
+            wanted.push((one.code, place as u32, is_index));
         }
         if !list.is_new() {
             line.note("Definedge's new list of symbols could not be loaded. The one of an earlier day is used.");
@@ -356,7 +357,7 @@ impl Broker for Definedge {
         let until = Instant::now() + HISTORY;
         let one = self.list(ANSWER).map_err(text)?.find(symbol);
         let one = one.ok_or_else(|| not_there(symbol))?;
-        let (code, is_index) = (one.code.clone(), is_index(one));
+        let (code, is_index) = (one.code.clone(), is_index(&one));
         history::load(
             &mut self.web,
             &self.addresses.history,
@@ -376,19 +377,29 @@ impl Broker for Definedge {
 /// Shares of BSE count until the end of the closing session, from 15:50 to
 /// 16:00. One without a price from the auction gets its closing price only
 /// then, as `BSE:NSE` did on 28 December 2026.
+///
+/// Futures and options of shares and indices trade until 15:45.
+///
+/// MCX trades from 09:00 until 23:30, and until 23:55 while the USA have
+/// winter time. The later one counts all year: nothing trades between the two.
+/// Farm goods end earlier.
 fn trading_hours() -> Vec<BrokerHoursV1> {
+    const OPEN: u16 = 9 * 60 + 15;
     const AFTER_THE_AUCTION: u16 = 15 * 60 + 45;
     const AFTER_THE_CLOSING_SESSION: u16 = 16 * 60;
-    let hours = |(exchange, end_minute): (&str, u16)| BrokerHoursV1 {
+    let hours = |(exchange, start_minute, end_minute): (&str, u16, u16)| BrokerHoursV1 {
         exchange: exchange.to_string(),
-        start_minute: 9 * 60 + 15,
+        start_minute,
         end_minute,
     };
     [
-        ("NSE", AFTER_THE_AUCTION),
-        ("BSE", AFTER_THE_CLOSING_SESSION),
-        ("NSE_INDEX", AFTER_THE_AUCTION),
-        ("BSE_INDEX", AFTER_THE_AUCTION),
+        ("NSE", OPEN, AFTER_THE_AUCTION),
+        ("BSE", OPEN, AFTER_THE_CLOSING_SESSION),
+        ("NSE_INDEX", OPEN, AFTER_THE_AUCTION),
+        ("BSE_INDEX", OPEN, AFTER_THE_AUCTION),
+        ("NFO", OPEN, AFTER_THE_AUCTION),
+        ("BFO", OPEN, AFTER_THE_AUCTION),
+        ("MCX", 9 * 60, 23 * 60 + 55),
     ]
     .map(hours)
     .to_vec()

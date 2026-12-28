@@ -3,8 +3,12 @@
 //!
 //! The list has no heading. Its columns are segment, token, symbol, trading
 //! symbol, instrument, expiry, tick size in paise, lot size, option type,
-//! strike, decimals, multiplier, ISIN, price multiplier and company. Only
-//! shares and indices are read.
+//! strike, decimals, multiplier, ISIN, price multiplier and company. Shares,
+//! indices, and the futures and options of `NFO`, `BFO` and `MCX` are read.
+//! Bonds and currencies are not.
+//!
+//! These are over 120,000 lines, so they are kept as they are, and one is only
+//! read when it is asked for.
 
 use std::collections::HashMap;
 use std::fs;
@@ -20,7 +24,7 @@ use crate::time::{last_time_of_day, now, DAY_S};
 /// Kept in the folder that the app gives this plugin.
 const KEPT: &str = "symbols.csv";
 /// Written before the time. Another form is loaded again.
-const FORM: &str = "2 ";
+const FORM: &str = "3 ";
 const COLUMNS: usize = 15;
 /// A long weekend. The numbers of shares hardly change, but a list that is
 /// older than this is not trusted.
@@ -46,34 +50,40 @@ const INDEX_NAMES: [(&str, &str, &str); 5] = [
 pub struct List {
     /// When it was loaded, in seconds since 1970.
     loaded: i64,
-    /// The code of each is Definedge's `NSE|2885`.
-    symbols: Vec<BrokerListedV1>,
-    /// The app's exchange and symbol, and the place in `symbols`. `None` for
-    /// two that cannot be told apart.
-    names: HashMap<(String, String), Option<usize>>,
-    codes: HashMap<String, usize>,
+    lines: Vec<String>,
+    /// The app's `EXCHANGE:SYMBOL`, and the place in `lines`. `None` for two
+    /// that cannot be told apart.
+    names: HashMap<String, Option<u32>>,
+    /// Definedge's `NSE|2885`.
+    codes: HashMap<String, u32>,
+}
+
+fn full_name(exchange: &str, symbol: &str) -> String {
+    format!("{exchange}:{symbol}")
 }
 
 impl List {
     /// With a code, the code alone counts.
-    pub fn find(&self, symbol: &BrokerSymbolV1) -> Option<&BrokerListedV1> {
+    pub fn find(&self, symbol: &BrokerSymbolV1) -> Option<BrokerListedV1> {
         let place = match &symbol.code {
             Some(code) => *self.codes.get(code)?,
             None => {
-                let name = (symbol.exchange.clone(), symbol.symbol.clone());
+                let name = full_name(&symbol.exchange, &symbol.symbol);
                 (*self.names.get(&name)?)?
             }
         };
-        self.symbols.get(place)
+        read(&self.lines[place as usize])
     }
 
     /// Without those that cannot be told apart by their names.
     pub fn of_kinds(&self, kinds: &[BrokerSymbolKindV1]) -> Vec<BrokerListedV1> {
         let mut places: Vec<_> = self.names.values().copied().flatten().collect();
         places.sort_unstable();
-        let symbols = places.into_iter().map(|place| &self.symbols[place]);
-        let wanted = symbols.filter(|one| kinds.contains(&one.kind));
-        wanted.cloned().collect()
+        let lines = places.into_iter().map(|place| &self.lines[place as usize]);
+        lines
+            .filter_map(|line| read(line))
+            .filter(|one| kinds.contains(&one.kind))
+            .collect()
     }
 
     /// Definedge makes a new list until 07:50 in the morning.
@@ -95,50 +105,55 @@ impl List {
 
     /// Reads a list that was just loaded, and keeps what is needed of it.
     pub fn unpack(packed: &[u8], folder: &Path) -> Result<Self, String> {
-        let lines = shares_and_indices(packed)
+        let lines = wanted_lines(packed)
             .map_err(|_| "Definedge's list of symbols is damaged.".to_string())?;
         let loaded = now();
-        let list = Self::new(loaded, lines.iter().cloned())?;
+        let text = format!("{FORM}{loaded}\n{}\n", lines.join("\n"));
+        let list = Self::new(loaded, lines.into_iter())?;
         // When it cannot be kept, it is loaded again the next time.
         let new = folder.join("symbols.new");
-        if fs::write(&new, format!("{FORM}{loaded}\n{}\n", lines.join("\n"))).is_ok() {
+        if fs::write(&new, text).is_ok() {
             let _ = fs::rename(&new, folder.join(KEPT));
         }
         Ok(list)
     }
 
     fn new(loaded: i64, lines: impl Iterator<Item = String>) -> Result<Self, String> {
-        let (mut symbols, mut names) = (Vec::new(), HashMap::new());
+        let (mut kept, mut names) = (Vec::new(), HashMap::new());
         let mut codes = HashMap::new();
         let mut has = [false; 4];
-        for one in lines.filter_map(|line| read(&line)) {
-            has[match (one.exchange.as_str(), one.kind) {
-                ("NSE", _) => 0,
-                ("BSE", _) => 1,
-                ("NSE_INDEX", _) => 2,
-                _ => 3,
-            }] = true;
-            let place = symbols.len();
+        for line in lines {
+            let Some(one) = read(&line) else {
+                continue;
+            };
+            match one.exchange.as_str() {
+                "NSE" => has[0] = true,
+                "BSE" => has[1] = true,
+                "NSE_INDEX" => has[2] = true,
+                "BSE_INDEX" => has[3] = true,
+                _ => {}
+            }
+            let place = u32::try_from(kept.len()).map_err(|_| "Definedge's list is too long.")?;
             names
-                .entry((one.exchange.clone(), one.symbol.clone()))
+                .entry(full_name(&one.exchange, &one.app_symbol()))
                 .and_modify(|other| *other = None)
                 .or_insert(Some(place));
-            codes.insert(one.code.clone(), place);
-            symbols.push(one);
+            codes.insert(one.code, place);
+            kept.push(line);
         }
         if has.contains(&false) {
             return Err("Definedge's list of symbols has another form than expected.".to_string());
         }
         Ok(Self {
             loaded,
-            symbols,
+            lines: kept,
             names,
             codes,
         })
     }
 }
 
-fn shares_and_indices(packed: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+fn wanted_lines(packed: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut archive = ZipArchive::new(Cursor::new(packed))?;
     let mut lines = Vec::new();
     for place in 0..archive.len() {
@@ -158,7 +173,7 @@ fn shares_and_indices(packed: &[u8]) -> Result<Vec<String>, Box<dyn std::error::
     Ok(lines)
 }
 
-/// `None` for a line that is no share and no index.
+/// `None` for a line of another kind, and for one that is not whole.
 fn read(line: &str) -> Option<BrokerListedV1> {
     // The company at the end may have a comma in its name.
     let columns: Vec<_> = line
@@ -166,7 +181,7 @@ fn read(line: &str) -> Option<BrokerListedV1> {
         .splitn(COLUMNS, ',')
         .map(str::trim)
         .collect();
-    let [segment, token, symbol, trading, series, _, paise, lot, _, _, _, _, isin, _, company] =
+    let [segment, token, symbol, trading, series, expiry, paise, lot, side, strike, decimals, multiplier, isin, per_price, company] =
         columns[..]
     else {
         return None;
@@ -186,11 +201,26 @@ fn read(line: &str) -> Option<BrokerListedV1> {
         ("BSE", _) if !BSE_BONDS.contains(&series) => {
             (BrokerSymbolKindV1::Share, segment.into(), symbol.into())
         }
+        ("NFO" | "BFO", "FUTIDX" | "FUTSTK") | ("MCX", "FUTCOM" | "FUTIDX") => {
+            (BrokerSymbolKindV1::Future, segment.into(), symbol.into())
+        }
+        ("NFO" | "BFO", "OPTIDX" | "OPTSTK") | ("MCX", "OPTFUT") => {
+            let kind = match side {
+                "CE" => BrokerSymbolKindV1::Call,
+                "PE" => BrokerSymbolKindV1::Put,
+                _ => return None,
+            };
+            (kind, segment.into(), symbol.into())
+        }
         _ => return None,
     };
     let text = |text: &str| (!text.is_empty()).then(|| text.to_string());
     let number = |text: &str| text.parse::<u64>().ok().filter(|number| *number > 0);
-    let is_share = kind == BrokerSymbolKindV1::Share;
+    let lot_size = match kind {
+        BrokerSymbolKindV1::Index => None,
+        BrokerSymbolKindV1::Share => number(lot),
+        _ => Some(units(lot, per_price)?),
+    };
     let one = BrokerListedV1 {
         code: format!("{segment}|{token}"),
         name: text(trading).unwrap_or_else(|| symbol.clone()),
@@ -198,14 +228,50 @@ fn read(line: &str) -> Option<BrokerListedV1> {
         kind,
         exchange,
         symbol,
-        expiry: None,
-        strike: None,
-        lot_size: number(lot).filter(|_| is_share),
+        expiry: if kind.is_contract() {
+            Some(day(expiry)?)
+        } else {
+            None
+        },
+        strike: if kind.is_option() {
+            Some(strike_price(strike, decimals, multiplier)?)
+        } else {
+            None
+        },
+        lot_size,
         price_step: number(paise).map(|paise| price_text(paise, 2)),
         // Definedge writes other things there for a few.
         isin: text(isin).filter(|isin| isin.len() == 12 && isin.starts_with("IN")),
     };
     one.check().is_ok().then_some(one)
+}
+
+/// `29122026` as `2026-12-29`.
+fn day(text: &str) -> Option<String> {
+    let digits = text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits.then(|| format!("{}-{}-{}", &text[4..], &text[2..4], &text[..2]))
+}
+
+/// The strike is written without its decimals. It has to be exact.
+fn strike_price(strike: &str, decimals: &str, multiplier: &str) -> Option<String> {
+    let (strike, decimals): (u64, usize) = (strike.parse().ok()?, decimals.parse().ok()?);
+    let multiplier: u64 = multiplier.parse().ok().filter(|by| *by > 0)?;
+    (strike > 0 && strike % multiplier == 0 && decimals <= 8)
+        .then(|| price_text(strike / multiplier, decimals))
+}
+
+/// How many times the price one lot is worth. One lot of `GOLD` is 1 kg, and
+/// its price is for 10 g: 100.
+fn units(lot: &str, per_price: &str) -> Option<u64> {
+    const PARTS: u64 = 1_000_000;
+    let (whole, part) = per_price.split_once('.').unwrap_or((per_price, ""));
+    let digits = part.len() <= 6 && part.bytes().all(|byte| byte.is_ascii_digit());
+    let part: u64 = digits
+        .then(|| format!("{part:0<6}").parse().ok())
+        .flatten()?;
+    let per_price = whole.parse::<u64>().ok()?.checked_mul(PARTS)? + part;
+    let units = lot.parse::<u64>().ok()?.checked_mul(per_price)?;
+    (units > 0 && units % PARTS == 0).then_some(units / PARTS)
 }
 
 /// The app writes the names of indices in capitals, without spaces.
@@ -242,6 +308,16 @@ BSE,47,SNSX50,SNSX50,IDX,01011980,1,1,,0,2,1,,1.000000,
 NSE,20,TWICE,TWICE-EQ,EQ,01011980,5,1,EQ,0,2,1,,1.000000,
 NSE,21,TWICE,TWICE-BE,BE,01011980,5,1,BE,0,2,1,,1.000000,
 NFO,30,RELIANCE,RELIANCE28JAN27F,FUTSTK,28012027,10,500,XX,-1,2,1,,1.000000,
+NFO,101541,DRREDDY,DRREDDY25JAN27C1250,OPTSTK,25012027,5,625,CE,125000,2,1,,1.000000,
+NFO,101542,DRREDDY,DRREDDY25JAN27C1252.5,OPTSTK,25012027,5,625,CE,125250,2,1,,1.000000,
+BFO,845798,SENSEX,SENSEX2712190100PE,OPTIDX,21012027,5,25,PE,9010000,2,1,,1.000000,
+MCX,571674,GOLD,GOLD26FEB27P193000,OPTFUT,26022027,50,1,PE,19300000,2,1,,100.000000,
+MCX,578630,GOLDGUINEA,GOLDGUINEA31DEC26,FUTCOM,31122026,100,8,XX,0,2,1,,0.125000,
+CDS,1,USDINR,USDINR29DEC26F,FUTCUR,29122026,25,1,XX,-1,4,1,,1000.000000,
+NFO,41,WRONG,WRONG28JAN27F,FUTSTK,,10,500,XX,-1,2,1,,1.000000,
+NFO,42,WRONG,WRONG28JAN27X5,OPTSTK,28012027,10,500,XX,500,2,1,,1.000000,
+NFO,43,WRONG,WRONG28JAN27C0,OPTSTK,28012027,10,500,CE,0,2,1,,1.000000,
+MCX,44,WRONG,WRONG28JAN27,FUTCOM,28012027,10,1,XX,0,2,1,,0.125000,
 NSE,x,WRONG,WRONG-EQ,EQ,01011980,5,1,EQ,0,2,1,,1.000000,
 NSE,31,SHORT,SHORT-EQ,EQ";
 
@@ -272,11 +348,22 @@ NSE,31,SHORT,SHORT-EQ,EQ";
             ("BSE", "BOND", None),
             ("NSE", "TWICE", None),
             ("NSE", "WRONG", None),
+            // The underlying is no contract.
             ("NFO", "RELIANCE", None),
+            ("NFO", "RELIANCE-28JAN2027-FUT", Some("NFO|30")),
+            ("NFO", "RELIANCE-29JAN2027-FUT", None),
+            ("NSE", "RELIANCE-28JAN2027-FUT", None),
+            ("NFO", "DRREDDY-25JAN2027-1250-CE", Some("NFO|101541")),
+            ("NFO", "DRREDDY-25JAN2027-1252.5-CE", Some("NFO|101542")),
+            ("NFO", "DRREDDY-25JAN2027-1250-PE", None),
+            ("BFO", "SENSEX-21JAN2027-90100-PE", Some("BFO|845798")),
+            ("MCX", "GOLD-26FEB2027-193000-PE", Some("MCX|571674")),
+            ("MCX", "GOLDGUINEA-31DEC2026-FUT", Some("MCX|578630")),
+            ("CDS", "USDINR-29DEC2026-FUT", None),
         ] {
             let asked = BrokerSymbolV1::new(exchange, symbol);
-            let found = list.find(&asked).map(|one| one.code.as_str());
-            assert_eq!(found, name, "{exchange}:{symbol}");
+            let found = list.find(&asked).map(|one| one.code);
+            assert_eq!(found.as_deref(), name, "{exchange}:{symbol}");
         }
     }
 
@@ -288,12 +375,14 @@ NSE,31,SHORT,SHORT-EQ,EQ";
             ("NSE|26000", Some("NIFTY")),
             // Two that have one name are told apart by their codes.
             ("NSE|21", Some("TWICE")),
-            ("NFO|30", None),
+            ("NFO|30", Some("RELIANCE")),
             ("NSE|1", None),
+            ("CDS|1", None),
+            ("NFO|41", None),
         ] {
             asked.code = Some(code.to_string());
-            let found = list.find(&asked).map(|one| one.symbol.as_str());
-            assert_eq!(found, symbol, "{code}");
+            let found = list.find(&asked).map(|one| one.symbol);
+            assert_eq!(found.as_deref(), symbol, "{code}");
         }
     }
 
@@ -305,16 +394,22 @@ NSE,31,SHORT,SHORT-EQ,EQ";
         let codes: Vec<_> = shares.iter().map(|one| one.code.as_str()).collect();
         assert_eq!(codes, ["NSE|2885", "BSE|500325", "NSE|2031", "NSE|9"]);
         assert_eq!(list.of_kinds(&[index]).len(), 5);
-        assert_eq!(
-            list.of_kinds(&[share, index, BrokerSymbolKindV1::Future])
-                .len(),
-            9
-        );
-        assert!(list.of_kinds(&[BrokerSymbolKindV1::Call]).is_empty());
-        for one in list.of_kinds(&[share, index]) {
-            let asked = BrokerSymbolV1::new(&one.exchange, &one.symbol);
-            assert_eq!(list.find(&asked), Some(&one));
+        let (future, call) = (BrokerSymbolKindV1::Future, BrokerSymbolKindV1::Call);
+        assert_eq!(list.of_kinds(&[share, index, future]).len(), 11);
+        for one in list.of_kinds(&[share, index, future, call, BrokerSymbolKindV1::Put]) {
+            let asked = BrokerSymbolV1::new(&one.exchange, one.app_symbol());
+            assert_eq!(list.find(&asked), Some(one));
         }
+        // One lot of gold is 1 kg at a price for 10 g, and of guineas 8 g at one for 8 g.
+        let find = |exchange, symbol| list.find(&BrokerSymbolV1::new(exchange, symbol)).unwrap();
+        let gold = find("MCX", "GOLD-26FEB2027-193000-PE");
+        assert_eq!(
+            (gold.lot_size, gold.strike.as_deref()),
+            (Some(100), Some("193000.00"))
+        );
+        assert_eq!(gold.expiry.as_deref(), Some("2027-02-26"));
+        assert_eq!(find("MCX", "GOLDGUINEA-31DEC2026-FUT").lot_size, Some(1));
+        assert_eq!(find("NFO", "RELIANCE-28JAN2027-FUT").lot_size, Some(500));
         let bse = &shares[1];
         assert_eq!(
             bse.description.as_deref(),
@@ -365,9 +460,12 @@ NSE,31,SHORT,SHORT-EQ,EQ";
         assert!(!list.is_new() && list.is_usable());
         let list = kept(now() - OLDEST - 60);
         assert!(!list.is_new() && !list.is_usable());
-        // As version 0.1.0 of this plugin kept it.
-        std::fs::write(folder.path().join(KEPT), format!("{}\n{LINES}\n", now())).unwrap();
-        assert!(List::kept(folder.path()).is_none());
+        // As versions 0.1.0 and 0.3.0 of this plugin kept it: without contracts.
+        for old in ["", "2 "] {
+            let text = format!("{old}{}\n{LINES}\n", now());
+            std::fs::write(folder.path().join(KEPT), text).unwrap();
+            assert!(List::kept(folder.path()).is_none());
+        }
         // The clock of the PC was wrong.
         let list = kept(now() + 86_400);
         assert!(!list.is_new() && !list.is_usable());
