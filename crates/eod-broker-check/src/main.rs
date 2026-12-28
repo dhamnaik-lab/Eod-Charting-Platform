@@ -75,10 +75,7 @@ fn read_arguments() -> Result<(PathBuf, Wanted), String> {
                     .split_once(':')
                     .filter(|(exchange, symbol)| !exchange.is_empty() && !symbol.is_empty())
                     .ok_or_else(|| format!("Write a symbol as NSE:RELIANCE, not {symbol}"))?;
-                wanted.symbols.push(BrokerSymbolV1 {
-                    exchange: exchange.to_string(),
-                    symbol: symbol.to_string(),
-                });
+                wanted.symbols.push(BrokerSymbolV1::new(exchange, symbol));
             }
         }
     }

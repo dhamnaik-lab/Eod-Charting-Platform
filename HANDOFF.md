@@ -1,3 +1,11 @@
+## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
+
+- **Resume point:** nothing is running. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`. The corrections were tested in build `20261228.121220`; one message (an empty intraday chart of the running feed) was finished after it. The branch is on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).
+- **Affected:** `src/features/symbolManager`, `src/features/dataSource` (new `firstPrices.ts`), `src/store/uiStore.ts`, and in `src/components` the side panel, the status bar, the empty chart, the time frame menu, Recent Databases and Delete Databases.
+- **Backup:** in the worktree `symbol-manager-contracts-c770ad`, `backups/pre_opencode_changes_20261228_120657_symbol_manager_fixes`.
+- **Checks:** the whole renderer suite, 5,133 passed and 1 skipped; typecheck PASS.
+- **Remaining:** the checks of the draft [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), a look at the message of an empty intraday chart after the next rebuild, and the live test with Definedge.
+
 ## Backtester V2 Tier V2-B (Phases V3–V6) — 27 December 2026 IST
 
 - **Resume point:** nothing is running. Tier V2-B (`V3` `feecbeda`, `V4` `426b95aa`, `V5` `3f49c2e2`, `V6` `4be1191d`, `strategyStore` fix `5c347616`, + `Short only` TS fix on branch `antigravity/backtester-v2-b`, off `antigravity/backtester-v2-a @ 32ae0efc` / **PR #424**) is implemented, verified **4/4 Section 15 checks (#6–#9) PASS** on rebuilt portable apps (`20261227.225805` SHA-256 `0DD0AEE6...` for #6–#8; `20261228.003351` SHA-256 `37C995E3...` for clean #9a/#9b; isolated copies, `0` diffs on real DBs/portable folder), and pushed. **Backtester is held before Tier V2-C (`V7–V9`) per owner instruction.** Full details: [change record](docs/changes/2026-12-27_IST_BACKTESTER_V2.md) and [V2 plan](docs/plans/2026-12-27_IST_BACKTESTER_V2_PLAN.md).
@@ -34,12 +42,12 @@
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
-- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
+- **Resume point:** on the branch `claude/live-feed-texts`, from `main @ 520e7525`, merged in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), `main @ 0b9ee7e3`. Full details: [change record](docs/changes/2026-12-27_IST_LIVE_FEED_TEXTS.md).
 - **Built:** texts only, in **Chart > Live Feed and Replay** and **Settings > Brokers**. They were found in the test of Broker step 4 in the application.
 - **Affected paths:** `src/components/LiveFeedSection.tsx`, `src/features/intraday/liveFeed.ts`, `src/features/brokers/brokerTexts.ts` and three tests.
 - **Checks:** renderer typecheck PASS; 169 tests of these parts PASS. No Rust changed.
 - **Backup:** see the change record.
-- **Remaining:** the merge on the owner's word, and a look at the texts after the next rebuild.
+- **Remaining:** a look at the texts after the owner's next rebuild.
 
 ## Deleting quotations by date refreshes only the symbols that lost one — 27 December 2026 IST
 
@@ -61,9 +69,58 @@
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** nothing.
 
+## Symbol Manager for shares and indices — 28 December 2026 IST
+
+- **Resume point:** step 4 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/symbol-manager` in the worktree `first-direct-broker-f7d539`, on top of [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428). In the draft [PR #429](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/429). Full details: [change record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md).
+- **Built:** **Database > Symbol Manager**: search in the broker's list, add to the database and a watchlist, and a question for each symbol with another name at the broker. Connect sends the codes of linked symbols.
+- **Affected paths:** new `crates/eod-symbols/`, `src-tauri-shell/src/database/symbol_manager.rs`, `src/features/symbolManager/`; `data_source.rs`, `symbol_search.rs`, `live_feed_session.rs`, `brokers.rs`, `crates/eod-broker-host`, the add box of the Watchlist panel, menus, CI.
+- **Checks:** renderer suite 5,126 PASS, typecheck PASS, tests of `eod-symbols`, the broker host and the sample broker PASS, `cargo check` of the application with its tests PASS, Clippy of the new crate and Rustfmt PASS. **Not run:** the tests of `src-tauri-shell`, and the application.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_103242_symbol_manager`.
+- **Built plugin (in this worktree):** `release/broker-plugins/definedge`, version 0.2.0.
+- **Remaining:** the owner's rebuild, and the nine checks of the change record.
+
+## The symbol list of a broker plugin — 28 December 2026 IST
+
+- **Resume point:** step 3 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/broker-symbol-list` in the worktree `first-direct-broker-f7d539`, on top of [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). In the draft [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428). Full details: [change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md).
+- **Built:** new messages `listSymbols` and `symbolList`, a `code` on a symbol, the kit, the checking tool, and the lists of the sample broker and of Definedge (0.2.0: shares and indices). The contract stays version 1.
+- **Not changed:** what the application does. It does not ask for a list yet.
+- **Checks:** all broker tests, Clippy and Rustfmt PASS; `cargo check` of the application with its tests PASS. The Definedge plugin 0.2.0 is **not built** as a folder; `release/broker-plugins/definedge` is still 0.1.0.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_100427_broker_symbol_list`.
+- **Remaining:** step 4, on the owner's word.
+
+## Database Settings: the data source of a database — 28 December 2026 IST
+
+- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). In the draft [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
+- **Built:** **Database > Database Settings**: Local or a broker, the watchlist, login, Connect. The status bar names the database of a feed. **Settings > Brokers** only adds, logs in and removes.
+- **Affected paths:** `src/features/dataSource/`, `src/features/brokers/`, `src-tauri-shell/src/database/data_source.rs`, `src-tauri-shell/src/brokers.rs`, `crates/eod-broker-host/src/desk.rs`, menus, status bar, Live window.
+- **Checks:** whole renderer suite 5,118 PASS, typecheck PASS, tests of the broker host and the sample broker PASS, `cargo check` with all tests PASS, Rustfmt PASS. **Not run:** the tests of `src-tauri-shell` (GitHub runs them), and the application.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_031236_database_settings`.
+- **Remaining:** the owner's rebuild and the ten checks of the change record.
+
+## Broker section: step 5, part 3, the plugin for Definedge — 28 December 2026 IST
+
+- **Resume point:** written in the worktree `first-direct-broker-f7d539`, branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and `main @ 869ec85d`. In the draft [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).
+- **Built:** `broker-plugins/definedge`, the first direct broker: symbols, live prices, 1-minute history. No orders. A login there ends the API login of other programs, such as DhamTaHub-X.
+- **Not changed:** the application, the contract, the kit and the checking tool. No rebuild is needed. The new libraries are only in this plugin.
+- **Affected paths:** `broker-plugins/definedge/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, the Broker design, and the project notes.
+- **Checks:** 30 tests PASS with a simulated Definedge, Clippy PASS, Rustfmt PASS, the checking tool on the built plugin without a login PASS. **Not tested with the real Definedge or in the application.** The GitHub checks are in the pull request.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_021641_definedge_plugin_docs`.
+- **Remaining:** the owner's live test, nine steps in the change record, on a trading day after 28 December 2026.
+
+## Broker section: step 5, part 2, the plugin for DhamTaHub-X — 27 December 2026 IST
+
+- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), which is merged, `main @ 75a9da52`. In the draft [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) into `main`. Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
+- **Built:** `broker-plugins/dhamtahub-x`, which takes symbols, live prices and history from DhamTaHub-X on the same PC. Data only. **An optional extra, by the owner's decision of 27 December 2026:** EOD Chart is standalone and its direct broker plugins are the main way. It lets one login in DhamTaHub-X serve AmiBroker and this app.
+- **Not changed:** the application, the contract, the kit and DhamTaHub-X. No library is new. No rebuild is needed.
+- **Affected paths:** `broker-plugins/dhamtahub-x/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, section 10 of the Broker design, and the project notes.
+- **Checks:** 32 tests PASS, among them all 14 points of the checking tool with a simulated DhamTaHub-X; the checking tool on the built plugin without a login PASS; Rustfmt PASS. All eight GitHub checks PASS on 27 December 2026, also on Linux and macOS. **Not tested with the real DhamTaHub-X, real prices or in the application.**
+- **Built plugin (in this worktree):** `release/broker-plugins/dhamtahub-x`, version 0.1.0.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261227_162209_dhamtahub-x-plugin`.
+- **Remaining:** the owner's live test, eight steps in the change record, on a trading day after 28 December 2026. Then Definedge directly, on the owner's word.
+
 ## Broker section: step 5, part 1, the guide and starter kit for new brokers — 27 December 2026 IST
 
-- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), not merged when this was written. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
+- **Resume point:** written in the worktree `broker-plugin-setup-c3da1d`, branch `claude/broker-plugin-setup-c3da1d`, from `main @ 1bfc453f`. In [PR #419](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/419), merged, `main @ 75a9da52`, 27 December 2026. Full details: [change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md).
 - **Owner's decision (27 December 2026):** each broker gets a plugin of its own that talks to it directly (section 10 of the [design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md)). EOD Chart is standalone, and DhamTaHub-X is a separate application. A plugin for its API is an optional extra, for one login that serves several applications on this PC. It is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet.
 - **Written after it:** the [design of the EOD Chart SDK](docs/plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md), for brokers, indicators, scanners, strategies, widgets, alerts and a bridge for other programs. Pine Script is to be run directly, in an engine beside the app, after a trial. **Accepted by the owner on 27 December 2026.** It is a plan: each of its eight phases needs its own yes, and none is begun.
 - **Built:** the guide [Add a broker](docs/ADD_A_BROKER.md); `broker-plugins/starter`, the plugin to start from; `crates/eod-broker-kit`, what is the same for every broker; `crates/eod-broker-check`, which runs a plugin as the app does and says what is wrong; the scripts `scripts/New-EOD-BrokerPlugin.ps1` and `scripts/Check-EOD-BrokerPlugin.ps1`.
@@ -266,7 +323,7 @@ Written before the merges; the first section of this file replaces it. The four 
 - **Checks:** 42 host tests and 14 tests with the sample broker PASS; typecheck PASS; 25 renderer tests of the page and the bridge PASS, and the whole renderer suite (4,389 passed, 1 skipped); `rustfmt --check` PASS; the app compiles with and without India plugins, and its tests compile. **Not run:** the tests of `src-tauri-shell` (four are new; the PC has too little memory for their test program, GitHub runs them with a pull request), and the application.
 - **Measured with the sample broker:** 500 symbols give 475 prices a second and 2,000 symbols give 1,900, none left out, each tick within a second of its own time; the program takes about 4 MB.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261226_010720_broker_step4_live_feed`.
-- **Remaining:** merged on `main @ 18a73ea9` with all GitHub checks passed. The eleven checks in the change record are open; the build `20261227.024253` and later ones hold this step. Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
+- **Remaining:** merged on `main @ 18a73ea9` with all GitHub checks passed. The eleven checks in the change record **pass in the application**, 27 December 2026, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Until step 6, the first and last minute of a session and the minutes around a gap can be incomplete.
 - **Next:** step 5, real brokers, each with a plugin of its own. See the entry of 27 December 2026.
 
 ## Scanner: three fixes after the application test of step 6a — 26 December 2026 IST

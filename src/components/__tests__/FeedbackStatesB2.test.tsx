@@ -73,6 +73,22 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     expect(chartEmptyStateMessage('  ')).toBe('No data for this symbol');
   });
 
+  it('waits for the first live prices instead of offering a download', () => {
+    const html = renderToStaticMarkup(
+      <ChartEmptyState symbol="INFY" bhavcopyActive awaitsPrices onCommand={() => undefined} />,
+    );
+    expect(html).toContain('Waiting for the first live prices of INFY');
+    expect(html).not.toContain('No data');
+    expect(html).not.toContain('<button');
+  });
+
+  it('names an open database by its folder, because a copy has the same name inside', () => {
+    expect(readSource('../StatusBar.tsx')).toContain('databaseNameOf(snapshot.activeDatabasePath)');
+    expect(readSource('../Sidebar.tsx')).toContain('databaseNameOf(activeDatabasePath)');
+    expect(readSource('../RecentDatabasesDialog.tsx')).toContain('databaseNameOf(database.path)');
+    expect(readSource('../DeleteDatabaseDialog.tsx')).toContain('databaseNameOf(db.path)');
+  });
+
   it('offers only Import data while the Bhavcopy plugin is not active', () => {
     const html = renderToStaticMarkup(
       <ChartEmptyState symbol="AAPL" bhavcopyActive={false} onCommand={() => undefined} />,
@@ -118,10 +134,12 @@ describe('Smooth UI Phase 2 B2 feedback states', () => {
     expect(source).toContain('<ChartLoadingSkeleton');
     expect(source).toContain('{loading && instrument && bars.length === 0 && !intradayNotice ? (');
     expect(source).toContain('{!loading && instrument && bars.length === 0 && !intradayNotice && historyLoaded ? (');
+    expect(source).toContain('const awaitsFirstBars = isSymbolOfFeed && intradayChartHasNothingStored(chartTab);');
+    expect(source).toContain('{intradayNotice && !awaitsFirstBars ? (');
     expect(source).toContain('const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;');
     expect(source).toContain("const bhavcopyActive = usePluginActive('india-bhavcopy');");
-    expect(source).toContain(
-      '<ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} onCommand={runAppCommand} />',
+    expect(source.replace(/\s+/g, ' ')).toContain(
+      '<ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} awaitsPrices={isSymbolOfFeed} onCommand={runAppCommand} />',
     );
   });
 

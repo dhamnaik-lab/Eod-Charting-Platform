@@ -160,6 +160,8 @@ struct Signs {
     running: bool,
     /// Every symbol of the feed, as `(exchange, symbol)`.
     symbols: Vec<(String, String)>,
+    /// The time and price of the last trade of each symbol. Zero for none.
+    last_prices: Vec<(i64, i64)>,
     database_folder: PathBuf,
 }
 
@@ -244,6 +246,25 @@ impl LiveFeedSession {
     /// Empty until the feed has started.
     pub fn symbols(&self) -> Vec<(String, String)> {
         locked(&self.board).signs.symbols.clone()
+    }
+
+    /// The last price of each symbol that had one: its names, the time and the
+    /// price in the store's scale.
+    pub fn last_prices(&self) -> Vec<((String, String), i64, i64)> {
+        let board = locked(&self.board);
+        let signs = &board.signs;
+        let prices = signs.symbols.iter().zip(&signs.last_prices);
+        prices
+            .filter(|(_, (time_us, _))| *time_us > 0)
+            .map(|(symbol, (time_us, price))| (symbol.clone(), *time_us, *price))
+            .collect()
+    }
+
+    /// The database the feed saves into, from its start on.
+    pub fn database_folder(&self) -> Option<PathBuf> {
+        let board = locked(&self.board);
+        let folder = &board.signs.database_folder;
+        (!folder.as_os_str().is_empty()).then(|| folder.clone())
     }
 
     /// Whether the feed has started and saves into this database.
@@ -371,6 +392,10 @@ impl LiveFeedSinkV1 for Sink<'_> {
         }
         let arrived_us = now_us();
         let newest_us = good.iter().map(|trade| trade.time_us).max();
+        let mut last: Vec<(usize, i64, i64)> = Vec::with_capacity(good.len());
+        for trade in &good {
+            last.push((trade.symbol_index as usize, trade.time_us, trade.price));
+        }
         if !good.is_empty() {
             self.send(Message::Trades(good))?;
         }
@@ -378,6 +403,11 @@ impl LiveFeedSinkV1 for Sink<'_> {
         board.signs.last_life = Some(Instant::now());
         if let Some(newest_us) = newest_us {
             board.signs.last_delay_us = arrived_us - newest_us;
+        }
+        for (place, time_us, price) in last {
+            if let Some(known) = board.signs.last_prices.get_mut(place) {
+                *known = (time_us, price);
+            }
         }
         board.status.trades_received += trades.len() as u64;
         board.status.trades_refused += refused;
@@ -873,6 +903,7 @@ fn run_checked(
                 .iter()
                 .map(|named| (named.exchange.clone(), named.symbol.clone()))
                 .collect(),
+            last_prices: vec![(0, 0); info.symbols.len()],
             database_folder: database_folder.to_path_buf(),
             ..Signs::default()
         };

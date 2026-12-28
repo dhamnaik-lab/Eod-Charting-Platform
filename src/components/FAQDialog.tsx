@@ -145,6 +145,10 @@ export function FAQDialog() {
             answer="They say where the prices of a chart come from: a running feed, stored trades played again, or the database. The label is in the status bar and beside the symbol of an intraday chart."
           />
           <Item
+            question="How do I get live prices from my broker?"
+            answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into."
+          />
+          <Item
             question="How do I replay a day?"
             answer="Open Chart > Live Feed and Replay, or click the label in the status bar of an intraday chart. Choose the exchange, symbols and day of stored ticks, and press Start replay. Save it under a name of its own to keep it apart from your data."
           />

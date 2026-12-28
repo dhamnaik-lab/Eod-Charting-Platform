@@ -671,13 +671,18 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   },
   init: runtime.init,
   refreshSnapshot: runtime.refreshSnapshot,
-  createDatabaseInteractive: () =>
-    runDatabaseAction(() => db.createDatabaseInteractive(), {
+  createDatabaseInteractive: async () => {
+    const before = get().snapshot?.activeDatabasePath ?? null;
+    await runDatabaseAction(() => db.createDatabaseInteractive(), {
       busyMessage: 'Creating database...',
       duplicateMessage: 'A database operation is already running.',
       failureMessage: 'Database creation failed.',
       successMessage: (databasePath) => `Database ready: ${getDatabaseDisplayName(databasePath)}`,
-    }),
+    });
+    // A new database is local. Here the user can choose a broker for it.
+    const after = get().snapshot?.activeDatabasePath ?? null;
+    if (after && after !== before) getUiStoreState().openDatabaseSettingsDialog();
+  },
   openDatabaseInteractive: () =>
     runDatabaseAction(() => db.openDatabaseInteractive(), {
       busyMessage: 'Opening database...',

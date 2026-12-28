@@ -1,6 +1,6 @@
 # Three clearer texts for live feeds — 27 December 2026 IST
 
-Found in the test of Broker step 4 in the application, and corrected on the owner's word. **Texts only.** A rebuild is needed to see them.
+Found in the test of Broker step 4 in the application, and corrected on the owner's word. **Texts only.** Merged in [PR #423](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/423), `main @ 0b9ee7e3`. A rebuild is needed to see them.
 
 | Where | Before | Now |
 | --- | --- | --- |
@@ -19,4 +19,4 @@ Backup, in the worktree `broker-dhamtahub-x-plugin-e81e3b`: `pre_opencode_change
 - Renderer typecheck: PASS.
 - Tests of the brokers page, the intraday feature and the Live window: 169 of 169 PASS. One test held the old wording and was changed with it.
 - No Rust changed.
-- **Not run:** the whole renderer suite, which GitHub runs with a pull request, and the application, because that needs a rebuild.
+- **Not run:** the whole renderer suite, which passed on GitHub with the pull request, and the application, because that needs a rebuild.

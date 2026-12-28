@@ -67,13 +67,17 @@ describe('UX-05 an intraday chart without bars', () => {
   });
 
   it('offers it in the time frame menu too', () => {
-    const menu = (finestTimeFrame: '1t' | '1m' | null | undefined) => renderToStaticMarkup(createElement(ChartTimeFrameMenuPanel, {
-      activeTimeframe: 'D', preferences: defaultChartTimeframePreferences(), finestTimeFrame, symbol: 'ABC',
+    const menu = (finestTimeFrame: '1t' | '1m' | null | undefined, awaitsPrices = false) => renderToStaticMarkup(createElement(ChartTimeFrameMenuPanel, {
+      activeTimeframe: 'D', preferences: defaultChartTimeframePreferences(), finestTimeFrame, symbol: 'ABC', awaitsPrices,
       onSelect: noop, onToggleFavorite: noop, onToggleGroup: noop, onAddCustom: noop, onRemoveCustom: noop, onOpenImportData: noop,
     }));
     expect(menu(null)).toContain('ABC has no intraday data.');
     button(menu(null), 'Import data');
     for (const finest of ['1t', '1m', undefined] as const) expect(menu(finest)).not.toContain('Import data');
+    // A symbol of the running feed needs no import.
+    expect(menu(null, true)).toContain('Waiting for the first live prices of ABC.');
+    expect(menu(null, true)).not.toContain('Import data');
+    expect(menu('1t', true)).not.toContain('Waiting');
   });
 });
 

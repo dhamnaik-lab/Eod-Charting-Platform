@@ -159,6 +159,21 @@ export interface LiveWindowState {
   openRequestCount: number;
 }
 
+/** Database > Database Settings. It reads the data source itself each time it opens. */
+export interface DatabaseSettingsDialogState {
+  open: boolean;
+  openRequestCount: number;
+}
+
+/** Database > Symbol Manager. `query` is what to search for at once. */
+export interface SymbolManagerDialogState {
+  open: boolean;
+  openRequestCount: number;
+  query: string;
+  /** The watchlist it was opened for, or null. */
+  watchlistId: number | null;
+}
+
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
 export interface IntradaySettingsDialogState {
   open: boolean;
@@ -221,6 +236,8 @@ interface UiStoreState {
   intradayImportDialog: IntradayImportDialogState;
   importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
+  databaseSettingsDialog: DatabaseSettingsDialogState;
+  symbolManagerDialog: SymbolManagerDialogState;
   liveWindow: LiveWindowState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
@@ -310,6 +327,10 @@ interface UiStoreState {
   openImportDataDialog: () => void;
   closeImportDataDialog: () => void;
   openIntradaySettingsDialog: () => void;
+  openDatabaseSettingsDialog: () => void;
+  closeDatabaseSettingsDialog: () => void;
+  openSymbolManagerDialog: (query?: string, watchlistId?: number | null) => void;
+  closeSymbolManagerDialog: () => void;
   closeIntradaySettingsDialog: () => void;
   openLiveWindow: () => void;
   closeLiveWindow: () => void;
@@ -422,6 +443,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   intradayImportDialog: { open: false, openRequestCount: 0 },
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
+  databaseSettingsDialog: { open: false, openRequestCount: 0 },
+  symbolManagerDialog: { open: false, openRequestCount: 0, query: '', watchlistId: null },
   liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
@@ -572,6 +595,23 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set((state) => ({
       intradaySettingsDialog: { ...state.intradaySettingsDialog, open: false },
     })),
+  openDatabaseSettingsDialog: () =>
+    set((state) => ({
+      databaseSettingsDialog: { open: true, openRequestCount: state.databaseSettingsDialog.openRequestCount + 1 },
+    })),
+  closeDatabaseSettingsDialog: () =>
+    set((state) => ({ databaseSettingsDialog: { ...state.databaseSettingsDialog, open: false } })),
+  openSymbolManagerDialog: (query, watchlistId) =>
+    set((state) => ({
+      symbolManagerDialog: {
+        open: true,
+        openRequestCount: state.symbolManagerDialog.openRequestCount + 1,
+        query: typeof query === 'string' ? query.trim() : '',
+        watchlistId: watchlistId ?? null,
+      },
+    })),
+  closeSymbolManagerDialog: () =>
+    set((state) => ({ symbolManagerDialog: { ...state.symbolManagerDialog, open: false } })),
   openLiveWindow: () =>
     set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
   closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),

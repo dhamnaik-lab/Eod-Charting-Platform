@@ -3,16 +3,15 @@
 //!
 //! What they do is in `crates/eod-broker-host`, which is tested by itself.
 //! Here is only the way to it: the folder, the folder picker, the browser and
-//! the threads. Connect is in `database/live_feed_broker.rs`, beside the live
-//! feed it starts. Nothing here is called when the app starts, and no text of
+//! the threads. Connect is in `database/data_source.rs`, because the database
+//! says which broker it uses. Nothing here is called when the app starts, and no text of
 //! a login is written to the runtime log.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use eod_broker_host::{
-    BrokerDesk, BrokerLogOut, BrokerLoginAnswer, BrokerOverview, BrokerReview, BrokerWatchlist,
-    DeskTimes,
+    BrokerDesk, BrokerLogOut, BrokerLoginAnswer, BrokerOverview, BrokerReview, DeskTimes,
 };
 use eod_plugin_sdk::broker::BrokerValuesV1;
 use serde::Deserialize;
@@ -36,34 +35,6 @@ pub struct BrokerIdInput {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ApproveBrokerInput {
     fingerprint: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SetBrokersOnInput {
-    on: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SetBrokerEnabledInput {
-    id: String,
-    enabled: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UseBrokerForLivePricesInput {
-    id: String,
-    used: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SetBrokerWatchlistInput {
-    id: String,
-    /// Missing for none.
-    watchlist: Option<BrokerWatchlist>,
 }
 
 /// It holds a login, so it cannot be printed.
@@ -98,6 +69,16 @@ fn broker_folder(app: &AppHandle) -> AppResult<PathBuf> {
         .app_local_data_dir()
         .map(|folder| folder.join("brokers"))
         .map_err(|error| format!("The folder for brokers was not found: {error}"))
+}
+
+/// Where the list of symbols of a broker is kept. It is no part of a database,
+/// and can be loaded again at any time.
+pub(crate) fn symbol_list_file(app: &AppHandle, broker: &str) -> AppResult<PathBuf> {
+    if !eod_plugin_sdk::broker::is_broker_id(broker) {
+        return Err("This broker is not installed.".to_string());
+    }
+    let folder = broker_folder(app)?.join("lists");
+    Ok(folder.join(format!("{broker}.sqlite3")))
 }
 
 pub(crate) fn desk(app: &AppHandle) -> AppResult<&'static BrokerDesk> {
@@ -164,35 +145,6 @@ pub async fn approve_broker(app: AppHandle, input: ApproveBrokerInput) -> AppRes
     at_the_desk(app, move |desk| desk.approve(&input.fingerprint)).await
 }
 
-#[tauri::command]
-pub async fn set_brokers_on(app: AppHandle, input: SetBrokersOnInput) -> AppResult<()> {
-    at_the_desk(app, move |desk| desk.set_on(input.on)).await
-}
-
-#[tauri::command]
-pub async fn set_broker_enabled(app: AppHandle, input: SetBrokerEnabledInput) -> AppResult<()> {
-    at_the_desk(app, move |desk| desk.set_enabled(&input.id, input.enabled)).await
-}
-
-#[tauri::command]
-pub async fn use_broker_for_live_prices(
-    app: AppHandle,
-    input: UseBrokerForLivePricesInput,
-) -> AppResult<()> {
-    at_the_desk(app, move |desk| {
-        desk.use_for_live_prices(&input.id, input.used)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn set_broker_watchlist(app: AppHandle, input: SetBrokerWatchlistInput) -> AppResult<()> {
-    at_the_desk(app, move |desk| {
-        desk.set_watchlist(&input.id, input.watchlist)
-    })
-    .await
-}
-
 /// Ends the connection for live prices. It answers when the broker's program
 /// has ended; the live feed's status says when its last ticks are saved.
 #[tauri::command]
@@ -206,7 +158,14 @@ pub async fn disconnect_broker(app: AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn remove_broker(app: AppHandle, input: BrokerIdInput) -> AppResult<()> {
-    at_the_desk(app, move |desk| desk.remove(&input.id)).await
+    let list = symbol_list_file(&app, &input.id)?;
+    at_the_desk(app, move |desk| {
+        desk.remove(&input.id)?;
+        // Only a copy of what the broker gives to everybody.
+        let _ = std::fs::remove_file(list);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -214,7 +173,12 @@ pub async fn start_broker_login(
     app: AppHandle,
     input: BrokerIdInput,
 ) -> AppResult<BrokerLoginAnswer> {
-    at_the_desk(app, move |desk| desk.start_login(&input.id)).await
+    at_the_desk(app, move |desk| {
+        // Its approval allowed it. There is no other switch.
+        desk.allow(&input.id)?;
+        desk.start_login(&input.id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -248,7 +212,11 @@ pub async fn end_broker_login(app: AppHandle, input: EndBrokerLoginInput) -> App
 
 #[tauri::command]
 pub async fn log_out_broker(app: AppHandle, input: BrokerIdInput) -> AppResult<BrokerLogOut> {
-    at_the_desk(app, move |desk| desk.log_out(&input.id)).await
+    at_the_desk(app, move |desk| {
+        desk.allow(&input.id)?;
+        desk.log_out(&input.id)
+    })
+    .await
 }
 
 #[tauri::command]

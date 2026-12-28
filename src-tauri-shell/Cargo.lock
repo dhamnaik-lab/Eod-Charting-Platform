@@ -1038,6 +1038,7 @@ dependencies = [
  "eod-plugin-india-bhavcopy",
  "eod-plugin-india-ca",
  "eod-plugin-sdk",
+ "eod-symbols",
  "open",
  "reqwest 0.12.28",
  "rfd",
@@ -1082,6 +1083,16 @@ dependencies = [
 name = "eod-plugin-sdk"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "eod-symbols"
+version = "0.1.0"
+dependencies = [
+ "eod-plugin-sdk",
+ "rusqlite",
  "serde",
  "serde_json",
 ]

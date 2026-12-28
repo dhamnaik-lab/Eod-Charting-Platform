@@ -1,0 +1,37 @@
+[package]
+name = "eod-broker-definedge"
+version = "0.2.0"
+description = "Symbols, live prices and history from Definedge Securities, for the EOD Charting Platform"
+edition = "2021"
+default-run = "eod-broker-definedge"
+
+[lib]
+name = "definedge"
+
+[[bin]]
+name = "eod-broker-definedge"
+path = "src/main.rs"
+
+# Only for the tests: the same plugin with a simulated Definedge on this PC.
+[[bin]]
+name = "definedge_simulated"
+path = "tests/programs/definedge_simulated.rs"
+test = false
+
+[dependencies]
+eod-broker-kit = { path = "../../crates/eod-broker-kit" }
+# The same two that the messages of the app use.
+# `raw_value` gives a number as it was written, without a detour through `f64`.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+# Encryption by the system itself: Schannel on Windows.
+native-tls = "0.2"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+tungstenite = "0.30"
+# As in the app.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+eod-broker-check = { path = "../../crates/eod-broker-check" }
+tempfile = "3.10"

@@ -63,11 +63,23 @@ export function chartEmptyStateMessage(symbol: string | null | undefined): strin
   return `No data for ${symbol && symbol.trim() ? symbol.trim() : 'this symbol'}`;
 }
 
-export function ChartEmptyState({ symbol, bhavcopyActive, onCommand }: {
+export function ChartEmptyState({ symbol, bhavcopyActive, awaitsPrices = false, onCommand }: {
   symbol: string | null | undefined;
   bhavcopyActive: boolean;
+  /** The running feed has this symbol, and nothing of it is stored yet. */
+  awaitsPrices?: boolean;
   onCommand: (commandId: string) => void;
 }) {
+  if (awaitsPrices) {
+    return (
+      <div role="status" style={chartEmptyStyle} data-testid="chart-empty-state">
+        <div style={chartEmptyTitleStyle}>Waiting for the first live prices of {symbol?.trim() || 'this symbol'}</div>
+        <div style={chartEmptyHintStyle}>
+          The chart appears by itself, about a minute after the first price. Intraday time frames work from then on.
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="status" style={chartEmptyStyle} data-testid="chart-empty-state">
       <div style={chartEmptyTitleStyle}>{chartEmptyStateMessage(symbol)}</div>

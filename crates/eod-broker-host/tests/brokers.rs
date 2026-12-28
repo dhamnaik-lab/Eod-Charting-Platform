@@ -309,10 +309,7 @@ fn a_program_that_does_not_stop_or_read_is_ended() {
     // app gets an error and does not hang.
     let refused = (0..200).any(|_| {
         let long = "x".repeat(4_000);
-        let symbols = vec![eod_plugin_sdk::broker::BrokerSymbolV1 {
-            exchange: "X".to_string(),
-            symbol: long,
-        }];
+        let symbols = vec![eod_plugin_sdk::broker::BrokerSymbolV1::new("X", long)];
         broker
             .send(&HostMessageV1::StartPrices { symbols })
             .is_err()

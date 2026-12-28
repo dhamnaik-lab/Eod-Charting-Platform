@@ -249,7 +249,7 @@ pub fn format_scaled(negative: bool, magnitude: u64, decimals: u32) -> String {
     text
 }
 
-fn price_text(price: i64) -> String {
+pub(super) fn price_text(price: i64) -> String {
     format_scaled(price < 0, price.unsigned_abs(), TICK_CSV_PRICE_DECIMALS)
 }
 

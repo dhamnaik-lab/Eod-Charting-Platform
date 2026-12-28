@@ -12,8 +12,6 @@ it('sends each broker command with its contract', async () => {
   await api.getBrokers();
   await api.pickBrokerFolder();
   await api.approveBroker('ab');
-  await api.setBrokersOn(true);
-  await api.setBrokerEnabled('sample', true);
   await api.removeBroker('sample');
   await api.startBrokerLogin('sample');
   await api.answerBrokerLogin(7, { pin: '1' });
@@ -21,17 +19,21 @@ it('sends each broker command with its contract', async () => {
   await api.endBrokerLogin(null);
   await api.logOutBroker('sample');
   await api.forgetBrokerLogin('sample');
-  await api.useBrokerForLivePrices('sample', true);
-  await api.setBrokerWatchlist('sample', { id: 3, name: 'My Scanner' });
-  await api.setBrokerWatchlist('sample', null);
-  await api.connectBroker('sample');
+  await api.getDataSource();
+  await api.setDataSource({ databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } });
+  await api.setDataSource({ databasePath: 'E:\\Live', broker: null, watchlist: null });
+  await api.connectDataSource('E:\\Live');
+  await api.getSymbolManager();
+  await api.loadBrokerSymbols('E:\\Live');
+  await api.searchBrokerSymbols({ databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null });
+  await api.addBrokerSymbols({ databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 });
+  await api.decideBrokerSymbol({ databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' });
+  await api.getLiveSymbolPrices();
   await api.disconnectBroker();
   expect(mock.invoke.mock.calls).toEqual([
     ['get_brokers', undefined],
     ['pick_broker_folder', undefined],
     ['approve_broker', { input: { fingerprint: 'ab' } }],
-    ['set_brokers_on', { input: { on: true } }],
-    ['set_broker_enabled', { input: { id: 'sample', enabled: true } }],
     ['remove_broker', { input: { id: 'sample' } }],
     ['start_broker_login', { input: { id: 'sample' } }],
     ['answer_broker_login', { input: { login: 7, values: { pin: '1' } } }],
@@ -39,10 +41,18 @@ it('sends each broker command with its contract', async () => {
     ['end_broker_login', { input: { login: null } }],
     ['log_out_broker', { input: { id: 'sample' } }],
     ['forget_broker_login', { input: { id: 'sample' } }],
-    ['use_broker_for_live_prices', { input: { id: 'sample', used: true } }],
-    ['set_broker_watchlist', { input: { id: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
-    ['set_broker_watchlist', { input: { id: 'sample', watchlist: null } }],
-    ['connect_broker', { input: { id: 'sample' } }],
+    ['get_data_source', undefined],
+    ['set_data_source', { input: { databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
+    ['set_data_source', { input: { databasePath: 'E:\\Live', broker: null, watchlist: null } }],
+    ['connect_data_source', { input: { databasePath: 'E:\\Live' } }],
+    ['get_symbol_manager', undefined],
+    ['load_broker_symbols', { input: { databasePath: 'E:\\Live' } }],
+    ['search_broker_symbols', { input: { databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null } }],
+    ['add_broker_symbols', { input: { databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 } }],
+    ['decide_broker_symbol', {
+      input: { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' },
+    }],
+    ['get_live_symbol_prices', undefined],
     ['disconnect_broker', undefined],
   ]);
 });

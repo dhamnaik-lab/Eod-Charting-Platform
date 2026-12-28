@@ -8,7 +8,7 @@
 //! **It cannot tell whether a plugin is safe, or whether its prices are the
 //! right ones.** The guide `docs/ADD_A_BROKER.md` says how to compare them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,9 +17,9 @@ use eod_broker_host::{
     BrokerTimes, BrowserReturn,
 };
 use eod_plugin_sdk::broker::{
-    shown_text, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerLoginFieldV1, BrokerMessageV1,
-    BrokerOfferV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolV1, BrokerValuesV1,
-    BrokerVolumeV1, HostMessageV1,
+    shown_text, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerListedV1, BrokerLoginFieldV1,
+    BrokerMessageV1, BrokerOfferV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
+    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use tempfile::TempDir;
 
@@ -28,6 +28,8 @@ const ANSWER: Duration = Duration::from_secs(10);
 /// As long as the app waits for the answer to a login.
 const LOGIN_ANSWER: Duration = Duration::from_secs(60);
 const BROWSER: Duration = Duration::from_secs(10 * 60);
+/// The program may have to load its list first.
+const LIST: Duration = Duration::from_secs(60);
 /// A download of history may take its time.
 const HISTORY: Duration = Duration::from_secs(60);
 /// Prices that were on their way when they were stopped.
@@ -110,6 +112,7 @@ const REFUSES: &str = "It gives no prices before the login";
 const LOGS_IN: &str = "The login works";
 const KEEPS: &str = "The kept login works in a new start";
 const FINDS: &str = "It knows only the exact names of symbols";
+const LISTS: &str = "Its list of symbols follows the rules";
 const CONNECTS: &str = "It connects for live prices";
 const PRICES: &str = "The live prices follow the rules";
 const STOPS_PRICES: &str = "The prices end when they are stopped";
@@ -481,13 +484,19 @@ impl Check<'_> {
             return Ok(());
         }
         self.find(broker, &wanted.symbols)?;
+        // With its code, a symbol is known whatever its name is. The prices
+        // below are asked for by names, and history by codes.
+        let mut linked = wanted.symbols.clone();
+        if ready.gives_symbol_list {
+            self.list(broker, &mut linked)?;
+        }
         if offers.contains(&BrokerOfferV1::LivePrices) {
             self.live(broker, ready, wanted)?;
         } else {
             self.add(Outcome::NotChecked, CONNECTS, "It offers no live prices.");
         }
         if offers.contains(&BrokerOfferV1::History) {
-            let symbol = &wanted.symbols[0];
+            let symbol = &linked[0];
             let now = now_us() / MINUTE_US * MINUTE_US;
             self.history(
                 broker,
@@ -507,10 +516,8 @@ impl Check<'_> {
         let at = |problem: String| (FINDS, problem);
         let mut asked = known.to_vec();
         for symbol in known {
-            let other = |symbol_name: String, exchange: &str| BrokerSymbolV1 {
-                exchange: exchange.to_string(),
-                symbol: symbol_name,
-            };
+            let other =
+                |symbol_name: String, exchange: &str| BrokerSymbolV1::new(exchange, symbol_name);
             asked.push(other(
                 format!("{}{NO_SUCH}", symbol.symbol),
                 &symbol.exchange,
@@ -565,6 +572,141 @@ impl Check<'_> {
         }
         self.add(Outcome::Pass, FINDS, format!("{} known", known.len()));
         Ok(())
+    }
+
+    /// Reads the whole list. Gives each wanted symbol the code it has there.
+    fn list(
+        &mut self,
+        broker: &BrokerProcess,
+        wanted: &mut [BrokerSymbolV1],
+    ) -> Result<(), Failed> {
+        let at = |problem: String| (LISTS, problem);
+        let kinds = vec![
+            BrokerSymbolKindV1::Share,
+            BrokerSymbolKindV1::Index,
+            BrokerSymbolKindV1::Future,
+            BrokerSymbolKindV1::Call,
+            BrokerSymbolKindV1::Put,
+        ];
+        broker
+            .send(&HostMessageV1::ListSymbols {
+                request_id: 4,
+                kinds: kinds.clone(),
+            })
+            .map_err(at)?;
+        let wrong_lines = self.wrong_lines;
+        let until = Instant::now() + LIST;
+        let mut all: Vec<BrokerListedV1> = Vec::new();
+        loop {
+            match self.hear(broker, until).map_err(at)? {
+                // One wrong symbol makes the whole message a wrong line.
+                None if self.wrong_lines > wrong_lines => {
+                    return Err(at("A symbol in the list was not valid.".to_string()))
+                }
+                None => return Err(at(Self::no_answer(LIST))),
+                Some(BrokerMessageV1::SymbolList {
+                    request_id: 4,
+                    symbols,
+                    more,
+                }) => {
+                    all.extend(symbols);
+                    if !more {
+                        break;
+                    }
+                }
+                Some(BrokerMessageV1::Failed { message, .. }) => {
+                    return Err(at(self.shown(&message)))
+                }
+                Some(_) => {}
+            }
+        }
+        let (mut codes, mut names) = (HashSet::new(), HashSet::new());
+        for one in &all {
+            if !codes.insert(&one.code) {
+                return Err(at(format!("The code {} is there twice.", one.code)));
+            }
+            let name = (&one.exchange, &one.symbol);
+            if !one.kind.is_contract() && !names.insert(name) {
+                return Err(at(format!(
+                    "{}:{} is there twice.",
+                    one.exchange, one.symbol
+                )));
+            }
+        }
+        for symbol in wanted.iter_mut() {
+            let listed = all.iter().find(|one| {
+                !one.kind.is_contract()
+                    && one.exchange == symbol.exchange
+                    && one.symbol == symbol.symbol
+            });
+            let name = format!("{}:{}", symbol.exchange, symbol.symbol);
+            let listed = listed.ok_or_else(|| at(format!("{name} is known, but not in it.")))?;
+            symbol.code = Some(listed.code.clone());
+        }
+        // The code counts, also under a name that the broker does not have.
+        let renamed: Vec<_> = wanted
+            .iter()
+            .map(|symbol| BrokerSymbolV1 {
+                code: symbol.code.clone(),
+                ..no_such_symbol()
+            })
+            .collect();
+        self.known_by_code(broker, &renamed)?;
+        let count = |kind: &BrokerSymbolKindV1| all.iter().filter(|one| one.kind == *kind).count();
+        let [shares, indices, futures, calls, puts] = [0, 1, 2, 3, 4].map(|at| count(&kinds[at]));
+        self.add(
+            Outcome::Pass,
+            LISTS,
+            format!(
+                "{shares} shares, {indices} indices, {futures} futures, {} options",
+                calls + puts
+            ),
+        );
+        Ok(())
+    }
+
+    fn known_by_code(
+        &mut self,
+        broker: &BrokerProcess,
+        symbols: &[BrokerSymbolV1],
+    ) -> Result<(), Failed> {
+        let at = |problem: String| (LISTS, problem);
+        let mut asked = symbols.to_vec();
+        asked.push(BrokerSymbolV1 {
+            code: Some(NO_SUCH.to_string()),
+            ..no_such_symbol()
+        });
+        broker
+            .send(&HostMessageV1::FindSymbols {
+                request_id: 5,
+                symbols: asked,
+            })
+            .map_err(at)?;
+        let until = Instant::now() + ANSWER;
+        loop {
+            match self.hear(broker, until).map_err(at)? {
+                None => return Err(at(Self::no_answer(ANSWER))),
+                Some(BrokerMessageV1::Symbols {
+                    request_id: 5,
+                    symbols: found,
+                }) => {
+                    let known: Vec<_> = found.iter().map(|one| one.known).collect();
+                    let right: Vec<_> = (0..=symbols.len())
+                        .map(|place| place < symbols.len())
+                        .collect();
+                    if known != right {
+                        return Err(at(
+                            "It does not go by the code when a symbol comes with one.".to_string(),
+                        ));
+                    }
+                    return Ok(());
+                }
+                Some(BrokerMessageV1::Failed { message, .. }) => {
+                    return Err(at(self.shown(&message)))
+                }
+                Some(_) => {}
+            }
+        }
     }
 
     fn live(
@@ -819,10 +961,7 @@ impl Watched {
 }
 
 fn no_such_symbol() -> BrokerSymbolV1 {
-    BrokerSymbolV1 {
-        exchange: NO_SUCH.to_string(),
-        symbol: NO_SUCH.to_string(),
-    }
+    BrokerSymbolV1::new(NO_SUCH, NO_SUCH)
 }
 
 fn now_us() -> i64 {

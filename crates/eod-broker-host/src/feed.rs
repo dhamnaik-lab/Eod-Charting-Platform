@@ -120,6 +120,9 @@ pub struct BrokerFeedParts {
     pub name: String,
     /// The symbols of the watchlist, by the app's own names.
     pub symbols: Vec<LiveSymbolV1>,
+    /// The broker's own code of each, where the user has linked it to the
+    /// broker's list. Empty for none.
+    pub codes: Vec<Option<String>>,
     /// The saved login.
     pub saved: BrokerValuesV1,
     pub start: StartBroker,
@@ -396,7 +399,7 @@ impl BrokerFeed {
         };
         let saved: Vec<_> = feed.saved.values().cloned().collect();
         saved.iter().for_each(|value| feed.hidden.hide(value));
-        match feed.first_connection(parts.symbols) {
+        match feed.first_connection(parts.symbols, parts.codes) {
             Ok(()) => Ok(feed),
             Err(step) => {
                 let problem = match step {
@@ -413,7 +416,11 @@ impl BrokerFeed {
         }
     }
 
-    fn first_connection(&mut self, asked: Vec<LiveSymbolV1>) -> Result<(), Step> {
+    fn first_connection(
+        &mut self,
+        asked: Vec<LiveSymbolV1>,
+        codes: Vec<Option<String>>,
+    ) -> Result<(), Step> {
         let started =
             (self.start)(&self.shared.stop).map_err(|reason| Broke { reason, gone: true })?;
         let ready = started.ready().clone();
@@ -434,6 +441,16 @@ impl BrokerFeed {
             ))
             .into());
         }
+        // A broker without a list knows no codes, and gets none.
+        let mut codes = codes.into_iter().filter(|_| ready.gives_symbol_list);
+        let asked: Vec<BrokerSymbolV1> = asked
+            .into_iter()
+            .map(|symbol| BrokerSymbolV1 {
+                exchange: symbol.exchange,
+                symbol: symbol.symbol,
+                code: codes.next().flatten(),
+            })
+            .collect();
         let mut known = Vec::with_capacity(asked.len());
         let mut unknown = Vec::new();
         for (number, some) in asked.chunks(FIND_AT_A_TIME).enumerate() {
@@ -454,13 +471,6 @@ impl BrokerFeed {
             ))
             .into());
         }
-        self.symbols = known
-            .iter()
-            .map(|symbol| BrokerSymbolV1 {
-                exchange: symbol.exchange.clone(),
-                symbol: symbol.symbol.clone(),
-            })
-            .collect();
         self.last_price = vec![0; known.len()];
         self.volume_seen = vec![0; known.len()];
         self.volume = ready.volume;
@@ -475,7 +485,14 @@ impl BrokerFeed {
             status.unknown = unknown.into_iter().take(LISTED).collect();
             status.sends_volume = ready.volume != BrokerVolumeV1::None;
         });
-        self.info.symbols = known;
+        self.info.symbols = known
+            .iter()
+            .map(|symbol| LiveSymbolV1 {
+                exchange: symbol.exchange.clone(),
+                symbol: symbol.symbol.clone(),
+            })
+            .collect();
+        self.symbols = known;
         Ok(())
     }
 
@@ -615,16 +632,10 @@ impl BrokerFeed {
 
     /// Whether the broker has each of these symbols. Only an answer for the
     /// very symbol that was asked for counts.
-    fn find(&mut self, request_id: u64, asked: &[LiveSymbolV1]) -> Result<Vec<bool>, Step> {
+    fn find(&mut self, request_id: u64, asked: &[BrokerSymbolV1]) -> Result<Vec<bool>, Step> {
         self.send(&HostMessageV1::FindSymbols {
             request_id,
-            symbols: asked
-                .iter()
-                .map(|symbol| BrokerSymbolV1 {
-                    exchange: symbol.exchange.clone(),
-                    symbol: symbol.symbol.clone(),
-                })
-                .collect(),
+            symbols: asked.to_vec(),
         })?;
         let until = Instant::now() + self.times.answer;
         loop {

@@ -11,6 +11,7 @@ import {
   emptyIntradayMessage,
   intradayBarsForChart,
   intradayChartKey,
+  intradayChartHasNothingStored,
   intradayChartNotice,
   needsIntradayLoad,
   readIntradayChartPage,
@@ -253,6 +254,14 @@ describe('IEOD-01 I6 intraday bars on a chart tab', () => {
     );
     expect(empty.intraday?.message).toContain('BTCUSD has no intraday data');
     expect(intradayChartNotice(empty)).toContain('BTCUSD has no intraday data');
+    // Only such a chart can wait for the first live prices.
+    expect(intradayChartHasNothingStored(empty)).toBe(true);
+    expect(intradayChartHasNothingStored(startIntradayLoadOnTab(tabOn('5m'), key))).toBe(false);
+    expect(intradayChartHasNothingStored(applyIntradayErrorToTab(tabOn('5m'), key, 'Locked.'))).toBe(false);
+    const noTicks = applyIntradayPageToTab(
+      startIntradayLoadOnTab(tabOn('5m'), key), key, { bars: [], nextBefore: null, finestTimeFrame: '1m' }, 'first',
+    );
+    expect(intradayChartHasNothingStored(noTicks)).toBe(false);
   });
 
   it('shows a line while loading, the error when the read fails, and nothing over bars', () => {

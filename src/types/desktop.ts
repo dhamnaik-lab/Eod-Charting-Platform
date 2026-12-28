@@ -484,6 +484,136 @@ export interface BrokerWatchlistChoice {
   name: string;
 }
 
+/** A database by its folder. The name inside a database is the same in a copy. */
+export interface NamedDatabase {
+  path: string;
+  name: string;
+}
+
+/** The data source of the open database (Database > Database Settings). */
+export interface DataSourceOverview {
+  /** Missing when no database is open. */
+  database: NamedDatabase | null;
+  /** Missing for a local database. */
+  broker: string | null;
+  /** Missing when the broker is not installed on this PC. */
+  brokerName: string | null;
+  watchlist: BrokerWatchlistChoice | null;
+  /** False when the database was copied or moved since the choice. */
+  confirmed: boolean;
+  /** The database that a running feed saves into. It can be another one. */
+  feedDatabase: NamedDatabase | null;
+}
+
+export interface SetDataSourceInput {
+  /** The database that the user saw. Another one is not changed. */
+  databasePath: string;
+  broker: string | null;
+  watchlist: BrokerWatchlistChoice | null;
+}
+
+export type BrokerSymbolKind = 'share' | 'index' | 'future' | 'call' | 'put';
+
+/** One line of a broker's list of symbols. */
+export interface BrokerListedSymbol {
+  /** The broker's own code. No other line has the same. */
+  code: string;
+  /** The broker's own name. */
+  name: string;
+  description?: string;
+  kind: BrokerSymbolKind;
+  exchange: string;
+  symbol: string;
+  expiry?: string;
+  strike?: string;
+  lotSize?: number;
+  priceStep?: string;
+  isin?: string;
+}
+
+export interface BrokerListInfo {
+  loadedAtMs: number;
+  count: number;
+  source: string;
+}
+
+/** How a symbol of the database fits the broker's list. */
+export type ManagedSymbolState =
+  | { kind: 'known'; name: string; isinDiffers: boolean }
+  | { kind: 'linked'; name: string }
+  | { kind: 'question'; reason: 'sameIsin' | 'isAnIndex' | 'otherSigns'; offered: BrokerListedSymbol }
+  | { kind: 'notTheSame' }
+  | { kind: 'gone'; name: string }
+  | { kind: 'unknown' };
+
+export interface ManagedSymbol {
+  exchange: string;
+  symbol: string;
+  /** In the watchlist of the live symbols. */
+  live: boolean;
+  /** Added in the Symbol Manager, so it can be taken out there. */
+  added: boolean;
+  /** Missing while no list is loaded. */
+  state: ManagedSymbolState | null;
+}
+
+/** Database > Symbol Manager. */
+export interface SymbolManagerOverview {
+  database: NamedDatabase | null;
+  /** Missing for a local database. */
+  broker: string | null;
+  brokerName: string | null;
+  /** Missing when it was never loaded. */
+  list: BrokerListInfo | null;
+  exchanges: string[];
+  symbols: ManagedSymbol[];
+  symbolsLeftOut: boolean;
+}
+
+export interface SearchBrokerSymbolsInput {
+  databasePath: string;
+  text: string;
+  kind: BrokerSymbolKind | null;
+  exchange: string | null;
+}
+
+export interface FoundBrokerSymbols {
+  symbols: (BrokerListedSymbol & { inDatabase: boolean })[];
+  total: number;
+}
+
+export interface AddBrokerSymbolsInput {
+  databasePath: string;
+  codes: string[];
+  watchlistId: number | null;
+}
+
+export interface AddedBrokerSymbols {
+  added: number;
+  already: number;
+  inWatchlist: number;
+  /** Why some were left out. */
+  refused: string[];
+}
+
+export type SymbolDecision = 'yes' | 'no' | 'undo' | 'remove';
+
+export interface DecideBrokerSymbolInput {
+  databasePath: string;
+  exchange: string;
+  symbol: string;
+  decision: SymbolDecision;
+  /** The code of the symbol that was offered. Only for `yes`. */
+  code: string | null;
+}
+
+export interface LiveSymbolPrice {
+  exchange: string;
+  symbol: string;
+  price: string;
+  timeUs: number;
+}
+
 export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
@@ -3826,14 +3956,12 @@ export interface DesktopBridgeApi {
   stopLiveFeed(input: LiveFeedInput): Promise<LiveFeedOverview>;
   /** Phase 9: saves the ticks a feed left in the log when the app was closed. */
   saveWaitingLiveTicks(input: LiveFeedInput): Promise<SaveWaitingTicksResult>;
-  /** Broker section: the switches and the installed brokers. Starts nothing. */
+  /** Broker section: the installed brokers, and the one that is connected. Starts nothing. */
   getBrokers(): Promise<BrokerOverview>;
   /** Lets the user pick a plugin folder and reads it. `null` when none was picked. */
   pickBrokerFolder(): Promise<BrokerReview | null>;
-  /** Installs the folder that was shown last, switched off. */
+  /** Installs the folder that was shown last. Nothing of it runs yet. */
   approveBroker(fingerprint: string): Promise<void>;
-  setBrokersOn(on: boolean): Promise<void>;
-  setBrokerEnabled(id: string, enabled: boolean): Promise<void>;
   /** Removes a broker, its own files and its login. */
   removeBroker(id: string): Promise<void>;
   /** Starts the broker's program for a login. A rejected call of a login means that it is over. */
@@ -3846,12 +3974,22 @@ export interface DesktopBridgeApi {
   logOutBroker(id: string): Promise<BrokerLogOut>;
   /** Deletes the saved login on this PC. The broker is not told. */
   forgetBrokerLogin(id: string): Promise<void>;
-  /** Makes this broker the one that gives live prices, or takes that away. Only one has it. */
-  useBrokerForLivePrices(id: string, used: boolean): Promise<void>;
-  /** Picks the watchlist whose symbols get live prices from this broker. */
-  setBrokerWatchlist(id: string, watchlist: BrokerWatchlistChoice | null): Promise<void>;
-  /** Starts the broker's program with the saved login and feeds its prices into the live feed. */
-  connectBroker(id: string): Promise<LiveFeedOverview>;
+  /** The data source of the open database: local, or a broker with a watchlist. */
+  getDataSource(): Promise<DataSourceOverview>;
+  /** Keeps the choice in the open database. Nothing is connected. */
+  setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
+  /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
+  connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
+  /** What the Symbol Manager shows for the open database. Starts nothing. */
+  getSymbolManager(): Promise<SymbolManagerOverview>;
+  /** Asks the broker of the database for its whole list and keeps it outside the database. */
+  loadBrokerSymbols(databasePath: string): Promise<SymbolManagerOverview>;
+  searchBrokerSymbols(input: SearchBrokerSymbolsInput): Promise<FoundBrokerSymbols>;
+  addBrokerSymbols(input: AddBrokerSymbolsInput): Promise<AddedBrokerSymbols>;
+  /** Keeps what the user said about one symbol. */
+  decideBrokerSymbol(input: DecideBrokerSymbolInput): Promise<SymbolManagerOverview>;
+  /** The last prices of a feed that saves into the open database. */
+  getLiveSymbolPrices(): Promise<LiveSymbolPrice[]>;
   /** Ends the connection for live prices. It resolves when the broker's program has ended. */
   disconnectBroker(): Promise<void>;
   /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */

@@ -50,6 +50,8 @@ export interface ChartTimeFrameMenuPanelProps {
   onOpenIntradaySettings?: () => void;
   /** Opens the import screen, offered for a symbol without intraday data. Left out when not given. */
   onOpenImportData?: () => void;
+  /** The running feed has this symbol: its first prices are on the way. */
+  awaitsPrices?: boolean;
   /** The symbol's price step for range bars; undefined while it is not known. */
   priceStep?: ChartPriceStepState;
   /** Stores the price step. Resolves to what went wrong, or to null once it is stored. */
@@ -155,6 +157,7 @@ export function ChartTimeFrameMenuPanel({
   onRemoveCustom,
   onOpenIntradaySettings,
   onOpenImportData,
+  awaitsPrices = false,
   priceStep,
   onSavePriceStep,
 }: ChartTimeFrameMenuPanelProps) {
@@ -189,7 +192,12 @@ export function ChartTimeFrameMenuPanel({
       >
         Add custom interval...
       </button>
-      {finestTimeFrame === null && onOpenImportData ? (
+      {finestTimeFrame === null && awaitsPrices ? (
+        <div style={priceStepLineStyle} role="status">
+          Waiting for the first live prices of {symbol ?? 'this symbol'}. Open this list again in about a minute.
+        </div>
+      ) : null}
+      {finestTimeFrame === null && !awaitsPrices && onOpenImportData ? (
         <div style={priceStepLineStyle}>
           <span>{symbol ?? 'This symbol'} has no intraday data.</span>
           <button type="button" style={priceStepLinkStyle} onClick={onOpenImportData}>

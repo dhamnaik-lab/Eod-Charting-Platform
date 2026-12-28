@@ -272,6 +272,7 @@ fn connect(
         id: "played".to_string(),
         name: "Played broker".to_string(),
         symbols: symbols(names),
+        codes: Vec::new(),
         saved,
         start: Box::new(move |_| {
             let mut world = starting.lock().unwrap();
@@ -302,6 +303,7 @@ fn connect(
                     utc_offset_minutes: 330,
                     time_precision_us: 1_000_000,
                     volume,
+                    gives_symbol_list: false,
                 },
             }) as Box<dyn BrokerWire>)
         }),

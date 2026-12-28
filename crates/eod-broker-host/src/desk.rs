@@ -17,8 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    is_broker_id, shown_text, BrokerLoginFieldV1, BrokerManifestV1, BrokerMessageV1, BrokerOfferV1,
-    BrokerSecretV1, BrokerValuesV1, HostMessageV1,
+    is_broker_id, shown_text, BrokerListedV1, BrokerLoginFieldV1, BrokerManifestV1,
+    BrokerMessageV1, BrokerOfferV1, BrokerSecretV1, BrokerSymbolKindV1, BrokerValuesV1,
+    HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::LiveSymbolV1;
 use serde::Serialize;
@@ -41,6 +42,8 @@ const NOT_INSTALLED: &str = "This broker is not installed.";
 const MAX_NOTES: usize = 5;
 /// How much longer than a program's own end a switch waits for its feed.
 const FEED_END_EXTRA: Duration = Duration::from_secs(2);
+/// More symbols than any broker has.
+const MAX_LISTED: usize = 1_000_000;
 /// More than can wait for the app at a time.
 const MAX_WAITING: usize = 1_000;
 
@@ -288,6 +291,38 @@ impl BrokerDesk {
         self.store.install(&package).map(|_| ())
     }
 
+    /// Lets an approved broker be used. For an app without switches of its own,
+    /// in which the approval is what allows a broker. One whose files have
+    /// changed since then is refused.
+    pub fn allow(&self, id: &str) -> Result<(), String> {
+        self.store.set_enabled(id, true)?;
+        self.store.set_on(true)
+    }
+
+    /// The name of an installed broker, and `None` for any other.
+    pub fn name_of(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(self.store.get(id)?.as_ref().map(name_of))
+    }
+
+    /// Whether an installed broker offers this. The error is for the user.
+    pub fn check_offer(&self, id: &str, offer: BrokerOfferV1) -> Result<(), String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        let offers = installed
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.offers(offer));
+        if !offers {
+            let what = match offer {
+                BrokerOfferV1::Symbols => "symbols",
+                BrokerOfferV1::LivePrices => "live prices",
+                BrokerOfferV1::History => "history",
+                BrokerOfferV1::Trading => "trading",
+            };
+            return Err(format!("{} offers no {what}.", name_of(&installed)));
+        }
+        Ok(())
+    }
+
     /// Switches the section. Switching it off ends every broker program.
     pub fn set_on(&self, on: bool) -> Result<(), String> {
         // First the switch, so that nothing starts again meanwhile.
@@ -341,20 +376,14 @@ impl BrokerDesk {
     /// Makes this broker the one that gives live prices, or takes that away.
     /// Only one broker has it.
     pub fn use_for_live_prices(&self, id: &str, used: bool) -> Result<(), String> {
-        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         if !used {
+            self.store.get(id)?.ok_or(NOT_INSTALLED)?;
             self.end_feed_of(id);
             return self.live.change(|live| {
                 live.live_broker.take_if(|live| live == id);
             });
         }
-        let offers = installed
-            .manifest
-            .as_ref()
-            .is_some_and(|manifest| manifest.offers(BrokerOfferV1::LivePrices));
-        if !offers {
-            return Err(format!("{} offers no live prices.", name_of(&installed)));
-        }
+        self.check_offer(id, BrokerOfferV1::LivePrices)?;
         // The broker that had it before is disconnected.
         self.end_feed_if(|feed| feed.status().broker != id);
         self.live
@@ -389,8 +418,16 @@ impl BrokerDesk {
     /// symbols. The answer is a feed for the app's live feed; the program runs
     /// until that feed has ended.
     ///
+    /// `codes` has the broker's own code of each symbol that the user has
+    /// linked to the broker's list, and may be empty.
+    ///
     /// Nothing is tried twice here. An error names what the user can do.
-    pub fn connect(&self, id: &str, symbols: Vec<LiveSymbolV1>) -> Result<BrokerFeed, String> {
+    pub fn connect(
+        &self,
+        id: &str,
+        symbols: Vec<LiveSymbolV1>,
+        codes: Vec<Option<String>>,
+    ) -> Result<BrokerFeed, String> {
         let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         let name = name_of(&installed);
         if self.live.read().live_broker.as_deref() != Some(id) {
@@ -427,6 +464,7 @@ impl BrokerDesk {
             id: id.to_string(),
             name,
             symbols,
+            codes,
             saved,
             // The switches and the fingerprint are checked before each start.
             start: Box::new(move |given_up| {
@@ -439,6 +477,81 @@ impl BrokerDesk {
             times: self.times.feed,
         };
         BrokerFeed::connect(parts, &handle)
+    }
+
+    /// Asks the broker for everything of these kinds. Its program is started
+    /// for it and ended again, and no login is sent.
+    pub fn symbol_list(
+        &self,
+        id: &str,
+        kinds: Vec<BrokerSymbolKindV1>,
+    ) -> Result<Vec<BrokerListedV1>, String> {
+        let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
+        let name = name_of(&installed);
+        // One program of a broker at a time.
+        if self.is_connected(id) {
+            return Err(format!(
+                "{name} is connected. Its list of symbols can be loaded after Disconnect."
+            ));
+        }
+        let process = BrokerProcess::start(&self.store.open(id)?, self.times.broker)?;
+        self.live.learn(id, process.ready().max_symbols);
+        let list = if process.ready().gives_symbol_list {
+            self.read_list(&process, &name, kinds)
+        } else {
+            Err(format!(
+                "This version of {name} gives no list of symbols. Add a newer one in Settings > Brokers."
+            ))
+        };
+        process.stop();
+        list
+    }
+
+    fn read_list(
+        &self,
+        process: &BrokerProcess,
+        name: &str,
+        kinds: Vec<BrokerSymbolKindV1>,
+    ) -> Result<Vec<BrokerListedV1>, String> {
+        const REQUEST: u64 = 1;
+        process.send(&HostMessageV1::ListSymbols {
+            request_id: REQUEST,
+            kinds,
+        })?;
+        let until = Instant::now() + self.times.answer;
+        let mut all = Vec::new();
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match process.next_event(left) {
+                None if left.is_zero() => {
+                    return Err(format!(
+                        "{name} did not give its list of symbols within {} seconds.",
+                        self.times.answer.as_secs()
+                    ))
+                }
+                None => {}
+                // A part of the list may be missing then.
+                Some(BrokerEvent::Fault(reason)) => return Err(reason),
+                Some(BrokerEvent::Ended(reason)) => return Err(format!("{name}: {reason}")),
+                Some(BrokerEvent::Message(BrokerMessageV1::SymbolList {
+                    request_id: REQUEST,
+                    symbols,
+                    more,
+                })) => {
+                    all.extend(symbols);
+                    if all.len() > MAX_LISTED {
+                        return Err(format!("The list of {name} is too long."));
+                    }
+                    if !more {
+                        return Ok(all);
+                    }
+                }
+                Some(BrokerEvent::Message(BrokerMessageV1::Failed { message, .. })) => {
+                    return Err(shown_text(&message))
+                }
+                Some(_) => {}
+            }
+        }
     }
 
     /// Ends the connection for live prices. It returns when the program has

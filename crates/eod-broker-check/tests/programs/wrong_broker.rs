@@ -30,7 +30,8 @@ fn main() {
             * SECOND_US;
         match value(&line, "type") {
             "hello" => println!(
-                r#"{{"type":"ready","contractVersion":1,"loginFields":[{{"name":"pin","label":"PIN","secret":true}}],"maxSymbols":10,"heartbeatMs":1000,"utcOffsetMinutes":330,"timePrecisionUs":1000000,"volume":"dayTotal"}}"#
+                r#"{{"type":"ready","contractVersion":1,"loginFields":[{{"name":"pin","label":"PIN","secret":true}}],"maxSymbols":10,"heartbeatMs":1000,"utcOffsetMinutes":330,"timePrecisionUs":1000000,"volume":"dayTotal","givesSymbolList":{}}}"#,
+                mode.contains("list")
             ),
             "login" => {
                 logged_in = value(&line, "pin") == "4711" || value(&line, "token") == "kept";
@@ -50,8 +51,14 @@ fn main() {
                     .map(|part| {
                         let part = format!("{{\"exchange\"{part}");
                         let (exchange, symbol) = (value(&part, "exchange"), value(&part, "symbol"));
-                        let known = exchange == "TEST"
-                            && (symbol == "ONE" || is("guesses") && symbol.starts_with("ONE"));
+                        let known = match value(&part, "code") {
+                            "" => {
+                                exchange == "TEST"
+                                    && (symbol == "ONE"
+                                        || is("guesses") && symbol.starts_with("ONE"))
+                            }
+                            code => code == "1" && !is("list whose codes do not count"),
+                        };
                         format!(
                             r#"{{"exchange":"{exchange}","symbol":"{symbol}","known":{known}}}"#
                         )
@@ -61,6 +68,24 @@ fn main() {
                     r#"{{"type":"symbols","requestId":{},"symbols":[{}]}}"#,
                     value(&line, "requestId"),
                     found.join(",")
+                );
+            }
+            "listSymbols" => {
+                let one = |code: &str, symbol: &str| {
+                    format!(
+                        r#"{{"code":"{code}","name":"One","kind":"share","exchange":"TEST","symbol":"{symbol}"}}"#
+                    )
+                };
+                let list = match mode.trim() {
+                    "list without the symbol" => vec![one("1", "TWO")],
+                    "list with a code twice" => vec![one("1", "ONE"), one("1", "TWO")],
+                    "list with a name twice" => vec![one("1", "ONE"), one("2", "ONE")],
+                    _ => vec![one("1", "ONE"), one("2", "TWO")],
+                };
+                println!(
+                    r#"{{"type":"symbolList","requestId":{},"symbols":[{}]}}"#,
+                    value(&line, "requestId"),
+                    list.join(",")
                 );
             }
             "startPrices" if logged_in || is("needs no login") => {

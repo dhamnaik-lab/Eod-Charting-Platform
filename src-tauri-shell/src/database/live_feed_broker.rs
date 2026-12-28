@@ -15,19 +15,8 @@
 use eod_broker_host::BrokerWatchlist;
 use eod_plugin_sdk::live_feed::LiveSymbolV1;
 use rusqlite::{Connection, OptionalExtension};
-use serde::Deserialize;
-use tauri::AppHandle;
 
-use super::connection_registry::{open_connection_for_folder, resolve_active_database_folder};
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
-use super::live_feed_command::{is_running, overview, start_feed, LiveFeedOverview, NO_DATABASE};
-use super::AppResult;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectBrokerInput {
-    id: String,
-}
 
 /// The symbols of a watchlist, by the names their intraday prices are stored
 /// under: the same as their daily prices have.
@@ -87,35 +76,6 @@ pub(crate) fn watchlist_symbols(
         ));
     }
     Ok(symbols)
-}
-
-/// Connects a broker for live prices: its program is started with the saved
-/// login and runs until the feed ends.
-#[tauri::command]
-pub async fn connect_broker(
-    app: AppHandle,
-    input: ConnectBrokerInput,
-) -> AppResult<LiveFeedOverview> {
-    crate::ui_thread::run_off_main_thread(move || {
-        let desk = crate::brokers::desk(&app)?;
-        let folder =
-            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-        let connection = open_connection_for_folder(&folder, false)?;
-        let watchlist = desk
-            .watchlist_of(&input.id)
-            .ok_or("Pick a watchlist for this broker first.")?;
-        let symbols = watchlist_symbols(&connection, &watchlist)?;
-        // Before the program is started. `start_feed` looks once more.
-        if is_running() {
-            return Err(
-                "A feed is running: a replay or a broker. Stop it before you connect.".to_string(),
-            );
-        }
-        let feed = desk.connect(&input.id, symbols)?;
-        start_feed(app, folder, connection, Box::new(feed))?;
-        overview(None)
-    })
-    .await
 }
 
 #[cfg(test)]

@@ -48,10 +48,7 @@ fn findings(mode: &str, log_in: bool) -> Vec<Finding> {
     .unwrap();
     let wanted = Wanted {
         log_in,
-        symbols: vec![BrokerSymbolV1 {
-            exchange: "TEST".to_string(),
-            symbol: "ONE".to_string(),
-        }],
+        symbols: vec![BrokerSymbolV1::new("TEST", "ONE")],
         prices: Duration::from_secs(1),
     };
     check(folder.path(), &wanted, &mut Typist)
@@ -107,6 +104,52 @@ fn a_text_with_the_pin_is_found() {
 #[test]
 fn a_similar_symbol_is_found() {
     only_fails("guesses", "exact names", "ONENO-SUCH-SYMBOL");
+}
+
+#[test]
+fn a_list_of_symbols_is_checked_when_there_is_one() {
+    let all = findings("list", true);
+    assert_eq!(all.len(), 15, "{all:?}");
+    let passed = |one: &Finding| one.outcome == Outcome::Pass;
+    assert!(all.iter().all(passed), "{all:?}");
+    let list = all.iter().find(|one| one.what.contains("list")).unwrap();
+    assert_eq!(list.detail, "2 shares, 0 indices, 0 futures, 0 options");
+}
+
+#[test]
+fn a_known_symbol_that_is_not_in_the_list_is_found() {
+    only_fails(
+        "list without the symbol",
+        "list of symbols",
+        "TEST:ONE is known, but not in it",
+    );
+}
+
+#[test]
+fn a_code_that_is_there_twice_is_found() {
+    only_fails(
+        "list with a code twice",
+        "list of symbols",
+        "The code 1 is there twice",
+    );
+}
+
+#[test]
+fn a_name_that_is_there_twice_is_found() {
+    only_fails(
+        "list with a name twice",
+        "list of symbols",
+        "TEST:ONE is there twice",
+    );
+}
+
+#[test]
+fn a_code_that_does_not_count_is_found() {
+    only_fails(
+        "list whose codes do not count",
+        "list of symbols",
+        "does not go by the code",
+    );
 }
 
 #[test]

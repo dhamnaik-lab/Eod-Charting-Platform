@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { getDesktopApi } from '@/platform';
+import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
 import { useChartStore } from '@/store/chartStore';
 import { deleteDatabasesSequentially, type DatabaseDeletionFailure } from '@/features/workspace/databaseDeletionFeedbackService';
 import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
@@ -104,7 +105,7 @@ export function DeleteDatabaseDialog({ onClose }: DeleteDatabaseDialogProps) {
         return;
       }
       const [firstDeletedPath] = result.deletedPaths;
-      const deletedLabel = knownDatabases.find((db) => db.path === firstDeletedPath)?.label ?? firstDeletedPath;
+      const deletedLabel = databaseNameOf(firstDeletedPath);
       const message = result.deletedPaths.length === 1
         ? `${deletedLabel} deleted.`
         : `${result.deletedPaths.length} databases deleted.`;
@@ -152,7 +153,7 @@ export function DeleteDatabaseDialog({ onClose }: DeleteDatabaseDialogProps) {
                     style={checkboxStyle}
                   />
                   <div style={itemContentStyle}>
-                    <div style={itemNameStyle}>{db.label}</div>
+                    <div style={itemNameStyle}>{databaseNameOf(db.path)}</div>
                     <div style={itemPathStyle}>{db.path}</div>
                     {deletedPaths.has(db.path) ? <div style={successStyle}>Deleted — not eligible for retry</div> : null}
                   </div>
@@ -169,7 +170,7 @@ export function DeleteDatabaseDialog({ onClose }: DeleteDatabaseDialogProps) {
 
           {failure ? (
             <div style={failureStyle} role="alert">
-              <strong>Deletion stopped at {knownDatabases.find((db) => db.path === failure.path)?.label ?? failure.path}.</strong>
+              <strong>Deletion stopped at {databaseNameOf(failure.path)}.</strong>
               <div>{failure.message}</div>
               <div>
                 {failure.reason === 'DATABASE_DELETION_PARTIAL' ||

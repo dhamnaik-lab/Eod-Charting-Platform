@@ -36,6 +36,7 @@ pub(crate) mod corporate_action_history;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod corporate_action_imports;
 mod daily_market_snapshot;
+mod data_source;
 pub mod database_use;
 mod dnn_research_export;
 pub mod eod_binary_state;
@@ -102,6 +103,7 @@ mod quotes;
 mod rename_chain;
 mod settings;
 mod storage_mode;
+mod symbol_manager;
 mod symbol_search;
 mod watchlists;
 
@@ -175,6 +177,7 @@ pub use self::corporate_action_imports::{
     try_run_historical_isin_bootstrap_maintenance,
 };
 pub use self::daily_market_snapshot::{cancel_daily_market_snapshot, get_daily_market_snapshot};
+pub use self::data_source::{connect_data_source, get_data_source, set_data_source};
 pub use self::dnn_research_export::export_dnn_research_dataset;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::duplicate_date_repair::{
@@ -206,7 +209,6 @@ pub use self::intraday_settings_command::{
     get_intraday_spike_filter, get_intraday_stored_data, rebuild_intraday_bars,
     save_intraday_price_step, save_intraday_settings, save_intraday_spike_filter,
 };
-pub use self::live_feed_broker::connect_broker;
 pub use self::live_feed_command::{
     get_live_feed, save_waiting_live_ticks, start_live_replay, stop_live_feed,
 };
@@ -261,6 +263,10 @@ pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
 };
 pub use self::storage_mode::{get_price_storage_mode, set_price_storage_mode, PriceStorageMode};
+pub use self::symbol_manager::{
+    add_broker_symbols, decide_broker_symbol, get_live_symbol_prices, get_symbol_manager,
+    load_broker_symbols, search_broker_symbols,
+};
 pub use self::symbol_search::{list_recently_traded_symbols, list_symbols, search_symbols};
 pub use self::watchlists::{
     add_to_watchlist, apply_official_watchlist_update, create_watchlist, delete_watchlist,

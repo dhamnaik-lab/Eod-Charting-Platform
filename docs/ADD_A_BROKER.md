@@ -15,11 +15,11 @@ Each broker is a plugin of its own: a folder with a small program and a `broker.
 1. Get the plugin's folder from someone you trust. **A plugin is a program with your own rights on this PC.** The approval shows which files run, not that they are safe.
 2. Open **Settings > Brokers**, choose **Add broker plugin…** and pick the folder.
 3. Look at the name, the publisher and the fingerprint, and choose **Approve and add**.
-4. Switch on **Brokers**, and **Enabled** at the new broker.
-5. Choose **Log in…**.
-6. Tick **Use for live prices**, pick a watchlist and choose **Connect**.
+4. Open the database that should get the live prices, and then **Database > Database Settings**.
+5. Choose the broker as the **Data source**, pick a watchlist for the **Live symbols**, and choose **Log in…**. With **Symbol Manager…** you search in the broker's list and add symbols, if the plugin gives a list.
+6. Choose **Connect**. The status bar names the database that the prices are saved into.
 
-You can add and enable several brokers. One at a time gives live prices.
+You can add several brokers. Each database has one, or is local. One feed runs at a time.
 
 A new version is added the same way and takes the place of the old one. If a file of a plugin changes in any other way, it does not start until you add it again.
 
@@ -61,6 +61,8 @@ Open `src/main.rs`. The places are marked `TODO 1` to `TODO 5`:
 | `start_prices` | Connects and hands over the prices |
 | `history` | Gives 1-minute and daily bars. Leave it out if there are none |
 
+A sixth, `symbol_list`, is not in the starter. It gives the broker's whole list, so that a user can search in it. See [the list of symbols](#the-list-of-symbols).
+
 Everything that is the same for each broker is in the [kit](../crates/eod-broker-kit/src/lib.rs): reading and writing the messages, their order, long answers in parts, and the end of the program.
 
 **The login**
@@ -68,6 +70,7 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 - `login.typed("user")` is what the user typed, and `login.saved("token")` what was kept.
 - `login.ask(...)` asks for something more, such as a one-time password.
 - `login.open_page(address, return_to)` opens the broker's login page and waits for the way back. The page has to be `https`, and `return_to` an address on this PC, such as `http://127.0.0.1:4711/back`. Most brokers want that address entered on their website first. Check the `state` value that comes back.
+- **The app tries the kept login first, also when the user chooses "Log in…".** So ask the broker whether it still accepts the kept token, and give an error if not. Otherwise the user never gets to the login form.
 - `login.keep("token", token)` keeps a value for the next login. The app encrypts it on Windows. On Linux and macOS it is only in the memory.
 - **For Connect, the app starts the program anew and logs in with the kept values only.** `login.nothing_typed()` is true then. If they are not enough any more, give an error and do not ask: the app tells the user to log in again. A plugin that keeps nothing cannot be connected.
 
@@ -78,6 +81,16 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 - Call `line.alive()` when the broker gave a sign of life without a price. Never call it from a clock: the app could not see then that the connection hangs.
 - When the connection breaks, call `line.disconnected("...")` and end the thread. **Do not connect again.** The app does that, after 5, 15, 30 and 60 seconds.
 - When the broker does not accept the login any more, call `line.login_ended("...")`.
+
+#### The list of symbols
+
+Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Manager of the app searches in it. The app asks for it once a day at most, without a login, and keeps it on the PC.
+
+- Each symbol has the broker's own **code**, which is there only once, and its **name** for the user. A share or an index has the very `exchange` and `symbol` that `find` knows.
+- A future or an option has the symbol of its underlying, its last day (`2026-12-29`), and an option its strike. The app makes the name of a contract from them.
+- Leave out what the app did not ask for, and symbols that cannot be told apart by their names.
+- **From then on, a symbol can come with a `code`.** Then only the code counts, in `find`, `start_prices` and `history`, because the user can have linked `NSE:BANKNIFTY` to your `Nifty Bank`. A code that is not in your list any more is not known.
+- No login should be needed for it, if the broker allows that.
 
 **Prices and times**
 
@@ -151,6 +164,7 @@ app     {"type":"stop"}
 - End within 3 seconds after `stop`, and also when the input ends: then the app is gone.
 - Leave out a message that you do not know. It can be from a later version.
 - `volume` in `ready` is `dayTotal` or `none`.
+- With `"givesSymbolList":true` in `ready`, the app can also send `{"type":"listSymbols","requestId":2,"kinds":["share","index"]}`. The answer is `symbolList` with at most 1,000 `symbols`, and `"more":true` when another one follows. Without it, neither `listSymbols` nor a `code` is sent.
 
 All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.
 
@@ -186,6 +200,6 @@ All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sa
 - **History is not asked for by the app.** That is step 6 of the [design](plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). The checking tool does test it.
 - **Orders.** They need a later version of the messages and a design of their own.
 - **Contract version 1 is the only one.** A later app that knows version 2 should go on accepting version 1, or every plugin has to be built again.
-- **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional plugin for its API is in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422).
+- **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional [plugin for its API](../broker-plugins/dhamtahub-x/src/main.rs) is here.
 - **This guide needs the repository.** A package that works without it is planned in the [design of the SDK](plans/2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
-- **No real broker has been connected yet.** The kit was tried with made-up brokers only, and the first real one may show that something is missing.
+- **No real prices have come yet.** The kit was tried with made-up brokers, and the plugins for DhamTaHub-X ([change record](changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)) and [Definedge](../broker-plugins/definedge/src/lib.rs) ([change record](changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md)) with simulated ones. The first real test may show that something is missing.

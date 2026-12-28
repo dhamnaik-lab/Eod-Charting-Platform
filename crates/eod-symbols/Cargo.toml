@@ -1,0 +1,16 @@
+[package]
+name = "eod-symbols"
+version = "0.1.0"
+description = "The Symbol Manager of the EOD Charting Platform: a broker's list of symbols, and how it fits the symbols of a database"
+authors = ["EOD Charting Platform"]
+edition = "2021"
+
+# The same version and parts as the app, so that nothing is built twice.
+[dependencies]
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3.10"

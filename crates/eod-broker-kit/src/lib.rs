@@ -21,9 +21,10 @@ use std::time::Duration;
 pub use eod_plugin_sdk::broker;
 
 use broker::{
-    broker_line, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerLogLevelV1, BrokerLoginFieldV1,
-    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolV1, BrokerValuesV1,
-    HostMessageV1, BROKER_MAX_BARS, BROKER_MAX_PRICES,
+    broker_line, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerListedV1, BrokerLogLevelV1,
+    BrokerLoginFieldV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
+    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, HostMessageV1, BROKER_MAX_BARS,
+    BROKER_MAX_LISTED, BROKER_MAX_PRICES,
 };
 
 const NO_LOGIN: &str = "Log in first.";
@@ -51,7 +52,23 @@ pub trait Broker {
 
     /// The broker's own name of a symbol, or `None` when it does not have
     /// this very symbol. **Never the name of a similar one.**
+    ///
+    /// A plugin that gives a list also looks at [`BrokerSymbolV1::code`], here
+    /// and wherever it gets a symbol. With a code, the code alone counts.
     fn find(&mut self, symbol: &BrokerSymbolV1) -> Result<Option<String>, String>;
+
+    /// Everything of these kinds that the broker has, so that the user can
+    /// search in it. Say [`BrokerReadyV1::gives_symbol_list`] for it.
+    ///
+    /// A share or an index has the very exchange and symbol that
+    /// [`Broker::find`] knows. One that cannot be told apart from another is
+    /// left out.
+    fn symbol_list(
+        &mut self,
+        _kinds: &[BrokerSymbolKindV1],
+    ) -> Result<Vec<BrokerListedV1>, String> {
+        Err("This broker gives no list of symbols.".to_string())
+    }
 
     /// Starts the connection for prices, usually in a thread of its own that
     /// gets the `line`. An error means that it did not work. The app waits 10
@@ -243,6 +260,10 @@ fn answer(
                 Err(problem) => out.failed(Some(request_id), problem),
             }
         }
+        HostMessageV1::ListSymbols { request_id, kinds } => match broker.symbol_list(&kinds) {
+            Ok(symbols) => say_list(out, request_id, symbols),
+            Err(problem) => out.failed(Some(request_id), problem),
+        },
         HostMessageV1::StartPrices { symbols } => {
             state.end_line(broker, "Other prices were asked for.");
             let allowed = broker.ready().max_symbols as usize;
@@ -302,6 +323,26 @@ fn say_bars(out: &Out, request_id: u64, mut bars: Vec<BrokerBarV1>) {
             return;
         }
         bars = rest;
+    }
+}
+
+/// One wrong line would lose its whole message in the app, so it is said here.
+fn say_list(out: &Out, request_id: u64, mut symbols: Vec<BrokerListedV1>) {
+    if let Some(problem) = symbols.iter().find_map(|one| one.check().err()) {
+        return out.failed(Some(request_id), problem);
+    }
+    loop {
+        let rest = symbols.split_off(symbols.len().min(BROKER_MAX_LISTED));
+        let more = !rest.is_empty();
+        out.say(&BrokerMessageV1::SymbolList {
+            request_id,
+            symbols,
+            more,
+        });
+        if !more {
+            return;
+        }
+        symbols = rest;
     }
 }
 

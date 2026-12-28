@@ -39,6 +39,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
+import { followDataSource } from '@/features/dataSource/dataSourceStore';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
@@ -72,6 +73,14 @@ const LazyImportIntradayCsvDialog = lazy(async () => ({
 
 const LazyIntradaySettingsDialog = lazy(async () => ({
   default: (await import('@/components/IntradaySettingsDialog')).IntradaySettingsDialog,
+}));
+
+const LazyDatabaseSettingsDialog = lazy(async () => ({
+  default: (await import('@/features/dataSource/DatabaseSettingsDialog')).DatabaseSettingsDialog,
+}));
+
+const LazySymbolManagerDialog = lazy(async () => ({
+  default: (await import('@/features/symbolManager/SymbolManagerDialog')).SymbolManagerDialog,
 }));
 
 const LazyLiveWindow = lazy(async () => ({
@@ -139,6 +148,8 @@ export default function RootApp() {
   const intradayImportDialogOpen = useUiStore((state) => state.intradayImportDialog.open);
   const importDataDialogOpen = useUiStore((state) => state.importDataDialog.open);
   const intradaySettingsDialogOpen = useUiStore((state) => state.intradaySettingsDialog.open);
+  const databaseSettingsDialogOpen = useUiStore((state) => state.databaseSettingsDialog.open);
+  const symbolManagerDialogOpen = useUiStore((state) => state.symbolManagerDialog.open);
   const liveWindowOpen = useUiStore((state) => state.liveWindow.open);
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
@@ -346,6 +357,16 @@ export default function RootApp() {
     const api = getDesktopApi();
     if (!api) return;
     return followLiveFeed(api, () => useChartStore.getState().snapshot?.activeDatabasePath ?? null);
+  }, []);
+
+  // The status bar names the data source, and the database a feed saves into.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    return followDataSource(api, {
+      path: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
+      subscribe: (changed) => useChartStore.subscribe(changed),
+    });
   }, []);
 
   // A live scan and its alerts go on while the Scanner is closed.
@@ -635,6 +656,16 @@ export default function RootApp() {
       {intradaySettingsDialogOpen ? (
         <LazyToolBoundary name="Intraday settings">
           <LazyIntradaySettingsDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {databaseSettingsDialogOpen ? (
+        <LazyToolBoundary name="Database settings">
+          <LazyDatabaseSettingsDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {symbolManagerDialogOpen ? (
+        <LazyToolBoundary name="Symbol Manager">
+          <LazySymbolManagerDialog />
         </LazyToolBoundary>
       ) : null}
       {liveWindowOpen ? (

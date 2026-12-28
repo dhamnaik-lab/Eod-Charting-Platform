@@ -56,6 +56,9 @@ impl Broker for MyBroker {
             time_precision_us: 1_000_000,
             // `None` when the broker sends no volume with its live prices.
             volume: BrokerVolumeV1::DayTotal,
+            // `true` once `symbol_list` is written, so that the user can search
+            // in the broker's list. See `Broker::symbol_list` in the kit.
+            gives_symbol_list: false,
         }
     }
 

@@ -1,6 +1,6 @@
 # Broker section and broker plugins · design · 25 December 2026 IST
 
-**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026 ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`. Step 3 is merged in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)). Step 4 is written on 26 December 2026 and tested with the sample broker; it is merged in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), `main @ 18a73ea9`, and not tested in the application ([change record](../changes/2026-12-26_IST_BROKER_LIVE_FEED.md)). Its adapter is in `crates/eod-broker-host/src/feed.rs`, and the measurement with 500 and 2,000 symbols is in the change record. **Corrected on 27 December 2026, on the owner's word:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application. A plugin for its API is an optional extra (section 10). The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
+**Status:** approved by the owner on 25 December 2026, with the five recommendations of section 16. Step 1 is merged in [PR #368](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/368) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BUILTIN_SCANNER_GANN_AND_CORE_BOUNDARY.md)). Step 2 is in [PR #377](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/377), merged on `main @ ce793993`, 25 December 2026 ([change record](../changes/2026-12-25_IST_BROKER_PLUGIN_SYSTEM.md)); its app side is in `crates/eod-broker-host`, not in `src-tauri-shell`. Step 3 is merged in [PR #379](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/379) and passes its checks in the application ([change record](../changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)). Step 4 is written on 26 December 2026 and tested with the sample broker; it is merged in [PR #396](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/396), `main @ 18a73ea9`, and passes its checks in the application with the sample broker ([change record](../changes/2026-12-26_IST_BROKER_LIVE_FEED.md), [results](../changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Its adapter is in `crates/eod-broker-host/src/feed.rs`, and the measurement with 500 and 2,000 symbols is in the change record. **Corrected on 27 December 2026, on the owner's word:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application. A plugin for its API is an optional extra (section 10). The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 **Baseline:** the code was read at `main @ dcb63197` (PR #364). DhamTaHub-X was read at `4d21049` and was not changed.
 **Project path:** `E:\TA Projects\EOD Charting Platform`.
 
@@ -75,6 +75,8 @@ Settings > Brokers
 The status names a problem in plain words, for example "The login has ended" or "8 symbols are not known to this broker", with the list.
 
 ## 5. Rules of the switches
+
+**Changed on 28 December 2026, on the owner's word:** the data source belongs to the database, and the switches of rules 1 to 3 are gone ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)). Approving a plugin allows it, and a database uses it. Rules 4 and 6 stay, and so does "one feed at a time" of rule 5.
 
 1. **Everything starts switched off:** the section, each new broker, and trading.
 2. **Section off:** every broker program stops, the live feed ends and its ticks are saved. Logins and settings stay.
@@ -198,7 +200,7 @@ Real orders will need the plugin of a broker, and a later version of the message
 **Decided by the owner on 27 December 2026,** after two misunderstandings in this text. EOD Chart is standalone: the direct plugins are the main way, and the app never needs another application. DhamTaHub-X is a separate application, and an example of a broker plugin system. A plugin that takes prices from its API is an optional extra. The larger plan is the [design of the SDK](2026-12-27_IST_EOD_CHART_SDK_DESIGN.md).
 
 - **Each broker gets a plugin of its own** that talks to it directly. No other application is needed for that.
-- **DhamTaHub-X as an optional extra.** The owner made its API so that several applications on this PC share one login. Its plugin gives this app the prices of the broker that is chosen there. Then AmiBroker and this app can both be live with one login. It gives data only, and DhamTaHub-X has to be open for it. It is written in [PR #422](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/422) and not tested with the real DhamTaHub-X yet.
+- **DhamTaHub-X as an optional extra.** The owner made its API so that several applications on this PC share one login. Its plugin gives this app the prices of the broker that is chosen there. Then AmiBroker and this app can both be live with one login. It gives data only, and DhamTaHub-X has to be open for it. It is [written](../changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md) and not tested with the real DhamTaHub-X yet.
 - **Anyone can add a broker later,** also one that is new on the market, without a change of the app. The guide is [Add a broker](../ADD_A_BROKER.md), with a starter plugin, a kit for what is the same everywhere, and a checking tool ([change record](../changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)).
 - Each real plugin is work of its own, with its own yes from the owner, its own login and its own trading day of tests.
 
@@ -206,19 +208,19 @@ Real orders will need the plugin of a broker, and a later version of the message
 
 | Plugin | Live symbols | Note |
 | --- | --- | --- |
-| **Definedge** (proposed first) | 500 | One live connection for each user. 1-minute history of about 150 days |
+| **Definedge** (first, [built](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md) on 28 December 2026, not tried with a real login) | 500 | One API login and one live connection for each user. 1-minute history of about 150 days |
 | Dhan | 5,000 | Needs its Data API, ₹499 a month |
 | FYERS Standard | 100 | Whether it gives history of shares has to be read there |
 | Upstox | 5,000 | Without volume and open interest, so the rules for volume spike and VWAP cannot work |
 
 The number of live symbols of Definedge is from its [own documents](https://www.definedgesecurities.com/api-docs/docs/websocket), read on 27 December 2026. The rest is from the guide of DhamTaHub-X of 25 December 2026, and has to be read at the broker before each plugin is written.
 
-**Definedge allows one live connection for each user.** While another application has it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login. The optional plugin for DhamTaHub-X is the way around that.
+**Definedge allows one API login and one live connection for each user,** and a new login ends the one before it. While another application needs it, such as DhamTaHub-X for AmiBroker, this app cannot have live prices from Definedge with the same login. The optional plugin for DhamTaHub-X is the way around that.
 
 ### To find out
 
 - The live connection of a direct broker probably needs a new library in its plugin. The owner is asked before one is added. The app itself gets none.
-- BSE names have to be compared with the real list. BSE shares can have other names there than here.
+- BSE names were compared on 27 December 2026 with the list of Definedge. A BSE share comes through DhamTaHub-X only when no share on NSE and no index has its name, because a request there has no exchange. Details are in the [change record](../changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
 - History is asked for one symbol after another. With 500 symbols that takes minutes. The live prices do not wait for it.
 - The working plugins in DhamTaHub-X for Definedge, Dhan, FYERS and Upstox are examples of how these brokers are used. Their code is .NET and is not taken over.
 

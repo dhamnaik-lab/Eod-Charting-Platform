@@ -154,6 +154,7 @@ fn play(target: &TestDatabase, programs: Vec<Vec<BrokerMessageV1>>, ticks: u64) 
         id: "played".to_string(),
         name: "Played broker".to_string(),
         symbols: vec![named("ABC"), named("INDEX")],
+        codes: Vec::new(),
         saved: BTreeMap::from([("token".to_string(), BrokerSecretV1::new(TOKEN))]),
         start: Box::new(move |_| {
             let mut stage = starting.lock().unwrap();
@@ -171,6 +172,7 @@ fn play(target: &TestDatabase, programs: Vec<Vec<BrokerMessageV1>>, ticks: u64) 
                     utc_offset_minutes: 330,
                     time_precision_us: 1_000_000,
                     volume: BrokerVolumeV1::DayTotal,
+                    gives_symbol_list: false,
                 },
             }) as Box<dyn BrokerWire>)
         }),

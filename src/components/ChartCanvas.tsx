@@ -9,7 +9,7 @@ import {
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartHasNothingStored, intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -62,6 +62,7 @@ import {
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { useUiStore, type ScannerChartOverlay } from '@/store/uiStore';
 import { runAppCommand } from '@/features/app/appCommandDispatch';
+import { useIsSymbolOfFeed } from '@/features/dataSource/firstPrices';
 import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { IntradayChartNotice } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
@@ -348,6 +349,9 @@ export function ChartCanvas({
     [drawings, selectedDrawingId],
   );
   const intradayNotice = intradayChartNotice(chartTab);
+  const isSymbolOfFeed = useIsSymbolOfFeed(instrument);
+  // An intraday chart waits too, instead of asking for an import.
+  const awaitsFirstBars = isSymbolOfFeed && intradayChartHasNothingStored(chartTab);
   // Set only by a completed read, so a tile still waiting for its bars never claims "No data".
   const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;
   // IEOD-01: the notes belong to the bars shown, so only to the chart they were read for.
@@ -2303,14 +2307,22 @@ export function ChartCanvas({
           />
         ) : null}
         {!loading && instrument && bars.length === 0 && !intradayNotice && historyLoaded ? (
-          <ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} onCommand={runAppCommand} />
+          <ChartEmptyState
+            symbol={instrument.symbol}
+            bhavcopyActive={bhavcopyActive}
+            awaitsPrices={isSymbolOfFeed}
+            onCommand={runAppCommand}
+          />
         ) : null}
         {dropActive ? (
           <div style={dropHintStyle}>
             Drop indicator here
           </div>
         ) : null}
-        {intradayNotice ? (
+        {awaitsFirstBars && instrument ? (
+          <ChartEmptyState symbol={instrument.symbol} bhavcopyActive={bhavcopyActive} awaitsPrices onCommand={runAppCommand} />
+        ) : null}
+        {intradayNotice && !awaitsFirstBars ? (
           <IntradayChartNotice
             text={intradayNotice}
           />
