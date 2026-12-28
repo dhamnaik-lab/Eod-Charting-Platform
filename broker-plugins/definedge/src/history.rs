@@ -1,12 +1,12 @@
 //! 1-minute and daily bars of the past. An answer has one line for each bar,
 //! without a heading: time, open, high, low, close, volume.
 //!
-//! The time of a minute is its start. Minutes are as they were traded, and days
-//! are adjusted for splits and bonuses. Past prices have small errors, such as
+//! The time of a minute is its start. Minutes are as they were traded, and the
+//! days of NSE are adjusted for splits and bonuses. Past prices have small errors, such as
 //! 12345.8516 for 12345.85, so they are rounded to the decimals of the symbol.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use eod_broker_kit::broker::{price_from_text, BrokerBarSizeV1, BrokerBarV1};
 use eod_broker_kit::price_text;
@@ -14,13 +14,15 @@ use eod_broker_kit::price_text;
 use crate::time::{minute_text, now, read_minute, start_of_day, DAY_S, SECOND_US};
 use crate::web::{Problem, Web};
 
-/// Definedge has minutes of about 150 days and refuses a period that begins
-/// earlier.
-pub const MINUTE_DAYS: u32 = 149;
-/// Its days go back up to 20 years.
-pub const DAILY_DAYS: u32 = 20 * 365;
+/// Definedge's document says that it has minutes of about 150 days and refuses
+/// a period that begins earlier. This is only where to go on after a refusal.
+const DOCUMENTED_MINUTES: i64 = 149 * DAY_S;
+/// The same for days: "up to 20 years".
+const DOCUMENTED_DAYS: i64 = 20 * 365 * DAY_S;
 /// So that one answer stays small enough. About 22,000 bars.
 const AT_ONCE: i64 = 60 * DAY_S;
+/// Without this much time left, it is not looked for any further.
+const TIME_TO_LOOK: Duration = Duration::from_secs(20);
 /// A price has 8 decimals at most.
 const MOST_DECIMALS: usize = 8;
 
@@ -32,6 +34,14 @@ pub struct Wanted<'a> {
     /// Of a price of this symbol.
     pub decimals: usize,
     pub size: BrokerBarSizeV1,
+}
+
+/// How far back Definedge answers, in seconds, as it was found out since the
+/// start of the program. `None` while nothing was refused.
+#[derive(Default)]
+pub struct Reach {
+    minutes: Option<i64>,
+    days: Option<i64>,
 }
 
 /// Two, or more where the smallest step of the price has more.
@@ -48,32 +58,106 @@ pub fn load(
     session_key: &str,
     wanted: &Wanted,
     (from_us, to_us): (i64, i64),
+    reach: &mut Reach,
     until: Instant,
 ) -> Result<Vec<BrokerBarV1>, Problem> {
     let mut bars = BTreeMap::new();
-    let (word, oldest, at_once) = match wanted.size {
-        BrokerBarSizeV1::Minute => ("minute", MINUTE_DAYS, AT_ONCE),
-        BrokerBarSizeV1::Day => ("day", DAILY_DAYS, i64::MAX / 2),
+    let (word, documented, exact, at_once, reach) = match wanted.size {
+        BrokerBarSizeV1::Minute => (
+            "minute",
+            DOCUMENTED_MINUTES,
+            DAY_S,
+            AT_ONCE,
+            &mut reach.minutes,
+        ),
+        BrokerBarSizeV1::Day => (
+            "day",
+            DOCUMENTED_DAYS,
+            30 * DAY_S,
+            i64::MAX / 2,
+            &mut reach.days,
+        ),
     };
-    let oldest = now() - i64::from(oldest) * DAY_S;
-    let mut from = from_us.div_euclid(SECOND_US).max(oldest);
+    let mut from = from_us.div_euclid(SECOND_US);
     // There, the end belongs to the period. In the app it does not.
     let to = (to_us - 1).div_euclid(SECOND_US).min(now());
     let path = wanted.place.replace('|', "/");
     while from <= to {
         let end = to.min(from + at_once);
-        let address = format!(
-            "{address}{path}/{word}/{}/{}",
-            minute_text(from),
-            minute_text(end)
-        );
-        let answer = web.ask(&address, session_key, until)?;
-        let text = String::from_utf8_lossy(&answer.body);
+        let ask = |from: i64| {
+            let address = format!(
+                "{address}{path}/{word}/{}/{}",
+                minute_text(from),
+                minute_text(end)
+            );
+            let answer = web.ask(&address, session_key, until)?;
+            Ok(String::from_utf8_lossy(&answer.body).into_owned())
+        };
+        let text = as_far_back(ask, (from, end), now(), (documented, exact), reach, until)?;
         read(&text, wanted, &mut bars)?;
         from = end + 60;
     }
     let within = |bar: &BrokerBarV1| (from_us..to_us).contains(&bar.time_us);
     Ok(bars.into_values().filter(within).collect())
+}
+
+/// The answer for a period, or for as much of it as Definedge serves. It refuses
+/// a period as a whole that begins too early. How far back it goes is then
+/// looked for, once for a start of the program. Empty when nothing is served.
+fn as_far_back(
+    mut ask: impl FnMut(i64) -> Result<String, Problem>,
+    (from, end): (i64, i64),
+    now: i64,
+    (documented, exact): (i64, i64),
+    reach: &mut Option<i64>,
+    until: Instant,
+) -> Result<String, Problem> {
+    let from = reach.map_or(from, |back| from.max(now - back));
+    if from > end {
+        return Ok(String::new());
+    }
+    let refused = match ask(from) {
+        Err(problem) if problem.not_served => problem,
+        answer => return answer,
+    };
+    let start = now - documented;
+    if start <= from {
+        // It is not because of the time.
+        return Err(refused);
+    }
+    // `end` stands for a start that nobody asks for.
+    let (mut too_early, mut served, mut best) = (from, end, None);
+    if start < end {
+        match ask(start) {
+            Ok(text) => (served, best) = (start, Some(text)),
+            Err(problem) if problem.not_served => too_early = start,
+            Err(problem) => return Err(problem),
+        }
+    }
+    while served - too_early > exact {
+        if until.saturating_duration_since(Instant::now()) < TIME_TO_LOOK {
+            // Not looked for to the end, so it is not remembered.
+            return Ok(best.unwrap_or_default());
+        }
+        let middle = too_early + (served - too_early) / 2;
+        match ask(middle) {
+            Ok(text) => (served, best) = (middle, Some(text)),
+            Err(problem) if problem.not_served => too_early = middle,
+            Err(problem) => return Err(problem),
+        }
+    }
+    match best {
+        Some(text) => {
+            *reach = Some(now - served);
+            Ok(text)
+        }
+        // Every start of a period of today was refused, so it is not the time.
+        None if now - end < DAY_S => Err(refused),
+        None => {
+            *reach = Some(now - end);
+            Ok(String::new())
+        }
+    }
 }
 
 fn read(text: &str, wanted: &Wanted, bars: &mut BTreeMap<i64, BrokerBarV1>) -> Result<(), Problem> {
@@ -141,9 +225,10 @@ pub fn whole(text: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decimals_of, read, read_bar, whole, Wanted};
+    use super::{as_far_back, decimals_of, read, read_bar, whole, Problem, Wanted, DAY_S};
     use eod_broker_kit::broker::BrokerBarSizeV1::{self, Day, Minute};
     use std::collections::BTreeMap;
+    use std::time::{Duration, Instant};
 
     fn wanted(size: BrokerBarSizeV1, is_index: bool) -> Wanted<'static> {
         Wanted {
@@ -164,6 +249,48 @@ mod tests {
             assert_eq!(decimals_of(step), decimals);
         }
         assert_eq!(decimals_of(Some("0.0025")), 4);
+    }
+
+    /// Definedge serves `real` days, and its document says 149.
+    fn looked_for(real: i64, days: (i64, i64), reach: &mut Option<i64>) -> (String, usize) {
+        let now = 20_000 * DAY_S;
+        let mut asked = 0;
+        let ask = |from: i64| {
+            asked += 1;
+            if now - from > real * DAY_S {
+                return Err(Problem {
+                    not_served: true,
+                    ..Problem::from("too early")
+                });
+            }
+            Ok(((now - from) / DAY_S).to_string())
+        };
+        let until = Instant::now() + Duration::from_secs(60);
+        let period = (now - days.0 * DAY_S, now - days.1 * DAY_S);
+        let text = as_far_back(ask, period, now, (149 * DAY_S, DAY_S), reach, until).unwrap();
+        (text, asked)
+    }
+
+    #[test]
+    fn it_goes_back_as_far_as_definedge_answers() {
+        // As the document says.
+        let mut reach = None;
+        assert_eq!(looked_for(150, (120, 60), &mut reach), ("120".into(), 1));
+        let (text, asked) = looked_for(150, (180, 120), &mut reach);
+        assert!(["149", "150"].contains(&text.as_str()), "{text}");
+        assert!(asked < 9);
+        // From then on it is known: one question, or none.
+        assert_eq!(looked_for(150, (180, 120), &mut reach).1, 1);
+        assert_eq!(looked_for(150, (240, 180), &mut reach), (String::new(), 0));
+        // It has more than it says: nothing is cut off.
+        let mut reach = None;
+        assert_eq!(looked_for(400, (240, 180), &mut reach), ("240".into(), 1));
+        let (text, _) = looked_for(400, (420, 360), &mut reach);
+        assert!(["399", "400"].contains(&text.as_str()), "{text}");
+        // It has less.
+        let mut reach = None;
+        let (text, _) = looked_for(130, (180, 100), &mut reach);
+        assert!(["129", "130"].contains(&text.as_str()), "{text}");
     }
 
     #[test]

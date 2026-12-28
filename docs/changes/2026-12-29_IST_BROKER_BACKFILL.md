@@ -1,6 +1,6 @@
 # Past prices from the broker (backfill) — 29 December 2026 IST
 
-The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **Not pushed.** The portable build `20261229.003853` has it, made from `733e8589` and not started yet. It needs the Definedge plugin 0.5.0, which is built and not installed yet.
+The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **In draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434); all checks of its first push passed on GitHub, also the desktop shell's tests.** The portable build `20261229.003853` has it, made from `733e8589`. The owner uses it with the Definedge plugin 0.5.0 since 29 December.
 
 **Add plugin 0.5.0 before the first Connect in the new build.** With 0.4.0 the new application would load past minutes too, but unrounded, such as 12345.8516 for 12345.85. They would be stored, and correct ones would not replace them later.
 
@@ -13,7 +13,7 @@ The owner on 28 December: "Still I am not getting historical data, only current 
 - **Daily charts** of symbols without an official daily file show the broker's days, and then those from the minutes. The status bar names them: "Daily bars of Definedge, adjusted". With an official file, nothing changes.
 - **After a split** the broker's old days are other ones. The app notices it and loads all of them again.
 - **The status** says "Loading past data: 7 of 16 symbols", in the status bar and in Database Settings, and there also what could not be loaded, with the reason. There is no setting.
-- A plugin says for each exchange and kind how far back it goes, whether its days are adjusted, whether it still has expired contracts, and what its volume counts. The contract stays version 1. A plugin that offers history and says nothing more is asked for 30 days of minutes.
+- A plugin says for each exchange and kind how far back it goes, whether its days are adjusted, whether it still has expired contracts, and what its volume counts. The contract stays version 1. A plugin that offers history and says nothing more is asked for minutes only.
 
 ## Files
 
@@ -52,7 +52,33 @@ Each of these counts only after it was seen with the owner's account, beside Def
 
 - **The volume of MCX, futures and options:** units or lots is not documented. It is stored as it comes. One full minute of the live prices has to be compared with the same minute of the past.
 - **Expired contracts** are not asked for.
-- The tests of the desktop shell as a whole run on GitHub after a push.
+
+## First look with the real account, 29 December, 01:23 to 02:05
+
+In build `20261229.003853`, by the owner, and read from the files of the test database.
+
+- **Past prices came** for 17 symbols: shares, indices and six futures of MCX. Minutes from 3 August 2026, 101 trading days, about 36,400 bars for each NSE share and index that was counted. Days from January 2007 for most shares and indices.
+- **20 days of minutes of `NSE_INDEX:NIFTY`, 30 November to 28 December, are not rounded.** They look like those of a first Connect with plugin 0.4.0. The largest error is 0.0008. They were left as they are.
+- **Days of BSE are not adjusted,** although Definedge's document says that days are: `BSE:TCS` halves on 16 June 2009 and on 31 May 2018, and `NSE:TCS` does not. Only this share of BSE has a history that long in the database.
+- **Futures: a contract gets the past of older ones.** Definedge gives days since 2012 for contracts of MCX that end in 2027. The minutes probably have the same fault. This breaks rule 11 of the plan and **is open**.
+- The owner has seen the live prices of NSE, BSE and MCX.
+
+## No limit of ours, and the label of BSE (plugin 0.5.1)
+
+The owner: "I want complete data history which broker provide after that you set the cap for intraday data?" There were two: 149 days in the Definedge plugin, taken from its document, and 30 days for a plugin that names no limit. Both are gone.
+
+- **The app asks further and further back** until two answers in a row, of 60 days each, have no bar. A pause in the trading of up to that length is not taken for the end. The end is remembered, so the way back is gone once.
+- **The Definedge plugin tries every period.** When one is refused, it looks for the earliest start that is answered, once for each run of the program. Days are no longer cut at 20 years either.
+- A database of before gets the older part at the next Connect, when there is any.
+- **Days are called adjusted for shares of NSE only.** The days of the others are loaded again once, because the label belongs to them.
+- Not known until it was tried with the real account: whether Definedge has more than its document says.
+
+| Check | Result |
+| --- | --- |
+| Definedge plugin, broker host, SDK, checking tool; the store and the queue with 2 new tests | PASS |
+| `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
+
+It needs a new portable build and plugin 0.5.1. Neither is built yet.
 
 ## Good to know
 

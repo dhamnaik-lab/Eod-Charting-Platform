@@ -113,7 +113,8 @@ Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Ma
 
 - The app asks for bars by itself after Connect, one question at a time, and stores them. The rules are in the app. A plugin only gives data and says its limits.
 - `history` in `ready` has a line for each exchange, and for a kind of its own where that differs: how many days back the minutes and the days go, whether the days are adjusted for splits and bonuses, whether the broker still has expired contracts, and what the volume counts, in the past and live (`units`, `lots` or `notKnown`). **Say only what is proven.** A symbol without a line has no past bars.
-- Without any line, the app asks for 30 days of minutes and no days.
+- **The app has no limit of its own.** When it is not known how far back the broker goes, name a large number, such as 36,500 days. The app then asks further back until two answers in a row have no bar. Answer a period that the broker refuses for its age with no bars, and not with a problem.
+- Without any line, the app asks for minutes in this way, and for no days.
 - `history_pause_ms` is the pause that the broker wants between two questions. Without it, the app waits a second.
 - The time of a bar is its start, and its volume is that of this bar alone.
 - One question has at most 60 days of minutes, or all days at once. Answer within 90 seconds.

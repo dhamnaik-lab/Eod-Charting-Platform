@@ -1,6 +1,6 @@
 # Past data from the broker (backfill) · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Built on `claude/broker-backfill`, see the [record](../changes/2026-12-29_IST_BROKER_BACKFILL.md). Not tested with the real account.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
+**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Built on `claude/broker-backfill`, see the [record](../changes/2026-12-29_IST_BROKER_BACKFILL.md). Seen with the real account on 29 December. Open: past prices of futures have those of older contracts in them.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `claude/symbols-while-connected`, which stands on drafts #431, #432 and #433.
 **Belongs to:** step 6 of the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md).
 
@@ -60,12 +60,12 @@ For each kind (share, index, future, call and put), and for an exchange of its o
 
 | It says | Definedge 0.5.0 |
 | --- | --- |
-| How far back minutes go | 149 days |
-| How far back days go, and whether they are adjusted | 20 years, adjusted |
+| How far back minutes go | 149 days. **Since 0.5.1 no limit:** the app asks until nothing older comes |
+| How far back days go, and whether they are adjusted | 20 years, adjusted. **Since 0.5.1 no limit, and adjusted only for shares of NSE** |
 | Whether it gives expired contracts | No: not proven |
 | What its volume counts, live and past: units, lots or not known | Shares: units. Indices: none. Futures, options and MCX: not known |
 
-And once for all: the pause between two questions. The volume of a past bar is always that of this bar, as the contract says already. A kind that is not named has no past data. A plugin that says nothing of all this, but offers history, is asked for 30 days of minutes and no days. One without history works as today. Codes of a broker stay in its plugin and in the link of the symbol.
+And once for all: the pause between two questions. The volume of a past bar is always that of this bar, as the contract says already. A kind that is not named has no past data. A plugin that says nothing of all this, but offers history, is asked for minutes only, without a limit (at first it was 30 days). One without history works as today. Codes of a broker stay in its plugin and in the link of the symbol.
 
 ## 3. What the owner sees
 

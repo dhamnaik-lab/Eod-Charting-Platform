@@ -299,6 +299,57 @@ fn a_new_symbol_gets_everything_and_the_next_connection_only_what_is_new() {
 }
 
 #[test]
+fn without_a_limit_it_goes_back_until_nothing_older_comes() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    // The broker names no limit. It has 400 days of minutes and 900 days.
+    let first = |days: i64| now_us() - days * DAY;
+    let answer = move |asked: &PastBars| {
+        let days = match asked.size {
+            BrokerBarSizeV1::Minute => 400,
+            BrokerBarSizeV1::Day => 900,
+        };
+        let bars = quotes(asked, 10)?.into_iter();
+        Ok(bars.filter(|bar| bar.time_us >= first(days)).collect())
+    };
+    let history = || vec![says(36_500, 36_500)];
+    let (told, _, asked) = load(&live, &["ONE"], history(), answer);
+    assert!(told.problems.is_empty(), "{told:?}");
+    assert!((398..=401).contains(&stored_minutes(&live, "ONE")));
+    assert!((898..=901).contains(&stored_days(&live, "ONE").len()));
+    // Seven parts with bars, two without, and the days.
+    assert_eq!(asked.len(), 7 + EMPTY_PARTS + 1);
+    assert!(asked.iter().all(|one| one.from_us > 0));
+    // The way back is not gone again.
+    let (_, _, asked) = load(&live, &["ONE"], history(), answer);
+    assert!(asked.len() <= 1, "{asked:?}");
+
+    // A database of before, with the limits of an older plugin, gets the rest.
+    let live = database();
+    load(&live, &["ONE"], vec![says(149, 300)], answer);
+    assert!(stored_minutes(&live, "ONE") <= 150);
+    load(&live, &["ONE"], history(), answer);
+    assert!((398..=401).contains(&stored_minutes(&live, "ONE")));
+    assert!((898..=901).contains(&stored_days(&live, "ONE").len()));
+}
+
+#[test]
+fn a_pause_in_the_trading_is_not_the_end() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    // Nothing between 100 and 170 days ago, as for a share that was suspended.
+    let pause = (now_us() - 170 * DAY)..(now_us() - 100 * DAY);
+    let (_, _, _) = load(&live, &["ONE"], vec![says(36_500, 0)], move |asked| {
+        let bars = quotes(asked, 10)?.into_iter();
+        let last = now_us() - 300 * DAY;
+        Ok(bars
+            .filter(|bar| bar.time_us >= last && !pause.contains(&bar.time_us))
+            .collect())
+    });
+    assert!((227..=232).contains(&stored_minutes(&live, "ONE")));
+}
+
+#[test]
 fn days_that_were_adjusted_are_all_loaded_again() {
     let _scope = test_price_store_scope();
     let live = database();

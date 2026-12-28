@@ -46,6 +46,11 @@ const ONCE_MORE: Duration = Duration::from_secs(5 * 60);
 /// The last days are asked for once more, to find out whether the broker has
 /// adjusted its past.
 const DAYS_AGAIN_US: i64 = 10 * MICROS_PER_DAY;
+/// So many answers in a row without a bar, each of 60 days, mean that the broker
+/// has nothing older.
+const EMPTY_PARTS: usize = 2;
+/// The app knows no time before 1970.
+const FIRST_DAY_US: i64 = MICROS_PER_DAY;
 /// So many symbols in a row with the same refusal end the round.
 const SAME_REFUSALS: usize = 3;
 const LISTED_PROBLEMS: usize = 20;
@@ -84,6 +89,8 @@ struct Job {
     /// Its newest part was asked for.
     began: bool,
     days_done: bool,
+    /// Answers in a row without a bar, on the way back.
+    empty_parts: usize,
 }
 
 impl Job {
@@ -93,6 +100,7 @@ impl Job {
             newest_us: None,
             began: false,
             days_done: false,
+            empty_parts: 0,
         }
     }
 
@@ -385,12 +393,21 @@ impl Backfill {
                 BrokerBars::Minutes,
             )
             .map_err(left)?;
-            let oldest_us = now - i64::from(limits.minute_days) * MICROS_PER_DAY;
+            let back_us = i64::from(limits.minute_days) * MICROS_PER_DAY;
+            let oldest_us = (now - back_us).max(FIRST_DAY_US);
             let next = (limits.minute_days > 0)
                 .then(|| AskedPeriod::next_minutes(known, oldest_us, newest_us))
                 .flatten();
             if let Some(next) = next {
-                self.minutes(connection, symbol, &limits, next, known, &clock)?;
+                let goes_back = known.is_none_or(|known| next.to_us <= known.from_us);
+                let end =
+                    Some(oldest_us).filter(|_| goes_back && job.empty_parts + 1 >= EMPTY_PARTS);
+                let came = self.minutes(connection, symbol, &limits, next, known, end, &clock)?;
+                job.empty_parts = if goes_back && !came {
+                    job.empty_parts + 1
+                } else {
+                    0
+                };
                 job.began = true;
                 return Ok(true);
             }
@@ -433,6 +450,9 @@ impl Backfill {
         }
     }
 
+    /// Loads and stores one period. False when the broker has no bar there.
+    /// With `end`, an empty answer means that there is nothing back to this time.
+    #[allow(clippy::too_many_arguments)]
     fn minutes(
         &self,
         connection: &Connection,
@@ -440,9 +460,15 @@ impl Backfill {
         limits: &PastLimits,
         period: AskedPeriod,
         known: Option<AskedPeriod>,
+        end: Option<i64>,
         clock: &DailyBarClock,
-    ) -> Result<(), Trouble> {
+    ) -> Result<bool, Trouble> {
         let bars = self.ask(symbol, BrokerBarSizeV1::Minute, period)?;
+        let came = !bars.is_empty();
+        let mut asked = period.with(known);
+        if let Some(end) = end.filter(|_| !came) {
+            asked.from_us = asked.from_us.min(end);
+        }
         let hours = self.feed.hours_of(&symbol.exchange);
         let bars = minutes_to_store(&bars, hours.as_ref(), limits.same_volume);
         let changed = self.store(|| {
@@ -452,14 +478,14 @@ impl Backfill {
                 &self.owner,
                 (&symbol.exchange, &symbol.symbol),
                 &bars,
-                (period, period.with(known)),
+                (period, asked),
                 clock,
             )
         })?;
         if changed {
             self.changed(symbol);
         }
-        Ok(())
+        Ok(came)
     }
 
     /// The days until yesterday, on the clock of the broker. Today's comes from
@@ -480,20 +506,24 @@ impl Backfill {
             adjusted: limits.daily_adjusted,
             ..self.owner.clone()
         };
+        let today_us = day_start_us(now, offset);
+        let back_us = i64::from(limits.daily_days) * MICROS_PER_DAY;
         let whole = AskedPeriod {
-            from_us: day_start_us(now, offset) - i64::from(limits.daily_days) * MICROS_PER_DAY,
-            to_us: day_start_us(now, offset),
+            from_us: (today_us - back_us).max(day_start_us(FIRST_DAY_US, offset) + MICROS_PER_DAY),
+            to_us: today_us,
         };
         let asked =
             asked_period(connection, broker, exchange, name, BrokerBars::Days).map_err(left)?;
         let there = broker_days_owner(folder, connection, exchange, name).map_err(left)?;
         let same = there.as_ref().is_none_or(|there| *there == owner);
-        if same && asked.is_some_and(|asked| asked.to_us >= whole.to_us) {
+        // A newer plugin can go further back than what was asked for.
+        let reaches = asked.is_some_and(|asked| asked.from_us <= whole.from_us + MICROS_PER_DAY);
+        if same && reaches && asked.is_some_and(|asked| asked.to_us >= whole.to_us) {
             return Ok(());
         }
         let stored = read_broker_days(folder, connection, exchange, name)
             .map_err(left)?
-            .filter(|stored| stored.owner == owner);
+            .filter(|stored| reaches && stored.owner == owner);
         let to_store = |bars: Vec<BrokerBarV1>| days_to_store(&bars, offset, limits.same_volume);
         let mut joined = None;
         if let Some(stored) = &stored {

@@ -1,11 +1,12 @@
 ## Past prices from the broker (backfill) — 29 December 2026 IST
 
-- **Resume point:** built and committed on the local branch `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`. It stands on `claude/symbols-while-connected`, and that on draft #433. Not pushed. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
+- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434), which stands on #433. The last commit, without limits of ours (plugin 0.5.1), is **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-symbols`, the Definedge plugin 0.5.0, `src-tauri-shell/src/database` (five new files), `src/features/dataSource`.
 - **Backup:** in that worktree, `backups/pre_opencode_changes_20261228_234514_backfill-plan-review`, `..._20261229_002516_broker-backfill-rest` (all changed source files, taken from Git after the first edits) and `..._20261229_012926_backfill-docs`.
-- **Built on 29 December, not started:** the portable build `20261229.003853` from `733e8589`, in `release/tauri-portable-win/EOD Chart Portable` of the main folder. The build of #433 is beside it as `EOD Chart Portable before backfill`. The main folder is on `main` again.
-- **Plugin folder:** `release/broker-plugins/definedge` of that worktree, version 0.5.0, not installed yet. Keep the worktree. **Add it before the first Connect in the new build:** past minutes of 0.4.0 are not rounded, and would stay.
-- **Remaining, in this order:** the live check of #431 on 29 December, with the build of #433 so that the backfill does not write meanwhile. Then plugin 0.5.0 and the new build, and the look at each kind with the real account. A push needs the owner's yes; GitHub then runs the shell's tests.
+- **In the owner's app since 29 December:** build `20261229.003853` with plugin 0.5.0, and past prices came. The build of #433 is kept as `EOD Chart Portable before backfill`. Keep the worktree.
+- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.5.1. Then look how far back Definedge really goes. **Open fault:** the past of a future has that of older contracts in it. Better before the owner's new intraday database, because stored bars are not replaced.
+- **Offered, not decided:** joining the owner's imported minutes `NSE:NIFTY` and `NSE:BANKNIFTY` (since September 2024) with the live indices.
+- **#431:** the owner has seen live prices of NSE, BSE and MCX. The number of left-out prices is not known yet, so its records are still open.
 
 ## Symbols can be added while a broker is connected — 28 December 2026 IST
 

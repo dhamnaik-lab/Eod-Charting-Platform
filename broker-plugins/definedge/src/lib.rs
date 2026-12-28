@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use history::{decimals_of, Wanted};
+use history::{decimals_of, Reach, Wanted};
 use list::List;
 use time::{last_time_of_day, now, DAY_S, SECOND_US};
 use web::{in_address, Problem, Web};
@@ -42,6 +42,9 @@ const LIST_AT_LOGIN: Duration = Duration::from_secs(30);
 const TRY_AGAIN: Duration = Duration::from_secs(600);
 const HISTORY: Duration = Duration::from_secs(50);
 const ENDED: &str = "Definedge ends every login at 5:30 in the morning. Log in again.";
+
+/// In days, for the app: it asks until nothing older comes.
+const NO_LIMIT_DAYS: u32 = 36_500;
 
 /// Where Definedge is.
 pub struct Addresses {
@@ -74,6 +77,7 @@ pub fn start(addresses: Addresses) -> ExitCode {
         list: None,
         list_failed: None,
         prices: None,
+        reach: Reach::default(),
     })
 }
 
@@ -97,6 +101,7 @@ struct Definedge {
     list_failed: Option<Instant>,
     /// The connection for prices.
     prices: Option<JoinHandle<()>>,
+    reach: Reach,
 }
 
 impl Definedge {
@@ -107,6 +112,7 @@ impl Definedge {
             Some(_) => Err(Problem {
                 text: ENDED.to_string(),
                 login_ended: true,
+                not_served: false,
             }),
             None => Err("Log in first.".into()),
         }
@@ -369,6 +375,7 @@ impl Broker for Definedge {
             &session.session_key,
             &wanted,
             (from_us, to_us),
+            &mut self.reach,
             until,
         )
         .map_err(text)
@@ -409,16 +416,19 @@ fn trading_hours() -> Vec<BrokerHoursV1> {
     .to_vec()
 }
 
-/// What Definedge has of the past. It says that its days are adjusted. Whether
+/// What Definedge has of the past. No limit is named: its document speaks of
+/// "about 150 days" of minutes, and the app asks until nothing older comes. It
+/// also says that days are adjusted. Those of `BSE:TCS` are not: they halve at
+/// its bonuses of 2009 and 2018, and those of `NSE:TCS` do not. Whether
 /// it still has contracts that have ended is not documented, so it is not
 /// promised, and neither is what the volume of a contract counts.
 fn past() -> Vec<BrokerHistoryV1> {
     let one = |(exchange, volume): (&str, BrokerVolumeUnitV1)| BrokerHistoryV1 {
         exchange: exchange.to_string(),
         kinds: Vec::new(),
-        minute_days: history::MINUTE_DAYS,
-        daily_days: history::DAILY_DAYS,
-        daily_adjusted: true,
+        minute_days: NO_LIMIT_DAYS,
+        daily_days: NO_LIMIT_DAYS,
+        daily_adjusted: exchange == "NSE",
         expired_contracts: false,
         volume,
         live_volume: volume,

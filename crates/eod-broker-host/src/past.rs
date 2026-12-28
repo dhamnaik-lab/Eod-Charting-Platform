@@ -4,8 +4,9 @@
 
 use eod_plugin_sdk::broker::{BrokerHistoryV1, BrokerSymbolKindV1, BrokerVolumeUnitV1};
 
-/// For a program that offers history and says nothing more about it.
-const CAREFUL_MINUTE_DAYS: u32 = 30;
+/// For a program that offers history and names no limit. The app has none of
+/// its own: it asks until nothing older comes.
+const NO_LIMIT_DAYS: u32 = 36_500;
 
 /// What a broker has of the past for one symbol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ impl PastLimits {
     ) -> Option<Self> {
         if history.is_empty() {
             return Some(Self {
-                minute_days: CAREFUL_MINUTE_DAYS,
+                minute_days: NO_LIMIT_DAYS,
                 daily_days: 0,
                 daily_adjusted: false,
                 expired_contracts: false,
@@ -209,9 +210,10 @@ mod tests {
             assert_eq!(days(exchange, kind), None, "{exchange} {kind:?}");
         }
         // A program of today offers history and says nothing about it.
-        let careful = PastLimits::of(&[], "A", None).unwrap();
-        assert_eq!((careful.minute_days, careful.daily_days), (30, 0));
-        assert!(!careful.expired_contracts);
+        // Its minutes have no limit. Whether its days are adjusted is not known.
+        let silent = PastLimits::of(&[], "A", None).unwrap();
+        assert_eq!((silent.minute_days, silent.daily_days), (NO_LIMIT_DAYS, 0));
+        assert!(!silent.expired_contracts);
     }
 
     #[test]

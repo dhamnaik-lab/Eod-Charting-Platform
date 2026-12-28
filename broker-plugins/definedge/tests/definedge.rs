@@ -498,10 +498,10 @@ fn history_keeps_to_the_period_and_the_limits() {
         asked,
         ["/history/NSE/2885/minute/241220260915/241220260916"]
     );
-    // A year becomes 149 days, in parts of 60.
+    // A year is asked for as a whole, in parts of 60 days. No limit is ours.
     let (now, before) = (now(), Instant::now());
     history(&mut plugin, "1m", now - 365 * DAY, now).unwrap();
-    assert_eq!(definedge.asked("/history/").len(), 1 + 3);
+    assert_eq!(definedge.asked("/history/").len(), 1 + 7);
     assert!(before.elapsed() >= Duration::from_millis(700));
     // Days are one question, however many years. Each starts at midnight.
     let years = history(&mut plugin, "1d", now - 30 * 365 * DAY, now + DAY).unwrap();

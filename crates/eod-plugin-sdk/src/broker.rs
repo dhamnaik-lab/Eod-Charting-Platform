@@ -313,7 +313,9 @@ pub struct BrokerHistoryV1 {
     /// Empty for every kind of this exchange.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kinds: Vec<BrokerSymbolKindV1>,
-    /// How many days back its 1-minute bars go. Zero for none.
+    /// How many days back its 1-minute bars go. Zero for none. When that is
+    /// not known for sure, a large number such as 36,500: the app asks further
+    /// and further back until two answers in a row are empty.
     #[serde(default)]
     pub minute_days: u32,
     /// How many days back its daily bars go. Zero for none.
@@ -368,7 +370,7 @@ pub struct BrokerReadyV1 {
     /// What it has of the past, for each exchange, and for a kind of its own
     /// where that differs: the first line that fits a symbol counts. A symbol
     /// without a line has no past bars. A program that offers history and names
-    /// no line at all is asked carefully, for a month of minutes.
+    /// no line at all is asked for minutes only, until nothing older comes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<BrokerHistoryV1>,
     /// How long the app waits after one answer with bars before it asks the
