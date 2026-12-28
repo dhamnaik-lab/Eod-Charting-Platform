@@ -11,6 +11,7 @@
 - **The live feed always uses every price the broker sends.** "1 second" and "1 minute" are only about what is kept.
 - **If a broker has 1-second data, it is stored as it comes.** If it has only ticks, 1-second bars are made from them. Finer data is never made from coarser data.
 - **Renko is never stored.** It is always calculated from prices.
+- **Renko bricks continue from one day to the next,** as in the owner's AmiBroker, and sit at fixed levels (section 6).
 - The choice is made for each database, when a broker is chosen.
 - **The owner's scalping database keeps "1 second":** 1-second bars for 30 days, and 1-minute bars for ever. The owner sets it in Database Settings once step 2 is built; until then it keeps every tick.
 - Prices after the market has closed must not get into the database again. That was the worst experience with AmiBroker and DhamTaHub.
@@ -135,7 +136,8 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 
 - A new price source, **Every price**, in seconds and tick time frames. A brick is there as soon as the price has reached it, and it stays. **Close** and **High/Low** remain; they make a brick only when their bar is finished.
 - **The size stays the same for the whole trading day.** Points: as typed. Percent: of the close of the day before. ATR: of the last finished bars before today, or of the first ones of today when there are none.
-- **Bricks begin at a multiple of their size,** and in seconds and tick time frames **each trading day begins anew.** Then loading older days changes nothing of today, and after a restart the bricks are the same.
+- **Bricks sit at multiples of their size and continue from one day to the next.** An overnight gap is filled with bricks at the first price of the day. Loading older days then does not change today's bricks: see the test below.
+- With Percent and ATR the size can change from day to day. A day with another size goes on from the multiple of its own size that is nearest to the last brick. This is not tested yet and belongs to the tests of step 4.
 - One new price adds to the last brick. The bricks before are not calculated again.
 
 **Compared on today's real prices,** 73 minutes, 8 symbols, 28 combinations of symbol and brick size:
@@ -146,6 +148,15 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 | 1-second closes, as today | 15 of 28 |
 
 So today's chart is exact, and that of an earlier day kept as 1-second bars is nearly always the same.
+
+**Do older days change the bricks of a day?** Tested with the owner's imported 1-minute closes of NIFTY and BANKNIFTY: 50 days each, four sizes in points each (5 to 50, and 10 to 100), and history from 1, 2, 5 or 20 days before, each compared with 60 days before.
+
+| Bricks begin | The same bricks on that day |
+| --- | --- |
+| At a multiple of their size | 1,600 of 1,600 |
+| At the first loaded price, as today by default | 20 of 1,600 |
+
+**The owner's AmiBroker,** only read: fixed size in points, 25 on three charts and 10 on one, from closes, a turn needs two bricks, continued over all loaded days. One difference, by the source code of its plugin: at a turn it draws two bricks, the first beside the last one of the old direction. EOD Chart draws one. To be shown to the owner in step 4.
 
 ## 7. Steps
 
@@ -199,9 +210,9 @@ An approval takes the recommendations, unless the owner says otherwise.
 | 1 | Save shares and indices from 09:15 to 15:45? | Yes, because of the closing auction |
 | 2 | What do new databases with a broker keep? | 1 minute |
 | 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
-| 4 | Does Renko in seconds begin anew each trading day? | Yes. Otherwise older days change the bricks of today |
+| 4 | Does Renko in seconds begin anew each trading day? | **Decided: no,** the bricks continue. The first recommendation was yes, because older days would change the bricks of today. With fixed levels they do not |
 | 5 | What comes first, moving charts or the backfill? | Moving charts, for scalping |
-| 6 | Which symbols and brick sizes are used on Renko? | For the tests. No recommendation |
+| 6 | Which symbols and brick sizes are used on Renko? | For the tests. In AmiBroker 25 and 10 points; the symbols are open |
 
 ## 12. Sources
 
