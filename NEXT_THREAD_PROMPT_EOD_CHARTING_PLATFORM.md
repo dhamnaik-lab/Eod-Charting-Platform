@@ -12,7 +12,7 @@
   1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December. The owner decided its open points: 1-second bars for the scalping database, Renko that continues over the days, moving charts before the backfill. **Step 2, what is kept, is next and needs its own yes.**
   2. Then step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md): loading missing bars from the broker. First find out whether Definedge writes the start or the end of a minute.
   3. Step 5 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): futures, options and MCX, with expiry. Then step 6: the broker's own names, and list import.
-- **Small things noticed, not decided:** one test of the optional DhamTaHub-X plugin, `it_says_when_something_else_is_on_the_port`, failed once on `main` on macOS ARM, probably timing; the checking tool ends at a refused daily history and leaves out its last three points; a click on the status label could open the broker's details.
+- **Small things noticed, not decided:** the checking tool ends at a refused daily history and leaves out its last three points; a click on the status label could open the broker's details.
 - **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.
 
 ## A delete by date asks first — 27 December 2026 IST
