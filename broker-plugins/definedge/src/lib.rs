@@ -372,13 +372,26 @@ impl Broker for Definedge {
 
 /// From the open to the closing auction and some minutes for its result. NSE
 /// and BSE trade until 15:30, and the auction runs until 15:40.
+///
+/// Shares of BSE count until the end of the closing session, from 15:50 to
+/// 16:00. One without a price from the auction gets its closing price only
+/// then, as `BSE:NSE` did on 28 December 2026.
 fn trading_hours() -> Vec<BrokerHoursV1> {
-    let hours = |exchange: &str| BrokerHoursV1 {
+    const AFTER_THE_AUCTION: u16 = 15 * 60 + 45;
+    const AFTER_THE_CLOSING_SESSION: u16 = 16 * 60;
+    let hours = |(exchange, end_minute): (&str, u16)| BrokerHoursV1 {
         exchange: exchange.to_string(),
         start_minute: 9 * 60 + 15,
-        end_minute: 15 * 60 + 45,
+        end_minute,
     };
-    ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"].map(hours).to_vec()
+    [
+        ("NSE", AFTER_THE_AUCTION),
+        ("BSE", AFTER_THE_CLOSING_SESSION),
+        ("NSE_INDEX", AFTER_THE_AUCTION),
+        ("BSE_INDEX", AFTER_THE_AUCTION),
+    ]
+    .map(hours)
+    .to_vec()
 }
 
 /// By the list, and not by the app's exchange: an index can have another one

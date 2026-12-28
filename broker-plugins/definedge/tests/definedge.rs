@@ -52,7 +52,7 @@ fn kept(plugin: &Plugin) -> Vec<(String, String)> {
 }
 
 #[test]
-fn live_prices_count_until_the_closing_auction_is_over() {
+fn live_prices_count_until_the_last_closing_price_is_there() {
     let (definedge, folder) = (Definedge::start(Play::default()), folder());
     let mut plugin = Plugin::start(&definedge, &folder);
     plugin.say(r#"{"type":"hello","contractVersion":1}"#);
@@ -64,8 +64,13 @@ fn live_prices_count_until_the_closing_auction_is_over() {
     let hours: Vec<_> = hours
         .map(|one| (one.exchange.as_str(), one.start_minute, one.end_minute))
         .collect();
-    // 09:15 to 15:45.
-    let expected = ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"].map(|one| (one, 555, 945));
+    // 09:15 to 15:45, and shares of BSE to 16:00.
+    let expected = [
+        ("NSE", 555, 945),
+        ("BSE", 555, 960),
+        ("NSE_INDEX", 555, 945),
+        ("BSE_INDEX", 555, 945),
+    ];
     assert_eq!(hours, expected);
 }
 

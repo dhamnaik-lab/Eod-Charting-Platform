@@ -6,7 +6,7 @@ Step 1 of the [plan for live prices](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_S
 
 ## What it does
 
-- **A live price of a broker is saved only** when its own time is of today, from Monday to Friday, and within the trading hours of its exchange. For Definedge these are 09:15 to 15:45, for `NSE`, `BSE`, `NSE_INDEX` and `BSE_INDEX`.
+- **A live price of a broker is saved only** when its own time is of today, from Monday to Friday, and within the trading hours of its exchange. For Definedge these are 09:15 to 15:45 for `NSE`, `NSE_INDEX` and `BSE_INDEX`, and 09:15 to 16:00 for `BSE`. On 28 December a BSE share got its closing price only in the closing session after 15:50.
 - **Every other price is left out and counted.** It reaches neither the live log nor a chart. Its volume is not added to the next price.
 - **Database Settings shows** the hours while the broker is connected, and how many prices were left out.
 - **Change…** opens Intraday Settings. A day or night session that is set there, for the database or for one exchange, comes before the hours of the plugin. It counts from the next price on, also while the broker is connected.

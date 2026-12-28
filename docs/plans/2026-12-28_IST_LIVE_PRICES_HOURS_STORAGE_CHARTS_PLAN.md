@@ -46,7 +46,7 @@ The feed was connected until about 16:01. Read from the saved ticks of the 10 sy
 | 15:50:00 to 15:59:51 | The closing session: 60 updates in 7 symbols, each at one price. For the NSE shares it is the closing price they had already |
 | After 16:00 | Nothing until about 16:01, when the feed was connected again |
 
-**One closing price came only after 15:45:** NSE on BSE stood at 2,538.30 at 15:30 and had no price from an auction. From 15:50:00 on it had 2,542.45. An end at 15:45 leaves that out. **Open: until when BSE shares are saved.**
+**One closing price came only after 15:45:** NSE on BSE stood at 2,538.30 at 15:30 and had no price from an auction. From 15:50:00 on it had 2,542.45. An end at 15:45 would leave that out, so shares of BSE are saved until 16:00.
 
 ### Space
 
@@ -74,7 +74,8 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 
 | Exchange | Hours | Why |
 | --- | --- | --- |
-| `NSE`, `BSE`, `NSE_INDEX`, `BSE_INDEX` | 09:15 to 15:45 | Trading until 15:30, the closing auction until 15:40, and some minutes for its result |
+| `NSE`, `NSE_INDEX`, `BSE_INDEX` | 09:15 to 15:45 | Trading until 15:30, the closing auction until 15:40, and some minutes for its result |
+| `BSE` | 09:15 to 16:00 | A share without a price from the auction gets its closing price in the closing session, 15:50 to 16:00 |
 | `NFO`, `BFO` (later) | 09:15 to 15:45 | |
 | `MCX` (later) | Its own, also the evening | To be read at MCX before futures and options are built |
 
@@ -222,7 +223,7 @@ An approval takes the recommendations, unless the owner says otherwise.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | Save shares and indices from 09:15 to 15:45? | **Decided: yes,** because of the closing auction |
+| 1 | Save shares and indices from 09:15 to 15:45? | **Decided: yes,** because of the closing auction, and shares of BSE until 16:00 |
 | 2 | What do new databases with a broker keep? | 1 minute |
 | 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
 | 4 | Does Renko in seconds begin anew each trading day? | **Decided: no,** the bricks continue. The first recommendation was yes, because older days would change the bricks of today. With fixed levels they do not |
