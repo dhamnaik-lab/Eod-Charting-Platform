@@ -12,6 +12,7 @@
 - **If a broker has 1-second data, it is stored as it comes.** If it has only ticks, 1-second bars are made from them. Finer data is never made from coarser data.
 - **Renko is never stored.** It is always calculated from prices.
 - The choice is made for each database, when a broker is chosen.
+- **The owner's scalping database keeps "1 second":** 1-second bars for 30 days, and 1-minute bars for ever. The owner sets it in Database Settings once step 2 is built; until then it keeps every tick.
 - Prices after the market has closed must not get into the database again. That was the worst experience with AmiBroker and DhamTaHub.
 
 ## 2. What was found
@@ -197,7 +198,7 @@ An approval takes the recommendations, unless the owner says otherwise.
 | --- | --- | --- |
 | 1 | Save shares and indices from 09:15 to 15:45? | Yes, because of the closing auction |
 | 2 | What do new databases with a broker keep? | 1 minute |
-| 3 | How long are 1-second bars kept? | 30 days |
+| 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
 | 4 | Does Renko in seconds begin anew each trading day? | Yes. Otherwise older days change the bricks of today |
 | 5 | What comes first, moving charts or the backfill? | Moving charts, for scalping |
 | 6 | Which symbols and brick sizes are used on Renko? | For the tests. No recommendation |
