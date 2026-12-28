@@ -512,6 +512,108 @@ export interface SetDataSourceInput {
   watchlist: BrokerWatchlistChoice | null;
 }
 
+export type BrokerSymbolKind = 'share' | 'index' | 'future' | 'call' | 'put';
+
+/** One line of a broker's list of symbols. */
+export interface BrokerListedSymbol {
+  /** The broker's own code. No other line has the same. */
+  code: string;
+  /** The broker's own name. */
+  name: string;
+  description?: string;
+  kind: BrokerSymbolKind;
+  exchange: string;
+  symbol: string;
+  expiry?: string;
+  strike?: string;
+  lotSize?: number;
+  priceStep?: string;
+  isin?: string;
+}
+
+export interface BrokerListInfo {
+  loadedAtMs: number;
+  count: number;
+  source: string;
+}
+
+/** How a symbol of the database fits the broker's list. */
+export type ManagedSymbolState =
+  | { kind: 'known'; name: string; isinDiffers: boolean }
+  | { kind: 'linked'; name: string }
+  | { kind: 'question'; reason: 'sameIsin' | 'isAnIndex' | 'otherSigns'; offered: BrokerListedSymbol }
+  | { kind: 'notTheSame' }
+  | { kind: 'gone'; name: string }
+  | { kind: 'unknown' };
+
+export interface ManagedSymbol {
+  exchange: string;
+  symbol: string;
+  /** In the watchlist of the live symbols. */
+  live: boolean;
+  /** Added in the Symbol Manager, so it can be taken out there. */
+  added: boolean;
+  /** Missing while no list is loaded. */
+  state: ManagedSymbolState | null;
+}
+
+/** Database > Symbol Manager. */
+export interface SymbolManagerOverview {
+  database: NamedDatabase | null;
+  /** Missing for a local database. */
+  broker: string | null;
+  brokerName: string | null;
+  /** Missing when it was never loaded. */
+  list: BrokerListInfo | null;
+  exchanges: string[];
+  symbols: ManagedSymbol[];
+  symbolsLeftOut: boolean;
+}
+
+export interface SearchBrokerSymbolsInput {
+  databasePath: string;
+  text: string;
+  kind: BrokerSymbolKind | null;
+  exchange: string | null;
+}
+
+export interface FoundBrokerSymbols {
+  symbols: (BrokerListedSymbol & { inDatabase: boolean })[];
+  total: number;
+}
+
+export interface AddBrokerSymbolsInput {
+  databasePath: string;
+  codes: string[];
+  watchlistId: number | null;
+}
+
+export interface AddedBrokerSymbols {
+  added: number;
+  already: number;
+  inWatchlist: number;
+  /** Why some were left out. */
+  refused: string[];
+}
+
+export type SymbolDecision = 'yes' | 'no' | 'undo' | 'remove';
+
+export interface DecideBrokerSymbolInput {
+  databasePath: string;
+  exchange: string;
+  symbol: string;
+  decision: SymbolDecision;
+  /** The code of the symbol that was offered. Only for `yes`. */
+  code: string | null;
+}
+
+export interface LiveSymbolPrice {
+  exchange: string;
+  symbol: string;
+  price: string;
+  timeUs: number;
+}
+
 export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
@@ -3878,6 +3980,16 @@ export interface DesktopBridgeApi {
   setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
   /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
   connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
+  /** What the Symbol Manager shows for the open database. Starts nothing. */
+  getSymbolManager(): Promise<SymbolManagerOverview>;
+  /** Asks the broker of the database for its whole list and keeps it outside the database. */
+  loadBrokerSymbols(databasePath: string): Promise<SymbolManagerOverview>;
+  searchBrokerSymbols(input: SearchBrokerSymbolsInput): Promise<FoundBrokerSymbols>;
+  addBrokerSymbols(input: AddBrokerSymbolsInput): Promise<AddedBrokerSymbols>;
+  /** Keeps what the user said about one symbol. */
+  decideBrokerSymbol(input: DecideBrokerSymbolInput): Promise<SymbolManagerOverview>;
+  /** The last prices of a feed that saves into the open database. */
+  getLiveSymbolPrices(): Promise<LiveSymbolPrice[]>;
   /** Ends the connection for live prices. It resolves when the broker's program has ended. */
   disconnectBroker(): Promise<void>;
   /** Scanner phase 7: scans the stored 5 or 15 minute bars. Writes nothing. One such scan runs at a time. */

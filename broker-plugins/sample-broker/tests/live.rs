@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use eod_broker_host::{
     BrokerDesk, BrokerFeed, BrokerFeedPhase, BrokerLoginStep, BrokerWatchlist, DeskTimes, FeedTimes,
 };
-use eod_plugin_sdk::broker::{BrokerSecretV1, BrokerValuesV1};
+use eod_plugin_sdk::broker::{BrokerSecretV1, BrokerSymbolKindV1, BrokerValuesV1};
 use eod_plugin_sdk::live_feed::{
     LiveFeedSinkV1, LiveFeedV1, LiveSymbolV1, LiveTradeV1, LIVE_FEED_STOPPED,
 };
@@ -73,7 +73,7 @@ impl Page {
     }
 
     fn connect(&self, symbols: Vec<LiveSymbolV1>) -> Result<BrokerFeed, String> {
-        self.desk.connect("sample", symbols)
+        self.desk.connect("sample", symbols, Vec::new())
     }
 
     fn phase(&self) -> Option<BrokerFeedPhase> {
@@ -475,4 +475,31 @@ fn memory() -> String {
         list("IMAGENAME eq eod-broker-sample.exe".to_string()),
         list(format!("PID eq {own}"))
     )
+}
+
+#[test]
+fn the_list_is_loaded_without_a_login_and_a_linked_symbol_gets_prices() {
+    let page = page(FeedTimes::STANDARD);
+    let kinds = || vec![BrokerSymbolKindV1::Share, BrokerSymbolKindV1::Index];
+    let list = page.desk.symbol_list("sample", kinds()).unwrap();
+    assert_eq!(list.len(), 2_001);
+    // As if it was imported under another name.
+    let mine = LiveSymbolV1 {
+        exchange: "MINE".to_string(),
+        symbol: "SEVEN".to_string(),
+    };
+    page.desk.use_for_live_prices("sample", true).unwrap();
+    let connect = |codes| page.desk.connect("sample", vec![mine.clone()], codes);
+    assert!(connect(Vec::new()).err().unwrap().contains("knows none"));
+    let feed = connect(vec![Some(list[7].code.clone())]).unwrap();
+    // One program of a broker at a time.
+    let problem = page.desk.symbol_list("sample", kinds()).unwrap_err();
+    assert!(problem.contains("after Disconnect"), "{problem}");
+    let run = run(feed, false);
+    let until = Instant::now() + Duration::from_secs(10);
+    while run.count() == 0 {
+        assert!(Instant::now() < until, "no price came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    page.desk.disconnect();
 }

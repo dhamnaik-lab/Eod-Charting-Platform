@@ -181,6 +181,19 @@ export type {
   BrokerReview,
   BrokerRow,
   BrokerWatchlistChoice,
+  AddBrokerSymbolsInput,
+  AddedBrokerSymbols,
+  BrokerListInfo,
+  BrokerListedSymbol,
+  BrokerSymbolKind,
+  DecideBrokerSymbolInput,
+  FoundBrokerSymbols,
+  LiveSymbolPrice,
+  ManagedSymbol,
+  ManagedSymbolState,
+  SearchBrokerSymbolsInput,
+  SymbolDecision,
+  SymbolManagerOverview,
   DataSourceOverview,
   NamedDatabase,
   SetDataSourceInput,
@@ -470,6 +483,12 @@ export type DesktopApi = Pick<
   | 'getDataSource'
   | 'setDataSource'
   | 'connectDataSource'
+  | 'getSymbolManager'
+  | 'loadBrokerSymbols'
+  | 'searchBrokerSymbols'
+  | 'addBrokerSymbols'
+  | 'decideBrokerSymbol'
+  | 'getLiveSymbolPrices'
   | 'disconnectBroker'
   | 'runIntradayScan'
   | 'cancelIntradayScan'

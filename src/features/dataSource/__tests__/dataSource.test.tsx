@@ -88,6 +88,7 @@ const draw = (
       onDisconnect={nothing}
       onLogIn={nothing}
       onOpenBrokers={nothing}
+      onOpenSymbolManager={nothing}
       onOpenIntradaySettings={nothing}
     />,
   );

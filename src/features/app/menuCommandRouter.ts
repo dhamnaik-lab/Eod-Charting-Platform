@@ -81,6 +81,7 @@ export function dispatchMenuCommand(
   if (command === 'menu:createDatabaseInteractive') void cs.createDatabaseInteractive();
   else if (command === 'menu:openDatabaseInteractive') void cs.openDatabaseInteractive();
   else if (command === 'menu:openDatabaseSettings') ui.openDatabaseSettingsDialog();
+  else if (command === 'menu:openSymbolManager') ui.openSymbolManagerDialog();
   else if (command === 'menu:closeDatabase') void cs.closeDatabase();
   else if (command === 'menu:saveDatabase') void cs.saveCurrentActiveDatabase();
   else if (command === 'menu:openRecentDatabases') ui.openRecentDatabasesDialog();

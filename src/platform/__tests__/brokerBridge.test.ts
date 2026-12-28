@@ -23,6 +23,12 @@ it('sends each broker command with its contract', async () => {
   await api.setDataSource({ databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } });
   await api.setDataSource({ databasePath: 'E:\\Live', broker: null, watchlist: null });
   await api.connectDataSource('E:\\Live');
+  await api.getSymbolManager();
+  await api.loadBrokerSymbols('E:\\Live');
+  await api.searchBrokerSymbols({ databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null });
+  await api.addBrokerSymbols({ databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 });
+  await api.decideBrokerSymbol({ databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' });
+  await api.getLiveSymbolPrices();
   await api.disconnectBroker();
   expect(mock.invoke.mock.calls).toEqual([
     ['get_brokers', undefined],
@@ -39,6 +45,14 @@ it('sends each broker command with its contract', async () => {
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: null, watchlist: null } }],
     ['connect_data_source', { input: { databasePath: 'E:\\Live' } }],
+    ['get_symbol_manager', undefined],
+    ['load_broker_symbols', { input: { databasePath: 'E:\\Live' } }],
+    ['search_broker_symbols', { input: { databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null } }],
+    ['add_broker_symbols', { input: { databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 } }],
+    ['decide_broker_symbol', {
+      input: { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' },
+    }],
+    ['get_live_symbol_prices', undefined],
     ['disconnect_broker', undefined],
   ]);
 });

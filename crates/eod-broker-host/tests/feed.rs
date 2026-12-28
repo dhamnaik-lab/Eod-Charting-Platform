@@ -272,6 +272,7 @@ fn connect(
         id: "played".to_string(),
         name: "Played broker".to_string(),
         symbols: symbols(names),
+        codes: Vec::new(),
         saved,
         start: Box::new(move |_| {
             let mut world = starting.lock().unwrap();

@@ -18,6 +18,7 @@ use std::path::Path;
 
 use eod_broker_host::BrokerWatchlist;
 use eod_plugin_sdk::broker::BrokerOfferV1;
+use eod_symbols::links::{self, AppSymbol};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -31,10 +32,11 @@ use super::live_feed_command::{
     current, is_running, overview, start_feed, LiveFeedOverview, NO_DATABASE,
 };
 use super::settings::{read_setting_value, write_setting_value};
+use super::symbol_manager::list_of;
 use super::AppResult;
 
 const DATA_SOURCE_KEY: &str = "database.dataSource.v1";
-const ANOTHER_DATABASE: &str =
+pub(super) const ANOTHER_DATABASE: &str =
     "Another database was opened meanwhile. Look at Database Settings again.";
 const NOT_CONFIRMED: &str =
     "This database was copied or moved. Confirm its data source in Database Settings first.";
@@ -43,8 +45,8 @@ const NOT_CONFIRMED: &str =
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StoredDataSource {
-    broker: String,
-    watchlist: Option<BrokerWatchlist>,
+    pub(super) broker: String,
+    pub(super) watchlist: Option<BrokerWatchlist>,
     /// Where the database was when the user chose this.
     folder: String,
 }
@@ -91,7 +93,7 @@ pub struct ConnectDataSourceInput {
     database_path: String,
 }
 
-fn named(folder: &Path) -> NamedDatabase {
+pub(super) fn named(folder: &Path) -> NamedDatabase {
     let path = folder.to_string_lossy().into_owned();
     let name = folder
         .file_name()
@@ -100,7 +102,7 @@ fn named(folder: &Path) -> NamedDatabase {
 }
 
 /// Windows does not tell large and small letters in a path apart.
-fn same_folder(one: &str, other: &str) -> bool {
+pub(super) fn same_folder(one: &str, other: &str) -> bool {
     if cfg!(windows) {
         one.to_lowercase() == other.to_lowercase()
     } else {
@@ -254,7 +256,14 @@ pub async fn connect_data_source(
         // The approval of the plugin allowed it, and this choice uses it.
         desk.allow(&broker)?;
         desk.use_for_live_prices(&broker, true)?;
-        let feed = desk.connect(&broker, symbols)?;
+        // Those that the user has linked go by the broker's own codes.
+        let named: Vec<_> = symbols
+            .iter()
+            .map(|one| AppSymbol::new(&one.exchange, &one.symbol))
+            .collect();
+        let decided = links::read_links(&connection, &broker)?;
+        let codes = links::codes(&decided, list_of(&app, &broker)?.as_ref(), &named)?;
+        let feed = desk.connect(&broker, symbols, codes)?;
         start_feed(app, folder, connection, Box::new(feed))?;
         overview(None)
     })

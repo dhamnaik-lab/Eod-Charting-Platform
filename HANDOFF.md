@@ -61,6 +61,15 @@
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** nothing.
 
+## Symbol Manager for shares and indices — 28 December 2026 IST
+
+- **Resume point:** step 4 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the local branch `claude/symbol-manager` in the worktree `first-direct-broker-f7d539`, on top of [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428). Not pushed. Full details: [change record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md).
+- **Built:** **Database > Symbol Manager**: search in the broker's list, add to the database and a watchlist, and a question for each symbol with another name at the broker. Connect sends the codes of linked symbols.
+- **Affected paths:** new `crates/eod-symbols/`, `src-tauri-shell/src/database/symbol_manager.rs`, `src/features/symbolManager/`; `data_source.rs`, `symbol_search.rs`, `live_feed_session.rs`, `brokers.rs`, `crates/eod-broker-host`, the add box of the Watchlist panel, menus, CI.
+- **Checks:** renderer suite 5,126 PASS, typecheck PASS, tests of `eod-symbols`, the broker host and the sample broker PASS, `cargo check` of the application with its tests PASS, Clippy of the new crate and Rustfmt PASS. **Not run:** the tests of `src-tauri-shell`, and the application.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_103242_symbol_manager`.
+- **Remaining:** the plugin folder of Definedge 0.2.0, the owner's rebuild, and the checks of the change record.
+
 ## The symbol list of a broker plugin — 28 December 2026 IST
 
 - **Resume point:** step 3 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/broker-symbol-list` in the worktree `first-direct-broker-f7d539`, on top of [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). In the draft [PR #428](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/428). Full details: [change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md).

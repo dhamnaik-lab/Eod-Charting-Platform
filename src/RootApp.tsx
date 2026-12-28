@@ -79,6 +79,10 @@ const LazyDatabaseSettingsDialog = lazy(async () => ({
   default: (await import('@/features/dataSource/DatabaseSettingsDialog')).DatabaseSettingsDialog,
 }));
 
+const LazySymbolManagerDialog = lazy(async () => ({
+  default: (await import('@/features/symbolManager/SymbolManagerDialog')).SymbolManagerDialog,
+}));
+
 const LazyLiveWindow = lazy(async () => ({
   default: (await import('@/components/LiveWindow')).LiveWindow,
 }));
@@ -145,6 +149,7 @@ export default function RootApp() {
   const importDataDialogOpen = useUiStore((state) => state.importDataDialog.open);
   const intradaySettingsDialogOpen = useUiStore((state) => state.intradaySettingsDialog.open);
   const databaseSettingsDialogOpen = useUiStore((state) => state.databaseSettingsDialog.open);
+  const symbolManagerDialogOpen = useUiStore((state) => state.symbolManagerDialog.open);
   const liveWindowOpen = useUiStore((state) => state.liveWindow.open);
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
@@ -656,6 +661,11 @@ export default function RootApp() {
       {databaseSettingsDialogOpen ? (
         <LazyToolBoundary name="Database settings">
           <LazyDatabaseSettingsDialog />
+        </LazyToolBoundary>
+      ) : null}
+      {symbolManagerDialogOpen ? (
+        <LazyToolBoundary name="Symbol Manager">
+          <LazySymbolManagerDialog />
         </LazyToolBoundary>
       ) : null}
       {liveWindowOpen ? (

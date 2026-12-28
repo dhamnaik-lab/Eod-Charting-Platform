@@ -128,6 +128,7 @@ jobs:
           cargo test --manifest-path broker-plugins/sample-broker/Cargo.toml --locked
           cargo test --manifest-path crates/eod-broker-check/Cargo.toml --locked
           cargo test --manifest-path crates/eod-broker-kit/Cargo.toml
+          cargo test --manifest-path crates/eod-symbols/Cargo.toml
           cargo test --manifest-path broker-plugins/starter/Cargo.toml --locked
           cargo test --manifest-path broker-plugins/dhamtahub-x/Cargo.toml --locked
           cargo test --manifest-path broker-plugins/definedge/Cargo.toml --locked
@@ -280,6 +281,7 @@ jobs:
           set -euo pipefail
           cargo test --manifest-path crates/eod-broker-check/Cargo.toml --locked
           cargo test --manifest-path crates/eod-broker-kit/Cargo.toml
+          cargo test --manifest-path crates/eod-symbols/Cargo.toml
           cargo test --manifest-path broker-plugins/starter/Cargo.toml --locked
           cargo test --manifest-path broker-plugins/dhamtahub-x/Cargo.toml --locked
           cargo test --manifest-path broker-plugins/definedge/Cargo.toml --locked

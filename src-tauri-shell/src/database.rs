@@ -103,6 +103,7 @@ mod quotes;
 mod rename_chain;
 mod settings;
 mod storage_mode;
+mod symbol_manager;
 mod symbol_search;
 mod watchlists;
 
@@ -262,6 +263,10 @@ pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
 };
 pub use self::storage_mode::{get_price_storage_mode, set_price_storage_mode, PriceStorageMode};
+pub use self::symbol_manager::{
+    add_broker_symbols, decide_broker_symbol, get_live_symbol_prices, get_symbol_manager,
+    load_broker_symbols, search_broker_symbols,
+};
 pub use self::symbol_search::{list_recently_traded_symbols, list_symbols, search_symbols};
 pub use self::watchlists::{
     add_to_watchlist, apply_official_watchlist_update, create_watchlist, delete_watchlist,

@@ -30,6 +30,13 @@ import type {
   BrokerLoginAnswer,
   BrokerOverview,
   BrokerReview,
+  AddBrokerSymbolsInput,
+  AddedBrokerSymbols,
+  DecideBrokerSymbolInput,
+  FoundBrokerSymbols,
+  LiveSymbolPrice,
+  SearchBrokerSymbolsInput,
+  SymbolManagerOverview,
   DataSourceOverview,
   SetDataSourceInput,
   LiveFeedInput,
@@ -497,6 +504,16 @@ export function getTauriDesktopApi(): DesktopApi | null {
     setDataSource: async (input: SetDataSourceInput) => tauriInvoke<DataSourceOverview>('set_data_source', { input }),
     connectDataSource: async (databasePath: string) =>
       tauriInvoke<LiveFeedOverview>('connect_data_source', { input: { databasePath } }),
+    getSymbolManager: async () => tauriInvoke<SymbolManagerOverview>('get_symbol_manager'),
+    loadBrokerSymbols: async (databasePath: string) =>
+      tauriInvoke<SymbolManagerOverview>('load_broker_symbols', { input: { databasePath } }),
+    searchBrokerSymbols: async (input: SearchBrokerSymbolsInput) =>
+      tauriInvoke<FoundBrokerSymbols>('search_broker_symbols', { input }),
+    addBrokerSymbols: async (input: AddBrokerSymbolsInput) =>
+      tauriInvoke<AddedBrokerSymbols>('add_broker_symbols', { input }),
+    decideBrokerSymbol: async (input: DecideBrokerSymbolInput) =>
+      tauriInvoke<SymbolManagerOverview>('decide_broker_symbol', { input }),
+    getLiveSymbolPrices: async () => tauriInvoke<LiveSymbolPrice[]>('get_live_symbol_prices'),
     disconnectBroker: async () => tauriInvoke<void>('disconnect_broker'),
     // Scanner phases 7 and 10. Only the fields of the contract are sent.
     runIntradayScan: async (input: IntradayScanInput) =>

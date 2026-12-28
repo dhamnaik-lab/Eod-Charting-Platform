@@ -180,6 +180,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Open Database...',             category: 'Database',    icon: 'folder', action: () => useChartStore.getState().openDatabaseInteractive() },
   { name: 'Create Database...',           category: 'Database',    icon: 'sparkle', action: () => useChartStore.getState().createDatabaseInteractive() },
   { name: 'Database Settings...',         category: 'Database',    icon: 'signal', action: () => getUiStoreState().openDatabaseSettingsDialog() },
+  { name: 'Symbol Manager...',            category: 'Database',    icon: 'star', action: () => getUiStoreState().openSymbolManagerDialog() },
   { name: 'Recent Databases...',          category: 'Database',    icon: 'clock', action: () => getUiStoreState().openRecentDatabasesDialog() },
   { name: 'Save Active Database',         category: 'Database',    icon: 'save', action: () => useChartStore.getState().saveCurrentActiveDatabase() },
   { name: 'Close Active Database',        category: 'Database',    icon: 'close', action: () => useChartStore.getState().closeDatabase() },

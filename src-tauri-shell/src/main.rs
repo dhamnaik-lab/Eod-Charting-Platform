@@ -38,6 +38,7 @@ const MENU_NEW_CHART: &str = "new_chart";
 const MENU_OPEN_LAYOUTS: &str = "open_layouts";
 const MENU_CREATE_DATABASE: &str = "create_database";
 const MENU_DATABASE_SETTINGS: &str = "database_settings";
+const MENU_SYMBOL_MANAGER: &str = "symbol_manager";
 const MENU_OPEN_DATABASE: &str = "open_database";
 const MENU_OPEN_RECENT_DATABASES: &str = "open_recent_databases";
 const MENU_CLOSE_DATABASE: &str = "close_database";
@@ -134,6 +135,7 @@ const STATIC_MENU_IDS: &[&str] = &[
     MENU_OPEN_LAYOUTS,
     MENU_CREATE_DATABASE,
     MENU_DATABASE_SETTINGS,
+    MENU_SYMBOL_MANAGER,
     MENU_OPEN_DATABASE,
     MENU_OPEN_RECENT_DATABASES,
     MENU_CLOSE_DATABASE,
@@ -1160,6 +1162,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
             .text(MENU_OPEN_DATABASE, "Open Database")
             .text(MENU_OPEN_RECENT_DATABASES, "Recent Databases")
             .text(MENU_DATABASE_SETTINGS, "Database Settings")
+            .text(MENU_SYMBOL_MANAGER, "Symbol Manager")
             .text(MENU_SAVE_ACTIVE_DATABASE, "Save Active Database")
             .text(MENU_CLOSE_DATABASE, "Close Database")
             .separator()
@@ -1611,6 +1614,7 @@ fn main() {
             MENU_INTRADAY_SETTINGS => emit_menu_command(app, "menu:openIntradaySettings", None),
             MENU_CREATE_DATABASE => emit_menu_command(app, "menu:createDatabaseInteractive", None),
             MENU_DATABASE_SETTINGS => emit_menu_command(app, "menu:openDatabaseSettings", None),
+            MENU_SYMBOL_MANAGER => emit_menu_command(app, "menu:openSymbolManager", None),
             MENU_OPEN_DATABASE => emit_menu_command(app, "menu:openDatabaseInteractive", None),
             MENU_OPEN_RECENT_DATABASES => emit_menu_command(app, "menu:openRecentDatabases", None),
             MENU_CLOSE_DATABASE => emit_menu_command(app, "menu:closeDatabase", None),
@@ -1949,6 +1953,12 @@ fn main() {
             get_data_source,
             set_data_source,
             connect_data_source,
+            get_symbol_manager,
+            load_broker_symbols,
+            search_broker_symbols,
+            add_broker_symbols,
+            decide_broker_symbol,
+            get_live_symbol_prices,
             get_daily_market_snapshot,
             get_latest_closes,
             cancel_daily_market_snapshot,

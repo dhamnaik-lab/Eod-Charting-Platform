@@ -190,6 +190,7 @@ export function buildAppMenuBar(
         label: 'Database Settings',
         command: 'menu:openDatabaseSettings',
       },
+      { kind: 'command', id: 'symbol-manager', label: 'Symbol Manager', command: 'menu:openSymbolManager' },
       {
         kind: 'command',
         id: 'save-database',

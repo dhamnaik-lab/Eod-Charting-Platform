@@ -52,6 +52,7 @@ import { SYMBOL_SERIES_SETTINGS_WINDOW_ID, SymbolSeriesSettingsWindow } from '@/
 import { ListEmptyState, SkeletonRows, focusWatchlistQuickAdd } from '@/components/FeedbackStates';
 import { searchChartSymbols } from '@/features/charts/chartSymbolSearchService';
 import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
+import { useDataSourceStore } from '@/features/dataSource/dataSourceStore';
 import { startWatchlistQuickAddSearch } from '@/features/watchlists/watchlistQuickAddSearch';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
@@ -332,6 +333,9 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   );
 
   const [watchlistQuickAddQuery, setWatchlistQuickAddQuery] = useState('');
+  // The broker of this database, whose list may have a symbol that is not here yet.
+  const brokerList = useDataSourceStore((state) => state.source?.brokerName ?? null);
+  const openSymbolManager = useUiStore((state) => state.openSymbolManagerDialog);
   const [watchlistSortOrder, setWatchlistSortOrder] = useState<'default' | 'asc' | 'desc'>('default');
   const [symbolContextMenu, setSymbolContextMenu] = useState<SymbolItemContextMenuState | null>(null);
   const [watchlistSubmenuOpen, setWatchlistSubmenuOpen] = useState(false);
@@ -2039,6 +2043,15 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
                       title="Clear quick add"
                     >
                       x
+                    </button>
+                  ) : null}
+                  {brokerList && watchlistQuickAddQuery.trim().length > 1 && watchlistQuickAddMatches.length === 0 ? (
+                    <button
+                      type="button"
+                      style={{ marginTop: 4, padding: '3px 6px', border: 'none', background: 'transparent', color: 'var(--accent-text)', cursor: 'pointer', fontSize: 11, textAlign: 'left' }}
+                      onClick={() => openSymbolManager(watchlistQuickAddQuery)}
+                    >
+                      Not in this database. Search in the list of {brokerList}…
                     </button>
                   ) : null}
                   {watchlistQuickAddMatches.length > 0 ? (

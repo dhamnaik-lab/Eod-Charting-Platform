@@ -47,6 +47,7 @@ export function DatabaseSettingsDialog() {
   const closeDialog = useUiStore((state) => state.closeDatabaseSettingsDialog);
   const openIntradaySettings = useUiStore((state) => state.openIntradaySettingsDialog);
   const openSettings = useUiStore((state) => state.openSettingsDialog);
+  const openSymbolManager = useUiStore((state) => state.openSymbolManagerDialog);
   const registerWindow = useWindowStore((state) => state.registerWindow);
   const openWindow = useWindowStore((state) => state.openWindow);
   const focusWindow = useWindowStore((state) => state.focusWindow);
@@ -129,6 +130,7 @@ export function DatabaseSettingsDialog() {
           onDisconnect={() => void disconnectDataSource(api)}
           onLogIn={(id, name) => setLogin({ id, name })}
           onOpenBrokers={() => openSettings('brokers')}
+          onOpenSymbolManager={() => openSymbolManager()}
           onOpenIntradaySettings={openIntradaySettings}
         />
       ) : (
@@ -162,6 +164,7 @@ export interface DatabaseSettingsContentProps {
   onDisconnect: () => void;
   onLogIn: (id: string, name: string) => void;
   onOpenBrokers: () => void;
+  onOpenSymbolManager: () => void;
   onOpenIntradaySettings: () => void;
 }
 
@@ -179,6 +182,7 @@ export function DatabaseSettingsContent({
   onDisconnect,
   onLogIn,
   onOpenBrokers,
+  onOpenSymbolManager,
   onOpenIntradaySettings,
 }: DatabaseSettingsContentProps) {
   const database = source?.database ?? null;
@@ -276,12 +280,13 @@ export function DatabaseSettingsContent({
               {watchlists.map((one) => <option key={one.id} value={String(one.id)}>{one.name}</option>)}
             </select>
             {list !== null ? <span>{symbolsText(list.items.length, allowed)}</span> : null}
+            <button type="button" style={buttonStyle} onClick={onOpenSymbolManager}>Symbol Manager…</button>
           </Line>
           {picked !== null && list === null ? (
             <div style={hintStyle}>The watchlist “{picked.name}” is not there any more. Pick another one.</div>
           ) : null}
           {list !== null && list.items.length === 0 ? (
-            <div style={hintStyle}>This watchlist has no symbols. Add some in the Watchlist panel.</div>
+            <div style={hintStyle}>This watchlist has no symbols. Add some in the Symbol Manager.</div>
           ) : null}
           {tooMany ? (
             <div style={errorStyle} role="alert">

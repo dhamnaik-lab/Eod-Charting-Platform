@@ -71,6 +71,16 @@ fn broker_folder(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(|error| format!("The folder for brokers was not found: {error}"))
 }
 
+/// Where the list of symbols of a broker is kept. It is no part of a database,
+/// and can be loaded again at any time.
+pub(crate) fn symbol_list_file(app: &AppHandle, broker: &str) -> AppResult<PathBuf> {
+    if !eod_plugin_sdk::broker::is_broker_id(broker) {
+        return Err("This broker is not installed.".to_string());
+    }
+    let folder = broker_folder(app)?.join("lists");
+    Ok(folder.join(format!("{broker}.sqlite3")))
+}
+
 pub(crate) fn desk(app: &AppHandle) -> AppResult<&'static BrokerDesk> {
     if let Some(desk) = DESK.get() {
         return Ok(desk);
@@ -148,7 +158,14 @@ pub async fn disconnect_broker(app: AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn remove_broker(app: AppHandle, input: BrokerIdInput) -> AppResult<()> {
-    at_the_desk(app, move |desk| desk.remove(&input.id)).await
+    let list = symbol_list_file(&app, &input.id)?;
+    at_the_desk(app, move |desk| {
+        desk.remove(&input.id)?;
+        // Only a copy of what the broker gives to everybody.
+        let _ = std::fs::remove_file(list);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

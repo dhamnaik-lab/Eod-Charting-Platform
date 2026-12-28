@@ -165,6 +165,13 @@ export interface DatabaseSettingsDialogState {
   openRequestCount: number;
 }
 
+/** Database > Symbol Manager. `query` is what to search for at once. */
+export interface SymbolManagerDialogState {
+  open: boolean;
+  openRequestCount: number;
+  query: string;
+}
+
 /** IEOD-01 I6: the Intraday settings dialog. It reads the settings itself each time it opens. */
 export interface IntradaySettingsDialogState {
   open: boolean;
@@ -228,6 +235,7 @@ interface UiStoreState {
   importDataDialog: ImportDataDialogState;
   intradaySettingsDialog: IntradaySettingsDialogState;
   databaseSettingsDialog: DatabaseSettingsDialogState;
+  symbolManagerDialog: SymbolManagerDialogState;
   liveWindow: LiveWindowState;
   pluginWindows: Record<string, PluginWindowState>;
   currentTheme: AppThemeId;
@@ -319,6 +327,8 @@ interface UiStoreState {
   openIntradaySettingsDialog: () => void;
   openDatabaseSettingsDialog: () => void;
   closeDatabaseSettingsDialog: () => void;
+  openSymbolManagerDialog: (query?: string) => void;
+  closeSymbolManagerDialog: () => void;
   closeIntradaySettingsDialog: () => void;
   openLiveWindow: () => void;
   closeLiveWindow: () => void;
@@ -432,6 +442,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   importDataDialog: { open: false, openRequestCount: 0 },
   intradaySettingsDialog: { open: false, openRequestCount: 0 },
   databaseSettingsDialog: { open: false, openRequestCount: 0 },
+  symbolManagerDialog: { open: false, openRequestCount: 0, query: '' },
   liveWindow: { open: false, openRequestCount: 0 },
   pluginWindows: {},
   currentTheme: DEFAULT_APP_THEME_ID,
@@ -588,6 +599,16 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     })),
   closeDatabaseSettingsDialog: () =>
     set((state) => ({ databaseSettingsDialog: { ...state.databaseSettingsDialog, open: false } })),
+  openSymbolManagerDialog: (query) =>
+    set((state) => ({
+      symbolManagerDialog: {
+        open: true,
+        openRequestCount: state.symbolManagerDialog.openRequestCount + 1,
+        query: typeof query === 'string' ? query.trim() : '',
+      },
+    })),
+  closeSymbolManagerDialog: () =>
+    set((state) => ({ symbolManagerDialog: { ...state.symbolManagerDialog, open: false } })),
   openLiveWindow: () =>
     set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
   closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),

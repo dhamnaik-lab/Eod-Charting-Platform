@@ -16,7 +16,7 @@ Each broker is a plugin of its own: a folder with a small program and a `broker.
 2. Open **Settings > Brokers**, choose **Add broker plugin…** and pick the folder.
 3. Look at the name, the publisher and the fingerprint, and choose **Approve and add**.
 4. Open the database that should get the live prices, and then **Database > Database Settings**.
-5. Choose the broker as the **Data source**, pick a watchlist for the **Live symbols**, and choose **Log in…**.
+5. Choose the broker as the **Data source**, pick a watchlist for the **Live symbols**, and choose **Log in…**. With **Symbol Manager…** you search in the broker's list and add symbols, if the plugin gives a list.
 6. Choose **Connect**. The status bar names the database that the prices are saved into.
 
 You can add several brokers. Each database has one, or is local. One feed runs at a time.
@@ -84,7 +84,7 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 
 #### The list of symbols
 
-Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The app does not use it yet: that comes with the Symbol Manager.
+Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Manager of the app searches in it. The app asks for it once a day at most, without a login, and keeps it on the PC.
 
 - Each symbol has the broker's own **code**, which is there only once, and its **name** for the user. A share or an index has the very `exchange` and `symbol` that `find` knows.
 - A future or an option has the symbol of its underlying, its last day (`2026-12-29`), and an option its strike. The app makes the name of a contract from them.
