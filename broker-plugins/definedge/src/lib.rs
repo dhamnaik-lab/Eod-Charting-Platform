@@ -361,8 +361,14 @@ impl Broker for Definedge {
         let text = |problem: Problem| problem.text;
         let session = self.session().map_err(text)?;
         let until = Instant::now() + HISTORY;
-        let one = self.list(ANSWER).map_err(text)?.find(symbol);
-        let one = one.ok_or_else(|| not_there(symbol))?;
+        let list = self.list(ANSWER).map_err(text)?;
+        let one = list.find(symbol).ok_or_else(|| not_there(symbol))?;
+        // Before that, it would be the prices of another contract.
+        let own_start = list.own_start(&one, now(), Path::new("."));
+        let from_us = own_start.map_or(from_us, |start| from_us.max(start * SECOND_US));
+        if from_us >= to_us {
+            return Ok(Vec::new());
+        }
         let wanted = Wanted {
             place: &one.code,
             is_index: is_index(&one),
@@ -422,12 +428,21 @@ fn trading_hours() -> Vec<BrokerHoursV1> {
 /// its bonuses of 2009 and 2018, and those of `NSE:TCS` do not. Whether
 /// it still has contracts that have ended is not documented, so it is not
 /// promised, and neither is what the volume of a contract counts.
+///
+/// A contract has no days here. They would be those of older contracts, and
+/// would change with each one that ends. The app makes them from the minutes,
+/// of which [`List::own_start`] keeps only those of the contract.
 fn past() -> Vec<BrokerHistoryV1> {
+    let has_contracts = |exchange: &str| matches!(exchange, "NFO" | "BFO" | "MCX");
     let one = |(exchange, volume): (&str, BrokerVolumeUnitV1)| BrokerHistoryV1 {
         exchange: exchange.to_string(),
         kinds: Vec::new(),
         minute_days: NO_LIMIT_DAYS,
-        daily_days: NO_LIMIT_DAYS,
+        daily_days: if has_contracts(exchange) {
+            0
+        } else {
+            NO_LIMIT_DAYS
+        },
         daily_adjusted: exchange == "NSE",
         expired_contracts: false,
         volume,

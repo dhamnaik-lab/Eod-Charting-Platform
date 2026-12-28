@@ -1,10 +1,10 @@
 ## Past prices from the broker (backfill) — 29 December 2026 IST
 
-- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434), which stands on #433. The last commit, without limits of ours (plugin 0.5.1), is **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
+- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434), which stands on #433. The last commits, without limits of ours and with only the own past of a future (plugin 0.5.1), are **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-symbols`, the Definedge plugin 0.5.0, `src-tauri-shell/src/database` (five new files), `src/features/dataSource`.
 - **Backup:** in that worktree, `backups/pre_opencode_changes_20261228_234514_backfill-plan-review`, `..._20261229_002516_broker-backfill-rest` (all changed source files, taken from Git after the first edits) and `..._20261229_012926_backfill-docs`.
 - **In the owner's app since 29 December:** build `20261229.003853` with plugin 0.5.0, and past prices came. The build of #433 is kept as `EOD Chart Portable before backfill`. Keep the worktree.
-- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.5.1. Then look how far back Definedge really goes. **Open fault:** the past of a future has that of older contracts in it. Better before the owner's new intraday database, because stored bars are not replaced.
+- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.5.1. Then look how far back Definedge really goes. Compare an option with its real prices of some days ago. The futures in the test database keep their wrong past. A new intraday database of the owner should begin with plugin 0.5.1.
 - **Offered, not decided:** joining the owner's imported minutes `NSE:NIFTY` and `NSE:BANKNIFTY` (since September 2024) with the live indices.
 - **#431:** the owner has seen live prices of NSE, BSE and MCX. The number of left-out prices is not known yet, so its records are still open.
 

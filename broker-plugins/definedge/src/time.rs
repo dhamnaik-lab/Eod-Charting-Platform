@@ -23,6 +23,13 @@ pub fn start_of_day(seconds: i64) -> i64 {
     last_time_of_day(seconds, 0, 0)
 }
 
+/// When a day such as `2026-12-29` began in India.
+pub fn start_of_date(date: &str) -> Option<i64> {
+    let number = |from: usize, to: usize| date.get(from..to)?.parse::<i64>().ok();
+    let days = days_of(number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    Some(days * DAY_S - INDIA_S)
+}
+
 /// Reads `ddMMyyyyHHmm`, such as `241220260915`.
 pub fn read_minute(text: &str) -> Option<i64> {
     if text.len() != 12 || !text.bytes().all(|byte| byte.is_ascii_digit()) {

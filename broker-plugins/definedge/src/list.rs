@@ -7,10 +7,18 @@
 //! indices, and the futures and options of `NFO`, `BFO` and `MCX` are read.
 //! Bonds and currencies are not.
 //!
+//! **The past of a future is not all its own.** Definedge gives one series for
+//! the nearest contract of an underlying, one for the next, and so on. When a
+//! contract ends, each series goes on with the one after it. So what it has of
+//! `CRUDEOIL` of January before the December contract has ended, is December.
+//! This was seen on 29 December 2026: the prices were those that another broker
+//! has for the older contracts, on every day. [`List::own_start`] says from when
+//! on a series is that of the contract.
+//!
 //! These are over 120,000 lines, so they are kept as they are, and one is only
 //! read when it is asked for.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::Path;
@@ -19,12 +27,15 @@ use eod_broker_kit::broker::{BrokerListedV1, BrokerSymbolKindV1, BrokerSymbolV1}
 use eod_broker_kit::price_text;
 use zip::ZipArchive;
 
-use crate::time::{last_time_of_day, now, DAY_S};
+use crate::time::{last_time_of_day, now, start_of_date, start_of_day, DAY_S};
 
 /// Kept in the folder that the app gives this plugin.
 const KEPT: &str = "symbols.csv";
 /// Written before the time. Another form is loaded again.
-const FORM: &str = "3 ";
+const FORM: &str = "4 ";
+/// Which contract ended before which, from every list that was loaded: a list
+/// does not have those that have ended.
+const ENDS: &str = "ends.csv";
 const COLUMNS: usize = 15;
 /// A long weekend. The numbers of shares hardly change, but a list that is
 /// older than this is not trusted.
@@ -56,6 +67,8 @@ pub struct List {
     names: HashMap<String, Option<u32>>,
     /// Definedge's `NSE|2885`.
     codes: HashMap<String, u32>,
+    /// The last days of the futures of each `EXCHANGE:UNDERLYING`.
+    futures: BTreeMap<String, BTreeSet<String>>,
 }
 
 fn full_name(exchange: &str, symbol: &str) -> String {
@@ -110,6 +123,7 @@ impl List {
         let loaded = now();
         let text = format!("{FORM}{loaded}\n{}\n", lines.join("\n"));
         let list = Self::new(loaded, lines.into_iter())?;
+        list.note_ends(folder);
         // When it cannot be kept, it is loaded again the next time.
         let new = folder.join("symbols.new");
         if fs::write(&new, text).is_ok() {
@@ -121,6 +135,7 @@ impl List {
     fn new(loaded: i64, lines: impl Iterator<Item = String>) -> Result<Self, String> {
         let (mut kept, mut names) = (Vec::new(), HashMap::new());
         let mut codes = HashMap::new();
+        let mut futures: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut has = [false; 4];
         for line in lines {
             let Some(one) = read(&line) else {
@@ -138,6 +153,10 @@ impl List {
                 .entry(full_name(&one.exchange, &one.app_symbol()))
                 .and_modify(|other| *other = None)
                 .or_insert(Some(place));
+            if let (BrokerSymbolKindV1::Future, Some(last)) = (one.kind, one.expiry) {
+                let name = full_name(&one.exchange, &one.symbol);
+                futures.entry(name).or_default().insert(last);
+            }
             codes.insert(one.code, place);
             kept.push(line);
         }
@@ -149,8 +168,69 @@ impl List {
             lines: kept,
             names,
             codes,
+            futures,
         })
     }
+
+    /// Adds each future of this list with the one that ends before it. The two
+    /// stand side by side in one list, so there is none between them.
+    fn note_ends(&self, folder: &Path) {
+        let mut ends = noted_ends(folder);
+        for (name, days) in &self.futures {
+            for (before, day) in days.iter().zip(days.iter().skip(1)) {
+                ends.insert(format!("{name},{day}"), before.clone());
+            }
+        }
+        let lines = ends.iter().map(|(one, before)| format!("{one},{before}\n"));
+        let new = folder.join("ends.new");
+        // Without it, the start of a contract is only estimated.
+        if fs::write(&new, lines.collect::<String>()).is_ok() {
+            let _ = fs::rename(&new, folder.join(ENDS));
+        }
+    }
+
+    /// From when on Definedge's past of a future is that of this contract, in
+    /// seconds since 1970. `None` for anything else, which has its own.
+    ///
+    /// When it is not known on which day the contract before it ended, a later
+    /// day is taken: some days less are better than prices of another contract.
+    pub fn own_start(&self, one: &BrokerListedV1, now: i64, folder: &Path) -> Option<i64> {
+        if one.kind != BrokerSymbolKindV1::Future {
+            return None;
+        }
+        let name = full_name(&one.exchange, &one.symbol);
+        let start = |day: &String| start_of_date(day);
+        let days = self.futures.get(&name);
+        let coming: Vec<&String> = days
+            .into_iter()
+            .flatten()
+            .filter(|day| start(day).is_some_and(|day| day >= start_of_day(now)))
+            .collect();
+        let Some(nearest) = coming.first() else {
+            // Every contract of this list has ended. It is too old for this.
+            return Some(now);
+        };
+        if let Some(before) = noted_ends(folder).get(&format!("{name},{nearest}")) {
+            return start(before).map(|day| day + DAY_S);
+        }
+        let apart = coming.iter().zip(coming.iter().skip(1));
+        let apart = apart.filter_map(|(one, next)| Some((start(next)? - start(one)?) / DAY_S));
+        // Months are not equally long, and a holiday moves the last day.
+        let at_least = match apart.min() {
+            Some(days) if days > 35 => days - 5,
+            _ => 26,
+        };
+        start(nearest).map(|day| day - (at_least - 1) * DAY_S)
+    }
+}
+
+/// `EXCHANGE:UNDERLYING,LAST DAY` of a future, and the last day of the one before.
+fn noted_ends(folder: &Path) -> BTreeMap<String, String> {
+    let text = fs::read_to_string(folder.join(ENDS)).unwrap_or_default();
+    let pairs = text.lines().filter_map(|line| line.rsplit_once(','));
+    pairs
+        .map(|(one, before)| (one.to_string(), before.to_string()))
+        .collect()
 }
 
 fn wanted_lines(packed: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
@@ -291,7 +371,7 @@ fn index_name(exchange: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{List, FORM, KEPT, OLDEST};
-    use crate::time::now;
+    use crate::time::{now, start_of_date};
     use eod_broker_kit::broker::{BrokerSymbolKindV1, BrokerSymbolV1};
 
     const LINES: &str = "NSE,2885,RELIANCE,RELIANCE-EQ,EQ,01011980,10,1,EQ,0,2,1,INE002A01018,1.000000,RELIANCE INDUSTRIES LTD
@@ -430,6 +510,62 @@ NSE,31,SHORT,SHORT-EQ,EQ";
             ("Nifty IT", "NIFTYIT")
         );
         assert_eq!((&it.price_step, it.lot_size), (&None, None));
+    }
+
+    /// Days of three underlyings, as their contracts really ended in 2026.
+    #[test]
+    fn a_future_has_only_the_past_since_the_contract_before_it_ended() {
+        let future = |symbol: &str, day: &str| {
+            format!(
+                "MCX,{}{day},{symbol},{symbol}{day},FUTCOM,{day},100,1,XX,0,2,1,,1.000000,",
+                symbol.len()
+            )
+        };
+        let with = |days: &[(&str, &str)]| {
+            let futures: Vec<_> = days.iter().map(|(name, day)| future(name, day)).collect();
+            list(&format!("{LINES}\n{}", futures.join("\n"))).unwrap()
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let start = |list: &List, symbol: &str, today: &str| {
+            let one = list.find(&BrokerSymbolV1::new("MCX", symbol)).unwrap();
+            let now = start_of_date(today).unwrap() + 40_000;
+            list.own_start(&one, now, folder.path())
+        };
+        let day = |text: &str| Some(start_of_date(text).unwrap());
+        // The one before is not in the list any more, so a later day is taken.
+        // The December contracts ended on the 18th and on the 4th.
+        let late = with(&[
+            ("CRUDEOIL", "19012027"),
+            ("CRUDEOIL", "19022027"),
+            ("GOLD", "05022027"),
+            ("GOLD", "05042027"),
+        ]);
+        for symbol in ["CRUDEOIL-19JAN2027-FUT", "CRUDEOIL-19FEB2027-FUT"] {
+            assert_eq!(start(&late, symbol, "2026-12-29"), day("2026-12-25"));
+        }
+        let gold = "GOLD-05FEB2027-FUT";
+        assert_eq!(start(&late, gold, "2026-12-29"), day("2026-12-14"));
+
+        // A list of before had it, so the very day is known.
+        let early = with(&[
+            ("CRUDEOIL", "18122026"),
+            ("CRUDEOIL", "19012027"),
+            ("GOLD", "04122026"),
+            ("GOLD", "05022027"),
+        ]);
+        early.note_ends(folder.path());
+        late.note_ends(folder.path());
+        let crude = "CRUDEOIL-19JAN2027-FUT";
+        assert_eq!(start(&late, crude, "2026-12-29"), day("2026-12-19"));
+        assert_eq!(start(&late, gold, "2026-12-29"), day("2026-12-05"));
+        // On its last day, the older one still has the first series.
+        assert!(start(&early, crude, "2026-12-18") < day("2026-12-01"));
+        // The next contract goes on after January has ended.
+        let february = "CRUDEOIL-19FEB2027-FUT";
+        assert_eq!(start(&late, february, "2027-01-20"), day("2027-01-20"));
+        // Nothing else has such a series.
+        let share = late.find(&BrokerSymbolV1::new("NSE", "RELIANCE")).unwrap();
+        assert_eq!(late.own_start(&share, now(), folder.path()), None);
     }
 
     #[test]

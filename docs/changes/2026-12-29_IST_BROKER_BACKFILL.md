@@ -60,7 +60,7 @@ In build `20261229.003853`, by the owner, and read from the files of the test da
 - **Past prices came** for 17 symbols: shares, indices and six futures of MCX. Minutes from 3 August 2026, 101 trading days, about 36,400 bars for each NSE share and index that was counted. Days from January 2007 for most shares and indices.
 - **20 days of minutes of `NSE_INDEX:NIFTY`, 30 November to 28 December, are not rounded.** They look like those of a first Connect with plugin 0.4.0. The largest error is 0.0008. They were left as they are.
 - **Days of BSE are not adjusted,** although Definedge's document says that days are: `BSE:TCS` halves on 16 June 2009 and on 31 May 2018, and `NSE:TCS` does not. Only this share of BSE has a history that long in the database.
-- **Futures: a contract gets the past of older ones.** Definedge gives days since 2012 for contracts of MCX that end in 2027. The minutes probably have the same fault. This breaks rule 11 of the plan and **is open**.
+- **Futures: a contract gets the past of older ones.** Definedge gives days since 2012 for contracts of MCX that end in 2027. The minutes have the same fault. This breaks rule 11 of the plan. Corrected in plugin 0.5.1, see below.
 - The owner has seen the live prices of NSE, BSE and MCX.
 
 ## No limit of ours, and the label of BSE (plugin 0.5.1)
@@ -78,7 +78,30 @@ The owner: "I want complete data history which broker provide after that you set
 | Definedge plugin, broker host, SDK, checking tool; the store and the queue with 2 new tests | PASS |
 | `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
 
-It needs a new portable build and plugin 0.5.1. Neither is built yet.
+## A future has only its own past (plugin 0.5.1)
+
+**What was found.** The stored minutes of Definedge were compared with those that FYERS gave DhamTaHub for the real contracts, only read:
+
+| Definedge calls it | On these days its prices were those of |
+| --- | --- |
+| `CRUDEOIL-19JAN2027-FUT` | the contracts of August, September, October, November and December, on 13 of 13, 1 of 1, 15 of 15, 78 of 79 and 89 of 91 days |
+| `GOLD-05FEB2027-FUT` | those of August and December, on 3 of 3 and 85 of 85 days. **On none of 84 days those of the real February contract** |
+| `SILVER-05MAR2027-FUT` | that of December, on 82 of 83 days, and on none of 24 days those of March |
+| `GOLDM-05JAN2027-FUT` | those of September and December, on 22 of 23 and 84 of 84 days |
+
+So Definedge keeps one series for the nearest contract, one for the next, and so on. When a contract ends, each series goes on with the one after it.
+
+**What is different.**
+
+- The plugin gives the minutes of a future only from the day after the contract before it ended. That is all that Definedge has of it.
+- The list of Definedge does not have contracts that have ended. So the plugin notes from each list which contract follows which. When it does not know the day yet, it takes a later one: up to about ten days less, and no foreign prices.
+- Contracts have no daily bars from Definedge any more. Their daily chart is made from their own minutes. From now on they grow with every day.
+- Seen for futures of MCX. The same is done for `NFO` and `BFO`. **Options were not compared yet.**
+- **What is stored already stays.** The six futures of the test database keep the wrong past, until their intraday data is deleted or a new database is used.
+
+The plugin's 40 tests pass, one of them new for this.
+
+**Both parts need a new portable build and plugin 0.5.1. Neither is built yet.**
 
 ## Good to know
 

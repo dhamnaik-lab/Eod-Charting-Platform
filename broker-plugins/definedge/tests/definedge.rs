@@ -223,7 +223,7 @@ fn an_older_list_helps_for_some_days() {
     let problem = plugin.find("NSE:RELIANCE").unwrap_err();
     assert!(problem.contains("not there (HTTP 503)"), "{problem}");
     let old = |days: i64| {
-        let text = format!("3 {}\n{LIST}", now() - days * DAY);
+        let text = format!("4 {}\n{LIST}", now() - days * DAY);
         fs::write(folder.path().join("symbols.csv"), text).unwrap();
     };
     old(5);
