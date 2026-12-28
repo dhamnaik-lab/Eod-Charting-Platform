@@ -204,6 +204,8 @@ export type {
   LiveFeedOverview,
   LiveFeedState,
   LiveFeedStatus,
+  PastPricesStatus,
+  BrokerDaysInfo,
   LiveReplaySpeed,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
@@ -487,6 +489,7 @@ export type DesktopApi = Pick<
   | 'setDataSource'
   | 'connectDataSource'
   | 'renewLiveSymbols'
+  | 'loadPastPrices'
   | 'saveAllPricesToday'
   | 'setSavingHours'
   | 'setDatabaseTimeZone'
@@ -653,6 +656,7 @@ export type DesktopApi = Pick<
   | 'onDailyMarketSnapshotProgress'
   | 'onIntradayImportProgress'
   | 'onLiveFeedStatus'
+  | 'onPastPrices'
   | 'onIntradayScanProgress'
   | 'onLiveScanUpdate'
   | 'onLiveScanEnd'

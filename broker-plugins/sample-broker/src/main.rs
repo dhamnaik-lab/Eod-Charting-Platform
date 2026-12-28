@@ -22,10 +22,10 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eod_plugin_sdk::broker::{
-    broker_line, BrokerFoundV1, BrokerListedV1, BrokerLogLevelV1, BrokerLoginFieldV1,
-    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolKindV1,
-    BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1, BROKER_CONTRACT_VERSION,
-    BROKER_MAX_BARS, BROKER_MAX_LISTED, BROKER_MAX_PRICES,
+    broker_line, BrokerFoundV1, BrokerHistoryV1, BrokerListedV1, BrokerLogLevelV1,
+    BrokerLoginFieldV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
+    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeUnitV1, BrokerVolumeV1,
+    HostMessageV1, BROKER_CONTRACT_VERSION, BROKER_MAX_BARS, BROKER_MAX_LISTED, BROKER_MAX_PRICES,
 };
 
 const NO_LOGIN: &str = "Log in first.";
@@ -117,6 +117,17 @@ impl Sample {
                 volume: BrokerVolumeV1::DayTotal,
                 gives_symbol_list: true,
                 trading_hours: Vec::new(),
+                history: vec![BrokerHistoryV1 {
+                    exchange: prices::EXCHANGE.to_string(),
+                    kinds: Vec::new(),
+                    minute_days: 90,
+                    daily_days: 730,
+                    daily_adjusted: false,
+                    expired_contracts: false,
+                    volume: BrokerVolumeUnitV1::Units,
+                    live_volume: BrokerVolumeUnitV1::Units,
+                }],
+                history_pause_ms: 1,
             })),
             HostMessageV1::Login { values, saved } => self.log_in(&values, &saved),
             HostMessageV1::Answer { request_id, values } if self.asked == Some(request_id) => {

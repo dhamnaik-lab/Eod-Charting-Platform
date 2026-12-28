@@ -5,7 +5,7 @@
 import type { RunningFeed } from '@/features/intraday/liveFeedStore';
 import { formatSessionMinute, MINUTES_PER_DAY } from '@/features/intraday/intradaySettings';
 import { utcOffsetLabel } from '@/features/intraday/intradaySettingsForm';
-import type { BrokerRow, DataSourceOverview, TradingSession } from '@/platform';
+import type { BrokerRow, DataSourceOverview, PastPricesStatus, TradingSession } from '@/platform';
 
 export type DataSourceTone = 'good' | 'warning' | 'bad' | 'quiet';
 
@@ -52,6 +52,14 @@ export function dataSourceStatus(
     explanation: `The data source of ${source.database?.name ?? 'this database'}. It gets live prices after Connect.`,
     running: false,
   };
+}
+
+/** How the past prices stand, for the line below the status. Empty when there is nothing to say. */
+export function pastPricesText(past: PastPricesStatus | null, databasePath: string | null): string {
+  if (!past || past.databasePath !== databasePath || past.symbolsTotal === 0) return '';
+  if (past.loading) return `Loading past data: ${past.symbolsDone} of ${past.symbolsTotal} symbols`;
+  if (past.problemCount === 0) return 'Past data is loaded.';
+  return `Past data: ${past.problemCount} ${past.problemCount === 1 ? 'problem' : 'problems'}. It is tried again at the next Connect.`;
 }
 
 export interface SavingHoursRow {

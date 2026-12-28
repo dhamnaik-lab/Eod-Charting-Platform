@@ -3,7 +3,7 @@ import { AppTitleBar } from '@/components/AppTitleBar';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { discoverAndLoadExternalPlugins } from '@/plugins/pluginLoader';
 import { pluginHost } from '@/plugins/registry';
-import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
+import { getDesktopApi, onPluginEvent, syncPluginMenus, type InstrumentKey } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { ChartGroupBar } from '@/components/ChartGroupBar';
@@ -40,6 +40,7 @@ import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
 import { followDataSource, followLiveWatchlist } from '@/features/dataSource/dataSourceStore';
+import { followPastPrices } from '@/features/dataSource/pastPrices';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
@@ -377,6 +378,19 @@ export default function RootApp() {
       watchlists: () => useChartStore.getState().snapshot?.watchlists ?? [],
       subscribe: (changed) => useChartStore.subscribe(changed),
     }, (problem) => useChartStore.getState().addToast(problem, 'error', 'Live prices'));
+  }, []);
+
+  // The past prices of a connected broker, also for a chart whose symbol is not in its watchlist.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    const symbolsOf = (tabs: readonly { instrument: InstrumentKey | null }[]) =>
+      tabs.flatMap((tab) => (tab.instrument ? [tab.instrument] : []));
+    return followPastPrices(api, {
+      onScreen: () => symbolsOf(chartsOnScreen(useChartStore.getState())),
+      all: () => symbolsOf(useChartStore.getState().chartTabs),
+      subscribe: (changed) => useChartStore.subscribe(changed),
+    });
   }, []);
 
   // A live scan and its alerts go on while the Scanner is closed.

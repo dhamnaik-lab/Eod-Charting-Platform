@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use eod_plugin_sdk::broker::BrokerListedV1;
+use eod_plugin_sdk::broker::{BrokerListedV1, BrokerSymbolKindV1};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
@@ -345,6 +345,28 @@ pub fn expired_on(
         )
         .optional()
         .map_err(failed)
+}
+
+/// What a symbol is that was added here. `None` for one that came another way,
+/// such as a share with prices of its own.
+pub fn kind_of(
+    connection: &Connection,
+    symbol: &AppSymbol,
+) -> Result<Option<BrokerSymbolKindV1>, String> {
+    use BrokerSymbolKindV1::{Call, Future, Index, Put, Share};
+    if !has_table(connection, "market_symbols")? {
+        return Ok(None);
+    }
+    let text: Option<String> = connection
+        .query_row(
+            "SELECT kind FROM market_symbols WHERE exchange = ?1 AND symbol = ?2",
+            [&symbol.exchange, &symbol.symbol],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let kinds = [Share, Index, Future, Call, Put];
+    Ok(text.and_then(|text| kinds.into_iter().find(|kind| kind_text(*kind) == text)))
 }
 
 /// Adds a symbol of the list under its own name. False when the database has it

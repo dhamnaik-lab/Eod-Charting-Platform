@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 
 use eod_broker_host::{
     BrokerEvent, BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedPhase, BrokerWire,
-    FeedTimes, TradingSession,
+    FeedTimes, PastBars, PastProblem, TradingSession,
 };
 use eod_plugin_sdk::broker::{
-    BrokerFoundV1, BrokerHoursV1, BrokerListedV1, BrokerLogLevelV1, BrokerLoginFieldV1,
-    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolKindV1,
-    BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerHoursV1, BrokerListedV1, BrokerLogLevelV1,
+    BrokerLoginFieldV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
+    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedSinkV1, LiveFeedV1, LiveSymbolV1, LiveTradeV1, LIVE_FEED_STOPPED,
@@ -307,6 +307,8 @@ fn connect(
                     volume,
                     gives_symbol_list: true,
                     trading_hours: world.trading_hours.clone(),
+                    history: Vec::new(),
+                    history_pause_ms: 350,
                 },
             }) as Box<dyn BrokerWire>)
         }),
@@ -1149,6 +1151,118 @@ fn the_list_comes_while_the_prices_go_on() {
     run.stop();
     assert!(asking.join().unwrap().unwrap_err().contains("disconnected"));
     assert!(setup.handle.symbol_list(Vec::new(), long).is_err());
+}
+
+fn bar(time_us: i64) -> BrokerBarV1 {
+    let price = || "10".to_string();
+    BrokerBarV1 {
+        time_us,
+        open: price(),
+        high: price(),
+        low: price(),
+        close: price(),
+        volume: Some(1),
+    }
+}
+
+/// Asks for the last ten minutes before noon on a thread of its own.
+fn ask_for_bars(
+    setup: &Setup,
+    before: usize,
+    wait: Duration,
+) -> (JoinHandle<Result<Vec<BrokerBarV1>, PastProblem>>, u64) {
+    let handle = setup.handle.clone();
+    let asked = PastBars {
+        symbol: BrokerSymbolV1::new("X", "ABC"),
+        size: BrokerBarSizeV1::Minute,
+        from_us: NOON - 600 * SECOND,
+        to_us: NOON,
+    };
+    let asking = std::thread::spawn(move || handle.past_bars(asked, wait));
+    let is_it = |message: &HostMessageV1| matches!(message, HostMessageV1::History { .. });
+    wait_for("the question", || count_heard(setup, is_it) > before);
+    let world = setup.world.lock().unwrap();
+    let number = world.heard.iter().rev().find_map(|message| match message {
+        HostMessageV1::History { request_id, .. } => Some(*request_id),
+        _ => None,
+    });
+    (asking, number.unwrap())
+}
+
+#[test]
+fn past_bars_come_while_the_prices_go_on() {
+    let (setup, feed) = connected(&["ABC"]);
+    let long = Duration::from_secs(10);
+    let mut run = running(&setup, feed);
+    assert_eq!(setup.handle.history().1, Duration::from_millis(350));
+    let minute = |number: i64| NOON - (600 - 60 * number) * SECOND;
+    let part = |request_id, bars, more| BrokerMessageV1::Bars {
+        request_id,
+        bars,
+        more,
+    };
+    let (asking, id) = ask_for_bars(&setup, 0, long);
+    send(&setup, part(id, vec![bar(minute(0))], true));
+    send_prices(&setup, vec![price(0, NOON, "10", Some(5))]);
+    wait_for("a price between two parts", || run.trades().len() == 1);
+    assert!(!asking.is_finished());
+    send(&setup, part(id, vec![bar(minute(1))], false));
+    let bars = asking.join().unwrap().unwrap();
+    assert_eq!(bars, [bar(minute(0)), bar(minute(1))]);
+
+    // Bars of another time, and the same one twice, are not taken.
+    for (place, wrong) in [
+        vec![bar(minute(-1))],
+        vec![bar(NOON)],
+        vec![bar(minute(3)), bar(minute(3))],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (asking, id) = ask_for_bars(&setup, 1 + place, long);
+        for one in wrong {
+            send(&setup, part(id, vec![one], true));
+        }
+        assert!(matches!(
+            asking.join().unwrap(),
+            Err(PastProblem::Refused(_))
+        ));
+    }
+
+    // It says why it cannot, without a part of the login.
+    let (asking, id) = ask_for_bars(&setup, 4, long);
+    send(
+        &setup,
+        BrokerMessageV1::Failed {
+            request_id: Some(id),
+            message: format!("Closed for {TOKEN}."),
+        },
+    );
+    let Err(PastProblem::Refused(problem)) = asking.join().unwrap() else {
+        panic!("no refusal")
+    };
+    assert!(problem.starts_with("Closed for") && !problem.contains(TOKEN));
+
+    // A program that hangs costs only the question. Its late answer does not
+    // count for the next one.
+    let (asking, late) = ask_for_bars(&setup, 5, Duration::from_millis(300));
+    assert!(asking.join().unwrap().is_err());
+    let (asking, id) = ask_for_bars(&setup, 6, long);
+    send(&setup, part(late, vec![bar(minute(7))], false));
+    send(&setup, part(id, Vec::new(), false));
+    assert_eq!(asking.join().unwrap(), Ok(Vec::new()));
+    send_prices(&setup, vec![price(0, NOON + SECOND, "11", Some(6))]);
+    wait_for("the next price", || run.trades().len() == 2);
+
+    // A lost connection is no refusal.
+    let (asking, _) = ask_for_bars(&setup, 7, long);
+    let reason = "The line broke.".to_string();
+    send(&setup, BrokerMessageV1::Disconnected { reason });
+    assert!(matches!(
+        asking.join().unwrap(),
+        Err(PastProblem::NotNow(_))
+    ));
+    run.stop();
 }
 
 #[test]

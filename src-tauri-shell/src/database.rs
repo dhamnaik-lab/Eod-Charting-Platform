@@ -31,6 +31,10 @@ pub(crate) mod storage_paths;
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
 mod database_deletion;
 pub use self::database_deletion::require_unblocked as require_database_not_marked;
+mod broker_backfill;
+mod broker_backfill_command;
+pub mod broker_daily;
+pub mod broker_minutes;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod corporate_action_history;
 #[cfg(feature = "plugin-india-ca")]
@@ -62,6 +66,7 @@ mod intraday_history_command;
 pub mod intraday_import_api;
 mod intraday_import_command;
 pub mod intraday_maintenance;
+mod intraday_partial_minutes;
 pub mod intraday_range;
 pub mod intraday_scan;
 pub mod intraday_scan_candles;
@@ -126,6 +131,7 @@ pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validat
 pub(crate) use self::bootstrap::{
     configure_database_connection, load_db_stats, prepare_database_connection,
 };
+pub use self::broker_backfill_command::load_past_prices;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::bse_identity_imports::{
     apply_bse_current_universe_sync, apply_bse_name_history, download_bse_current_universe_master,
@@ -574,6 +580,18 @@ pub struct EodDataResult {
 pub struct BuiltDaily {
     /// The last day, when it was imported before its trading was over.
     pub unfinished_date: Option<String>,
+    /// Whose days come before those from the intraday data. Missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broker_days: Option<BrokerDaysInfo>,
+}
+
+/// The daily bars of a broker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerDaysInfo {
+    pub broker_name: String,
+    /// Adjusted for splits and bonuses.
+    pub adjusted: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

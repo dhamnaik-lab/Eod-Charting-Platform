@@ -8,7 +8,8 @@ import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
 import { getDesktopApi } from '@/platform';
 import { useUiStore } from '@/store/uiStore';
 import { connectDataSource, disconnectDataSource, useDataSourceStore } from './dataSourceStore';
-import { dataSourceStatus, type DataSourceTone } from './dataSourceTexts';
+import { dataSourceStatus, pastPricesText, type DataSourceTone } from './dataSourceTexts';
+import { usePastPricesStore } from './pastPrices';
 
 const TONES: Record<DataSourceTone, string> = {
   good: 'var(--green-text)',
@@ -25,7 +26,9 @@ export function DataSourceStatus() {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; bottom: number } | null>(null);
+  const past = usePastPricesStore((state) => state.past);
   const status = dataSourceStatus(source, feed);
+  const loading = past?.loading ? pastPricesText(past, source?.feedDatabase?.path ?? null) : '';
   const open = place !== null;
 
   useEffect(() => {
@@ -82,6 +85,7 @@ export function DataSourceStatus() {
       >
         <span aria-hidden="true" style={{ ...dotStyle, background: TONES[status.tone] }} />
         <span style={{ color: TONES[status.tone], fontWeight: 600 }}>{status.text}</span>
+        {loading ? <span style={{ color: TONES.quiet }}>{loading}</span> : null}
       </button>
       {place
         ? createPortal(

@@ -69,12 +69,23 @@ pub(crate) fn is_today(time_us: i64, now_us: i64, utc_offset_minutes: i16) -> bo
 impl TradingHours {
     /// Whether a price with this time counts at `now_us`.
     pub(crate) fn count(&self, time_us: i64, now_us: i64) -> bool {
+        self.trades_at(time_us) && is_today(time_us, now_us, self.utc_offset_minutes)
+    }
+
+    /// Whether a bar of the past counts. Those of a Saturday or Sunday always
+    /// do: a broker has them only for a special session.
+    pub fn count_in_the_past(&self, time_us: i64) -> bool {
+        let weekday = (day_of(time_us, self.utc_offset_minutes) + FIRST_WEEKDAY).rem_euclid(7);
+        weekday >= 5 || self.trades_at(time_us)
+    }
+
+    fn trades_at(&self, time_us: i64) -> bool {
         let local = time_us.saturating_add(i64::from(self.utc_offset_minutes) * MINUTE_US);
         let (day, minute) = (
             local.div_euclid(DAY_US),
             local.rem_euclid(DAY_US) / MINUTE_US,
         );
-        let trades = self.sessions.iter().any(|session| {
+        self.sessions.iter().any(|session| {
             let (start, end) = (
                 i64::from(session.start_minute),
                 i64::from(session.end_minute),
@@ -88,8 +99,7 @@ impl TradingHours {
                 (minute < end).then_some(day - 1)
             };
             began.is_some_and(|day| (day + FIRST_WEEKDAY).rem_euclid(7) < 5)
-        });
-        trades && is_today(time_us, now_us, self.utc_offset_minutes)
+        })
     }
 }
 

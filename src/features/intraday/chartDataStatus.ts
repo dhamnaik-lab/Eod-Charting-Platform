@@ -4,6 +4,7 @@
 import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/chartTimeframeKind';
 import { formatIntradayDateTime } from '@/engine/IntradayTimeAxis';
 import type { OHLCBar } from '@/engine/types';
+import type { BrokerDaysInfo } from '@/platform';
 import type { RunningFeed } from '@/features/intraday/liveFeedStore';
 
 export type ChartDataStatusKind = 'live' | 'delayed' | 'stale' | 'replay' | 'unknownFeed' | 'stored' | 'endOfDay';
@@ -25,6 +26,8 @@ export interface ChartDataStatusInput {
   dailyBars: readonly Pick<OHLCBar, 'date'>[];
   feed: RunningFeed | null;
   databasePath: string | null;
+  /** Whose daily bars these are, when they come from a broker. */
+  brokerDays?: BrokerDaysInfo | null;
   /** Today on the clock of the symbol's exchange, as `YYYY-MM-DD`. */
   today: string;
 }
@@ -98,5 +101,13 @@ export function chartDataStatus(input: ChartDataStatusInput): ChartDataStatus | 
   // of a replay, or a bar of today.
   const builtByFeed = fromFeed === 'replay'
     || (fromFeed !== null && fromFeed !== 'unknownFeed' && newestDay === input.today);
-  return say(builtByFeed ? fromFeed : 'endOfDay', newestDay);
+  const status = say(builtByFeed ? fromFeed : 'endOfDay', newestDay);
+  const { brokerDays } = input;
+  if (!brokerDays) return status;
+  const adjusted = brokerDays.adjusted ? ', adjusted for splits and bonuses' : ', not adjusted';
+  return {
+    ...status,
+    label: builtByFeed ? status.label : `Daily bars of ${brokerDays.brokerName}${brokerDays.adjusted ? ', adjusted' : ''}`,
+    explanation: `${builtByFeed ? `${status.explanation} ` : ''}Daily bars of ${brokerDays.brokerName}${adjusted}.`,
+  };
 }

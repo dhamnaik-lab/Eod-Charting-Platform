@@ -26,8 +26,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    price_from_text, BrokerHoursV1, BrokerListedV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1,
-    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    price_from_text, BrokerBarSizeV1, BrokerBarV1, BrokerHistoryV1, BrokerHoursV1, BrokerListedV1,
+    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSymbolKindV1, BrokerSymbolV1,
+    BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedInfoV1, LiveFeedKindV1, LiveFeedSinkV1, LiveFeedV1, LiveSequenceScopeV1, LiveSideV1,
@@ -50,6 +51,10 @@ const DAY_US: i64 = 86_400_000_000;
 /// The numbers of the questions for the whole list begin here, and those of a
 /// symbol search with 1.
 const LIST_REQUESTS: u64 = 1 << 32;
+/// And those of the questions for bars of the past.
+const BAR_REQUESTS: u64 = 1 << 33;
+/// More bars than one question can have: every minute of half a year.
+const MAX_BARS: usize = 300_000;
 /// More symbols than any broker has.
 pub(crate) const MAX_LISTED: usize = 1_000_000;
 
@@ -245,6 +250,57 @@ struct Board {
     list: ListQuestion,
     /// How often the list was asked for. A late answer is known by its number.
     list_asked: u64,
+    /// What the program that runs says about the past.
+    history: Vec<BrokerHistoryV1>,
+    history_pause: Duration,
+    bars: BarQuestion,
+    /// As `list_asked`.
+    bars_asked: u64,
+}
+
+/// Bars of the past that are asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PastBars {
+    pub symbol: BrokerSymbolV1,
+    pub size: BrokerBarSizeV1,
+    /// The first time that a bar may start.
+    pub from_us: i64,
+    /// The first time that is too late.
+    pub to_us: i64,
+}
+
+/// Why no bars of the past came.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PastProblem {
+    /// The broker is not connected at this moment.
+    NotNow(String),
+    /// The broker answered that it cannot, or gave no good answer.
+    Refused(String),
+}
+
+impl PastProblem {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::NotNow(text) | Self::Refused(text) => text,
+        }
+    }
+}
+
+/// Bars of the past are asked for while the prices run.
+#[derive(Default)]
+enum BarQuestion {
+    #[default]
+    None,
+    Asked(PastBars),
+    /// The program was asked for this period, and gave these so far.
+    Coming((i64, i64), Vec<BrokerBarV1>),
+    Answered(Result<Vec<BrokerBarV1>, PastProblem>),
+}
+
+impl BarQuestion {
+    fn waits(&self) -> bool {
+        matches!(self, Self::Asked(_) | Self::Coming(..))
+    }
 }
 
 /// The page asks for the whole list while the prices run.
@@ -265,33 +321,35 @@ impl ListQuestion {
 }
 
 impl Board {
+    fn hours_of(&self, exchange: &str) -> Option<BrokerFeedHours> {
+        let own = self.own_hours.get(exchange);
+        let sessions: Vec<TradingSession> = match own {
+            Some(own) => vec![*own],
+            None => self
+                .broker_hours
+                .iter()
+                .filter(|hours| hours.exchange == *exchange)
+                .map(|hours| TradingSession {
+                    start_minute: hours.start_minute,
+                    end_minute: hours.end_minute,
+                })
+                .collect(),
+        };
+        (!sessions.is_empty()).then(|| BrokerFeedHours {
+            exchange: exchange.to_string(),
+            hours: TradingHours {
+                utc_offset_minutes: self.utc_offset_minutes,
+                sessions,
+            },
+            own: own.is_some(),
+        })
+    }
+
     fn choose_hours(&mut self) {
-        let mut shown = Vec::new();
-        for exchange in &self.exchanges {
-            let own = self.own_hours.get(exchange);
-            let sessions: Vec<TradingSession> = match own {
-                Some(own) => vec![*own],
-                None => self
-                    .broker_hours
-                    .iter()
-                    .filter(|hours| hours.exchange == *exchange)
-                    .map(|hours| TradingSession {
-                        start_minute: hours.start_minute,
-                        end_minute: hours.end_minute,
-                    })
-                    .collect(),
-            };
-            if !sessions.is_empty() {
-                shown.push(BrokerFeedHours {
-                    exchange: exchange.clone(),
-                    hours: TradingHours {
-                        utc_offset_minutes: self.utc_offset_minutes,
-                        sessions,
-                    },
-                    own: own.is_some(),
-                });
-            }
-        }
+        let exchanges = self.exchanges.iter();
+        let shown: Vec<_> = exchanges
+            .filter_map(|exchange| self.hours_of(exchange))
+            .collect();
         let by_exchange = shown
             .iter()
             .map(|one| (one.exchange.clone(), one.hours.clone()));
@@ -308,6 +366,9 @@ struct Shared {
     /// One question for the list at a time.
     listing: Mutex<()>,
     listed: Condvar,
+    /// One question for bars at a time.
+    asking_bars: Mutex<()>,
+    bars_came: Condvar,
 }
 
 impl Shared {
@@ -329,7 +390,9 @@ impl Shared {
             board.status.problem = problem;
         }
         drop(board);
-        self.answer_list(Err("The broker was disconnected meanwhile.".to_string()));
+        let meanwhile = "The broker was disconnected meanwhile.".to_string();
+        self.answer_list(Err(meanwhile.clone()));
+        self.answer_bars(Err(PastProblem::NotNow(meanwhile)));
         self.ended.notify_all();
     }
 
@@ -339,6 +402,15 @@ impl Shared {
         if board.list.waits() {
             board.list = ListQuestion::Answered(answer);
             self.listed.notify_all();
+        }
+    }
+
+    /// Without a question, there is nothing to answer.
+    fn answer_bars(&self, answer: Result<Vec<BrokerBarV1>, PastProblem>) {
+        let mut board = self.board();
+        if board.bars.waits() {
+            board.bars = BarQuestion::Answered(answer);
+            self.bars_came.notify_all();
         }
     }
 }
@@ -425,6 +497,67 @@ impl BrokerFeedHandle {
         match std::mem::take(&mut board.list) {
             ListQuestion::Answered(answer) => answer,
             _ => Err(format!("{name} gave no list of symbols.")),
+        }
+    }
+
+    /// What the program says about the past, with the pause that it wants
+    /// between two questions. Both are empty when it says nothing.
+    pub fn history(&self) -> (Vec<BrokerHistoryV1>, Duration) {
+        let board = self.0.board();
+        (board.history.clone(), board.history_pause)
+    }
+
+    /// The hours that count for an exchange, also for one that has no symbol
+    /// in the watchlist. Without any, every time counts.
+    pub fn hours_of(&self, exchange: &str) -> Option<TradingHours> {
+        self.0.board().hours_of(exchange).map(|one| one.hours)
+    }
+
+    /// The clock of the broker.
+    pub fn utc_offset_minutes(&self) -> i16 {
+        self.0.board().utc_offset_minutes
+    }
+
+    /// Asks the program that gives the prices for bars of the past. The prices
+    /// go on meanwhile. The bars are in order, and all within the period.
+    pub fn past_bars(
+        &self,
+        asked: PastBars,
+        wait: Duration,
+    ) -> Result<Vec<BrokerBarV1>, PastProblem> {
+        let _one = self
+            .0
+            .asking_bars
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let until = Instant::now() + wait;
+        let mut board = self.0.board();
+        let name = board.status.name.clone();
+        if board.ended || board.status.phase != BrokerFeedPhase::Connected {
+            return Err(PastProblem::NotNow(format!(
+                "{name} is not connected at this moment."
+            )));
+        }
+        board.bars = BarQuestion::Asked(asked);
+        while board.bars.waits() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                board.bars = BarQuestion::None;
+                return Err(PastProblem::Refused(format!(
+                    "{name} did not give its past prices within {} seconds.",
+                    wait.as_secs()
+                )));
+            }
+            board = self
+                .0
+                .bars_came
+                .wait_timeout(board, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        match std::mem::take(&mut board.bars) {
+            BarQuestion::Answered(answer) => answer,
+            _ => Err(PastProblem::Refused(format!("{name} gave no past prices."))),
         }
     }
 
@@ -688,6 +821,8 @@ impl BrokerFeed {
             board.broker_hours = ready.trading_hours;
             board.utc_offset_minutes = ready.utc_offset_minutes;
             board.gives_list = ready.gives_symbol_list;
+            board.history = ready.history;
+            board.history_pause = Duration::from_millis(u64::from(ready.history_pause_ms));
             board.choose_hours();
         }
         self.info.symbols = known
@@ -727,6 +862,7 @@ impl BrokerFeed {
             }
             if until.is_none() {
                 self.pass_list_question()?;
+                self.pass_bar_question()?;
             }
             let left = until.map_or(LOOK_AGAIN, |until| {
                 until.saturating_duration_since(Instant::now())
@@ -773,6 +909,57 @@ impl BrokerFeed {
             }
         };
         Ok(self.send(&question)?)
+    }
+
+    /// As the question for the list.
+    fn pass_bar_question(&self) -> Result<(), Step> {
+        let question = {
+            let mut board = self.shared.board();
+            let BarQuestion::Asked(asked) = &board.bars else {
+                return Ok(());
+            };
+            let asked = asked.clone();
+            board.bars_asked += 1;
+            board.bars = BarQuestion::Coming((asked.from_us, asked.to_us), Vec::new());
+            HostMessageV1::History {
+                request_id: BAR_REQUESTS + board.bars_asked,
+                symbol: asked.symbol,
+                size: asked.size,
+                from_us: asked.from_us,
+                to_us: asked.to_us,
+            }
+        };
+        Ok(self.send(&question)?)
+    }
+
+    fn is_bars(&self, request_id: u64) -> bool {
+        request_id == BAR_REQUESTS + self.shared.board().bars_asked
+    }
+
+    fn bars(&self, bars: Vec<BrokerBarV1>, more: bool) {
+        let refused = |text: &str| Err(PastProblem::Refused(format!("{} {text}", self.name)));
+        let answer = {
+            let mut board = self.shared.board();
+            // Nobody waits any more.
+            let BarQuestion::Coming((from_us, to_us), all) = &mut board.bars else {
+                return;
+            };
+            let after = all.last().map_or(*from_us - 1, |last| last.time_us);
+            // Those of one message are in order already.
+            let good = bars.first().is_none_or(|first| first.time_us > after)
+                && bars.last().is_none_or(|last| last.time_us < *to_us);
+            all.extend(bars);
+            if !good {
+                refused("gave past prices of another time than was asked for.")
+            } else if all.len() > MAX_BARS {
+                refused("gave too many past prices at a time.")
+            } else if more {
+                return;
+            } else {
+                Ok(std::mem::take(all))
+            }
+        };
+        self.shared.answer_bars(answer);
     }
 
     /// Whether this answers the last question for the list.
@@ -968,6 +1155,17 @@ impl BrokerFeed {
                 } if self.is_list(request_id) => {
                     self.shared.answer_list(Err(self.hidden.shown(&message)))
                 }
+                BrokerMessageV1::Bars {
+                    request_id,
+                    bars,
+                    more,
+                } if self.is_bars(request_id) => self.bars(bars, more),
+                BrokerMessageV1::Failed {
+                    request_id: Some(request_id),
+                    message,
+                } if self.is_bars(request_id) => self
+                    .shared
+                    .answer_bars(Err(PastProblem::Refused(self.hidden.shown(&message)))),
                 BrokerMessageV1::Skipped { count } => {
                     self.shared.change(|status| {
                         status.prices_left_out = status.prices_left_out.saturating_add(count);
@@ -1182,6 +1380,10 @@ impl BrokerFeed {
             "{} lost its connection meanwhile. Try again soon.",
             self.name
         )));
+        self.shared.answer_bars(Err(PastProblem::NotNow(format!(
+            "{} lost its connection meanwhile.",
+            self.name
+        ))));
         if let (None, Some(newest)) = (self.gap_from, self.newest_us) {
             sink.gap_started(newest)
                 .map_err(|error| unstep(sunk(error)))?;

@@ -43,6 +43,7 @@ import type {
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedStatus,
+  PastPricesStatus,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
   IntradayScanInput,
@@ -507,6 +508,7 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<LiveFeedOverview>('connect_data_source', { input: { databasePath } }),
     renewLiveSymbols: async (databasePath: string, linksChanged: boolean) =>
       tauriInvoke<boolean>('renew_live_symbols', { input: { databasePath, linksChanged } }),
+    loadPastPrices: async (input) => tauriInvoke<boolean>('load_past_prices', { input }),
     saveAllPricesToday: async (databasePath: string) =>
       tauriInvoke<void>('save_all_prices_today', { input: { databasePath } }),
     setSavingHours: async (input: SetSavingHoursInput) => tauriInvoke<DataSourceOverview>('set_saving_hours', { input }),
@@ -1356,6 +1358,11 @@ export function getTauriDesktopApi(): DesktopApi | null {
         }
       };
     },
+    onPastPrices: (callback) => listenToBackend<PastPricesStatus>('past-prices:status', (status) => {
+      // The daily bars of such a symbol are other ones now, as after an import.
+      if (status.changed.length > 0) invalidateTauriEodDataCache();
+      callback(status);
+    }),
     onIntradayScanProgress: (callback) => listenToBackend<IntradayScanProgress>('intraday-scan:progress', callback),
     onLiveScanUpdate: (callback) => listenToBackend<LiveScanUpdate>('live-scan:update', callback),
     onLiveScanEnd: (callback) => listenToBackend<LiveScanEnd>('live-scan:end', callback),

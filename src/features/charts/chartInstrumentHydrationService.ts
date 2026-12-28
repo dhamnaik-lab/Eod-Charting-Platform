@@ -295,6 +295,7 @@ export function applyEodResultToTab(
       events: result.events.map(toChartEvent),
       compareOverlays: filterCompareOverlaysForBaseInstrument(tab.compareOverlays, resolvedInstrument),
       loadedAdjusted: result.adjusted,
+      brokerDays: result.builtDaily?.brokerDays ?? null,
       loadedDividendAdjusted: result.includeDividendAdjustments,
       loadedRightsAdjusted: result.includeRightsAdjustments,
     };
@@ -360,6 +361,7 @@ export function applyEodResultToTab(
     visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
     hoverBar: null,
     loadedAdjusted: result.adjusted,
+      brokerDays: result.builtDaily?.brokerDays ?? null,
     loadedDividendAdjusted: result.includeDividendAdjustments,
     loadedRightsAdjusted: result.includeRightsAdjustments,
   };
@@ -486,6 +488,7 @@ export function buildInstrumentLoadStartTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };
@@ -517,6 +520,7 @@ export function buildInstrumentLoadFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };
@@ -544,6 +548,7 @@ export function buildHydrationFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };

@@ -2,8 +2,8 @@
 
 use eod_plugin_sdk::broker::{BrokerListedV1, BrokerSymbolKindV1};
 use eod_symbols::links::{
-    add, added, codes, decide, expired_on, is_there, isin_of, read_links, remove, state_of, undo,
-    AppSymbol, Reason, SymbolState,
+    add, added, codes, decide, expired_on, is_there, isin_of, kind_of, read_links, remove,
+    state_of, undo, AppSymbol, Reason, SymbolState,
 };
 use eod_symbols::{Search, SymbolList};
 use rusqlite::Connection;
@@ -223,6 +223,12 @@ fn a_contract_is_known_by_its_name_until_it_ends() {
     assert_eq!(add(&setup.database, &all[1]), Ok(true));
     let share = AppSymbol::from(&all[1]);
     assert_eq!(expired_on(&setup.database, &share, "2030-01-01"), Ok(None));
+
+    let kind = |symbol: &AppSymbol| kind_of(&setup.database, symbol).unwrap();
+    assert_eq!(kind(&name), Some(BrokerSymbolKindV1::Call));
+    assert_eq!(kind(&share), Some(BrokerSymbolKindV1::Share));
+    // One that came another way.
+    assert_eq!(kind(&AppSymbol::new("NSE", "NOTADDED")), None);
 }
 
 #[test]

@@ -29,6 +29,7 @@ import {
   type BrokerWatchlistChoice,
   type DataSourceOverview,
   type LiveFeedStatus,
+  type PastPricesStatus,
   type TradingSession,
   type Watchlist,
 } from '@/platform';
@@ -45,7 +46,8 @@ import {
   saveAllPricesToday,
   useDataSourceStore,
 } from './dataSourceStore';
-import { savingHoursRows, timeZoneText, typedHours, type SavingHoursRow } from './dataSourceTexts';
+import { usePastPricesStore } from './pastPrices';
+import { pastPricesText, savingHoursRows, timeZoneText, typedHours, type SavingHoursRow } from './dataSourceTexts';
 
 export const DATABASE_SETTINGS_WINDOW_ID = 'database-settings';
 
@@ -65,6 +67,7 @@ export function DatabaseSettingsDialog() {
   const closeWindow = useWindowStore((state) => state.closeWindow);
   const watchlists = useChartStore((state) => state.snapshot?.watchlists ?? NO_WATCHLISTS);
   const { source, brokers, busy, error, note } = useDataSourceStore();
+  const past = usePastPricesStore((state) => state.past);
   // The live feed, whichever runs: a broker's or a replay's.
   const [live, setLive] = useState<LiveFeedStatus | null>(null);
   const [login, setLogin] = useState<{ id: string; name: string } | null>(null);
@@ -133,6 +136,7 @@ export function DatabaseSettingsDialog() {
           brokers={brokers}
           watchlists={watchlists}
           live={live}
+          past={past}
           busy={busy}
           error={error}
           note={note}
@@ -170,6 +174,7 @@ export interface DatabaseSettingsContentProps {
   brokers: BrokerOverview | null;
   watchlists: Watchlist[];
   live: LiveFeedStatus | null;
+  past?: PastPricesStatus | null;
   busy: boolean;
   error: string | null;
   note: string;
@@ -192,6 +197,7 @@ export function DatabaseSettingsContent({
   brokers,
   watchlists,
   live,
+  past = null,
   busy,
   error,
   note,
@@ -240,7 +246,10 @@ export function DatabaseSettingsContent({
   const hoursKnown = typeof broker?.utcOffsetMinutes === 'number';
   const otherClock = hoursKnown && source.timeZoneMinutes !== broker.utcOffsetMinutes;
   const rows = savingHoursRows(list?.items.map((one) => one.exchange) ?? [], source.savingHours, broker?.tradingHours ?? []);
+  const pastText = own ? pastPricesText(past, database.path) : '';
   const status = own ? brokerStatusLines(own, live !== null && live.feedName === own.name ? live : null) : [];
+  // Right below the first line, which says how the connection stands.
+  if (pastText) status.splice(1, 0, pastText);
 
   return (
     <div style={frameStyle}>
@@ -368,6 +377,15 @@ export function DatabaseSettingsContent({
                   {status.map((line, index) => (
                     <span key={index} style={index === 0 ? undefined : hintStyle}>{line}</span>
                   ))}
+                  {pastText && past !== null && past.problems.length > 0 ? (
+                    <details>
+                      <summary style={hintStyle}>Past data that could not be loaded</summary>
+                      <span style={hintStyle}>
+                        {past.problems.join(' ')}
+                        {past.problemCount > past.problems.length ? ` And ${past.problemCount - past.problems.length} more.` : ''}
+                      </span>
+                    </details>
+                  ) : null}
                   {own !== null && own.unknownCount > 0 ? (
                     <details>
                       <summary style={hintStyle}>Symbols this broker does not know</summary>

@@ -44,6 +44,8 @@ impl Broker for SmallBroker {
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: true,
             trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 

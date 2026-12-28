@@ -624,6 +624,12 @@ impl BrokerDesk {
             .is_some_and(|feed| !feed.has_ended() && feed.status().broker == id)
     }
 
+    /// The connection of this broker, to ask it for bars of the past.
+    pub fn connected_feed(&self, id: &str) -> Option<BrokerFeedHandle> {
+        let feed = hold(&self.feed).clone();
+        feed.filter(|feed| !feed.has_ended() && feed.status().broker == id)
+    }
+
     /// A login and a connection cannot run together.
     fn refuse_while_connected(&self, id: &str) -> Result<(), String> {
         if self.is_connected(id) {

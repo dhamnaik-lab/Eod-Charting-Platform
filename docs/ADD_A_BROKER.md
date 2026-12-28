@@ -109,6 +109,15 @@ Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Ma
 - **Send the exchange's own time, never the time of the PC.** Leave out a price without a time.
 - `DayTotal` means the total volume since the start of the day, not the volume of the last trade.
 
+**The past**
+
+- The app asks for bars by itself after Connect, one question at a time, and stores them. The rules are in the app. A plugin only gives data and says its limits.
+- `history` in `ready` has a line for each exchange, and for a kind of its own where that differs: how many days back the minutes and the days go, whether the days are adjusted for splits and bonuses, whether the broker still has expired contracts, and what the volume counts, in the past and live (`units`, `lots` or `notKnown`). **Say only what is proven.** A symbol without a line has no past bars.
+- Without any line, the app asks for 30 days of minutes and no days.
+- `history_pause_ms` is the pause that the broker wants between two questions. Without it, the app waits a second.
+- The time of a bar is its start, and its volume is that of this bar alone.
+- One question has at most 60 days of minutes, or all days at once. Answer within 90 seconds.
+
 ### 3. Build it
 
 This makes `release/broker-plugins/newbroker` with the program and `broker.json`:
@@ -175,6 +184,7 @@ app     {"type":"stop"}
 - Leave out a message that you do not know. It can be from a later version.
 - `volume` in `ready` is `dayTotal` or `none`.
 - `ready` can have `"tradingHours":[{"exchange":"NSE","startMinute":555,"endMinute":945}]`. Without it, every live price is saved.
+- `ready` can have `"history":[{"exchange":"NSE","minuteDays":149,"dailyDays":7300,"dailyAdjusted":true,"volume":"units","liveVolume":"units"}],"historyPauseMs":350`. The app then sends `{"type":"history","requestId":3,"symbol":{...},"size":"1m","fromUs":...,"toUs":...}`, or `"1d"`. The answer is `bars` with at most 5,000 `bars`, the oldest first, and `"more":true` when another one follows.
 - With `"givesSymbolList":true` in `ready`, the app can also send `{"type":"listSymbols","requestId":2,"kinds":["share","index"]}`. The answer is `symbolList` with at most 1,000 `symbols`, and `"more":true` when another one follows. Without it, neither `listSymbols` nor a `code` is sent.
 
 All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.
@@ -208,7 +218,6 @@ All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sa
 
 ## What does not work yet
 
-- **History is not asked for by the app.** That is step 6 of the [design](plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md). The checking tool does test it.
 - **Orders.** They need a later version of the messages and a design of their own.
 - **Contract version 1 is the only one.** A later app that knows version 2 should go on accepting version 1, or every plugin has to be built again.
 - **The broker plugins inside DhamTaHub-X do not work here.** They are .NET libraries, and this app needs a program. They are a good example of how a broker's API is used. DhamTaHub-X is a separate application. An optional [plugin for its API](../broker-plugins/dhamtahub-x/src/main.rs) is here.

@@ -40,6 +40,7 @@ function useChartDataStatus(tab: ChartTabState | null | undefined): ChartDataSta
     dailyBars: tab.rawBars ?? [],
     feed,
     databasePath,
+    brokerDays: tab.brokerDays,
     today: todayAt(tab.instrument?.exchange),
   });
 }

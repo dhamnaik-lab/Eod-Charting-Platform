@@ -172,7 +172,7 @@ export interface EodDataResult {
   instrument: InstrumentSummary | null;
   bars: EodRow[];
   events: ChartEventMarker[];
-  /** Present when the bars are built from intraday data. They are not adjusted. */
+  /** Present when the bars are built from intraday data, or come from a broker. The app does not adjust them. */
   builtDaily?: BuiltDailyInfo;
   historyPage?: { version: 1; nextBefore: string | null };
 }
@@ -180,6 +180,15 @@ export interface EodDataResult {
 export interface BuiltDailyInfo {
   /** The last day, when it was imported before its trading was over. Scans leave it out. */
   unfinishedDate: string | null;
+  /** Whose days come before those from the intraday data. Missing for none. */
+  brokerDays?: BrokerDaysInfo;
+}
+
+/** The daily bars of a broker, of a symbol without a daily file of its own. */
+export interface BrokerDaysInfo {
+  brokerName: string;
+  /** Adjusted for splits and bonuses, by the broker. */
+  adjusted: boolean;
 }
 
 /** SCN-4: a scan target whose daily bars are built from its intraday data. */
@@ -651,6 +660,19 @@ export interface BrokerFeedHours {
 }
 
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
+/** How the loading of past prices from the connected broker stands. */
+export interface PastPricesStatus {
+  databasePath: string;
+  loading: boolean;
+  symbolsDone: number;
+  symbolsTotal: number;
+  /** The symbols whose stored bars were changed since the last report. */
+  changed: InstrumentKey[];
+  problemCount: number;
+  /** The first of them, each with its symbol. */
+  problems: string[];
+}
+
 export interface BrokerFeedStatus {
   broker: string;
   name: string;
@@ -4025,6 +4047,11 @@ export interface DesktopBridgeApi {
    * made again, which takes some seconds. False when nothing had to be done.
    */
   renewLiveSymbols(databasePath: string, linksChanged: boolean): Promise<boolean>;
+  /**
+   * Loads the past prices of a symbol whose chart was opened, while the broker of the open database is connected.
+   * The live symbols are loaded without it. False when nothing new is asked for.
+   */
+  loadPastPrices(input: { databasePath: string; exchange: string; symbol: string }): Promise<boolean>;
   /** Saves every price of today from now on, also outside the trading hours. */
   saveAllPricesToday(databasePath: string): Promise<void>;
   /** Keeps the hours for saving that the user has typed for an exchange. They count from the next price on. */
@@ -4291,6 +4318,8 @@ export interface DesktopBridgeApi {
   ): () => void;
   /** Phase 9: at most four times a second while a feed runs, and once at its end. */
   onLiveFeedStatus(callback: (status: LiveFeedStatus) => void): () => void;
+  /** About once a second while past prices are loaded, and once at the end. */
+  onPastPrices(callback: (status: PastPricesStatus) => void): () => void;
   onIntradayScanProgress(callback: (progress: IntradayScanProgress) => void): () => void;
   /** Scanner phase 10: after every pass of a live scan. No command returns the matches again. */
   onLiveScanUpdate(callback: (update: LiveScanUpdate) => void): () => void;

@@ -503,9 +503,10 @@ fn history_keeps_to_the_period_and_the_limits() {
     history(&mut plugin, "1m", now - 365 * DAY, now).unwrap();
     assert_eq!(definedge.asked("/history/").len(), 1 + 3);
     assert!(before.elapsed() >= Duration::from_millis(700));
-    // The app would take adjusted prices for real ones.
-    let problem = history(&mut plugin, "1d", now - 30 * DAY, now).unwrap_err();
-    assert!(problem.contains("adjusted for splits"), "{problem}");
+    // Days are one question, however many years. Each starts at midnight.
+    let years = history(&mut plugin, "1d", now - 30 * 365 * DAY, now + DAY).unwrap();
+    let asked = definedge.asked("/history/NSE/2885/day/");
+    assert_eq!((years, asked.len()), (vec![OPEN - 33_300], 1));
 }
 
 #[test]
@@ -541,4 +542,48 @@ fn after_too_many_requests_it_waits_and_gives_up_in_time() {
     assert!(start.elapsed() >= Duration::from_secs(5));
     let problem = history(&mut plugin, "1m", OPEN, OPEN + 60).unwrap_err();
     assert!(problem.contains("too many requests"), "{problem}");
+}
+
+#[test]
+fn prices_go_on_while_the_past_is_loaded() {
+    let definedge = Definedge::start(Play {
+        live: Arc::new(|socket| {
+            for round in 1.. {
+                let (volume, time) = (round * 100, now());
+                let price = format!(
+                    r#"{{"t":"tf","e":"NSE","tk":"2885","lp":"1234.05","v":"{volume}","ft":"{time}"}}"#
+                );
+                if !say(socket, &price) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }),
+        history: Box::new(|_| {
+            thread::sleep(Duration::from_millis(1_500));
+            (200, "241220260915,1,1,1,1,1\n".to_string())
+        }),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    plugin.start_prices("NSE:RELIANCE");
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    let _ = plugin.next_price();
+    plugin.say(&format!(
+        r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NSE","symbol":"RELIANCE"}},"size":"1m","fromUs":{},"toUs":{}}}"#,
+        OPEN * 1_000_000,
+        (OPEN + 60) * 1_000_000
+    ));
+    let mut prices = 0;
+    loop {
+        match plugin.next() {
+            BrokerMessageV1::Prices { .. } => prices += 1,
+            BrokerMessageV1::Bars { bars, .. } => {
+                assert_eq!(bars.len(), 1);
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(prices >= 5, "{prices} prices came meanwhile");
 }

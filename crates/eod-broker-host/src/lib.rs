@@ -25,6 +25,7 @@ mod hours;
 mod live;
 mod logins;
 mod package;
+mod past;
 mod process;
 mod store;
 
@@ -35,11 +36,13 @@ pub use desk::{
 };
 pub use feed::{
     BrokerFeed, BrokerFeedHandle, BrokerFeedHours, BrokerFeedParts, BrokerFeedPhase,
-    BrokerFeedStatus, BrokerRemoved, BrokerWire, FeedTimes, KeepLogin, StartBroker,
+    BrokerFeedStatus, BrokerRemoved, BrokerWire, FeedTimes, KeepLogin, PastBars, PastProblem,
+    StartBroker,
 };
 pub use hours::{TradingHours, TradingSession};
 pub use live::BrokerWatchlist;
 pub use logins::BrokerLoginKept;
 pub use package::BrokerPackage;
+pub use past::{AskedPeriod, PastLimits};
 pub use process::{BrokerEnd, BrokerEvent, BrokerProcess, BrokerTimes};
 pub use store::{ApprovedBroker, BrokerList, BrokerStore, InstalledBroker};

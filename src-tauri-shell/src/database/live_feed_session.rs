@@ -753,6 +753,7 @@ impl Joiner<'_> {
                 &path,
                 joined,
                 Some(length),
+                closed,
             )
             .and_then(|report| {
                 if closed || report.damaged {

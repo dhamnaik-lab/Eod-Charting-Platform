@@ -1,4 +1,4 @@
-//! Symbols, live prices and 1-minute history from Definedge Securities,
+//! Symbols, live prices, and 1-minute and daily history from Definedge Securities,
 //! through its Integrate API: <https://www.definedgesecurities.com/api-docs/>.
 //!
 //! - It gives data only. There is no order here.
@@ -19,14 +19,16 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eod_broker_kit::broker::{
-    BrokerBarSizeV1, BrokerBarV1, BrokerHoursV1, BrokerListedV1, BrokerLoginFieldV1, BrokerReadyV1,
-    BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
+    BrokerBarSizeV1, BrokerBarV1, BrokerHistoryV1, BrokerHoursV1, BrokerListedV1,
+    BrokerLoginFieldV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1,
+    BrokerVolumeUnitV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
 };
 use eod_broker_kit::{run, Broker, Login, PriceLine};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use history::{decimals_of, Wanted};
 use list::List;
 use time::{last_time_of_day, now, DAY_S, SECOND_US};
 use web::{in_address, Problem, Web};
@@ -270,6 +272,8 @@ impl Broker for Definedge {
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: true,
             trading_hours: trading_hours(),
+            history: past(),
+            history_pause_ms: 350,
         }
     }
 
@@ -348,22 +352,22 @@ impl Broker for Definedge {
         from_us: i64,
         to_us: i64,
     ) -> Result<Vec<BrokerBarV1>, String> {
-        if size == BrokerBarSizeV1::Day {
-            // The contract has no way to say that bars are adjusted.
-            return Err("Definedge's daily prices are adjusted for splits and bonuses, and those of the app are not. So this plugin gives 1-minute history only.".to_string());
-        }
         let text = |problem: Problem| problem.text;
         let session = self.session().map_err(text)?;
         let until = Instant::now() + HISTORY;
         let one = self.list(ANSWER).map_err(text)?.find(symbol);
         let one = one.ok_or_else(|| not_there(symbol))?;
-        let (code, is_index) = (one.code.clone(), is_index(&one));
+        let wanted = Wanted {
+            place: &one.code,
+            is_index: is_index(&one),
+            decimals: decimals_of(one.price_step.as_deref()),
+            size,
+        };
         history::load(
             &mut self.web,
             &self.addresses.history,
             &session.session_key,
-            &code,
-            is_index,
+            &wanted,
             (from_us, to_us),
             until,
         )
@@ -402,6 +406,33 @@ fn trading_hours() -> Vec<BrokerHoursV1> {
         ("MCX", 9 * 60, 23 * 60 + 55),
     ]
     .map(hours)
+    .to_vec()
+}
+
+/// What Definedge has of the past. It says that its days are adjusted. Whether
+/// it still has contracts that have ended is not documented, so it is not
+/// promised, and neither is what the volume of a contract counts.
+fn past() -> Vec<BrokerHistoryV1> {
+    let one = |(exchange, volume): (&str, BrokerVolumeUnitV1)| BrokerHistoryV1 {
+        exchange: exchange.to_string(),
+        kinds: Vec::new(),
+        minute_days: history::MINUTE_DAYS,
+        daily_days: history::DAILY_DAYS,
+        daily_adjusted: true,
+        expired_contracts: false,
+        volume,
+        live_volume: volume,
+    };
+    [
+        ("NSE", BrokerVolumeUnitV1::Units),
+        ("BSE", BrokerVolumeUnitV1::Units),
+        ("NSE_INDEX", BrokerVolumeUnitV1::NotKnown),
+        ("BSE_INDEX", BrokerVolumeUnitV1::NotKnown),
+        ("NFO", BrokerVolumeUnitV1::NotKnown),
+        ("BFO", BrokerVolumeUnitV1::NotKnown),
+        ("MCX", BrokerVolumeUnitV1::NotKnown),
+    ]
+    .map(one)
     .to_vec()
 }
 

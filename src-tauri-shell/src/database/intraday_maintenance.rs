@@ -23,6 +23,7 @@ use std::sync::atomic::AtomicBool;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
+use super::broker_daily::{broker_daily_path, delete_broker_history, BROKER_DAILY_DIR};
 use super::intraday_bar_build::{
     SpikeFilter, SPIKE_FILTER_DEFAULT_BASIS_POINTS, SPIKE_FILTER_MAX_BASIS_POINTS,
 };
@@ -38,6 +39,7 @@ use super::intraday_daily_build::{
     daily_built_directory, daily_built_path, INTRADAY_DAILY_BUILT_DIR,
 };
 use super::intraday_history::tick_file_days;
+use super::intraday_partial_minutes::delete_partial_minutes;
 use super::intraday_range::{read_price_step, write_price_step};
 use super::intraday_store::{
     ensure_partition_state_table, tick_partition_directory, tick_partition_names,
@@ -373,6 +375,7 @@ pub fn delete_intraday_data(
     }
     let built_daily_file_removed =
         remove_file(&daily_built_path(database_folder, &exchange, &symbol)?)?;
+    remove_file(&broker_daily_path(database_folder, &exchange, &symbol)?)?;
 
     // The folders of the symbol, then of the exchange name, then the intraday
     // root, each only when nothing is left in it.
@@ -392,10 +395,13 @@ pub fn delete_intraday_data(
     remove_empty_directory(&storage_paths::directory(database_folder, &ticks)?);
     remove_empty_directory(&storage_paths::directory(database_folder, &bars)?);
     remove_empty_directory(&daily_built_directory(database_folder, &exchange)?);
+    let broker_days = [INTRADAY_ROOT_DIR, BROKER_DAILY_DIR, exchange.as_str()];
+    remove_empty_directory(&storage_paths::directory(database_folder, &broker_days)?);
     for store in [
         INTRADAY_TICKS_DIR,
         INTRADAY_BARS_DIR,
         INTRADAY_DAILY_BUILT_DIR,
+        BROKER_DAILY_DIR,
     ] {
         remove_empty_directory(&storage_paths::directory(
             database_folder,
@@ -412,6 +418,9 @@ pub fn delete_intraday_data(
         )
         .map_err(|error| format!("Cannot update the intraday partition table: {error}"))?;
     delete_gaps(connection, &exchange, &symbol)?;
+    delete_partial_minutes(connection, &exchange, &symbol)?;
+    // A broker that is connected later gives its past prices again.
+    delete_broker_history(connection, &exchange, &symbol)?;
     let price_step_removed = read_setting_price_step(connection, &exchange, &symbol);
     write_price_step(connection, &exchange, &symbol, None)?;
 

@@ -14,19 +14,20 @@
 // Nothing here is called when the app starts to connect anything: a broker is
 // connected only after the user pressed Connect.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_broker_host::{BrokerWatchlist, TradingSession};
-use eod_plugin_sdk::broker::BrokerOfferV1;
-use eod_plugin_sdk::live_feed::LiveSymbolV1;
+use eod_plugin_sdk::broker::{BrokerOfferV1, BrokerSymbolV1};
+use eod_plugin_sdk::live_feed::{LiveFeedV1, LiveSymbolV1};
 use eod_symbols::links::{self, AppSymbol};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
+use super::broker_backfill_command::load_past_of;
 use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
@@ -393,7 +394,25 @@ fn connect(app: &AppHandle, database_path: &str, goes_on_from: Option<i64>) -> A
     // The user's word for today still counts after Disconnect and Connect.
     let all_today =
         current().is_some_and(|last| last.saves_into(&folder)) && desk.saves_all_today();
+    let code_of: HashMap<AppSymbol, String> = named
+        .into_iter()
+        .zip(&codes)
+        .filter_map(|(symbol, code)| Some((symbol, code.clone()?)))
+        .collect();
     let mut feed = desk.connect(&broker, symbols.clone(), codes, hours)?;
+    // Those that the broker knows.
+    let live: Vec<_> = feed
+        .info()
+        .symbols
+        .iter()
+        .map(|one| BrokerSymbolV1 {
+            exchange: one.exchange.clone(),
+            symbol: one.symbol.clone(),
+            code: code_of
+                .get(&AppSymbol::new(&one.exchange, &one.symbol))
+                .cloned(),
+        })
+        .collect();
     if let Some(newest_us) = goes_on_from {
         feed.go_on_from(newest_us);
     }
@@ -402,8 +421,12 @@ fn connect(app: &AppHandle, database_path: &str, goes_on_from: Option<i64>) -> A
     }
     // Its program has run now, and nothing is saved yet.
     fill_time_zone(&connection, desk.utc_offset_of(&broker))?;
-    start_feed(app.clone(), folder, connection, Box::new(feed))?;
+    start_feed(app.clone(), folder.clone(), connection, Box::new(feed))?;
     *CONNECTED_FOR.lock().unwrap_or_else(PoisonError::into_inner) = symbols;
+    // The live prices do not depend on it.
+    if let Err(problem) = load_past_of(app, folder, &broker, live) {
+        crate::runtime::log_data_path_event("WARN", &format!("past-prices: {problem}"));
+    }
     Ok(())
 }
 

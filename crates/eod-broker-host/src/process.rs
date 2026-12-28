@@ -140,6 +140,8 @@ impl BrokerProcess {
                 volume: eod_plugin_sdk::broker::BrokerVolumeV1::None,
                 gives_symbol_list: false,
                 trading_hours: Vec::new(),
+                history: Vec::new(),
+                history_pause_ms: 0,
             },
             manifest: broker.manifest().clone(),
             times,

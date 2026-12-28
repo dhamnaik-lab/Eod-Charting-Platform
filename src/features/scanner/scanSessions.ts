@@ -78,7 +78,7 @@ export function describeTargetsBehind(
 }
 
 export const BUILT_DAILY_TITLE =
-  'These daily bars are built from intraday data. They are shown as imported, with no adjustment for splits or bonuses.';
+  'These daily bars are built from intraday data or come from the broker. The app does not adjust them for splits or bonuses.';
 
 /**
  * Reads which scanned symbols are read from daily bars built from intraday data. Returns nothing
@@ -118,9 +118,20 @@ function describeBuiltDaily(
 ): { summary: string; warnings: string[] } {
   if (builtDaily.length === 0) return { summary: '', warnings: [] };
   const name = (item: BuiltDailySymbol) => `${item.exchange}:${item.symbol}`;
-  const warnings = [
-    `Scanned on daily bars built from intraday data, not adjusted for splits or bonuses: ${nameSome(builtDaily.map(name))}.`,
-  ];
+  const warnings: string[] = [];
+  const built = builtDaily.filter((item) => !item.brokerDays);
+  if (built.length > 0) {
+    warnings.push(
+      `Scanned on daily bars built from intraday data, not adjusted for splits or bonuses: ${nameSome(built.map(name))}.`,
+    );
+  }
+  for (const adjusted of [true, false]) {
+    const ofBroker = builtDaily.filter((item) => item.brokerDays?.adjusted === adjusted);
+    if (ofBroker.length === 0) continue;
+    warnings.push(
+      `Scanned on daily bars of ${ofBroker[0].brokerDays!.brokerName}, ${adjusted ? 'which adjusts them' : 'not adjusted'} for splits and bonuses: ${nameSome(ofBroker.map(name))}.`,
+    );
+  }
   const unfinished = builtDaily.filter((item) => item.unfinishedDate && (!toDate || item.unfinishedDate <= toDate));
   if (unfinished.length === 0) return { summary: '', warnings };
   const symbols = `${unfinished.length.toLocaleString('en-IN')} ${unfinished.length === 1 ? 'symbol' : 'symbols'}`;

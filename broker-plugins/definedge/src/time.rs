@@ -18,6 +18,11 @@ pub fn last_time_of_day(now: i64, hour: i64, minute: i64) -> i64 {
     (now + shift).div_euclid(DAY_S) * DAY_S - shift
 }
 
+/// When the day of this time began in India.
+pub fn start_of_day(seconds: i64) -> i64 {
+    last_time_of_day(seconds, 0, 0)
+}
+
 /// Reads `ddMMyyyyHHmm`, such as `241220260915`.
 pub fn read_minute(text: &str) -> Option<i64> {
     if text.len() != 12 || !text.bytes().all(|byte| byte.is_ascii_digit()) {

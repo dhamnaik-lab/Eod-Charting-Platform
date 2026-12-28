@@ -63,6 +63,8 @@ impl Broker for MyBroker {
             // the exchange NSE. The app leaves out prices of other times.
             // Empty: every price counts.
             trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 

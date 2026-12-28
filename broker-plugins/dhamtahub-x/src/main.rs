@@ -125,6 +125,8 @@ impl Broker for DhamTaHubX {
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: false,
             trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 

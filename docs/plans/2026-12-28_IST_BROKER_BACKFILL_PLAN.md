@@ -1,6 +1,6 @@
 # Past data from the broker (backfill) · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Being built on `claude/broker-backfill`.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
+**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Built on `claude/broker-backfill`, see the [record](../changes/2026-12-29_IST_BROKER_BACKFILL.md). Not tested with the real account.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `claude/symbols-while-connected`, which stands on drafts #431, #432 and #433.
 **Belongs to:** step 6 of the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md).
 
@@ -30,11 +30,11 @@
 
 ## 2. The rules, for every broker
 
-1. **When:** after Connect, after a lost connection is back, when a symbol is added to the live watchlist, and when a chart of a symbol of this broker is opened while it is connected. The market can be closed.
+1. **When:** after Connect, after a lost connection is back, when a symbol is added to the live watchlist, and when a chart of a symbol of this broker is opened while it is connected. The market can be closed. Five minutes after Connect, each symbol is looked at once more: the minutes around the connection are finished only then.
 2. **What:** 1-minute bars and daily bars. New symbols get the whole period, the newest part first. Known ones get only what is missing: after the last bar, before the first one, and gaps.
 3. **How far back:** everything the broker gives, for each of the two and for each kind of instrument. The app sets no limit and has no setting for it. Definedge gives about 150 days of minutes and up to 20 years of days. Another broker says its own numbers.
 4. **It is stored for ever** and grows from day to day. After a year there is more than a year of minutes, although Definedge gives only 150 days.
-5. **Only finished bars.** A minute is stored when it has been over for 2 minutes, and a day when its trading is over. Otherwise half a bar would stay for ever, because of rule 6.
+5. **Only finished bars.** A minute is stored when it has been over for 2 minutes, and a day when it is over on the clock of the broker. Until then, it comes from the minutes. Otherwise half a bar would stay for ever, because of rule 6.
 6. **What is there stays.** Imported bars and full minutes from ticks are never replaced. A bar of the broker is used only where there is none, and for a minute in which the feed began, ended or broke off, because its ticks are only a part.
 7. **Hours count:** from Monday to Friday, only bars within the hours of Database Settings. Bars of a Saturday or Sunday are kept, because a broker has them only for a special session.
 8. **One question at a time,** for one symbol and at most 60 days of minutes, with a pause between two. Live prices go on, and are never held up by it.

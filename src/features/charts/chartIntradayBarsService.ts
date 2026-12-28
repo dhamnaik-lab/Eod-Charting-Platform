@@ -687,7 +687,16 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     ensureIntradayBars: (tabId: string) => load(tabId, 'first'),
     loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
     /** After an import or a change of settings: open intraday charts drop their bars and read again. */
-    reloadIntradayCharts: () => {
+    reloadIntradayCharts: (symbols?: ReadonlySet<string>) => {
+      if (symbols) {
+        // Only these charts. A read of another one that is under way goes on.
+        const isMeant = ({ instrument }: ChartTabState) =>
+          instrument !== null && symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase());
+        deps.setState((state) => (state.chartTabs.some((tab) => tab.intraday && isMeant(tab))
+          ? { chartTabs: state.chartTabs.map((tab) => (isMeant(tab) ? withoutIntradayBars(tab) : tab)) }
+          : {}));
+        return;
+      }
       generation += 1;
       // Every chart reads from the start, so no chart has newest bars to take in.
       markedForRefresh.clear();

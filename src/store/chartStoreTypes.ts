@@ -31,6 +31,7 @@ import type {
 import type {
   AppSnapshot,
   ImportResult,
+  BrokerDaysInfo,
   InstrumentKey,
   InstrumentSummary,
   SymbolSeriesFilter,
@@ -154,6 +155,8 @@ export interface ChartTabState {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   loadedAdjusted: boolean | null;
+  /** Whose daily bars these are, when they come from a broker. */
+  brokerDays?: BrokerDaysInfo | null;
   loadedDividendAdjusted: boolean | null;
   loadedRightsAdjusted: boolean | null;
   sheets: Sheet[];
@@ -282,7 +285,7 @@ export interface ChartStoreState {
   /** IEOD-01 I6: loads the page of intraday bars before the oldest one a tab holds. */
   loadOlderIntradayBars: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
-  reloadIntradayCharts: () => void;
+  reloadIntradayCharts: (symbols?: ReadonlySet<string>) => void;
   /**
    * UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars.
    * UX-26: only the charts on screen read now; the others are marked and read when their tab is shown.
