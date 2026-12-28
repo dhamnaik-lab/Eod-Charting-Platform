@@ -717,26 +717,30 @@ impl Joiner<'_> {
         }
     }
 
-    /// Joins every log file as far as it is written, oldest first. A file
-    /// that cannot be joined keeps no other from being joined.
+    /// Joins every log file as far as it is written, oldest first and each one
+    /// once. A file that cannot be joined keeps no other from being joined.
+    ///
+    /// What arrives meanwhile is for the next time. A live feed never pauses,
+    /// so to wait for the end of the file here would join without a stop, and
+    /// the rest after it would be as many times longer.
     fn join_all(&self) -> JoinPass {
-        let mut failed: Vec<PathBuf> = Vec::new();
-        loop {
-            let (path, joined, length, closed, earlier) = {
+        let paths: Vec<PathBuf> = locked(&self.session.parts)
+            .files
+            .iter()
+            .map(|part| part.path.clone())
+            .collect();
+        let mut pass = JoinPass::Done;
+        for path in paths {
+            let (joined, length, closed, earlier) = {
                 let parts = locked(&self.session.parts);
                 let writer_done = parts.writer_done;
-                let Some(part) = parts.files.iter().find(|part| {
-                    (part.joined < part.length || part.closed || writer_done)
-                        && !failed.contains(&part.path)
-                }) else {
-                    return if failed.is_empty() {
-                        JoinPass::Done
-                    } else {
-                        JoinPass::Failed
-                    };
+                let waiting = parts.files.iter().find(|part| {
+                    part.path == path && (part.joined < part.length || part.closed || writer_done)
+                });
+                let Some(part) = waiting else {
+                    continue;
                 };
                 (
-                    part.path.clone(),
                     part.joined,
                     part.length,
                     part.closed || writer_done,
@@ -793,10 +797,11 @@ impl Joiner<'_> {
                     if busy {
                         return JoinPass::Busy;
                     }
-                    failed.push(path);
+                    pass = JoinPass::Failed;
                 }
             }
         }
+        pass
     }
 }
 

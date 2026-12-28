@@ -4,7 +4,8 @@
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host` (new `hours.rs`), the Definedge plugin 0.3.0, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/brokers/brokerTexts.ts`.
 - **Backup:** in the worktree `stoic-haibt-dc1bd4`, `backups/pre_opencode_changes_20261228_151509_live-trading-hours` and `..._152156_live-trading-hours-docs`.
 - **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests run on GitHub, in the pull request.
-- **Remaining:** the owner's yes for step 2; then a pull request, the plugin folder 0.3.0, the rebuild, and the test in the application.
+- **Also on this branch:** the correction of [live saves that ran on and then paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), in `live_feed_session.rs`. Backup `..._154829_live-save-rounds`. Its test has not run yet, only compiled.
+- **Remaining:** the owner's yes for a pull request (it runs the shell's tests), the plugin folder 0.3.0 and the rebuild; the test in the application; the owner's yes for step 2.
 
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
