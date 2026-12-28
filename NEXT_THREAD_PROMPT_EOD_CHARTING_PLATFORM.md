@@ -6,9 +6,10 @@
 - **Running:** nothing.
 - **Left for the owner:** the rest of the live test (price, volume and 5-minute bars beside Definedge's own screen; one minute without internet), and a look at the waiting message of an empty intraday chart after the next rebuild. The DhamTaHub-X plugin has a live test of its own, eight steps, only if it is wanted.
 - **Keep in mind:** a new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X, and AmiBroker gets no prices then. The plugin 0.2.0 is built in `release/broker-plugins/definedge` of the worktree `first-direct-broker-f7d539`: do not remove that worktree. **The portable build works only in the main folder.**
-- **Next, each with its own yes. The owner has not chosen yet:**
-  1. Step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md): loading missing bars from the broker (recommended). First find out whether Definedge writes the start or the end of a minute.
-  2. Step 5 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): futures, options and MCX, with expiry. Then step 6: the broker's own names, and list import.
+- **Next, each with its own yes:**
+  1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December, **waits for the owner's approval.** Nothing of it is built.
+  2. Then step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md): loading missing bars from the broker. First find out whether Definedge writes the start or the end of a minute.
+  3. Step 5 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): futures, options and MCX, with expiry. Then step 6: the broker's own names, and list import.
 - **Small things noticed, not decided:** the checking tool ends at a refused daily history and leaves out its last three points; a click on the status label could open the broker's details.
 - **Left for the owner's word:** the test copy, about 480 MB, in `tmp/fixtures/broker-step4-app-test-20261227/` of the worktree `broker-dhamtahub-x-plugin-e81e3b`.
 

@@ -311,4 +311,4 @@ An approval of this design takes the recommendations, unless the owner says othe
 | 4 | Is the login saved? | Yes on Windows, encrypted. |
 | 5 | Does a broker connect when the app starts? | No. The user presses **Connect**. |
 
-**Next step:** loading missing bars from the broker (step 6), on the owner's word. Step 5 is built and merged: Definedge.
+**Next step:** the [plan for trading hours, what is kept, and charts that move](2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), which contains step 7, and then loading missing bars from the broker (step 6). Both wait for the owner's word. Step 5 is built and merged: Definedge.

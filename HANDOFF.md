@@ -4,7 +4,7 @@
 - **Affected:** `src/features/symbolManager`, `src/features/dataSource` (new `firstPrices.ts`), `src/store/uiStore.ts`, and in `src/components` the side panel, the status bar, the empty chart, the time frame menu, Recent Databases and Delete Databases.
 - **Backup:** in the worktree `symbol-manager-contracts-c770ad`, `backups/pre_opencode_changes_20261228_120657_symbol_manager_fixes`.
 - **Checks:** the whole renderer suite, 5,133 passed and 1 skipped; typecheck PASS.
-- **Remaining:** a look at the message of an empty intraday chart after the next rebuild, and the rest of the live test.
+- **Remaining:** a look at the message of an empty intraday chart after the next rebuild, the rest of the live test, and the owner's approval of the [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md).
 
 ## Backtester V2 Tier V2-B (Phases V3–V6) — 27 December 2026 IST
 
