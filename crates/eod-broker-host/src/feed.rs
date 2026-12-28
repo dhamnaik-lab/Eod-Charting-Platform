@@ -11,6 +11,8 @@
 //! - A day's total volume becomes the volume of each step. The first total of
 //!   a symbol, also after a gap, gives no volume: what traded before is not
 //!   known.
+//! - A price outside the trading hours of its exchange is left out and counted.
+//!   Its volume is not given to the next one.
 //! - A broken connection or an ended program records a gap and is tried again
 //!   after a while. The program itself never connects again.
 //!
@@ -24,8 +26,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    price_from_text, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSymbolV1, BrokerValuesV1,
-    BrokerVolumeV1, HostMessageV1,
+    price_from_text, BrokerHoursV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSymbolV1,
+    BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedInfoV1, LiveFeedKindV1, LiveFeedSinkV1, LiveFeedV1, LiveSequenceScopeV1, LiveSideV1,
@@ -35,6 +37,7 @@ use eod_plugin_sdk::v1::{PluginError, PluginResult};
 use serde::Serialize;
 
 use crate::hidden::Hidden;
+use crate::hours::{end_of_day_us, is_today, now_us, TradingHours, TradingSession};
 use crate::process::{BrokerEvent, BrokerProcess, LOOK_AGAIN};
 
 /// Symbols in one question to the broker.
@@ -128,6 +131,11 @@ pub struct BrokerFeedParts {
     pub start: StartBroker,
     pub keep: KeepLogin,
     pub times: FeedTimes,
+    /// The hours that the user has set, by exchange. They come before those of
+    /// the broker.
+    pub own_hours: BTreeMap<String, TradingHours>,
+    /// The time of this PC, in UTC microseconds.
+    pub clock: fn() -> i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -149,6 +157,17 @@ pub struct BrokerRemoved {
     /// As `EXCHANGE:SYMBOL`.
     pub symbol: String,
     pub reason: String,
+}
+
+/// The trading hours that count for an exchange of the feed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerFeedHours {
+    pub exchange: String,
+    #[serde(flatten)]
+    pub hours: TradingHours,
+    /// The user has set them, and not the broker.
+    pub own: bool,
 }
 
 /// How a broker's feed stands, beyond what the live feed itself tells.
@@ -175,6 +194,14 @@ pub struct BrokerFeedStatus {
     pub prices_left_out: u64,
     /// Prices that could not be used, such as one for a symbol not asked for.
     pub prices_refused: u64,
+    /// The exchanges of the feed that have hours. Every price of another one
+    /// counts.
+    pub trading_hours: Vec<BrokerFeedHours>,
+    /// Prices that were left out, because they are not of today or outside the
+    /// trading hours.
+    pub prices_outside_hours: u64,
+    /// The user wants every price of today, as for a special session.
+    pub saves_all_today: bool,
     /// Lines of the program that were no message.
     pub wrong_lines: u64,
     /// False when the broker sends no volume at all.
@@ -198,6 +225,50 @@ struct Board {
     status: BrokerFeedStatus,
     retry_at: Option<Instant>,
     ended: bool,
+    /// The exchanges of the feed, each once.
+    exchanges: Vec<String>,
+    /// As the broker's program said.
+    broker_hours: Vec<BrokerHoursV1>,
+    utc_offset_minutes: i16,
+    own_hours: BTreeMap<String, TradingHours>,
+    /// What counts now, by exchange.
+    hours: Arc<BTreeMap<String, TradingHours>>,
+    /// Until then, every price of the day is saved.
+    all_until_us: i64,
+}
+
+impl Board {
+    fn choose_hours(&mut self) {
+        let mut shown = Vec::new();
+        for exchange in &self.exchanges {
+            let own = self.own_hours.get(exchange).cloned();
+            let sessions = self.broker_hours.iter();
+            let sessions: Vec<TradingSession> = sessions
+                .filter(|hours| hours.exchange == *exchange)
+                .map(|hours| TradingSession {
+                    start_minute: hours.start_minute,
+                    end_minute: hours.end_minute,
+                })
+                .collect();
+            let is_own = own.is_some();
+            let of_broker = (!sessions.is_empty()).then_some(TradingHours {
+                utc_offset_minutes: self.utc_offset_minutes,
+                sessions,
+            });
+            if let Some(hours) = own.or(of_broker) {
+                shown.push(BrokerFeedHours {
+                    exchange: exchange.clone(),
+                    hours,
+                    own: is_own,
+                });
+            }
+        }
+        let by_exchange = shown
+            .iter()
+            .map(|one| (one.exchange.clone(), one.hours.clone()));
+        self.hours = Arc::new(by_exchange.collect());
+        self.status.trading_hours = shown;
+    }
 }
 
 #[derive(Default)]
@@ -251,7 +322,22 @@ impl BrokerFeedHandle {
             let left = at.saturating_duration_since(Instant::now());
             left.as_secs() + u64::from(left.subsec_nanos() > 0)
         });
+        status.saves_all_today = board.all_until_us > now_us();
         status
+    }
+
+    /// Takes other hours of the user. They count from the next price on.
+    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingHours>) {
+        let mut board = self.0.board();
+        board.own_hours = own_hours;
+        board.choose_hours();
+    }
+
+    /// Saves every price of today, from now until the day ends on the broker's
+    /// clock.
+    pub fn save_all_today(&self, now_us: i64) {
+        let mut board = self.0.board();
+        board.all_until_us = end_of_day_us(now_us, board.utc_offset_minutes);
     }
 
     /// Asks the feed to stop. Its program is told, and ended when it does
@@ -344,6 +430,9 @@ pub struct BrokerFeed {
     totals: RunningTotalsV1,
     /// The last price of each symbol that became a tick. Zero for none.
     last_price: Vec<i64>,
+    /// The last price of each symbol that was left out. Zero for none.
+    last_outside: Vec<i64>,
+    clock: fn() -> i64,
     /// Whether a symbol came with a volume: 0 not seen, 1 with, 2 without.
     volume_seen: Vec<u8>,
     /// The newest exchange time, and when it arrived.
@@ -389,6 +478,8 @@ impl BrokerFeed {
             day: i64::MIN,
             totals: RunningTotalsV1::new(),
             last_price: Vec::new(),
+            last_outside: Vec::new(),
+            clock: parts.clock,
             volume_seen: Vec::new(),
             newest_us: None,
             newest_at: Instant::now(),
@@ -399,6 +490,7 @@ impl BrokerFeed {
         };
         let saved: Vec<_> = feed.saved.values().cloned().collect();
         saved.iter().for_each(|value| feed.hidden.hide(value));
+        feed.shared.board().own_hours = parts.own_hours;
         match feed.first_connection(parts.symbols, parts.codes) {
             Ok(()) => Ok(feed),
             Err(step) => {
@@ -472,6 +564,7 @@ impl BrokerFeed {
             .into());
         }
         self.last_price = vec![0; known.len()];
+        self.last_outside = vec![0; known.len()];
         self.volume_seen = vec![0; known.len()];
         self.volume = ready.volume;
         self.offset_us = i64::from(ready.utc_offset_minutes) * 60_000_000;
@@ -485,6 +578,17 @@ impl BrokerFeed {
             status.unknown = unknown.into_iter().take(LISTED).collect();
             status.sends_volume = ready.volume != BrokerVolumeV1::None;
         });
+        {
+            let mut board = self.shared.board();
+            for symbol in &known {
+                if !board.exchanges.contains(&symbol.exchange) {
+                    board.exchanges.push(symbol.exchange.clone());
+                }
+            }
+            board.broker_hours = ready.trading_hours;
+            board.utc_offset_minutes = ready.utc_offset_minutes;
+            board.choose_hours();
+        }
         self.info.symbols = known
             .iter()
             .map(|symbol| LiveSymbolV1 {
@@ -694,15 +798,7 @@ impl BrokerFeed {
         loop {
             match self.next(None, Some(sink))? {
                 BrokerMessageV1::Prices { prices } => self.prices(sink, prices)?,
-                BrokerMessageV1::Alive => {
-                    if let Some(from) = self.gap_from.take() {
-                        // No price yet. The exchange's clock went on as this one did.
-                        let passed = self.newest_at.elapsed().as_micros();
-                        let end = from.saturating_add(i64::try_from(passed).unwrap_or(i64::MAX));
-                        sink.gap_ended(end).map_err(sunk)?;
-                    }
-                    sink.heartbeat().map_err(sunk)?;
-                }
+                BrokerMessageV1::Alive => self.alive(sink)?,
                 BrokerMessageV1::Disconnected { reason } => {
                     let reason = self.hidden.shown(&reason);
                     return Err(Broke {
@@ -795,6 +891,17 @@ impl BrokerFeed {
         });
     }
 
+    /// Connected, and nothing new.
+    fn alive(&mut self, sink: &dyn LiveFeedSinkV1) -> Result<(), Step> {
+        if let Some(from) = self.gap_from.take() {
+            // No price yet. The exchange's clock went on as this one did.
+            let passed = self.newest_at.elapsed().as_micros();
+            let end = from.saturating_add(i64::try_from(passed).unwrap_or(i64::MAX));
+            sink.gap_ended(end).map_err(sunk)?;
+        }
+        sink.heartbeat().map_err(sunk)
+    }
+
     fn prices(
         &mut self,
         sink: &dyn LiveFeedSinkV1,
@@ -802,8 +909,7 @@ impl BrokerFeed {
     ) -> Result<(), Step> {
         let trades = self.trades_of(&prices);
         if trades.is_empty() {
-            // Connected, and nothing new.
-            return sink.heartbeat().map_err(sunk);
+            return self.alive(sink);
         }
         if let Some(from) = self.gap_from.take() {
             let first = trades.iter().map(|trade| trade.time_us).min();
@@ -821,6 +927,12 @@ impl BrokerFeed {
     fn trades_of(&mut self, prices: &[BrokerPriceV1]) -> Vec<LiveTradeV1> {
         let mut trades = Vec::with_capacity(prices.len());
         let (mut refused, mut fell, mut without) = (0u64, 0u64, 0i64);
+        let mut outside = 0u64;
+        let now_us = (self.clock)();
+        let (hours, all) = {
+            let board = self.shared.board();
+            (Arc::clone(&board.hours), board.all_until_us > now_us)
+        };
         for snapshot in prices {
             let place = snapshot.symbol as usize;
             let price = price_from_text(&snapshot.price);
@@ -862,6 +974,21 @@ impl BrokerFeed {
                 None if self.last_price[place] != price => 0,
                 None => continue,
             };
+            let counts = hours
+                .get(&self.info.symbols[place].exchange)
+                .is_none_or(|hours| {
+                    if all {
+                        is_today(snapshot.time_us, now_us, hours.utc_offset_minutes)
+                    } else {
+                        hours.count(snapshot.time_us, now_us)
+                    }
+                });
+            if !counts {
+                // Its volume is in the total already, so no later price gets it.
+                let last = std::mem::replace(&mut self.last_outside[place], price);
+                outside += u64::from(size > 0 || last != price);
+                continue;
+            }
             self.last_price[place] = price;
             trades.push(LiveTradeV1 {
                 symbol_index: snapshot.symbol,
@@ -872,10 +999,11 @@ impl BrokerFeed {
                 sequence: None,
             });
         }
-        if refused + fell != 0 || without != 0 {
+        if refused + fell + outside != 0 || without != 0 {
             self.shared.change(|status| {
                 status.prices_refused += refused;
                 status.volume_fell += fell;
+                status.prices_outside_hours += outside;
                 status.symbols_without_volume =
                     status.symbols_without_volume.saturating_add_signed(without);
             });

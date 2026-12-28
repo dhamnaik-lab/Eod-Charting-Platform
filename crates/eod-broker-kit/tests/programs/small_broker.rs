@@ -43,6 +43,7 @@ impl Broker for SmallBroker {
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: true,
+            trading_hours: Vec::new(),
         }
     }
 

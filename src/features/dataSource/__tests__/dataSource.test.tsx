@@ -17,6 +17,7 @@ import {
   connectDataSource,
   followDataSource,
   readDataSource,
+  saveAllPricesToday,
   useDataSourceStore,
   type DataSourceApi,
 } from '../dataSourceStore';
@@ -48,7 +49,7 @@ const OVERVIEW: BrokerOverview = {
 const FEED: BrokerFeedStatus = {
   broker: 'sample', name: 'Sample broker', phase: 'connected', retryInSeconds: null, problem: null,
   symbolCount: 2, maxSymbols: 10, unknownCount: 0, unknown: [], removedCount: 0, removed: [],
-  pricesLeftOut: 0, pricesRefused: 0, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
+  pricesLeftOut: 0, pricesRefused: 0, tradingHours: [], pricesOutsideHours: 0, savesAllToday: false, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
   volumeFell: 0, reconnects: 0, failures: 0, notes: [], loginNotSaved: null,
 };
 const LIVE: LiveFeedStatus = {
@@ -87,6 +88,7 @@ const draw = (
       onChoose={nothing}
       onConnect={nothing}
       onDisconnect={nothing}
+      onSaveAllToday={nothing}
       onLogIn={nothing}
       onOpenBrokers={nothing}
       onOpenSymbolManager={nothing}
@@ -160,6 +162,28 @@ describe('Database Settings', () => {
     expect(button(ended, 'Connect')).not.toContain('disabled');
   });
 
+  it('shows the trading hours, and offers to save a special session', () => {
+    const nse = { utcOffsetMinutes: 330, sessions: [{ startMinute: 555, endMinute: 945 }], own: false };
+    const feed = { ...FEED, tradingHours: [{ ...nse, exchange: 'NSE' }, { ...nse, exchange: 'BSE' }] };
+    const here = { ...CHOSEN, feedDatabase: LIVE_DB };
+    const quiet = draw(here, { feed }, LIVE);
+    expect(quiet).toContain('NSE, BSE: 09:15 to 15:45');
+    expect(button(quiet, 'Change…')).not.toBe('not there');
+    expect(button(quiet, 'Save today’s prices anyway')).toBe('not there');
+
+    const outside = draw(here, { feed: { ...feed, pricesOutsideHours: 212 } }, LIVE);
+    expect(outside).toContain('212 prices outside today’s trading hours were left out.');
+    expect(button(outside, 'Save today’s prices anyway')).not.toContain('disabled');
+    const saving = draw(here, { feed: { ...feed, pricesOutsideHours: 212, savesAllToday: true } }, LIVE);
+    expect(saving).toContain('Every price of today is saved now');
+    expect(button(saving, 'Save today’s prices anyway')).toBe('not there');
+    // Nothing is offered after Disconnect.
+    const ended = draw(CHOSEN, { feed: { ...feed, phase: 'ended', pricesOutsideHours: 212, savesAllToday: true } });
+    expect(ended).not.toContain('09:15');
+    expect(ended).not.toContain('is saved now');
+    expect(button(ended, 'Save today’s prices anyway')).toBe('not there');
+  });
+
   it('names the other database that gets the prices', () => {
     for (const source of [LOCAL, CHOSEN]) {
       const markup = draw({ ...source, feedDatabase: OTHER_DB }, { feed: FEED }, LIVE);
@@ -218,6 +242,7 @@ describe('the data source store', () => {
     getDataSource: vi.fn(async () => source),
     setDataSource: vi.fn(async () => source),
     connectDataSource: vi.fn(async () => ({}) as never),
+    saveAllPricesToday: vi.fn(async () => undefined),
     disconnectBroker: vi.fn(async () => undefined),
     getBrokers: vi.fn(async () => OVERVIEW),
   }) satisfies DataSourceApi;
@@ -232,6 +257,8 @@ describe('the data source store', () => {
     await readDataSource(api);
     expect(await connectDataSource(api)).toBe(true);
     expect(api.connectDataSource).toHaveBeenCalledWith(LIVE_DB.path);
+    expect(await saveAllPricesToday(api)).toBe(true);
+    expect(api.saveAllPricesToday).toHaveBeenCalledWith(LIVE_DB.path);
     await chooseDataSource(api, null, null);
     expect(api.setDataSource).toHaveBeenCalledWith({ databasePath: LIVE_DB.path, broker: null, watchlist: null });
   });

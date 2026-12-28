@@ -38,6 +38,7 @@ Find these in the broker's documentation. If one of the first three is missing, 
 | Is there a stream of live prices **with the exchange's own time**? | `start_prices` |
 | How many symbols at once, and how many connections for each user? | `ready` |
 | Does a live price have the total volume of the day? | `ready` |
+| When does each exchange trade, with its closing auction? | `ready` |
 | Are there 1-minute and daily bars of the past, and how many requests are allowed? | `history` |
 | Do the broker's terms allow this use? | You |
 
@@ -81,6 +82,15 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 - Call `line.alive()` when the broker gave a sign of life without a price. Never call it from a clock: the app could not see then that the connection hangs.
 - When the connection breaks, call `line.disconnected("...")` and end the thread. **Do not connect again.** The app does that, after 5, 15, 30 and 60 seconds.
 - When the broker does not accept the login any more, call `line.login_ended("...")`.
+
+#### Trading hours
+
+Name them in `trading_hours` of `ready`: the exchange, and the first and the end minute after midnight on the broker's clock, such as 555 and 945 for 09:15 to 15:45. The app then leaves out live prices of other times, of Saturday and Sunday, and of another day, and counts them.
+
+- Include every session that a real price may come from, such as a closing auction and the minutes for its result.
+- An exchange with a break has two entries. An end before the start is on the next day.
+- An exchange that is not named has no hours, and every price of it is saved.
+- Hours that the user sets in Intraday Settings come before these.
 
 #### The list of symbols
 
@@ -164,6 +174,7 @@ app     {"type":"stop"}
 - End within 3 seconds after `stop`, and also when the input ends: then the app is gone.
 - Leave out a message that you do not know. It can be from a later version.
 - `volume` in `ready` is `dayTotal` or `none`.
+- `ready` can have `"tradingHours":[{"exchange":"NSE","startMinute":555,"endMinute":945}]`. Without it, every live price is saved.
 - With `"givesSymbolList":true` in `ready`, the app can also send `{"type":"listSymbols","requestId":2,"kinds":["share","index"]}`. The answer is `symbolList` with at most 1,000 `symbols`, and `"more":true` when another one follows. Without it, neither `listSymbols` nor a `code` is sent.
 
 All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.

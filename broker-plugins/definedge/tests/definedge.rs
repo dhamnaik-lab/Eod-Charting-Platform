@@ -52,6 +52,24 @@ fn kept(plugin: &Plugin) -> Vec<(String, String)> {
 }
 
 #[test]
+fn live_prices_count_until_the_closing_auction_is_over() {
+    let (definedge, folder) = (Definedge::start(Play::default()), folder());
+    let mut plugin = Plugin::start(&definedge, &folder);
+    plugin.say(r#"{"type":"hello","contractVersion":1}"#);
+    let BrokerMessageV1::Ready(ready) = plugin.next() else {
+        panic!("no first answer")
+    };
+    assert!(ready.check().is_ok());
+    let hours = ready.trading_hours.iter();
+    let hours: Vec<_> = hours
+        .map(|one| (one.exchange.as_str(), one.start_minute, one.end_minute))
+        .collect();
+    // 09:15 to 15:45.
+    let expected = ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"].map(|one| (one, 555, 945));
+    assert_eq!(hours, expected);
+}
+
+#[test]
 fn a_login_asks_for_the_one_time_password_and_is_kept() {
     let (definedge, folder) = (Definedge::start(Play::default()), folder());
     let mut plugin = Plugin::start(&definedge, &folder);

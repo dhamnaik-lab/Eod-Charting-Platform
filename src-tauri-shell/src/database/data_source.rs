@@ -14,9 +14,10 @@
 // Nothing here is called when the app starts to connect anything: a broker is
 // connected only after the user pressed Connect.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use eod_broker_host::BrokerWatchlist;
+use eod_broker_host::{BrokerWatchlist, TradingHours, TradingSession};
 use eod_plugin_sdk::broker::BrokerOfferV1;
 use eod_symbols::links::{self, AppSymbol};
 use rusqlite::{params, Connection};
@@ -27,10 +28,12 @@ use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
+use super::intraday_settings_store::read_intraday_settings;
 use super::live_feed_broker::watchlist_symbols;
 use super::live_feed_command::{
     current, is_running, overview, start_feed, LiveFeedOverview, NO_DATABASE,
 };
+use super::live_feed_session::LiveFeedSession;
 use super::settings::{read_setting_value, write_setting_value};
 use super::symbol_manager::list_of;
 use super::AppResult;
@@ -89,6 +92,13 @@ pub struct SetDataSourceInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectDataSourceInput {
+    /// The database that the user saw.
+    database_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveAllTodayInput {
     /// The database that the user saw.
     database_path: String,
 }
@@ -158,6 +168,59 @@ impl StoredDataSource {
             .ok_or("Pick a watchlist for the live symbols first.")?;
         Ok((self.broker, watchlist))
     }
+}
+
+/// The trading hours that the user has set for these exchanges in Intraday
+/// Settings: the day and the night session, on the clock of those settings. An
+/// exchange without a session is left out, and has the hours of the broker.
+pub(super) fn own_hours<'a>(
+    connection: &Connection,
+    exchanges: impl IntoIterator<Item = &'a str>,
+) -> Result<BTreeMap<String, TradingHours>, String> {
+    let mut hours = BTreeMap::new();
+    for exchange in exchanges {
+        if hours.contains_key(exchange) {
+            continue;
+        }
+        let settings = read_intraday_settings(connection, Some(exchange))?.settings;
+        let sessions: Vec<TradingSession> = [settings.day_session, settings.night_session]
+            .into_iter()
+            .filter(|session| session.is_set())
+            .map(|session| TradingSession {
+                start_minute: session.start_minute,
+                end_minute: session.end_minute,
+            })
+            .collect();
+        if !sessions.is_empty() {
+            let utc_offset_minutes = settings.market_utc_offset_minutes;
+            hours.insert(
+                exchange.to_string(),
+                TradingHours {
+                    utc_offset_minutes,
+                    sessions,
+                },
+            );
+        }
+    }
+    Ok(hours)
+}
+
+/// The Intraday settings of a database were changed. A broker that is connected
+/// into it goes by the new hours from the next price on.
+pub(super) fn hours_changed(
+    app: &AppHandle,
+    folder: &Path,
+    connection: &Connection,
+) -> Result<(), String> {
+    let feeds_it = |session: &std::sync::Arc<LiveFeedSession>| {
+        session.is_running() && session.saves_into(folder)
+    };
+    if let Some(session) = current().filter(feeds_it) {
+        let symbols = session.symbols();
+        let exchanges = symbols.iter().map(|(exchange, _)| exchange.as_str());
+        crate::brokers::desk(app)?.set_own_hours(own_hours(connection, exchanges)?);
+    }
+    Ok(())
 }
 
 /// The folder a running feed saves into.
@@ -263,9 +326,29 @@ pub async fn connect_data_source(
             .collect();
         let decided = links::read_links(&connection, &broker)?;
         let codes = links::codes(&decided, list_of(&app, &broker)?.as_ref(), &named)?;
-        let feed = desk.connect(&broker, symbols, codes)?;
+        let hours = own_hours(&connection, symbols.iter().map(|one| one.exchange.as_str()))?;
+        // The user's word for today still counts after Disconnect and Connect.
+        let all_today =
+            current().is_some_and(|last| last.saves_into(&folder)) && desk.saves_all_today();
+        let feed = desk.connect(&broker, symbols, codes, hours)?;
+        if all_today {
+            desk.save_all_today()?;
+        }
         start_feed(app, folder, connection, Box::new(feed))?;
         overview(None)
+    })
+    .await
+}
+
+/// Saves every price of today from now on, also outside the trading hours: for
+/// a special session, such as one on a Sunday.
+#[tauri::command]
+pub async fn save_all_prices_today(app: AppHandle, input: SaveAllTodayInput) -> AppResult<()> {
+    crate::ui_thread::run_off_main_thread(move || {
+        if !feed_folder().is_some_and(|feed| same_folder(&feed.path, &input.database_path)) {
+            return Err("No broker is connected into this database.".to_string());
+        }
+        crate::brokers::desk(&app)?.save_all_today()
     })
     .await
 }

@@ -116,6 +116,7 @@ impl Sample {
                 time_precision_us: prices::SECOND_US as u32,
                 volume: BrokerVolumeV1::DayTotal,
                 gives_symbol_list: true,
+                trading_hours: Vec::new(),
             })),
             HostMessageV1::Login { values, saved } => self.log_in(&values, &saved),
             HostMessageV1::Answer { request_id, values } if self.asked == Some(request_id) => {

@@ -8,7 +8,7 @@ import type { BrokerOverview, BrokerWatchlistChoice, DataSourceOverview, Desktop
 
 export type DataSourceApi = Pick<
   DesktopApi,
-  'getDataSource' | 'setDataSource' | 'connectDataSource' | 'disconnectBroker' | 'getBrokers'
+  'getDataSource' | 'setDataSource' | 'connectDataSource' | 'saveAllPricesToday' | 'disconnectBroker' | 'getBrokers'
 >;
 
 export interface DataSourceState {
@@ -82,6 +82,11 @@ export function connectDataSource(api: DataSourceApi): Promise<boolean> {
   return run(api, async () => {
     await api.connectDataSource(shownPath());
   }, `Connecting ${brokerName()}…`);
+}
+
+/** For a special session, such as one on a Sunday. */
+export function saveAllPricesToday(api: DataSourceApi): Promise<boolean> {
+  return run(api, () => api.saveAllPricesToday(shownPath()));
 }
 
 export function disconnectDataSource(api: DataSourceApi): Promise<boolean> {

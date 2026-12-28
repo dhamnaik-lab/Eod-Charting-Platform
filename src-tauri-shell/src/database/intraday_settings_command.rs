@@ -11,6 +11,7 @@
 use tauri::AppHandle;
 
 use super::connection_registry::{open_connection_for_folder, resolve_active_database_folder};
+use super::data_source::hours_changed;
 use super::intraday_maintenance::{
     delete_intraday_data as delete_stored_data, get_intraday_spike_filter as read_spike_filter,
     read_intraday_stored_data, rebuild_intraday_bars as rebuild_bars,
@@ -62,12 +63,18 @@ pub async fn save_intraday_settings(
             resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
         // `false`: saving settings never creates a database.
         let connection = open_connection_for_folder(&folder_path, false)?;
-        store_settings(
+        let saved = store_settings(
             &folder_path,
             &connection,
             &input,
             crate::runtime::pc_utc_offset_minutes(),
-        )
+        );
+        // Also after an error: the settings can be stored, and only the daily
+        // files not be in line with them yet.
+        let told = hours_changed(&app, &folder_path, &connection);
+        let saved = saved?;
+        told?;
+        Ok(saved)
     })
     .await
     .map_err(|error| error.to_string())?

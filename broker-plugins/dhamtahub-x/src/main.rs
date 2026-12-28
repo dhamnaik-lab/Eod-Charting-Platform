@@ -124,6 +124,7 @@ impl Broker for DhamTaHubX {
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: false,
+            trading_hours: Vec::new(),
         }
     }
 

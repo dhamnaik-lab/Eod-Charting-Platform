@@ -149,6 +149,10 @@ export function FAQDialog() {
             answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into."
           />
           <Item
+            question="Which live prices are saved?"
+            answer="Those of today, Monday to Friday, within the trading hours of the exchange. Database Settings shows these hours while the broker is connected, and how many other prices were left out. Change… opens Intraday Settings: a day or night session that you set there comes before the hours of the broker. On a special trading day, choose Save today’s prices anyway. Imports and replays save every price."
+          />
+          <Item
             question="How do I replay a day?"
             answer="Open Chart > Live Feed and Replay, or click the label in the status bar of an intraday chart. Choose the exchange, symbols and day of stored ticks, and press Start replay. Save it under a name of its own to keep it apart from your data."
           />

@@ -59,6 +59,10 @@ impl Broker for MyBroker {
             // `true` once `symbol_list` is written, so that the user can search
             // in the broker's list. See `Broker::symbol_list` in the kit.
             gives_symbol_list: false,
+            // When live prices count, such as 09:15 to 15:45 as 555 and 945 for
+            // the exchange NSE. The app leaves out prices of other times.
+            // Empty: every price counts.
+            trading_hours: Vec::new(),
         }
     }
 

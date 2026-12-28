@@ -2,6 +2,7 @@
 //! Brokers does it: chosen, connected with the saved login, fed into a live
 //! feed, killed, and switched off.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -73,7 +74,8 @@ impl Page {
     }
 
     fn connect(&self, symbols: Vec<LiveSymbolV1>) -> Result<BrokerFeed, String> {
-        self.desk.connect("sample", symbols, Vec::new())
+        self.desk
+            .connect("sample", symbols, Vec::new(), BTreeMap::new())
     }
 
     fn phase(&self) -> Option<BrokerFeedPhase> {
@@ -489,7 +491,10 @@ fn the_list_is_loaded_without_a_login_and_a_linked_symbol_gets_prices() {
         symbol: "SEVEN".to_string(),
     };
     page.desk.use_for_live_prices("sample", true).unwrap();
-    let connect = |codes| page.desk.connect("sample", vec![mine.clone()], codes);
+    let connect = |codes| {
+        page.desk
+            .connect("sample", vec![mine.clone()], codes, BTreeMap::new())
+    };
     assert!(connect(Vec::new()).err().unwrap().contains("knows none"));
     let feed = connect(vec![Some(list[7].code.clone())]).unwrap();
     // One program of a broker at a time.

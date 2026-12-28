@@ -16,7 +16,7 @@ import {
 } from '@/components/intradaySectionStyles';
 import { BrokerLoginDialog } from '@/features/brokers/BrokerDialogs';
 import { messageOf } from '@/features/brokers/brokerLoginFlow';
-import { brokerStatusLines, loginText, symbolsText } from '@/features/brokers/brokerTexts';
+import { brokerStatusLines, loginText, symbolsText, tradingHoursLines } from '@/features/brokers/brokerTexts';
 import {
   getDesktopApi,
   type BrokerOverview,
@@ -33,6 +33,7 @@ import {
   connectDataSource,
   disconnectDataSource,
   readDataSource,
+  saveAllPricesToday,
   useDataSourceStore,
 } from './dataSourceStore';
 
@@ -128,6 +129,7 @@ export function DatabaseSettingsDialog() {
           onChoose={(broker, watchlist) => void chooseDataSource(api, broker, watchlist)}
           onConnect={() => void connectDataSource(api)}
           onDisconnect={() => void disconnectDataSource(api)}
+          onSaveAllToday={() => void saveAllPricesToday(api)}
           onLogIn={(id, name) => setLogin({ id, name })}
           onOpenBrokers={() => openSettings('brokers')}
           onOpenSymbolManager={() => openSymbolManager()}
@@ -162,6 +164,7 @@ export interface DatabaseSettingsContentProps {
   onChoose: (broker: string | null, watchlist: BrokerWatchlistChoice | null) => void;
   onConnect: () => void;
   onDisconnect: () => void;
+  onSaveAllToday: () => void;
   onLogIn: (id: string, name: string) => void;
   onOpenBrokers: () => void;
   onOpenSymbolManager: () => void;
@@ -180,6 +183,7 @@ export function DatabaseSettingsContent({
   onChoose,
   onConnect,
   onDisconnect,
+  onSaveAllToday,
   onLogIn,
   onOpenBrokers,
   onOpenSymbolManager,
@@ -310,6 +314,14 @@ export function DatabaseSettingsContent({
               <div style={errorStyle} role="alert">{name} is not installed on this PC. Add it with Brokers….</div>
             )}
             {broker?.problem ? <div style={errorStyle} role="alert">{broker.problem}</div> : null}
+            {own !== null && own.phase !== 'ended' && own.symbolCount > 0 ? (
+              <Line label="Trading hours">
+                <div style={statusStyle}>
+                  {tradingHoursLines(own.tradingHours).map((line) => <span key={line}>{line}</span>)}
+                </div>
+                <button type="button" style={buttonStyle} onClick={onOpenIntradaySettings}>Change…</button>
+              </Line>
+            ) : null}
             {status.length > 0 ? (
               <Line label="Status">
                 <div role="status" aria-live="polite" style={statusStyle}>
@@ -324,6 +336,19 @@ export function DatabaseSettingsContent({
                         {own.unknownCount > own.unknown.length ? ` and ${(own.unknownCount - own.unknown.length).toLocaleString('en-US')} more` : ''}
                       </span>
                     </details>
+                  ) : null}
+                  {own !== null && own.phase !== 'ended' && feedHere && own.pricesOutsideHours > 0 && !own.savesAllToday ? (
+                    <div>
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        disabled={busy}
+                        title="For a special session, such as Muhurat trading or a trading Sunday."
+                        onClick={onSaveAllToday}
+                      >
+                        Save today’s prices anyway
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               </Line>

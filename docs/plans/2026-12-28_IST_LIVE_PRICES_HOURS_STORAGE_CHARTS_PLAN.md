@@ -1,6 +1,6 @@
 # Live prices: trading hours, what is kept, and charts that move · plan · 28 December 2026 IST
 
-**Status: for the owner's approval. Nothing is built.** Each step of section 7 needs its own yes.
+**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), and not merged or tested in the application. Each further step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 0650c5c8`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). It comes before step 6 there (backfill) and contains step 7 (charts that move). Where this plan and the [intraday design](2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) differ about stored 1-second bars, this plan is the newer one.
 
@@ -207,7 +207,7 @@ An approval takes the recommendations, unless the owner says otherwise.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | Save shares and indices from 09:15 to 15:45? | Yes, because of the closing auction |
+| 1 | Save shares and indices from 09:15 to 15:45? | **Decided: yes,** because of the closing auction |
 | 2 | What do new databases with a broker keep? | 1 minute |
 | 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
 | 4 | Does Renko in seconds begin anew each trading day? | **Decided: no,** the bricks continue. The first recommendation was yes, because older days would change the bricks of today. With fixed levels they do not |

@@ -21,6 +21,7 @@ mod desk;
 mod feed;
 mod files;
 mod hidden;
+mod hours;
 mod live;
 mod logins;
 mod package;
@@ -33,9 +34,10 @@ pub use desk::{
     BrokerReview, BrokerRow, DeskTimes,
 };
 pub use feed::{
-    BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedPhase, BrokerFeedStatus,
-    BrokerRemoved, BrokerWire, FeedTimes, KeepLogin, StartBroker,
+    BrokerFeed, BrokerFeedHandle, BrokerFeedHours, BrokerFeedParts, BrokerFeedPhase,
+    BrokerFeedStatus, BrokerRemoved, BrokerWire, FeedTimes, KeepLogin, StartBroker,
 };
+pub use hours::{TradingHours, TradingSession};
 pub use live::BrokerWatchlist;
 pub use logins::BrokerLoginKept;
 pub use package::BrokerPackage;

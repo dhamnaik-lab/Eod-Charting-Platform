@@ -616,6 +616,15 @@ export interface LiveSymbolPrice {
 
 export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 
+/** When an exchange of a feed trades, from Monday to Friday on a clock of its own. An end before the start is on the next day. */
+export interface BrokerFeedHours {
+  exchange: string;
+  utcOffsetMinutes: number;
+  sessions: { startMinute: number; endMinute: number }[];
+  /** The user has set them in Intraday Settings, and not the broker. */
+  own: boolean;
+}
+
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
 export interface BrokerFeedStatus {
   broker: string;
@@ -636,6 +645,12 @@ export interface BrokerFeedStatus {
   /** Prices the broker's program left out because it could not keep up. */
   pricesLeftOut: number;
   pricesRefused: number;
+  /** The exchanges of the feed that have hours. Every price of another one counts. */
+  tradingHours: BrokerFeedHours[];
+  /** Prices that were left out, because they are not of today or outside the trading hours. */
+  pricesOutsideHours: number;
+  /** The user wants every price of today, as for a special session. */
+  savesAllToday: boolean;
   wrongLines: number;
   /** False when the broker sends no volume at all. */
   sendsVolume: boolean;
@@ -3980,6 +3995,8 @@ export interface DesktopBridgeApi {
   setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
   /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
   connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
+  /** Saves every price of today from now on, also outside the trading hours. */
+  saveAllPricesToday(databasePath: string): Promise<void>;
   /** What the Symbol Manager shows for the open database. Starts nothing. */
   getSymbolManager(): Promise<SymbolManagerOverview>;
   /** Asks the broker of the database for its whole list and keeps it outside the database. */

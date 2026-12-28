@@ -173,6 +173,7 @@ fn play(target: &TestDatabase, programs: Vec<Vec<BrokerMessageV1>>, ticks: u64) 
                     time_precision_us: 1_000_000,
                     volume: BrokerVolumeV1::DayTotal,
                     gives_symbol_list: false,
+                    trading_hours: Vec::new(),
                 },
             }) as Box<dyn BrokerWire>)
         }),
@@ -181,6 +182,8 @@ fn play(target: &TestDatabase, programs: Vec<Vec<BrokerMessageV1>>, ticks: u64) 
             retry: [Duration::from_millis(10); 4],
             ..FeedTimes::STANDARD
         },
+        own_hours: BTreeMap::new(),
+        clock: || 0,
     };
     let mut feed = BrokerFeed::connect(parts, &handle).unwrap();
     let info = feed.info().clone();

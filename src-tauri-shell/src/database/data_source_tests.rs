@@ -1,6 +1,8 @@
 // Tests of the data source of a database.
 
 use super::*;
+use crate::database::intraday_settings_store::write_intraday_settings;
+use crate::database::intraday_time::{IntradaySettings, SessionHours};
 
 fn settings() -> Connection {
     let connection = Connection::open_in_memory().unwrap();
@@ -77,6 +79,36 @@ fn without_a_watchlist_nothing_is_connected() {
     let source = read_data_source(&connection).unwrap().unwrap();
     let problem = source.to_connect(folder).unwrap_err();
     assert!(problem.contains("Pick a watchlist"), "{problem}");
+}
+
+#[test]
+fn hours_of_the_user_are_the_sessions_of_the_intraday_settings() {
+    let connection = settings();
+    let read = || own_hours(&connection, ["NSE", "MCX", "NSE"]).unwrap();
+    // Nothing is set, so the hours of the broker count.
+    assert!(read().is_empty());
+
+    let session = |start_minute, end_minute| SessionHours {
+        start_minute,
+        end_minute,
+    };
+    let mut values = IntradaySettings::neutral(330);
+    values.day_session = session(555, 945);
+    write_intraday_settings(&connection, None, &values).unwrap();
+    // One exchange has a copy of its own, with an evening.
+    values.day_session = session(540, 1_020);
+    values.night_session = session(1_020, 1_435);
+    write_intraday_settings(&connection, Some("MCX"), &values).unwrap();
+    let hours = read();
+    assert_eq!(hours.len(), 2);
+    assert_eq!(hours["NSE"].utc_offset_minutes, 330);
+    assert_eq!(hours["NSE"].sessions.len(), 1);
+    assert_eq!(hours["NSE"].sessions[0].end_minute, 945);
+    assert_eq!(hours["MCX"].sessions[1].start_minute, 1_020);
+
+    // A copy without a session has the hours of the broker, not of the database.
+    write_intraday_settings(&connection, Some("NSE"), &IntradaySettings::neutral(330)).unwrap();
+    assert!(!read().contains_key("NSE"));
 }
 
 #[test]

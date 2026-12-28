@@ -1,3 +1,11 @@
+## Live prices only within the trading hours — 28 December 2026 IST
+
+- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, committed on this PC only. [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host` (new `hours.rs`), the Definedge plugin 0.3.0, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/brokers/brokerTexts.ts`.
+- **Backup:** in the worktree `stoic-haibt-dc1bd4`, `backups/pre_opencode_changes_20261228_151509_live-trading-hours` and `..._152156_live-trading-hours-docs`.
+- **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests run on GitHub, in the pull request.
+- **Remaining:** the owner's yes for step 2; then a pull request, the plugin folder 0.3.0, the rebuild, and the test in the application.
+
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
 - **Resume point:** nothing is running. **Merged in [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), `main @ 0650c5c8`, with #422 and #426 to #429;** where the sections below still say "draft", that is over. The first [live test with the real Definedge](docs/changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) passed. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`. The corrections were tested in build `20261228.121220`; one message (an empty intraday chart of the running feed) was finished after it. The branch is on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).

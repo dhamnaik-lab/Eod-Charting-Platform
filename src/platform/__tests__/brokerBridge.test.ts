@@ -23,6 +23,7 @@ it('sends each broker command with its contract', async () => {
   await api.setDataSource({ databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } });
   await api.setDataSource({ databasePath: 'E:\\Live', broker: null, watchlist: null });
   await api.connectDataSource('E:\\Live');
+  await api.saveAllPricesToday('E:\\Live');
   await api.getSymbolManager();
   await api.loadBrokerSymbols('E:\\Live');
   await api.searchBrokerSymbols({ databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null });
@@ -45,6 +46,7 @@ it('sends each broker command with its contract', async () => {
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: null, watchlist: null } }],
     ['connect_data_source', { input: { databasePath: 'E:\\Live' } }],
+    ['save_all_prices_today', { input: { databasePath: 'E:\\Live' } }],
     ['get_symbol_manager', undefined],
     ['load_broker_symbols', { input: { databasePath: 'E:\\Live' } }],
     ['search_broker_symbols', { input: { databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null } }],

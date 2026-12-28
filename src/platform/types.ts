@@ -169,6 +169,7 @@ export type {
   IntradayStoredDataInput,
   IntradayStoredData,
   BrokerFeedPhase,
+  BrokerFeedHours,
   BrokerFeedStatus,
   BrokerLogOut,
   BrokerLoginAnswer,
@@ -483,6 +484,7 @@ export type DesktopApi = Pick<
   | 'getDataSource'
   | 'setDataSource'
   | 'connectDataSource'
+  | 'saveAllPricesToday'
   | 'getSymbolManager'
   | 'loadBrokerSymbols'
   | 'searchBrokerSymbols'

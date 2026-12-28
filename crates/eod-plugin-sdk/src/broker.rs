@@ -42,6 +42,8 @@ pub const BROKER_MAX_TEXT_CHARS: usize = 500;
 
 const MAX_NAME_CHARS: usize = 60;
 const MAX_LOGIN_FIELDS: usize = 12;
+const MAX_HOURS: usize = 100;
+const MINUTES_PER_DAY: u16 = 1_440;
 
 // ---------------------------------------------------------------------------
 // The manifest
@@ -273,6 +275,20 @@ pub enum BrokerVolumeV1 {
     DayTotal,
 }
 
+/// When an exchange trades, on the broker's clock ([`BrokerReadyV1::utc_offset_minutes`])
+/// and from Monday to Friday.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerHoursV1 {
+    /// By the app's own name, as in [`BrokerSymbolV1::exchange`].
+    pub exchange: String,
+    /// Minutes after midnight: 555 for 09:15.
+    pub start_minute: u16,
+    /// The first minute that no longer counts. Before the start, it is of the
+    /// next day.
+    pub end_minute: u16,
+}
+
 /// What the program states about itself before anything else.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -298,6 +314,12 @@ pub struct BrokerReadyV1 {
     /// symbols by their names only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gives_symbol_list: bool,
+    /// When live prices count, with every session that a price may come from,
+    /// such as a closing auction. The app leaves out live prices of other
+    /// times, unless the user has set other hours. An exchange with a break has
+    /// two entries. One that is not named has no hours, and every price counts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trading_hours: Vec<BrokerHoursV1>,
 }
 
 impl BrokerReadyV1 {
@@ -318,6 +340,16 @@ impl BrokerReadyV1 {
         }
         if self.utc_offset_minutes % 15 != 0 || self.utc_offset_minutes.abs() > 14 * 60 {
             return refuse("has a time zone that does not exist".to_string());
+        }
+        let good_hours = self.trading_hours.len() <= MAX_HOURS
+            && self.trading_hours.iter().all(|hours| {
+                is_plain_text(&hours.exchange, 16)
+                    && hours.start_minute < MINUTES_PER_DAY
+                    && hours.end_minute < MINUTES_PER_DAY
+                    && hours.start_minute != hours.end_minute
+            });
+        if !good_hours {
+            return refuse("has trading hours that do not exist".to_string());
         }
         Ok(())
     }
@@ -984,6 +1016,36 @@ mod tests {
             broker_line(&symbol).unwrap(),
             "{\"exchange\":\"NSE\",\"symbol\":\"BANKNIFTY\",\"code\":\"NSE|26009\"}\n"
         );
+    }
+
+    #[test]
+    fn trading_hours_are_an_addition_and_are_checked() {
+        let ready = |hours: serde_json::Value| {
+            let line = json!({
+                "type": "ready", "contractVersion": 1, "maxSymbols": 5, "heartbeatMs": 1,
+                "utcOffsetMinutes": 330, "timePrecisionUs": 1, "volume": "none",
+                "tradingHours": hours
+            });
+            match BrokerMessageV1::from_line(&line.to_string()).unwrap() {
+                BrokerMessageV1::Ready(ready) => ready,
+                _ => panic!("no answer"),
+            }
+        };
+        let good = json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 945}]);
+        let good = ready(good);
+        assert_eq!(good.trading_hours[0].end_minute, 945);
+        assert!(good.check().is_ok());
+        // A program that names none writes nothing new.
+        let none = ready(json!([]));
+        assert!(none.check().is_ok());
+        assert!(!broker_line(&none).unwrap().contains("tradingHours"));
+        for wrong in [
+            json!([{"exchange": "", "startMinute": 555, "endMinute": 945}]),
+            json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 555}]),
+            json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 1440}]),
+        ] {
+            assert!(ready(wrong.clone()).check().is_err(), "{wrong}");
+        }
     }
 
     #[test]

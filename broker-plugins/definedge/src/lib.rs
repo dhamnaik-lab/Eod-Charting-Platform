@@ -19,7 +19,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eod_broker_kit::broker::{
-    BrokerBarSizeV1, BrokerBarV1, BrokerListedV1, BrokerLoginFieldV1, BrokerReadyV1,
+    BrokerBarSizeV1, BrokerBarV1, BrokerHoursV1, BrokerListedV1, BrokerLoginFieldV1, BrokerReadyV1,
     BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
 };
 use eod_broker_kit::{run, Broker, Login, PriceLine};
@@ -269,6 +269,7 @@ impl Broker for Definedge {
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: true,
+            trading_hours: trading_hours(),
         }
     }
 
@@ -367,6 +368,17 @@ impl Broker for Definedge {
         )
         .map_err(text)
     }
+}
+
+/// From the open to the closing auction and some minutes for its result. NSE
+/// and BSE trade until 15:30, and the auction runs until 15:40.
+fn trading_hours() -> Vec<BrokerHoursV1> {
+    let hours = |exchange: &str| BrokerHoursV1 {
+        exchange: exchange.to_string(),
+        start_minute: 9 * 60 + 15,
+        end_minute: 15 * 60 + 45,
+    };
+    ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"].map(hours).to_vec()
 }
 
 /// By the list, and not by the app's exchange: an index can have another one

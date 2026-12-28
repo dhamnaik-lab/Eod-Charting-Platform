@@ -12,7 +12,7 @@ import type {
 } from '@/platform';
 import { BrokerApprovalDialog, BrokerLoginContent } from '../BrokerDialogs';
 import { BrokersPage } from '../BrokersPage';
-import { brokerStatusLines, doneText, fingerprintText, logOutText, symbolsText } from '../brokerTexts';
+import { brokerStatusLines, doneText, fingerprintText, logOutText, symbolsText, tradingHoursLines } from '../brokerTexts';
 
 // The page as it is drawn. Clicks are not driven here: the login is in
 // brokerLoginFlow.test.ts, and what the buttons do is tested in Rust, in
@@ -29,7 +29,7 @@ const BROKER: BrokerRow = {
 const FEED: BrokerFeedStatus = {
   broker: 'sample', name: 'Sample broker', phase: 'connected', retryInSeconds: null, problem: null,
   symbolCount: 2, maxSymbols: 10, unknownCount: 0, unknown: [], removedCount: 0, removed: [],
-  pricesLeftOut: 0, pricesRefused: 0, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
+  pricesLeftOut: 0, pricesRefused: 0, tradingHours: [], pricesOutsideHours: 0, savesAllToday: false, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
   volumeFell: 0, reconnects: 0, failures: 0, notes: [], loginNotSaved: null,
 };
 const LIVE: LiveFeedStatus = {
@@ -203,6 +203,20 @@ describe('the status of a connected broker', () => {
       'Sample broker said: These prices are made up.',
     ]);
     expect(first({ sendsVolume: false }).join(' ')).toContain('No volume: this broker sends none');
+  });
+
+  it('names the trading hours and what was left out', () => {
+    const day = { startMinute: 555, endMinute: 945 };
+    expect(tradingHoursLines([])).toEqual(['None are set, so every price is saved.']);
+    expect(tradingHoursLines([
+      { exchange: 'NSE', utcOffsetMinutes: 330, sessions: [day], own: false },
+      { exchange: 'MCX', utcOffsetMinutes: 330, sessions: [day, { startMinute: 1020, endMinute: 1435 }], own: true },
+      { exchange: 'BSE', utcOffsetMinutes: 330, sessions: [day], own: false },
+    ])).toEqual([
+      'NSE, BSE: 09:15 to 15:45',
+      'MCX: 09:15 to 15:45 and 17:00 to 23:55 (UTC+05:30), from Intraday Settings',
+    ]);
+    expect(first({ pricesOutsideHours: 1 })).toContain('1 price outside today’s trading hours was left out.');
   });
 
   it('says how many symbols fit', () => {

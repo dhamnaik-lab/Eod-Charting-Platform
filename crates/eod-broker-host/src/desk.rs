@@ -29,6 +29,7 @@ use crate::feed::{
     BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire, FeedTimes,
 };
 use crate::hidden::Hidden;
+use crate::hours::{now_us, TradingHours};
 use crate::live::{BrokerWatchlist, LiveChoices};
 use crate::logins::{BrokerLoginKept, LoginStore};
 use crate::package::BrokerPackage;
@@ -419,7 +420,8 @@ impl BrokerDesk {
     /// until that feed has ended.
     ///
     /// `codes` has the broker's own code of each symbol that the user has
-    /// linked to the broker's list, and may be empty.
+    /// linked to the broker's list, and may be empty. `own_hours` has the
+    /// trading hours that the user has set, by exchange.
     ///
     /// Nothing is tried twice here. An error names what the user can do.
     pub fn connect(
@@ -427,6 +429,7 @@ impl BrokerDesk {
         id: &str,
         symbols: Vec<LiveSymbolV1>,
         codes: Vec<Option<String>>,
+        own_hours: BTreeMap<String, TradingHours>,
     ) -> Result<BrokerFeed, String> {
         let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         let name = name_of(&installed);
@@ -475,8 +478,36 @@ impl BrokerDesk {
             }),
             keep: Box::new(move |saved| logins.write(&kept_for, saved)),
             times: self.times.feed,
+            own_hours,
+            clock: now_us,
         };
         BrokerFeed::connect(parts, &handle)
+    }
+
+    /// The user has changed the trading hours while a broker is connected.
+    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingHours>) {
+        if let Some(feed) = hold(&self.feed).as_ref() {
+            feed.set_own_hours(own_hours);
+        }
+    }
+
+    /// Saves every price of today from now on, as for a special session.
+    pub fn save_all_today(&self) -> Result<(), String> {
+        match hold(&self.feed).as_ref().filter(|feed| !feed.has_ended()) {
+            Some(feed) => {
+                feed.save_all_today(now_us());
+                Ok(())
+            }
+            None => Err("No broker is connected. Choose Connect first.".to_string()),
+        }
+    }
+
+    /// Whether the last connection saves every price of today, also after it
+    /// has ended.
+    pub fn saves_all_today(&self) -> bool {
+        hold(&self.feed)
+            .as_ref()
+            .is_some_and(|feed| feed.status().saves_all_today)
     }
 
     /// Asks the broker for everything of these kinds. Its program is started

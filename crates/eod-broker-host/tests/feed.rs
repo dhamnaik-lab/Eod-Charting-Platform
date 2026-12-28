@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 
 use eod_broker_host::{
     BrokerEvent, BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedPhase, BrokerWire,
-    FeedTimes,
+    FeedTimes, TradingHours, TradingSession,
 };
 use eod_plugin_sdk::broker::{
-    BrokerFoundV1, BrokerLogLevelV1, BrokerLoginFieldV1, BrokerMessageV1, BrokerPriceV1,
-    BrokerReadyV1, BrokerSecretV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    BrokerFoundV1, BrokerHoursV1, BrokerLogLevelV1, BrokerLoginFieldV1, BrokerMessageV1,
+    BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedSinkV1, LiveFeedV1, LiveSymbolV1, LiveTradeV1, LIVE_FEED_STOPPED,
@@ -62,6 +62,7 @@ struct World {
     answers_for_others: bool,
     /// It cannot give prices.
     no_prices: bool,
+    trading_hours: Vec<BrokerHoursV1>,
     /// When each program was started.
     started_at: Vec<Instant>,
 }
@@ -304,6 +305,7 @@ fn connect(
                     time_precision_us: 1_000_000,
                     volume,
                     gives_symbol_list: false,
+                    trading_hours: world.trading_hours.clone(),
                 },
             }) as Box<dyn BrokerWire>)
         }),
@@ -312,6 +314,8 @@ fn connect(
             Ok(())
         }),
         times: quick(),
+        own_hours: BTreeMap::new(),
+        clock: || NOON,
     };
     let feed = BrokerFeed::connect(parts, &handle);
     (
@@ -561,6 +565,142 @@ fn a_new_day_of_the_broker_starts_its_totals_again() {
     let sizes: Vec<u64> = run.trades().iter().map(|trade| trade.size).collect();
     assert_eq!(sizes, [0, 50, 0, 5]);
     assert_eq!(setup.handle.status().volume_fell, 0);
+    run.stop();
+}
+
+/// Connected to a broker whose exchange `X` trades from 17:00 to 17:31. On its
+/// clock, [`NOON`] is Friday, 17:30.
+fn with_hours(names: &[&str]) -> (Setup, BrokerFeed) {
+    let (setup, feed) = connect(names, token(), BrokerVolumeV1::DayTotal, |world| {
+        world.trading_hours = vec![BrokerHoursV1 {
+            exchange: "X".to_string(),
+            start_minute: 17 * 60,
+            end_minute: 17 * 60 + 31,
+        }];
+    });
+    (setup, feed.unwrap())
+}
+
+const MINUTE: i64 = 60 * SECOND;
+
+#[test]
+fn prices_outside_the_trading_hours_are_left_out_and_counted() {
+    let (setup, feed) = with_hours(&["ABC", "INDEX"]);
+    let shown = setup.handle.status().trading_hours;
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].exchange == "X" && !shown[0].own);
+    let mut run = running(&setup, feed);
+    send_prices(
+        &setup,
+        vec![
+            // Before the start: two of a share, and one of an index twice.
+            price(0, NOON - 40 * MINUTE, "10", Some(100)),
+            price(0, NOON - 31 * MINUTE, "10", Some(900)),
+            price(1, NOON - 32 * MINUTE, "50", None),
+            price(1, NOON - 31 * MINUTE, "50", None),
+            // The first that count. The 800 of before are not given to them,
+            // and the index has a price although it did not move.
+            price(0, NOON - 30 * MINUTE, "10", Some(950)),
+            price(1, NOON - 30 * MINUTE, "50", None),
+            price(0, NOON, "11", Some(960)),
+            // After the end, and the same time of the day before.
+            price(0, NOON + MINUTE, "12", Some(990)),
+            price(0, NOON - 24 * 60 * MINUTE, "9", Some(990)),
+        ],
+    );
+    wait_for("three ticks", || run.trades().len() == 3);
+    assert_eq!(
+        run.trades(),
+        [
+            tick(0, NOON - 30 * MINUTE, 1_000, 50),
+            tick(1, NOON - 30 * MINUTE, 5_000, 0),
+            tick(0, NOON, 1_100, 10),
+        ]
+    );
+    let status = setup.handle.status();
+    assert_eq!(status.prices_outside_hours, 5);
+    assert_eq!((status.prices_refused, status.volume_fell), (0, 0));
+    run.stop();
+}
+
+#[test]
+fn hours_of_the_user_come_first_and_a_special_session_can_be_saved() {
+    let (setup, feed) = with_hours(&["ABC"]);
+    let mut run = running(&setup, feed);
+    send_prices(&setup, vec![price(0, NOON + MINUTE, "10", Some(100))]);
+    wait_for("a price left out", || {
+        setup.handle.status().prices_outside_hours == 1
+    });
+    // Other hours, while it runs.
+    let own = TradingHours {
+        utc_offset_minutes: 330,
+        sessions: vec![TradingSession {
+            start_minute: 17 * 60,
+            end_minute: 17 * 60 + 35,
+        }],
+    };
+    setup
+        .handle
+        .set_own_hours(BTreeMap::from([("X".to_string(), own)]));
+    assert!(setup.handle.status().trading_hours[0].own);
+    send_prices(
+        &setup,
+        vec![
+            price(0, NOON + 4 * MINUTE, "11", Some(110)),
+            price(0, NOON + 5 * MINUTE, "12", Some(120)),
+        ],
+    );
+    wait_for("the second price left out", || {
+        setup.handle.status().prices_outside_hours == 2
+    });
+    assert_eq!(run.trades(), [tick(0, NOON + 4 * MINUTE, 1_100, 10)]);
+    // Without them, those of the broker count again.
+    setup.handle.set_own_hours(BTreeMap::new());
+    assert!(!setup.handle.status().trading_hours[0].own);
+
+    assert!(!setup.handle.status().saves_all_today);
+    setup.handle.save_all_today(NOON);
+    assert!(setup.handle.status().saves_all_today);
+    send_prices(
+        &setup,
+        vec![
+            price(0, NOON + 60 * MINUTE, "13", Some(130)),
+            // Still only those of today.
+            price(0, NOON - 24 * 60 * MINUTE, "9", Some(140)),
+        ],
+    );
+    wait_for("the third price left out", || {
+        setup.handle.status().prices_outside_hours == 3
+    });
+    assert_eq!(
+        run.trades().last(),
+        Some(&tick(0, NOON + 60 * MINUTE, 1_300, 10))
+    );
+    run.stop();
+}
+
+#[test]
+fn a_connection_is_back_also_when_its_first_prices_are_left_out() {
+    let (setup, feed) = with_hours(&["ABC"]);
+    let mut run = running(&setup, feed);
+    send_prices(&setup, vec![price(0, NOON, "10", Some(100))]);
+    wait_for("a tick", || run.trades().len() == 1);
+    send(
+        &setup,
+        BrokerMessageV1::Disconnected {
+            reason: "Away.".to_string(),
+        },
+    );
+    wait_for("the connection again", || {
+        setup.handle.status().reconnects == 1
+    });
+    send_prices(&setup, vec![price(0, NOON + 30 * MINUTE, "12", Some(400))]);
+    wait_for("the end of the gap", || {
+        run.told()
+            .iter()
+            .any(|told| matches!(told, Told::GapEnded(_)))
+    });
+    assert_eq!(run.trades().len(), 1);
     run.stop();
 }
 

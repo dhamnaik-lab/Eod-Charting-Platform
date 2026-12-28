@@ -1953,6 +1953,7 @@ fn main() {
             get_data_source,
             set_data_source,
             connect_data_source,
+            save_all_prices_today,
             get_symbol_manager,
             load_broker_symbols,
             search_broker_symbols,
