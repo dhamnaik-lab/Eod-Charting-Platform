@@ -1,9 +1,17 @@
+## Symbols can be added while a broker is connected — 28 December 2026 IST
+
+- **Resume point:** written on the local branch `claude/symbols-while-connected`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/definedge-derivatives` (draft [#433](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/433)). Not pushed. [Record](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md).
+- **Affected:** `crates/eod-broker-host`, `data_source.rs` and `symbol_manager.rs` of the shell, `src/features/dataSource/dataSourceStore.ts`, `src/features/symbolManager`, `src/RootApp.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261228_225845_symbols-while-connected` in that worktree.
+- **Remaining:** the owner's yes for the push; a look with a real broker after a rebuild: load the list while connected, add a symbol, see its prices.
+- **Decided by the owner:** the rules for adding symbols and for the backfill belong to the app and are the same for every broker. DhamTaHub-X is the model.
+
 ## Futures, options and MCX with Definedge — 28 December 2026 IST
 
-- **Resume point:** written on the local branch `claude/definedge-derivatives`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/simpler-live-settings` (draft [#432](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/432)), and that on #431. Not pushed. [Record](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md).
+- **Resume point:** written on the local branch `claude/definedge-derivatives`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/simpler-live-settings` (draft [#432](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/432)), and that on #431. In draft [#433](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/433), and in the owner's build of 28 December, evening. [Record](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-symbols`, `crates/eod-broker-check`, `crates/eod-broker-kit`, the Definedge plugin 0.4.0, `symbol_manager.rs` of the shell, `src/features/symbolManager`.
 - **Backup:** `backups/pre_opencode_changes_20261228_204255_definedge-derivatives` in that worktree.
-- **Remaining:** the owner's yes for the push and for building the plugin folder 0.4.0; the shell's tests on GitHub; real prices of one contract of `NFO` and one of `MCX`.
+- **Remaining:** real prices of one contract of `NFO` and one of `MCX`.
 
 ## Trading hours and one time zone in Database Settings — 28 December 2026 IST
 

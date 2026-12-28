@@ -39,7 +39,7 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
-import { followDataSource } from '@/features/dataSource/dataSourceStore';
+import { followDataSource, followLiveWatchlist } from '@/features/dataSource/dataSourceStore';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
@@ -367,6 +367,16 @@ export default function RootApp() {
       path: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
       subscribe: (changed) => useChartStore.subscribe(changed),
     });
+  }, []);
+
+  // A symbol that is put into the live watchlist gets its prices without a new Connect.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    return followLiveWatchlist(api, {
+      watchlists: () => useChartStore.getState().snapshot?.watchlists ?? [],
+      subscribe: (changed) => useChartStore.subscribe(changed),
+    }, (problem) => useChartStore.getState().addToast(problem, 'error', 'Live prices'));
   }, []);
 
   // A live scan and its alerts go on while the Scanner is closed.

@@ -25,11 +25,10 @@ use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
-use super::data_source::{named, read_data_source, same_folder, NamedDatabase, ANOTHER_DATABASE};
-use super::database_use::DatabasePath;
+use super::data_source::{named, read_data_source, seen_folder, NamedDatabase};
 use super::intraday_symbols::list_intraday_only_symbols;
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
-use super::live_feed_command::{current, NO_DATABASE};
+use super::live_feed_command::current;
 use super::{run_connection_transaction, AppResult};
 
 const NO_BROKER: &str =
@@ -171,16 +170,6 @@ fn now_ms() -> i64 {
 
 fn is_symbol(symbol: &AppSymbol) -> Result<(), String> {
     validate_exchange(&symbol.exchange).and_then(|()| validate_symbol(&symbol.symbol))
-}
-
-/// The open database, which has to be the one that the user saw.
-fn seen_folder(app: &AppHandle, seen: &str) -> AppResult<DatabasePath> {
-    let folder = resolve_active_database_folder(app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-    if same_folder(seen, &named(&folder).path) {
-        Ok(folder)
-    } else {
-        Err(ANOTHER_DATABASE.to_string())
-    }
 }
 
 fn broker_of(connection: &Connection) -> AppResult<String> {

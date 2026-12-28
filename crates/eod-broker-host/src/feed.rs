@@ -26,8 +26,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    price_from_text, BrokerHoursV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSymbolV1,
-    BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    price_from_text, BrokerHoursV1, BrokerListedV1, BrokerMessageV1, BrokerPriceV1, BrokerReadyV1,
+    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedInfoV1, LiveFeedKindV1, LiveFeedSinkV1, LiveFeedV1, LiveSequenceScopeV1, LiveSideV1,
@@ -47,6 +47,11 @@ const LISTED: usize = 200;
 /// Messages of a broker for the user that the status keeps.
 const MAX_NOTES: usize = 5;
 const DAY_US: i64 = 86_400_000_000;
+/// The numbers of the questions for the whole list begin here, and those of a
+/// symbol search with 1.
+const LIST_REQUESTS: u64 = 1 << 32;
+/// More symbols than any broker has.
+pub(crate) const MAX_LISTED: usize = 1_000_000;
 
 /// How long a feed waits, and how often it tries again.
 #[derive(Clone, Copy, Debug)]
@@ -235,6 +240,28 @@ struct Board {
     hours: Arc<BTreeMap<String, TradingHours>>,
     /// Until then, every price of the day is saved.
     all_until_us: i64,
+    /// The program that runs can give its whole list.
+    gives_list: bool,
+    list: ListQuestion,
+    /// How often the list was asked for. A late answer is known by its number.
+    list_asked: u64,
+}
+
+/// The page asks for the whole list while the prices run.
+#[derive(Default)]
+enum ListQuestion {
+    #[default]
+    None,
+    Asked(Vec<BrokerSymbolKindV1>),
+    /// The program was asked, and gave these so far.
+    Coming(Vec<BrokerListedV1>),
+    Answered(Result<Vec<BrokerListedV1>, String>),
+}
+
+impl ListQuestion {
+    fn waits(&self) -> bool {
+        matches!(self, Self::Asked(_) | Self::Coming(_))
+    }
 }
 
 impl Board {
@@ -278,6 +305,9 @@ struct Shared {
     stop: AtomicBool,
     board: Mutex<Board>,
     ended: Condvar,
+    /// One question for the list at a time.
+    listing: Mutex<()>,
+    listed: Condvar,
 }
 
 impl Shared {
@@ -299,7 +329,17 @@ impl Shared {
             board.status.problem = problem;
         }
         drop(board);
+        self.answer_list(Err("The broker was disconnected meanwhile.".to_string()));
         self.ended.notify_all();
+    }
+
+    /// Without a question, there is nothing to answer.
+    fn answer_list(&self, answer: Result<Vec<BrokerListedV1>, String>) {
+        let mut board = self.board();
+        if board.list.waits() {
+            board.list = ListQuestion::Answered(answer);
+            self.listed.notify_all();
+        }
     }
 }
 
@@ -342,6 +382,52 @@ impl BrokerFeedHandle {
         board.all_until_us = end_of_day_us(now_us, board.utc_offset_minutes);
     }
 
+    /// Asks the program that gives the prices for its whole list. The prices go
+    /// on meanwhile.
+    pub fn symbol_list(
+        &self,
+        kinds: Vec<BrokerSymbolKindV1>,
+        wait: Duration,
+    ) -> Result<Vec<BrokerListedV1>, String> {
+        let _one = self
+            .0
+            .listing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let until = Instant::now() + wait;
+        let mut board = self.0.board();
+        let name = board.status.name.clone();
+        if board.ended || board.status.phase != BrokerFeedPhase::Connected {
+            return Err(format!(
+                "{name} is not connected at this moment. Try again soon."
+            ));
+        }
+        if !board.gives_list {
+            return Err(no_list(&name));
+        }
+        board.list = ListQuestion::Asked(kinds);
+        while board.list.waits() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                board.list = ListQuestion::None;
+                return Err(format!(
+                    "{name} did not give its list of symbols within {} seconds.",
+                    wait.as_secs()
+                ));
+            }
+            board = self
+                .0
+                .listed
+                .wait_timeout(board, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        match std::mem::take(&mut board.list) {
+            ListQuestion::Answered(answer) => answer,
+            _ => Err(format!("{name} gave no list of symbols.")),
+        }
+    }
+
     /// Asks the feed to stop. Its program is told, and ended when it does
     /// not end by itself.
     pub fn stop(&self) {
@@ -370,6 +456,12 @@ impl BrokerFeedHandle {
         }
         true
     }
+}
+
+pub(crate) fn no_list(name: &str) -> String {
+    format!(
+        "This version of {name} gives no list of symbols. Add a newer one in Settings > Brokers."
+    )
 }
 
 /// How a feed ends.
@@ -510,6 +602,12 @@ impl BrokerFeed {
         }
     }
 
+    /// This feed goes on for one that was stopped a moment ago. What came
+    /// between the two is recorded as a gap.
+    pub fn go_on_from(&mut self, newest_us: i64) {
+        self.newest_us = Some(newest_us);
+    }
+
     fn first_connection(
         &mut self,
         asked: Vec<LiveSymbolV1>,
@@ -589,6 +687,7 @@ impl BrokerFeed {
             }
             board.broker_hours = ready.trading_hours;
             board.utc_offset_minutes = ready.utc_offset_minutes;
+            board.gives_list = ready.gives_symbol_list;
             board.choose_hours();
         }
         self.info.symbols = known
@@ -626,6 +725,9 @@ impl BrokerFeed {
             if self.stop_asked(sink) {
                 return Err(End::Stopped.into());
             }
+            if until.is_none() {
+                self.pass_list_question()?;
+            }
             let left = until.map_or(LOOK_AGAIN, |until| {
                 until.saturating_duration_since(Instant::now())
             });
@@ -654,6 +756,47 @@ impl BrokerFeed {
                 Some(BrokerEvent::Ended(reason)) => return Err(Broke { reason, gone: true }.into()),
             }
         }
+    }
+
+    /// Only while the prices run: then no other question waits.
+    fn pass_list_question(&self) -> Result<(), Step> {
+        let question = {
+            let mut board = self.shared.board();
+            if !matches!(board.list, ListQuestion::Asked(_)) {
+                return Ok(());
+            }
+            board.list_asked += 1;
+            let request_id = LIST_REQUESTS + board.list_asked;
+            match std::mem::replace(&mut board.list, ListQuestion::Coming(Vec::new())) {
+                ListQuestion::Asked(kinds) => HostMessageV1::ListSymbols { request_id, kinds },
+                _ => return Ok(()),
+            }
+        };
+        Ok(self.send(&question)?)
+    }
+
+    /// Whether this answers the last question for the list.
+    fn is_list(&self, request_id: u64) -> bool {
+        request_id == LIST_REQUESTS + self.shared.board().list_asked
+    }
+
+    fn listed(&self, symbols: Vec<BrokerListedV1>, more: bool) {
+        let answer = {
+            let mut board = self.shared.board();
+            // Nobody waits any more.
+            let ListQuestion::Coming(all) = &mut board.list else {
+                return;
+            };
+            all.extend(symbols);
+            if all.len() > MAX_LISTED {
+                Err(format!("The list of {} is too long.", self.name))
+            } else if more {
+                return;
+            } else {
+                Ok(std::mem::take(all))
+            }
+        };
+        self.shared.answer_list(answer);
     }
 
     /// What needs no answer: a key to keep, and a word for the user.
@@ -814,6 +957,17 @@ impl BrokerFeed {
                     .into());
                 }
                 BrokerMessageV1::Removed { symbol, reason } => self.removed(symbol, &reason),
+                BrokerMessageV1::SymbolList {
+                    request_id,
+                    symbols,
+                    more,
+                } if self.is_list(request_id) => self.listed(symbols, more),
+                BrokerMessageV1::Failed {
+                    request_id: Some(request_id),
+                    message,
+                } if self.is_list(request_id) => {
+                    self.shared.answer_list(Err(self.hidden.shown(&message)))
+                }
                 BrokerMessageV1::Skipped { count } => {
                     self.shared.change(|status| {
                         status.prices_left_out = status.prices_left_out.saturating_add(count);
@@ -1024,6 +1178,10 @@ impl BrokerFeed {
                 wire.stop();
             }
         }
+        self.shared.answer_list(Err(format!(
+            "{} lost its connection meanwhile. Try again soon.",
+            self.name
+        )));
         if let (None, Some(newest)) = (self.gap_from, self.newest_us) {
             sink.gap_started(newest)
                 .map_err(|error| unstep(sunk(error)))?;
@@ -1105,6 +1263,10 @@ impl LiveFeedV1 for BrokerFeed {
     }
 
     fn run(&mut self, sink: &dyn LiveFeedSinkV1) -> PluginResult<()> {
+        if let Some(newest) = self.newest_us {
+            sink.gap_started(newest)?;
+            self.gap_from = Some(newest);
+        }
         let end = loop {
             let step = match self.attempt(sink) {
                 Ok(never) => match never {},

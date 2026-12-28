@@ -23,6 +23,7 @@ it('sends each broker command with its contract', async () => {
   await api.setDataSource({ databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } });
   await api.setDataSource({ databasePath: 'E:\\Live', broker: null, watchlist: null });
   await api.connectDataSource('E:\\Live');
+  await api.renewLiveSymbols('E:\\Live', true);
   await api.saveAllPricesToday('E:\\Live');
   await api.setSavingHours({ databasePath: 'E:\\Live', exchange: 'NSE', hours: { startMinute: 555, endMinute: 945 } });
   await api.setDatabaseTimeZone('E:\\Live', 330);
@@ -48,6 +49,7 @@ it('sends each broker command with its contract', async () => {
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: 'sample', watchlist: { id: 3, name: 'My Scanner' } } }],
     ['set_data_source', { input: { databasePath: 'E:\\Live', broker: null, watchlist: null } }],
     ['connect_data_source', { input: { databasePath: 'E:\\Live' } }],
+    ['renew_live_symbols', { input: { databasePath: 'E:\\Live', linksChanged: true } }],
     ['save_all_prices_today', { input: { databasePath: 'E:\\Live' } }],
     ['set_saving_hours', {
       input: { databasePath: 'E:\\Live', exchange: 'NSE', hours: { startMinute: 555, endMinute: 945 } },

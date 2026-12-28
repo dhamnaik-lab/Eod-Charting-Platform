@@ -26,7 +26,8 @@ use serde::Serialize;
 
 use crate::browser::{login_page_host, BrowserReturn};
 use crate::feed::{
-    BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire, FeedTimes,
+    no_list, BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire,
+    FeedTimes, MAX_LISTED,
 };
 use crate::hidden::Hidden;
 use crate::hours::{now_us, TradingSession};
@@ -43,8 +44,6 @@ const NOT_INSTALLED: &str = "This broker is not installed.";
 const MAX_NOTES: usize = 5;
 /// How much longer than a program's own end a switch waits for its feed.
 const FEED_END_EXTRA: Duration = Duration::from_secs(2);
-/// More symbols than any broker has.
-const MAX_LISTED: usize = 1_000_000;
 /// More than can wait for the app at a time.
 const MAX_WAITING: usize = 1_000;
 
@@ -416,6 +415,11 @@ impl BrokerDesk {
         })
     }
 
+    /// How many symbols a broker allows. Known once its program has run.
+    pub fn max_symbols_of(&self, id: &str) -> Option<u32> {
+        self.live.read().brokers.remove(id)?.max_symbols
+    }
+
     /// The clock of a broker, as minutes from UTC. Known once its program has
     /// run.
     pub fn utc_offset_of(&self, id: &str) -> Option<i16> {
@@ -522,8 +526,9 @@ impl BrokerDesk {
             .is_some_and(|feed| feed.status().saves_all_today)
     }
 
-    /// Asks the broker for everything of these kinds. Its program is started
-    /// for it and ended again, and no login is sent.
+    /// Asks the broker for everything of these kinds. While it is connected, its
+    /// program that runs is asked, and the prices go on. Otherwise its program
+    /// is started for it and ended again, and no login is sent.
     pub fn symbol_list(
         &self,
         id: &str,
@@ -533,18 +538,15 @@ impl BrokerDesk {
         let name = name_of(&installed);
         // One program of a broker at a time.
         if self.is_connected(id) {
-            return Err(format!(
-                "{name} is connected. Its list of symbols can be loaded after Disconnect."
-            ));
+            let feed = hold(&self.feed).clone().ok_or(NOT_INSTALLED)?;
+            return feed.symbol_list(kinds, self.times.answer);
         }
         let process = BrokerProcess::start(&self.store.open(id)?, self.times.broker)?;
         self.live.learn(id, process.ready());
         let list = if process.ready().gives_symbol_list {
             self.read_list(&process, &name, kinds)
         } else {
-            Err(format!(
-                "This version of {name} gives no list of symbols. Add a newer one in Settings > Brokers."
-            ))
+            Err(no_list(&name))
         };
         process.stop();
         list
@@ -615,7 +617,8 @@ impl BrokerDesk {
         }
     }
 
-    fn is_connected(&self, id: &str) -> bool {
+    /// Whether this broker gives live prices now, or tries to.
+    pub fn is_connected(&self, id: &str) -> bool {
         hold(&self.feed)
             .as_ref()
             .is_some_and(|feed| !feed.has_ended() && feed.status().broker == id)

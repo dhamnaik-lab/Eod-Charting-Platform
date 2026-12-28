@@ -486,6 +486,7 @@ export type DesktopApi = Pick<
   | 'getDataSource'
   | 'setDataSource'
   | 'connectDataSource'
+  | 'renewLiveSymbols'
   | 'saveAllPricesToday'
   | 'setSavingHours'
   | 'setDatabaseTimeZone'

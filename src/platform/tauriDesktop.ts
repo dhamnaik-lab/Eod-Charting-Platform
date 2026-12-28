@@ -505,6 +505,8 @@ export function getTauriDesktopApi(): DesktopApi | null {
     setDataSource: async (input: SetDataSourceInput) => tauriInvoke<DataSourceOverview>('set_data_source', { input }),
     connectDataSource: async (databasePath: string) =>
       tauriInvoke<LiveFeedOverview>('connect_data_source', { input: { databasePath } }),
+    renewLiveSymbols: async (databasePath: string, linksChanged: boolean) =>
+      tauriInvoke<boolean>('renew_live_symbols', { input: { databasePath, linksChanged } }),
     saveAllPricesToday: async (databasePath: string) =>
       tauriInvoke<void>('save_all_prices_today', { input: { databasePath } }),
     setSavingHours: async (input: SetSavingHoursInput) => tauriInvoke<DataSourceOverview>('set_saving_hours', { input }),

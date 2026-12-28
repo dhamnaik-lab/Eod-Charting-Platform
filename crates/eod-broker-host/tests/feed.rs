@@ -14,8 +14,9 @@ use eod_broker_host::{
     FeedTimes, TradingSession,
 };
 use eod_plugin_sdk::broker::{
-    BrokerFoundV1, BrokerHoursV1, BrokerLogLevelV1, BrokerLoginFieldV1, BrokerMessageV1,
-    BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    BrokerFoundV1, BrokerHoursV1, BrokerListedV1, BrokerLogLevelV1, BrokerLoginFieldV1,
+    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolKindV1,
+    BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
 };
 use eod_plugin_sdk::live_feed::{
     LiveFeedSinkV1, LiveFeedV1, LiveSymbolV1, LiveTradeV1, LIVE_FEED_STOPPED,
@@ -304,7 +305,7 @@ fn connect(
                     utc_offset_minutes: 330,
                     time_precision_us: 1_000_000,
                     volume,
-                    gives_symbol_list: false,
+                    gives_symbol_list: true,
                     trading_hours: world.trading_hours.clone(),
                 },
             }) as Box<dyn BrokerWire>)
@@ -1041,4 +1042,125 @@ fn the_page_can_stop_a_feed_and_wait_for_its_end() {
         (BrokerFeedPhase::Ended, None)
     );
     assert_eq!(setup.world.lock().unwrap().stops, 1);
+}
+
+fn listed(name: &str) -> BrokerListedV1 {
+    BrokerListedV1 {
+        code: name.to_string(),
+        name: name.to_string(),
+        description: None,
+        kind: BrokerSymbolKindV1::Share,
+        exchange: "X".to_string(),
+        symbol: name.to_string(),
+        expiry: None,
+        strike: None,
+        lot_size: None,
+        price_step: None,
+        isin: None,
+    }
+}
+
+/// Asks for the list on a thread of its own, as the page does.
+fn ask_for_list(
+    setup: &Setup,
+    before: usize,
+    wait: Duration,
+) -> (JoinHandle<Result<Vec<BrokerListedV1>, String>>, u64) {
+    let handle = setup.handle.clone();
+    let asking =
+        std::thread::spawn(move || handle.symbol_list(vec![BrokerSymbolKindV1::Share], wait));
+    let asked = |message: &HostMessageV1| matches!(message, HostMessageV1::ListSymbols { .. });
+    wait_for("the question", || count_heard(setup, asked) > before);
+    let world = setup.world.lock().unwrap();
+    let number = world.heard.iter().rev().find_map(|message| match message {
+        HostMessageV1::ListSymbols { request_id, .. } => Some(*request_id),
+        _ => None,
+    });
+    (asking, number.unwrap())
+}
+
+#[test]
+fn the_list_comes_while_the_prices_go_on() {
+    let (setup, feed) = connected(&["ABC"]);
+    let long = Duration::from_secs(10);
+    // Not before it is connected.
+    assert!(setup.handle.symbol_list(Vec::new(), long).is_err());
+    let mut run = running(&setup, feed);
+    let (asking, request_id) = ask_for_list(&setup, 0, long);
+    let part = |name: &str, more| BrokerMessageV1::SymbolList {
+        request_id,
+        symbols: vec![listed(name)],
+        more,
+    };
+    send(&setup, part("ONE", true));
+    send_prices(&setup, vec![price(0, NOON, "10", Some(5))]);
+    wait_for("a price between two parts", || run.trades().len() == 1);
+    assert!(!asking.is_finished());
+    send(&setup, part("TWO", false));
+    let names: Vec<_> = asking.join().unwrap().unwrap();
+    assert_eq!(names, [listed("ONE"), listed("TWO")]);
+    let starts = setup.world.lock().unwrap().starts;
+    assert_eq!((starts, count_heard(&setup, start_prices)), (1, 1));
+
+    // It says why it cannot, and the prices do not end.
+    let (asking, request_id) = ask_for_list(&setup, 1, long);
+    let message = format!("Closed for {TOKEN}.");
+    let request_id = Some(request_id);
+    send(
+        &setup,
+        BrokerMessageV1::Failed {
+            request_id,
+            message,
+        },
+    );
+    let problem = asking.join().unwrap().unwrap_err();
+    assert!(
+        problem.starts_with("Closed for") && !problem.contains(TOKEN),
+        "{problem}"
+    );
+
+    // No answer in time. A late one is not taken for that of the next question.
+    let (asking, request_id) = ask_for_list(&setup, 2, Duration::from_millis(500));
+    assert!(asking.join().unwrap().unwrap_err().contains("did not give"));
+    let late = BrokerMessageV1::SymbolList {
+        request_id,
+        symbols: vec![listed("OLD")],
+        more: false,
+    };
+    let (asking, next) = ask_for_list(&setup, 3, long);
+    send(&setup, late);
+    send_prices(&setup, vec![price(0, NOON + SECOND, "11", Some(6))]);
+    wait_for("the next price", || run.trades().len() == 2);
+    assert!(next != request_id && !asking.is_finished());
+    let symbols = vec![listed("NEW")];
+    let (request_id, more) = (next, false);
+    send(
+        &setup,
+        BrokerMessageV1::SymbolList {
+            request_id,
+            symbols,
+            more,
+        },
+    );
+    assert_eq!(asking.join().unwrap().unwrap(), [listed("NEW")]);
+
+    // Nobody waits for a feed that has ended.
+    let (asking, _) = ask_for_list(&setup, 4, long);
+    run.stop();
+    assert!(asking.join().unwrap().unwrap_err().contains("disconnected"));
+    assert!(setup.handle.symbol_list(Vec::new(), long).is_err());
+}
+
+#[test]
+fn a_feed_that_goes_on_for_another_records_what_is_missing_between() {
+    let (setup, mut feed) = connected(&["ABC"]);
+    feed.go_on_from(NOON - 5 * SECOND);
+    let mut run = running(&setup, feed);
+    send_prices(&setup, vec![price(0, NOON, "10", Some(5))]);
+    wait_for("a price", || run.trades().len() == 1);
+    assert_eq!(
+        run.told()[..2],
+        [Told::GapStarted(NOON - 5 * SECOND), Told::GapEnded(NOON)]
+    );
+    run.stop();
 }

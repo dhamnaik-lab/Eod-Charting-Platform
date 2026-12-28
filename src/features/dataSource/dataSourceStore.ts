@@ -15,12 +15,13 @@ import type {
   DataSourceOverview,
   DesktopApi,
   TradingSession,
+  Watchlist,
 } from '@/platform';
 
 export type DataSourceApi = Pick<
   DesktopApi,
   | 'getDataSource' | 'setDataSource' | 'connectDataSource' | 'saveAllPricesToday' | 'disconnectBroker' | 'getBrokers'
-  | 'setSavingHours' | 'setDatabaseTimeZone' | 'getIntradaySettings'
+  | 'renewLiveSymbols' | 'setSavingHours' | 'setDatabaseTimeZone' | 'getIntradaySettings'
 >;
 
 export interface DataSourceState {
@@ -99,6 +100,64 @@ export function connectDataSource(api: DataSourceApi): Promise<boolean> {
     await api.connectDataSource(shownPath());
     await loadIntradayViewSettings(api);
   }, `Connecting ${brokerName()}…`);
+}
+
+/** True while a broker saves its prices into the open database. */
+export function isBrokerConnectedHere(): boolean {
+  const { source, brokers } = useDataSourceStore.getState();
+  const here = source?.database != null && source.feedDatabase?.path === source.database.path;
+  return here && brokers?.feed != null && brokers.feed.phase !== 'ended';
+}
+
+/** A connected broker goes on with the watchlist as it is now, and with the links to its list. */
+export async function renewLiveSymbols(api: DataSourceApi, linksChanged: boolean): Promise<boolean> {
+  while (useDataSourceStore.getState().busy) await whenIdle();
+  if (!isBrokerConnectedHere()) return true;
+  return run(api, async () => {
+    const renewed = await api.renewLiveSymbols(shownPath(), linksChanged);
+    return renewed ? 'The live symbols are those of the watchlist now.' : '';
+  });
+}
+
+const RENEW_AFTER_MS = 1_500;
+
+/**
+ * Symbols that are put into the live watchlist, or taken out, count at once while a broker is connected, from wherever
+ * they are changed. Several changes in a row are one. The returned function stops it.
+ */
+export function followLiveWatchlist(
+  api: DataSourceApi,
+  charts: { watchlists: () => readonly Watchlist[]; subscribe: (changed: () => void) => () => void },
+  failed: (problem: string) => void,
+): () => void {
+  let seen: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wanted = (): string | null => {
+    const picked = useDataSourceStore.getState().source?.watchlist;
+    if (!picked || !isBrokerConnectedHere()) return null;
+    const list = charts.watchlists().find((one) => one.id === picked.id && one.name === picked.name);
+    return list ? JSON.stringify([list.id, ...list.items.map((one) => `${one.exchange}:${one.symbol}`).sort()]) : null;
+  };
+  const look = () => {
+    const next = wanted();
+    if (next === seen) return;
+    seen = next;
+    clearTimeout(timer);
+    if (next === null) return;
+    // The app compares it with what the broker was asked for, so also a change during a new connection is found.
+    timer = setTimeout(() => {
+      void renewLiveSymbols(api, false).then((worked) => {
+        const { error } = useDataSourceStore.getState();
+        if (!worked && error) failed(error);
+      });
+    }, RENEW_AFTER_MS);
+  };
+  const stops = [charts.subscribe(look), useDataSourceStore.subscribe(look)];
+  look();
+  return () => {
+    clearTimeout(timer);
+    stops.forEach((stop) => stop());
+  };
 }
 
 /** For a special session, such as one on a Sunday. */

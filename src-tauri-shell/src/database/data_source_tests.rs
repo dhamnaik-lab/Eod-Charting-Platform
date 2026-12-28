@@ -82,6 +82,20 @@ fn without_a_watchlist_nothing_is_connected() {
 }
 
 #[test]
+fn only_other_symbols_need_a_new_connection() {
+    let list = |names: &[&str]| -> Vec<LiveSymbolV1> {
+        let named = names.iter().map(|name| LiveSymbolV1 {
+            exchange: "NSE".to_string(),
+            symbol: (*name).to_string(),
+        });
+        named.collect()
+    };
+    assert!(!differ(&list(&["ONE", "TWO"]), &list(&["TWO", "ONE"])));
+    assert!(differ(&list(&["ONE", "TWO"]), &list(&["ONE"])));
+    assert!(differ(&list(&["ONE"]), &list(&["THREE"])));
+}
+
+#[test]
 fn hours_that_the_user_typed_stay_until_they_are_taken_back() {
     let connection = settings();
     let folder = Path::new("Live");

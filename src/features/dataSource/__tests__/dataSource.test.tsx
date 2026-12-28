@@ -21,6 +21,7 @@ import {
   chooseDataSource,
   connectDataSource,
   followDataSource,
+  followLiveWatchlist,
   readDataSource,
   saveAllPricesToday,
   useDataSourceStore,
@@ -294,6 +295,7 @@ describe('the data source store', () => {
     saveAllPricesToday: vi.fn(async () => undefined),
     disconnectBroker: vi.fn(async () => undefined),
     getBrokers: vi.fn(async () => OVERVIEW),
+    renewLiveSymbols: vi.fn(async () => true),
     setSavingHours: vi.fn(async () => source),
     setDatabaseTimeZone: vi.fn(async (): Promise<string | null> => null),
     getIntradaySettings: vi.fn(async () => ({
@@ -402,6 +404,56 @@ describe('the data source store', () => {
     stop();
     useRunningFeedStore.setState({ feed: null });
     expect(api.getDataSource).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the live watchlist while a broker is connected', () => {
+  it('is followed: several changes are one, and nothing is done without a connection', async () => {
+    vi.useFakeTimers();
+    try {
+      const here = { ...CHOSEN, feedDatabase: LIVE_DB };
+      const renew = vi.fn(async () => true);
+      const api = {
+        getDataSource: async () => here, getBrokers: async () => ({ ...OVERVIEW, feed: FEED }), renewLiveSymbols: renew,
+      } as unknown as DataSourceApi;
+      let lists = WATCHLISTS;
+      let changed = nothing;
+      const failed = vi.fn();
+      useDataSourceStore.setState({ source: CHOSEN, brokers: OVERVIEW, busy: false, error: null, note: '' });
+      const stop = followLiveWatchlist(api, {
+        watchlists: () => lists,
+        subscribe: (listener) => { changed = listener; return () => { changed = nothing; }; },
+      }, failed);
+      const put = (...symbols: string[]) => {
+        lists = [{ id: 3, name: 'My Live', items: symbols.map(item) }, ...WATCHLISTS.slice(1)];
+        changed();
+      };
+      put('ABC');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(renew).not.toHaveBeenCalled();
+
+      useDataSourceStore.setState({ source: here, brokers: { ...OVERVIEW, feed: FEED } });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(renew).toHaveBeenCalledTimes(1);
+      put('ABC', 'NEW');
+      put('ABC', 'NEW', 'OTHER');
+      // Another order is no change, and another list neither.
+      put('OTHER', 'NEW', 'ABC');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(renew).toHaveBeenCalledTimes(2);
+      expect(renew).toHaveBeenLastCalledWith(LIVE_DB.path, false);
+
+      renew.mockRejectedValueOnce('Too many symbols.');
+      put('ABC');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(failed).toHaveBeenCalledWith('Too many symbols.');
+      stop();
+      put('LAST');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(renew).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

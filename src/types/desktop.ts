@@ -4020,6 +4020,11 @@ export interface DesktopBridgeApi {
   setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
   /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
   connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
+  /**
+   * Lets a connected broker go on with the symbols that its watchlist has now, or with changed links. The connection is
+   * made again, which takes some seconds. False when nothing had to be done.
+   */
+  renewLiveSymbols(databasePath: string, linksChanged: boolean): Promise<boolean>;
   /** Saves every price of today from now on, also outside the trading hours. */
   saveAllPricesToday(databasePath: string): Promise<void>;
   /** Keeps the hours for saving that the user has typed for an exchange. They count from the next price on. */

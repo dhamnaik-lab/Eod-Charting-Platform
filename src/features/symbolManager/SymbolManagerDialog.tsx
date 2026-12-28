@@ -8,7 +8,12 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { buttonsStyle, buttonStyle, errorStyle, hintStyle, inputStyle, rowStyle } from '@/components/intradaySectionStyles';
 import { messageOf } from '@/features/brokers/brokerLoginFlow';
-import { readDataSource } from '@/features/dataSource/dataSourceStore';
+import {
+  isBrokerConnectedHere,
+  readDataSource,
+  renewLiveSymbols,
+  useDataSourceStore,
+} from '@/features/dataSource/dataSourceStore';
 import {
   getDesktopApi,
   type BrokerSymbolKind,
@@ -236,7 +241,9 @@ export function SymbolManagerDialog() {
         setChosen(new Set());
       }
       if (result.refused.length > 0) setError(`Not added: ${result.refused.join('; ')}`);
-      return addedText(result, watchlist?.name ?? null);
+      const isLive = watchlist !== null && useDataSourceStore.getState().source?.watchlist?.id === watchlist.id;
+      const starts = isLive && result.inWatchlist > 0 && isBrokerConnectedHere();
+      return `${addedText(result, watchlist?.name ?? null)}${starts ? ' Live prices start in a few seconds.' : ''}`;
     }, 'Adding…');
   };
 
@@ -250,9 +257,10 @@ export function SymbolManagerDialog() {
       });
       if (read === reading.current) setOverview(next);
       if (decision === 'remove') await showChangedSymbols();
-      // A broker that is connected keeps the symbols it was started with.
-      const source = await readDataSource(api).then(() => api.getDataSource());
-      return source.feedDatabase?.path === path ? 'This counts from the next Connect on.' : '';
+      await readDataSource(api);
+      if (decision === 'remove' || !symbol.live || !isBrokerConnectedHere()) return '';
+      if (!await renewLiveSymbols(api, true)) throw new Error(useDataSourceStore.getState().error ?? 'The live prices were not changed.');
+      return 'The live prices go by this now.';
     });
   };
 

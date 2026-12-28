@@ -14,11 +14,14 @@
 // Nothing here is called when the app starts to connect anything: a broker is
 // connected only after the user pressed Connect.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use eod_broker_host::{BrokerWatchlist, TradingSession};
 use eod_plugin_sdk::broker::BrokerOfferV1;
+use eod_plugin_sdk::live_feed::LiveSymbolV1;
 use eod_symbols::links::{self, AppSymbol};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -28,6 +31,7 @@ use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
+use super::database_use::DatabasePath;
 use super::intraday_settings_store::{
     read_intraday_settings, save_intraday_settings, IntradaySettingsValues,
     SaveIntradaySettingsInput, INTRADAY_SETTINGS_VERSION,
@@ -48,6 +52,16 @@ pub(super) const ANOTHER_DATABASE: &str =
 const NOT_CONFIRMED: &str =
     "This database was copied or moved. Confirm its data source in Database Settings first.";
 const LOCAL: &str = "This database is local. Choose a broker as its data source first.";
+
+/// The symbols that the last connection was made for, also those that the
+/// broker does not know.
+static CONNECTED_FOR: Mutex<Vec<LiveSymbolV1>> = Mutex::new(Vec::new());
+/// One renewal at a time.
+static RENEWING: Mutex<()> = Mutex::new(());
+/// The last prices are saved after a feed was stopped.
+const LAST_SAVE: Duration = Duration::from_secs(120);
+/// The live prices should not stay away because of one failure.
+const RENEWAL_TRIES: usize = 3;
 
 /// What the database keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +122,15 @@ pub struct SetDataSourceInput {
 pub struct ConnectDataSourceInput {
     /// The database that the user saw.
     database_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RenewLiveSymbolsInput {
+    /// The database that the user saw.
+    database_path: String,
+    /// Also when the watchlist is the same: a link to the broker has changed.
+    links_changed: bool,
 }
 
 #[derive(Deserialize)]
@@ -311,11 +334,7 @@ pub async fn set_data_source(
     input: SetDataSourceInput,
 ) -> AppResult<DataSourceOverview> {
     crate::ui_thread::run_off_main_thread_write(move || {
-        let folder =
-            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-        if !same_folder(&input.database_path, &named(&folder).path) {
-            return Err(ANOTHER_DATABASE.to_string());
-        }
+        let folder = seen_folder(&app, &input.database_path)?;
         if feed_folder().is_some_and(|feed| same_folder(&feed.path, &named(&folder).path)) {
             return Err("A feed is running in this database. Stop it first.".to_string());
         }
@@ -331,6 +350,63 @@ pub async fn set_data_source(
     .await
 }
 
+/// The open database, which has to be the one that the user saw.
+pub(super) fn seen_folder(app: &AppHandle, seen: &str) -> AppResult<DatabasePath> {
+    let folder = resolve_active_database_folder(app)?.ok_or_else(|| NO_DATABASE.to_string())?;
+    if same_folder(seen, &named(&folder).path) {
+        Ok(folder)
+    } else {
+        Err(ANOTHER_DATABASE.to_string())
+    }
+}
+
+/// `goes_on_from` is the time of the last price, when this connection goes on
+/// for one that was ended a moment ago.
+fn connect(app: &AppHandle, database_path: &str, goes_on_from: Option<i64>) -> AppResult<()> {
+    let desk = crate::brokers::desk(app)?;
+    let folder = seen_folder(app, database_path)?;
+    let connection = open_connection_for_folder(&folder, false)?;
+    let source = read_data_source(&connection)?.ok_or(LOCAL)?;
+    let hours = source.hours.clone();
+    let (broker, watchlist) = source.to_connect(&folder)?;
+    let symbols = watchlist_symbols(&connection, &watchlist)?;
+    // Before the program is started. `start_feed` looks once more.
+    if is_running() {
+        return Err(match feed_folder() {
+            Some(feed) => format!(
+                "A feed is running and saves into {}. Stop it before you connect.",
+                feed.name
+            ),
+            None => "A feed is running. Stop it before you connect.".to_string(),
+        });
+    }
+    // The approval of the plugin allowed it, and this choice uses it.
+    desk.allow(&broker)?;
+    desk.use_for_live_prices(&broker, true)?;
+    // Those that the user has linked go by the broker's own codes.
+    let named: Vec<_> = symbols
+        .iter()
+        .map(|one| AppSymbol::new(&one.exchange, &one.symbol))
+        .collect();
+    let decided = links::read_links(&connection, &broker)?;
+    let codes = links::codes(&decided, list_of(app, &broker)?.as_ref(), &named)?;
+    // The user's word for today still counts after Disconnect and Connect.
+    let all_today =
+        current().is_some_and(|last| last.saves_into(&folder)) && desk.saves_all_today();
+    let mut feed = desk.connect(&broker, symbols.clone(), codes, hours)?;
+    if let Some(newest_us) = goes_on_from {
+        feed.go_on_from(newest_us);
+    }
+    if all_today {
+        desk.save_all_today()?;
+    }
+    // Its program has run now, and nothing is saved yet.
+    fill_time_zone(&connection, desk.utc_offset_of(&broker))?;
+    start_feed(app.clone(), folder, connection, Box::new(feed))?;
+    *CONNECTED_FOR.lock().unwrap_or_else(PoisonError::into_inner) = symbols;
+    Ok(())
+}
+
 /// Connects the broker of the open database for live prices: its program is
 /// started with the saved login and runs until the feed ends.
 #[tauri::command]
@@ -339,48 +415,86 @@ pub async fn connect_data_source(
     input: ConnectDataSourceInput,
 ) -> AppResult<LiveFeedOverview> {
     crate::ui_thread::run_off_main_thread(move || {
+        connect(&app, &input.database_path, None)?;
+        overview(None)
+    })
+    .await
+}
+
+/// Whether two lists have other symbols. Their order does not matter.
+fn differ(one: &[LiveSymbolV1], other: &[LiveSymbolV1]) -> bool {
+    let set = |symbols: &[LiveSymbolV1]| -> HashSet<(String, String)> {
+        let names = symbols.iter();
+        names
+            .map(|one| (one.exchange.clone(), one.symbol.clone()))
+            .collect()
+    };
+    set(one) != set(other)
+}
+
+/// Lets a broker that is connected into the open database go on with the
+/// symbols that its watchlist has now. False when nothing had to be done.
+///
+/// The connection is ended and made again, which takes some seconds. They are
+/// recorded as a gap. A broker that is not connected stays so.
+#[tauri::command]
+pub async fn renew_live_symbols(app: AppHandle, input: RenewLiveSymbolsInput) -> AppResult<bool> {
+    crate::ui_thread::run_off_main_thread(move || {
+        let _one = RENEWING.lock().unwrap_or_else(PoisonError::into_inner);
+        let folder = seen_folder(&app, &input.database_path)?;
         let desk = crate::brokers::desk(&app)?;
-        let folder =
-            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-        if !same_folder(&input.database_path, &named(&folder).path) {
-            return Err(ANOTHER_DATABASE.to_string());
-        }
+        let Some(session) = current().filter(|one| one.is_running() && one.saves_into(&folder))
+        else {
+            return Ok(false);
+        };
         let connection = open_connection_for_folder(&folder, false)?;
-        let source = read_data_source(&connection)?.ok_or(LOCAL)?;
-        let hours = source.hours.clone();
+        let Some(source) = read_data_source(&connection)? else {
+            return Ok(false);
+        };
+        // A replay can run in the same database.
+        if !desk.is_connected(&source.broker) {
+            return Ok(false);
+        }
+        // Everything that can be wrong is found before the prices stop.
         let (broker, watchlist) = source.to_connect(&folder)?;
         let symbols = watchlist_symbols(&connection, &watchlist)?;
-        // Before the program is started. `start_feed` looks once more.
-        if is_running() {
-            return Err(match feed_folder() {
-                Some(feed) => format!(
-                    "A feed is running and saves into {}. Stop it before you connect.",
-                    feed.name
-                ),
-                None => "A feed is running. Stop it before you connect.".to_string(),
-            });
+        drop(connection);
+        let same = !differ(
+            &symbols,
+            &CONNECTED_FOR.lock().unwrap_or_else(PoisonError::into_inner),
+        );
+        if same && !input.links_changed {
+            return Ok(false);
         }
-        // The approval of the plugin allowed it, and this choice uses it.
-        desk.allow(&broker)?;
-        desk.use_for_live_prices(&broker, true)?;
-        // Those that the user has linked go by the broker's own codes.
-        let named: Vec<_> = symbols
-            .iter()
-            .map(|one| AppSymbol::new(&one.exchange, &one.symbol))
-            .collect();
-        let decided = links::read_links(&connection, &broker)?;
-        let codes = links::codes(&decided, list_of(&app, &broker)?.as_ref(), &named)?;
-        // The user's word for today still counts after Disconnect and Connect.
-        let all_today =
-            current().is_some_and(|last| last.saves_into(&folder)) && desk.saves_all_today();
-        let feed = desk.connect(&broker, symbols, codes, hours)?;
-        if all_today {
-            desk.save_all_today()?;
+        if let Some(allowed) = desk.max_symbols_of(&broker) {
+            if symbols.len() > allowed as usize {
+                return Err(format!(
+                    "The watchlist has {} symbols now, and this broker allows {allowed}. The live prices go on without the new ones.",
+                    symbols.len()
+                ));
+            }
         }
-        // Its program has run now, and nothing is saved yet.
-        fill_time_zone(&connection, desk.utc_offset_of(&broker))?;
-        start_feed(app, folder, connection, Box::new(feed))?;
-        overview(None)
+        desk.disconnect();
+        let until = Instant::now() + LAST_SAVE;
+        while session.is_running() {
+            if Instant::now() > until {
+                return Err("The last prices are still being saved. Choose Connect when it is done.".to_string());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let newest = session.last_prices().iter().map(|(_, time_us, _)| *time_us).max();
+        let newest = newest.filter(|time_us| *time_us > 0);
+        let mut problem = String::new();
+        for once_more in 0..RENEWAL_TRIES {
+            if once_more > 0 {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            match connect(&app, &input.database_path, newest) {
+                Ok(()) => return Ok(true),
+                Err(reason) => problem = reason,
+            }
+        }
+        Err(format!("The live prices could not go on with the new symbols. {problem} Choose Connect."))
     })
     .await
 }
@@ -393,11 +507,7 @@ pub async fn set_saving_hours(
     input: SetSavingHoursInput,
 ) -> AppResult<DataSourceOverview> {
     crate::ui_thread::run_off_main_thread_write(move || {
-        let folder =
-            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-        if !same_folder(&input.database_path, &named(&folder).path) {
-            return Err(ANOTHER_DATABASE.to_string());
-        }
+        let folder = seen_folder(&app, &input.database_path)?;
         let connection = open_connection_for_folder(&folder, false)?;
         let hours = write_hours(&connection, &folder, &input.exchange, input.hours)?;
         if feed_folder().is_some_and(|feed| same_folder(&feed.path, &named(&folder).path)) {
@@ -417,11 +527,7 @@ pub async fn set_database_time_zone(
     input: SetDatabaseTimeZoneInput,
 ) -> AppResult<Option<String>> {
     crate::ui_thread::run_off_main_thread(move || {
-        let folder =
-            resolve_active_database_folder(&app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-        if !same_folder(&input.database_path, &named(&folder).path) {
-            return Err(ANOTHER_DATABASE.to_string());
-        }
+        let folder = seen_folder(&app, &input.database_path)?;
         let connection = open_connection_for_folder(&folder, false)?;
         let mut settings = read_intraday_settings(&connection, None)?.settings;
         settings.market_utc_offset_minutes = input.utc_offset_minutes;
