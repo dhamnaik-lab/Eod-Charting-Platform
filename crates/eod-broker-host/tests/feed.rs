@@ -302,6 +302,7 @@ fn connect(
                     utc_offset_minutes: 330,
                     time_precision_us: 1_000_000,
                     volume,
+                    gives_symbol_list: false,
                 },
             }) as Box<dyn BrokerWire>)
         }),

@@ -63,10 +63,7 @@ fn findings(pin: &'static str, symbol: &str) -> Vec<Finding> {
     .unwrap();
     let wanted = Wanted {
         log_in: true,
-        symbols: vec![BrokerSymbolV1 {
-            exchange: "TEST".to_string(),
-            symbol: symbol.to_string(),
-        }],
+        symbols: vec![BrokerSymbolV1::new("TEST", symbol)],
         prices: Duration::from_secs(3),
     };
     check(folder.path(), &wanted, &mut Typist(pin))
@@ -75,7 +72,10 @@ fn findings(pin: &'static str, symbol: &str) -> Vec<Finding> {
 #[test]
 fn a_plugin_made_with_the_kit_keeps_every_rule() {
     let all = findings("4711", "ONE");
-    assert_eq!(all.len(), 14, "{all:?}");
+    assert_eq!(all.len(), 15, "{all:?}");
+    // In several messages, because one may have 1,000.
+    let list = all.iter().find(|one| one.what.contains("list")).unwrap();
+    assert_eq!(list.detail, "1 shares, 0 indices, 2499 futures, 0 options");
     assert!(
         all.iter().all(|one| one.outcome == Outcome::Pass),
         "{all:?}"

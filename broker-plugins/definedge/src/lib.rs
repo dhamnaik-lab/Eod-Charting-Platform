@@ -19,8 +19,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eod_broker_kit::broker::{
-    BrokerBarSizeV1, BrokerBarV1, BrokerLoginFieldV1, BrokerReadyV1, BrokerSecretV1,
-    BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
+    BrokerBarSizeV1, BrokerBarV1, BrokerListedV1, BrokerLoginFieldV1, BrokerReadyV1,
+    BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
 };
 use eod_broker_kit::{run, Broker, Login, PriceLine};
 use serde::{Deserialize, Serialize};
@@ -268,6 +268,7 @@ impl Broker for Definedge {
             utc_offset_minutes: 330,
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
+            gives_symbol_list: true,
         }
     }
 
@@ -289,7 +290,12 @@ impl Broker for Definedge {
 
     fn find(&mut self, symbol: &BrokerSymbolV1) -> Result<Option<String>, String> {
         let list = self.list(ANSWER).map_err(|problem| problem.text)?;
-        Ok(list.find(symbol).map(str::to_string))
+        Ok(list.find(symbol).map(|one| one.code.clone()))
+    }
+
+    fn symbol_list(&mut self, kinds: &[BrokerSymbolKindV1]) -> Result<Vec<BrokerListedV1>, String> {
+        let list = self.list(LIST_AT_LOGIN).map_err(|problem| problem.text)?;
+        Ok(list.of_kinds(kinds))
     }
 
     fn start_prices(&mut self, symbols: &[BrokerSymbolV1], line: PriceLine) -> Result<(), String> {
@@ -310,11 +316,8 @@ impl Broker for Definedge {
         };
         let mut wanted = Vec::with_capacity(symbols.len());
         for (place, symbol) in symbols.iter().enumerate() {
-            let name = list
-                .find(symbol)
-                .ok_or_else(|| not_there(symbol))?
-                .to_string();
-            wanted.push((name, place as u32, is_index(symbol)));
+            let one = list.find(symbol).ok_or_else(|| not_there(symbol))?;
+            wanted.push((one.code.clone(), place as u32, is_index(one)));
         }
         if !list.is_new() {
             line.note("Definedge's new list of symbols could not be loaded. The one of an earlier day is used.");
@@ -350,14 +353,15 @@ impl Broker for Definedge {
         let text = |problem: Problem| problem.text;
         let session = self.session().map_err(text)?;
         let until = Instant::now() + HISTORY;
-        let name = self.list(ANSWER).map_err(text)?.find(symbol);
-        let name = name.ok_or_else(|| not_there(symbol))?.to_string();
+        let one = self.list(ANSWER).map_err(text)?.find(symbol);
+        let one = one.ok_or_else(|| not_there(symbol))?;
+        let (code, is_index) = (one.code.clone(), is_index(one));
         history::load(
             &mut self.web,
             &self.addresses.history,
             &session.session_key,
-            &name,
-            is_index(symbol),
+            &code,
+            is_index,
             (from_us, to_us),
             until,
         )
@@ -365,8 +369,10 @@ impl Broker for Definedge {
     }
 }
 
-fn is_index(symbol: &BrokerSymbolV1) -> bool {
-    symbol.exchange.ends_with("_INDEX")
+/// By the list, and not by the app's exchange: an index can have another one
+/// there.
+fn is_index(one: &BrokerListedV1) -> bool {
+    one.kind == BrokerSymbolKindV1::Index
 }
 
 fn not_there(symbol: &BrokerSymbolV1) -> String {

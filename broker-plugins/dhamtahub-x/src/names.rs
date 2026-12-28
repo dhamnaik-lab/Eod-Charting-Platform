@@ -111,10 +111,7 @@ mod tests {
             ("NSE_INDEX", "NIFTY IT", None),
             ("NSE", "", None),
         ] {
-            let asked = BrokerSymbolV1 {
-                exchange: exchange.to_string(),
-                symbol: symbol.to_string(),
-            };
+            let asked = BrokerSymbolV1::new(exchange, symbol);
             assert_eq!(names.find(&asked), name, "{exchange}:{symbol}");
         }
     }

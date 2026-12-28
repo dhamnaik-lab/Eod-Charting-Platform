@@ -61,6 +61,15 @@
 - **Backup (in the worktree `new-session-f4aa29`, `backups/`):** `pre_opencode_changes_20261227_033538_help-tabs-links`.
 - **Remaining:** nothing.
 
+## The symbol list of a broker plugin — 28 December 2026 IST
+
+- **Resume point:** step 3 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the local branch `claude/broker-symbol-list` in the worktree `first-direct-broker-f7d539`, on top of [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). Not pushed. Full details: [change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md).
+- **Built:** new messages `listSymbols` and `symbolList`, a `code` on a symbol, the kit, the checking tool, and the lists of the sample broker and of Definedge (0.2.0: shares and indices). The contract stays version 1.
+- **Not changed:** what the application does. It does not ask for a list yet.
+- **Checks:** all broker tests, Clippy and Rustfmt PASS; `cargo check` of the application with its tests PASS. The Definedge plugin 0.2.0 is **not built** as a folder; `release/broker-plugins/definedge` is still 0.1.0.
+- **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_100427_broker_symbol_list`.
+- **Remaining:** step 4, on the owner's word.
+
 ## Database Settings: the data source of a database — 28 December 2026 IST
 
 - **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426). In the draft [PR #427](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/427). Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).

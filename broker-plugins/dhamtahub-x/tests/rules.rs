@@ -47,10 +47,7 @@ fn findings(port: u16, symbols: &[(&str, &str)]) -> Vec<Finding> {
         log_in: !symbols.is_empty(),
         symbols: symbols
             .iter()
-            .map(|(exchange, symbol)| BrokerSymbolV1 {
-                exchange: exchange.to_string(),
-                symbol: symbol.to_string(),
-            })
+            .map(|(exchange, symbol)| BrokerSymbolV1::new(*exchange, *symbol))
             .collect(),
         prices: Duration::from_secs(3),
     };

@@ -8,8 +8,8 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eod_broker_kit::broker::{
-    BrokerBarSizeV1, BrokerBarV1, BrokerLoginFieldV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
-    BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
+    BrokerBarSizeV1, BrokerBarV1, BrokerListedV1, BrokerLoginFieldV1, BrokerPriceV1, BrokerReadyV1,
+    BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerVolumeV1, BROKER_CONTRACT_VERSION,
 };
 use eod_broker_kit::{price_text, run, Broker, Login, PriceLine};
 
@@ -42,6 +42,7 @@ impl Broker for SmallBroker {
             utc_offset_minutes: 330,
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
+            gives_symbol_list: true,
         }
     }
 
@@ -81,8 +82,31 @@ impl Broker for SmallBroker {
             // A broker that never answers.
             thread::sleep(Duration::from_secs(3_600));
         }
-        let known = symbol.exchange == "TEST" && symbol.symbol == "ONE";
+        let known = match symbol.code.as_deref() {
+            Some(code) => code == "1",
+            None => symbol.exchange == "TEST" && symbol.symbol == "ONE",
+        };
         Ok(known.then(|| "Test share one".to_string()))
+    }
+
+    /// The one share, and enough futures for several messages.
+    fn symbol_list(&mut self, kinds: &[BrokerSymbolKindV1]) -> Result<Vec<BrokerListedV1>, String> {
+        let listed = |number: u32, kind: BrokerSymbolKindV1| BrokerListedV1 {
+            code: number.to_string(),
+            name: format!("Test {number}"),
+            description: None,
+            kind,
+            exchange: "TEST".to_string(),
+            symbol: "ONE".to_string(),
+            expiry: kind.is_contract().then(|| "2030-12-31".to_string()),
+            strike: None,
+            lot_size: None,
+            price_step: Some("0.05".to_string()),
+            isin: None,
+        };
+        let all = std::iter::once(listed(1, BrokerSymbolKindV1::Share))
+            .chain((2..=2_500).map(|number| listed(number, BrokerSymbolKindV1::Future)));
+        Ok(all.filter(|one| kinds.contains(&one.kind)).collect())
     }
 
     fn start_prices(&mut self, _symbols: &[BrokerSymbolV1], line: PriceLine) -> Result<(), String> {

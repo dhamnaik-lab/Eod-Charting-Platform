@@ -138,6 +138,7 @@ impl BrokerProcess {
                 utc_offset_minutes: 0,
                 time_precision_us: 0,
                 volume: eod_plugin_sdk::broker::BrokerVolumeV1::None,
+                gives_symbol_list: false,
             },
             manifest: broker.manifest().clone(),
             times,

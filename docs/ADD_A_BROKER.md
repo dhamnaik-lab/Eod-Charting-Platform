@@ -61,6 +61,8 @@ Open `src/main.rs`. The places are marked `TODO 1` to `TODO 5`:
 | `start_prices` | Connects and hands over the prices |
 | `history` | Gives 1-minute and daily bars. Leave it out if there are none |
 
+A sixth, `symbol_list`, is not in the starter. It gives the broker's whole list, so that a user can search in it. See [the list of symbols](#the-list-of-symbols).
+
 Everything that is the same for each broker is in the [kit](../crates/eod-broker-kit/src/lib.rs): reading and writing the messages, their order, long answers in parts, and the end of the program.
 
 **The login**
@@ -79,6 +81,16 @@ Everything that is the same for each broker is in the [kit](../crates/eod-broker
 - Call `line.alive()` when the broker gave a sign of life without a price. Never call it from a clock: the app could not see then that the connection hangs.
 - When the connection breaks, call `line.disconnected("...")` and end the thread. **Do not connect again.** The app does that, after 5, 15, 30 and 60 seconds.
 - When the broker does not accept the login any more, call `line.login_ended("...")`.
+
+#### The list of symbols
+
+Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The app does not use it yet: that comes with the Symbol Manager.
+
+- Each symbol has the broker's own **code**, which is there only once, and its **name** for the user. A share or an index has the very `exchange` and `symbol` that `find` knows.
+- A future or an option has the symbol of its underlying, its last day (`2026-12-29`), and an option its strike. The app makes the name of a contract from them.
+- Leave out what the app did not ask for, and symbols that cannot be told apart by their names.
+- **From then on, a symbol can come with a `code`.** Then only the code counts, in `find`, `start_prices` and `history`, because the user can have linked `NSE:BANKNIFTY` to your `Nifty Bank`. A code that is not in your list any more is not known.
+- No login should be needed for it, if the broker allows that.
 
 **Prices and times**
 
@@ -152,6 +164,7 @@ app     {"type":"stop"}
 - End within 3 seconds after `stop`, and also when the input ends: then the app is gone.
 - Leave out a message that you do not know. It can be from a later version.
 - `volume` in `ready` is `dayTotal` or `none`.
+- With `"givesSymbolList":true` in `ready`, the app can also send `{"type":"listSymbols","requestId":2,"kinds":["share","index"]}`. The answer is `symbolList` with at most 1,000 `symbols`, and `"more":true` when another one follows. Without it, neither `listSymbols` nor a `code` is sent.
 
 All messages are in [broker.rs](../crates/eod-plugin-sdk/src/broker.rs). The [sample broker](../broker-plugins/sample-broker/src/main.rs) answers each of them without the kit. The checking tool works for every language: use `-Folder` with the plugin's folder.
 

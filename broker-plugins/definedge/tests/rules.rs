@@ -50,10 +50,7 @@ fn findings(program: &str, symbols: &[(&str, &str)]) -> Vec<Finding> {
         log_in: !symbols.is_empty(),
         symbols: symbols
             .iter()
-            .map(|(exchange, symbol)| BrokerSymbolV1 {
-                exchange: exchange.to_string(),
-                symbol: symbol.to_string(),
-            })
+            .map(|(exchange, symbol)| BrokerSymbolV1::new(*exchange, *symbol))
             .collect(),
         prices: Duration::from_secs(3),
     };
@@ -112,7 +109,7 @@ fn it_keeps_every_rule_with_a_simulated_definedge() {
     // The tool ends at the refused daily history. What it would check after
     // that (valid messages, no secret in a text, the end of the program) is
     // checked in `definedge.rs`.
-    assert_eq!(all.len(), 11, "{all:?}");
+    assert_eq!(all.len(), 12, "{all:?}");
     for one in &all {
         if one.what.starts_with("The daily history") {
             // Refused on purpose: these prices are adjusted.

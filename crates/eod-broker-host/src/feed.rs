@@ -456,10 +456,7 @@ impl BrokerFeed {
         }
         self.symbols = known
             .iter()
-            .map(|symbol| BrokerSymbolV1 {
-                exchange: symbol.exchange.clone(),
-                symbol: symbol.symbol.clone(),
-            })
+            .map(|symbol| BrokerSymbolV1::new(symbol.exchange.clone(), symbol.symbol.clone()))
             .collect();
         self.last_price = vec![0; known.len()];
         self.volume_seen = vec![0; known.len()];
@@ -620,10 +617,7 @@ impl BrokerFeed {
             request_id,
             symbols: asked
                 .iter()
-                .map(|symbol| BrokerSymbolV1 {
-                    exchange: symbol.exchange.clone(),
-                    symbol: symbol.symbol.clone(),
-                })
+                .map(|symbol| BrokerSymbolV1::new(symbol.exchange.clone(), symbol.symbol.clone()))
                 .collect(),
         })?;
         let until = Instant::now() + self.times.answer;

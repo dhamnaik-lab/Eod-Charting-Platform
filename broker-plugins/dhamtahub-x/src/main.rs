@@ -123,6 +123,7 @@ impl Broker for DhamTaHubX {
             utc_offset_minutes: 330,
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
+            gives_symbol_list: false,
         }
     }
 

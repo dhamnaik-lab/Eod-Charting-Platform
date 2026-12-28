@@ -35,6 +35,8 @@ pub const BROKER_MAX_LINE_BYTES: usize = 1024 * 1024;
 pub const BROKER_MAX_PRICES: usize = 4_096;
 /// The most bars in one message. A longer history comes in several.
 pub const BROKER_MAX_BARS: usize = 5_000;
+/// The most symbols in one message. A longer list comes in several.
+pub const BROKER_MAX_LISTED: usize = 1_000;
 /// The most characters of a text the user may see.
 pub const BROKER_MAX_TEXT_CHARS: usize = 500;
 
@@ -291,6 +293,11 @@ pub struct BrokerReadyV1 {
     /// The smallest step of its times: 1,000,000 for whole seconds.
     pub time_precision_us: u32,
     pub volume: BrokerVolumeV1,
+    /// Whether it answers [`HostMessageV1::ListSymbols`]. Such a program also
+    /// reads [`BrokerSymbolV1::code`]. Without it, the app asks for single
+    /// symbols by their names only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gives_symbol_list: bool,
 }
 
 impl BrokerReadyV1 {
@@ -337,6 +344,132 @@ fn check_fields(fields: &[BrokerLoginFieldV1]) -> Result<(), String> {
 pub struct BrokerSymbolV1 {
     pub exchange: String,
     pub symbol: String,
+    /// The broker's own code from its list, when the app has linked the symbol
+    /// to it. It counts then, and the name does not: the same symbol can have
+    /// another name in the app. A code that is not in the list any more is not
+    /// known. Only sent to a program that gives a list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl BrokerSymbolV1 {
+    /// A symbol by its name alone.
+    pub fn new(exchange: impl Into<String>, symbol: impl Into<String>) -> Self {
+        Self {
+            exchange: exchange.into(),
+            symbol: symbol.into(),
+            code: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrokerSymbolKindV1 {
+    Share,
+    Index,
+    Future,
+    Call,
+    Put,
+}
+
+impl BrokerSymbolKindV1 {
+    /// Whether it ends on a day.
+    pub fn is_contract(self) -> bool {
+        matches!(self, Self::Future | Self::Call | Self::Put)
+    }
+
+    pub fn is_option(self) -> bool {
+        matches!(self, Self::Call | Self::Put)
+    }
+}
+
+/// One line of the broker's list of symbols.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerListedV1 {
+    /// What the broker calls it in a request. No other symbol has the same.
+    pub code: String,
+    /// The broker's own name of it, for the user, such as `Nifty Bank`.
+    pub name: String,
+    /// The company, or another word for the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub kind: BrokerSymbolKindV1,
+    /// As in [`HostMessageV1::FindSymbols`]: a share or an index is known
+    /// there by this very exchange and symbol.
+    pub exchange: String,
+    /// The exchange's own symbol, without a series. For a contract, that of
+    /// its underlying.
+    pub symbol: String,
+    /// The last day of a contract, such as `2026-12-29`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry: Option<String>,
+    /// Of an option, such as `"25000"` or `"101.25"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strike: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_size: Option<u64>,
+    /// The smallest step of its price, such as `"0.05"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_step: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isin: Option<String>,
+}
+
+impl BrokerListedV1 {
+    pub fn check(&self) -> Result<(), String> {
+        let refuse = |problem: &str| Err(format!("The broker's list has a symbol {problem}."));
+        let fits = |text: &str, most: usize| {
+            !text.trim().is_empty()
+                && text.chars().count() <= most
+                && !text.chars().any(char::is_control)
+        };
+        let no_or = |text: &Option<String>, most| text.as_deref().is_none_or(|t| fits(t, most));
+        if !fits(&self.code, 64) || !fits(&self.exchange, 16) || !fits(&self.symbol, 64) {
+            return refuse("without a code or a name, or with a very long one");
+        }
+        if !fits(&self.name, 100) || !no_or(&self.description, 200) || !no_or(&self.isin, 20) {
+            return refuse("with a text that is empty or too long");
+        }
+        let dated = self.expiry.as_deref().map(is_date);
+        if dated != self.kind.is_contract().then_some(true) {
+            return refuse("whose last day is missing or wrong");
+        }
+        let is_price =
+            |text: &Option<String>| text.as_deref().map(|t| price_from_text(t).is_some());
+        if is_price(&self.strike) != self.kind.is_option().then_some(true) {
+            return refuse("whose strike is missing or wrong");
+        }
+        if is_price(&self.price_step) == Some(false) || self.lot_size == Some(0) {
+            return refuse("with a wrong price step or lot size");
+        }
+        Ok(())
+    }
+}
+
+/// A day that exists, as `YYYY-MM-DD`.
+fn is_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let form = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(place, byte)| match place {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if !form {
+        return false;
+    }
+    let number = |from: usize, to: usize| text[from..to].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (number(0, 4), number(5, 7), number(8, 10));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    year >= 1900 && (1..=days).contains(&day)
 }
 
 /// Whether the broker has a symbol. It says no rather than name a similar one.
@@ -461,6 +594,13 @@ pub enum HostMessageV1 {
         request_id: u64,
         symbols: Vec<BrokerSymbolV1>,
     },
+    /// Everything of these kinds that the broker has. Only sent to a program
+    /// that says [`BrokerReadyV1::gives_symbol_list`]. It may take a minute,
+    /// and needs no login unless the broker wants one for it.
+    ListSymbols {
+        request_id: u64,
+        kinds: Vec<BrokerSymbolKindV1>,
+    },
     /// Connect and send the prices of these symbols. It replaces an earlier
     /// list.
     StartPrices {
@@ -538,6 +678,14 @@ pub enum BrokerMessageV1 {
         request_id: u64,
         symbols: Vec<BrokerFoundV1>,
     },
+    /// The broker's list. With `more`, another message follows. A kind that
+    /// the broker does not have is left out.
+    SymbolList {
+        request_id: u64,
+        symbols: Vec<BrokerListedV1>,
+        #[serde(default)]
+        more: bool,
+    },
     /// Prices can arrive now.
     Connected,
     Disconnected {
@@ -614,6 +762,14 @@ impl BrokerMessageV1 {
                 Ok(())
             }
             Self::Bars { bars, .. } => check_bars(bars),
+            Self::SymbolList { symbols, .. } => {
+                if symbols.len() > BROKER_MAX_LISTED {
+                    return Err(format!(
+                        "The broker sent more than {BROKER_MAX_LISTED} symbols at a time."
+                    ));
+                }
+                symbols.iter().try_for_each(BrokerListedV1::check)
+            }
             _ => Ok(()),
         }
     }
@@ -744,10 +900,7 @@ mod tests {
     #[test]
     fn messages_keep_their_written_form() {
         let line = broker_line(&HostMessageV1::StartPrices {
-            symbols: vec![BrokerSymbolV1 {
-                exchange: "X".to_string(),
-                symbol: "ABC".to_string(),
-            }],
+            symbols: vec![BrokerSymbolV1::new("X", "ABC")],
         })
         .unwrap();
         assert_eq!(
@@ -767,6 +920,69 @@ mod tests {
         assert_eq!(
             BrokerMessageV1::from_line(r#"{"type":"news","text":"later"}"#).unwrap(),
             BrokerMessageV1::Unknown
+        );
+    }
+
+    fn listed(change: serde_json::Value) -> Result<BrokerMessageV1, String> {
+        let mut symbol = json!({
+            "code": "NSE|2885", "name": "RELIANCE-EQ", "kind": "share",
+            "exchange": "NSE", "symbol": "RELIANCE", "later": 1
+        });
+        for (name, value) in change.as_object().unwrap() {
+            symbol[name] = value.clone();
+        }
+        let line = json!({"type": "symbolList", "requestId": 1, "symbols": [symbol]});
+        BrokerMessageV1::from_line(&line.to_string())
+    }
+
+    #[test]
+    fn a_list_of_symbols_is_checked() {
+        for good in [
+            json!({}),
+            json!({"kind": "index", "exchange": "NSE_INDEX", "symbol": "BANKNIFTY"}),
+            json!({"isin": "INE002A01018", "lotSize": 1, "priceStep": "0.05"}),
+            json!({"kind": "future", "expiry": "2026-12-29", "lotSize": 65}),
+            json!({"kind": "put", "expiry": "2028-02-29", "strike": "101.25"}),
+        ] {
+            assert!(listed(good.clone()).is_ok(), "{good}");
+        }
+        for wrong in [
+            json!({"code": ""}),
+            json!({"symbol": " "}),
+            json!({"exchange": "x".repeat(17)}),
+            json!({"name": "a\nb"}),
+            json!({"kind": "bond"}),
+            json!({"kind": "future"}),
+            json!({"kind": "future", "expiry": "2026-02-29"}),
+            json!({"kind": "future", "expiry": "29-12-2026"}),
+            json!({"kind": "future", "expiry": "2026-12-29", "strike": "5"}),
+            json!({"kind": "call", "expiry": "2026-12-29"}),
+            json!({"kind": "call", "expiry": "2026-12-29", "strike": "0"}),
+            json!({"expiry": "2026-12-29"}),
+            json!({"priceStep": "0"}),
+            json!({"lotSize": 0}),
+        ] {
+            assert!(listed(wrong.clone()).is_err(), "{wrong}");
+        }
+    }
+
+    /// A program of today does not know the list, and an app of today does
+    /// not know that a program could give one.
+    #[test]
+    fn the_list_is_an_addition_that_nobody_has_to_know() {
+        let old = r#"{"type":"ready","contractVersion":1,"maxSymbols":5,"heartbeatMs":1,"utcOffsetMinutes":0,"timePrecisionUs":1,"volume":"none"}"#;
+        let BrokerMessageV1::Ready(ready) = BrokerMessageV1::from_line(old).unwrap() else {
+            panic!("no answer")
+        };
+        assert!(!ready.gives_symbol_list);
+        // Nothing new is written for a program without a list.
+        assert!(!broker_line(&ready).unwrap().contains("givesSymbolList"));
+        let mut symbol = BrokerSymbolV1::new("NSE", "BANKNIFTY");
+        assert!(!broker_line(&symbol).unwrap().contains("code"));
+        symbol.code = Some("NSE|26009".to_string());
+        assert_eq!(
+            broker_line(&symbol).unwrap(),
+            "{\"exchange\":\"NSE\",\"symbol\":\"BANKNIFTY\",\"code\":\"NSE|26009\"}\n"
         );
     }
 

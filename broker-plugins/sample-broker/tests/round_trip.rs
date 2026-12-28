@@ -11,7 +11,7 @@ use eod_broker_host::{
 };
 use eod_plugin_sdk::broker::{
     price_from_text, BrokerBarSizeV1, BrokerBarV1, BrokerMessageV1, BrokerOfferV1, BrokerPriceV1,
-    BrokerSecretV1, BrokerSymbolV1, BrokerValuesV1, HostMessageV1,
+    BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, HostMessageV1,
 };
 use tempfile::TempDir;
 
@@ -135,10 +135,7 @@ fn values(values: &[(&str, &str)]) -> BrokerValuesV1 {
 }
 
 fn sample(symbol: &str) -> BrokerSymbolV1 {
-    BrokerSymbolV1 {
-        exchange: "SAMPLE".to_string(),
-        symbol: symbol.to_string(),
-    }
+    BrokerSymbolV1::new("SAMPLE", symbol)
 }
 
 fn now_us() -> i64 {
@@ -290,4 +287,45 @@ fn every_symbol_at_once_arrives_each_second() {
     }
     assert!(began.elapsed() < Duration::from_secs(8));
     assert_eq!(broker.stop(), BrokerEnd::ByItself);
+}
+
+#[test]
+fn the_list_has_every_symbol_and_a_code_counts_more_than_a_name() {
+    let running = start();
+    assert!(running.broker.as_ref().unwrap().ready().gives_symbol_list);
+    // No login is needed for it.
+    running.say(HostMessageV1::ListSymbols {
+        request_id: 3,
+        kinds: vec![BrokerSymbolKindV1::Share, BrokerSymbolKindV1::Index],
+    });
+    let mut all = Vec::new();
+    loop {
+        match running.hear() {
+            BrokerMessageV1::SymbolList {
+                request_id: 3,
+                symbols,
+                more,
+            } => {
+                all.extend(symbols);
+                if !more {
+                    break;
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(all.len(), 2_001);
+    let mut linked = sample("ANOTHER-NAME");
+    linked.code = Some(all[7].code.clone());
+    let mut gone = sample("S0007");
+    gone.code = Some("9999".to_string());
+    running.say(HostMessageV1::FindSymbols {
+        request_id: 4,
+        symbols: vec![linked, gone],
+    });
+    let BrokerMessageV1::Symbols { symbols, .. } = running.hear() else {
+        panic!("no answer");
+    };
+    assert_eq!(symbols[0].name.as_deref(), Some("Sample share 7"));
+    assert!(!symbols[1].known);
 }

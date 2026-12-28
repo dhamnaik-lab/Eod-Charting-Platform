@@ -134,6 +134,34 @@ fn symbols_have_an_exchange_and_are_never_similar_ones() {
 }
 
 #[test]
+fn the_list_is_given_without_a_login_and_a_code_counts() {
+    let time = now() - 5;
+    let definedge = Definedge::start(Play {
+        live: says(&[format!(
+            r#"{{"t":"tf","e":"NSE","tk":"26000","lp":"26001.15","v":"7","ft":"{time}"}}"#
+        )]),
+        ..Play::default()
+    });
+    let folder = folder();
+    let mut plugin = Plugin::start(&definedge, &folder);
+    plugin.say(r#"{"type":"listSymbols","requestId":3,"kinds":["share","index","call"]}"#);
+    let BrokerMessageV1::SymbolList { symbols, more, .. } = plugin.next() else {
+        panic!("no list");
+    };
+    let codes: Vec<_> = symbols.iter().map(|one| one.code.as_str()).collect();
+    let all = ["NSE|2885", "BSE|500325", "NSE|2031", "NSE|26000", "BSE|1"];
+    assert_eq!((codes.as_slice(), more), (all.as_slice(), false));
+    // An index that was imported from AmiBroker as `NSE:NIFTY`.
+    let mut plugin = Plugin::logged_in(&definedge, &folder);
+    let linked = r#"{"exchange":"NSE","symbol":"NIFTY","code":"NSE|26000"}"#;
+    plugin.say(&format!(r#"{{"type":"startPrices","symbols":[{linked}]}}"#));
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    let price = plugin.next_price();
+    // It is an index at Definedge, so it has no volume.
+    assert_eq!((price.price.as_str(), price.volume), ("26001.15", None));
+}
+
+#[test]
 fn an_older_list_helps_for_some_days() {
     let definedge = Definedge::start(Play {
         list: None,
@@ -144,7 +172,7 @@ fn an_older_list_helps_for_some_days() {
     let problem = plugin.find("NSE:RELIANCE").unwrap_err();
     assert!(problem.contains("not there (HTTP 503)"), "{problem}");
     let old = |days: i64| {
-        let text = format!("{}\n{LIST}", now() - days * DAY);
+        let text = format!("2 {}\n{LIST}", now() - days * DAY);
         fs::write(folder.path().join("symbols.csv"), text).unwrap();
     };
     old(5);
@@ -328,7 +356,7 @@ fn five_hundred_symbols_are_asked_for_in_groups() {
     let mut symbols = Vec::new();
     for number in 0..500 {
         list += &format!(
-            "NSE,{},SHARE{number},SHARE{number}-EQ,EQ\n",
+            "NSE,{},SHARE{number},SHARE{number}-EQ,EQ,01011980,5,1,EQ,0,2,1,,1.000000,\n",
             50_000 + number
         );
         symbols.push(format!("NSE:SHARE{number}"));

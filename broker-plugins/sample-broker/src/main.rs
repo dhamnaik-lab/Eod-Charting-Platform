@@ -22,9 +22,10 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eod_plugin_sdk::broker::{
-    broker_line, BrokerFoundV1, BrokerLogLevelV1, BrokerLoginFieldV1, BrokerMessageV1,
-    BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1,
-    HostMessageV1, BROKER_CONTRACT_VERSION, BROKER_MAX_BARS, BROKER_MAX_PRICES,
+    broker_line, BrokerFoundV1, BrokerListedV1, BrokerLogLevelV1, BrokerLoginFieldV1,
+    BrokerMessageV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1, BrokerSymbolKindV1,
+    BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1, BROKER_CONTRACT_VERSION,
+    BROKER_MAX_BARS, BROKER_MAX_LISTED, BROKER_MAX_PRICES,
 };
 
 const NO_LOGIN: &str = "Log in first.";
@@ -114,6 +115,7 @@ impl Sample {
                 utc_offset_minutes: 0,
                 time_precision_us: prices::SECOND_US as u32,
                 volume: BrokerVolumeV1::DayTotal,
+                gives_symbol_list: true,
             })),
             HostMessageV1::Login { values, saved } => self.log_in(&values, &saved),
             HostMessageV1::Answer { request_id, values } if self.asked == Some(request_id) => {
@@ -146,6 +148,7 @@ impl Sample {
                 request_id,
                 symbols: symbols.into_iter().map(find).collect(),
             }),
+            HostMessageV1::ListSymbols { request_id, kinds } => say_list(request_id, &kinds),
             HostMessageV1::StartPrices { symbols } => self.start_prices(&symbols),
             HostMessageV1::StopPrices => self.disconnect("The prices were stopped."),
             HostMessageV1::History {
@@ -164,7 +167,7 @@ impl Sample {
                 if !self.logged_in {
                     return failed(NO_LOGIN);
                 }
-                let Some(number) = prices::number_of(&symbol.exchange, &symbol.symbol) else {
+                let Some(number) = number_of(&symbol) else {
                     return failed("The sample broker does not have this symbol.");
                 };
                 let mut bars: Vec<_> = prices::bars(number, size, from_us, to_us, now_us())
@@ -254,10 +257,7 @@ impl Sample {
     }
 
     fn start_prices(&mut self, symbols: &[BrokerSymbolV1]) -> Result<(), AppGone> {
-        let numbers: Option<Vec<u32>> = symbols
-            .iter()
-            .map(|symbol| prices::number_of(&symbol.exchange, &symbol.symbol))
-            .collect();
+        let numbers: Option<Vec<u32>> = symbols.iter().map(number_of).collect();
         let problem = match &numbers {
             _ if !self.logged_in => NO_LOGIN,
             None => "The sample broker does not have one of these symbols.",
@@ -319,14 +319,65 @@ impl Sample {
     }
 }
 
+/// The number is also the broker's own code. A symbol that the app has linked
+/// comes with it, and then its name does not count.
+fn number_of(symbol: &BrokerSymbolV1) -> Option<u32> {
+    match &symbol.code {
+        Some(code) => (0..=prices::SHARES).find(|number| number.to_string() == *code),
+        None => prices::number_of(&symbol.exchange, &symbol.symbol),
+    }
+}
+
+fn name_of(number: u32) -> String {
+    match number {
+        0 => "Sample index".to_string(),
+        _ => format!("Sample share {number}"),
+    }
+}
+
+fn say_list(request_id: u64, kinds: &[BrokerSymbolKindV1]) -> Result<(), AppGone> {
+    let mut symbols: Vec<_> = (0..=prices::SHARES)
+        .map(|number| BrokerListedV1 {
+            code: number.to_string(),
+            name: name_of(number),
+            description: Some("Its prices are made up".to_string()),
+            kind: match number {
+                0 => BrokerSymbolKindV1::Index,
+                _ => BrokerSymbolKindV1::Share,
+            },
+            exchange: prices::EXCHANGE.to_string(),
+            symbol: match number {
+                0 => prices::INDEX.to_string(),
+                _ => format!("S{number:04}"),
+            },
+            expiry: None,
+            strike: None,
+            lot_size: Some(1),
+            price_step: Some("0.01".to_string()),
+            isin: None,
+        })
+        .filter(|one| kinds.contains(&one.kind))
+        .collect();
+    loop {
+        let rest = symbols.split_off(symbols.len().min(BROKER_MAX_LISTED));
+        let more = !rest.is_empty();
+        say(&BrokerMessageV1::SymbolList {
+            request_id,
+            symbols,
+            more,
+        })?;
+        if !more {
+            return Ok(());
+        }
+        symbols = rest;
+    }
+}
+
 fn find(symbol: BrokerSymbolV1) -> BrokerFoundV1 {
-    let number = prices::number_of(&symbol.exchange, &symbol.symbol);
+    let number = number_of(&symbol);
     BrokerFoundV1 {
         known: number.is_some(),
-        name: number.map(|number| match number {
-            0 => "Sample index".to_string(),
-            _ => format!("Sample share {number}"),
-        }),
+        name: number.map(name_of),
         exchange: symbol.exchange,
         symbol: symbol.symbol,
     }
