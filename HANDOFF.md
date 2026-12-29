@@ -1,3 +1,11 @@
+## START HERE: after the rename — 29 December 2026 IST
+
+- **Merged:** #437 (app is TickAnvil), #438 (scripts, repository), #439 (portable folder is the exe and a README).
+- **Owner's check:** the TickAnvil build is tested; the database opened and Definedge connected with the saved login. No build with #439 has been looked at yet.
+- **On `claude/snapshot-script`:** the source snapshot script had three resource paths from before 12 December. Corrected, ZIP name `TickAnvil Source Code <date>_IST`; its test passes 26/26. Backup `backups/pre_opencode_changes_20261229_175812_snapshot-script` in the worktree `new-session-f4aa29`.
+- **Next, each with the owner's yes:** "Store prices as", step 2 of the live prices plan. The project folder move comes later.
+- **Not confirmed:** delete by right-click.
+
 ## START HERE: a slim portable folder — 29 December 2026 IST
 
 - **Resume point:** branch `claude/slim-portable`. The portable folder is `TickAnvil.exe` and `README.txt`. About no longer shows Data and State. Without `portable-data` the log still goes to the profile.

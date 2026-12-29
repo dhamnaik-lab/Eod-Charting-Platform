@@ -51,7 +51,7 @@ function New-SnapshotFixture {
     $audit = Join-Path $base 'audit'
     $directories = @(
         '.cargo',
-        'src\features\identityRecovery\resources',
+        'src\plugins\india-ca\identityRecovery\resources',
         'src\node_modules',
         'public',
         'scripts',
@@ -97,8 +97,8 @@ function New-SnapshotFixture {
         'Identity-Recovery-Guide.md'
     )
     foreach ($fileName in $runtimeMarkdown) {
-        $runtimeSource = Join-Path $projectRoot ('src\features\identityRecovery\resources\' + $fileName)
-        $runtimeDestination = Join-Path $source ('src\features\identityRecovery\resources\' + $fileName)
+        $runtimeSource = Join-Path $projectRoot ('src\plugins\india-ca\identityRecovery\resources\' + $fileName)
+        $runtimeDestination = Join-Path $source ('src\plugins\india-ca\identityRecovery\resources\' + $fileName)
         Copy-Item -LiteralPath $runtimeSource -Destination $runtimeDestination
     }
 
@@ -189,9 +189,9 @@ function Get-ExpectedRelativePaths {
         'NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md',
         'package.json',
         '.cargo\config.toml',
-        'src\features\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
-        'src\features\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
-        'src\features\identityRecovery\resources\Identity-Recovery-Guide.md',
+        'src\plugins\india-ca\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
+        'src\plugins\india-ca\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
+        'src\plugins\india-ca\identityRecovery\resources\Identity-Recovery-Guide.md',
         'src\main.ts',
         'public\asset.txt',
         'scripts\Create-TickAnvil-Source-Code-Snapshot-v3.ps1',
@@ -359,7 +359,7 @@ try {
 
         $runtimeEntries = @(
             $entryNames | Where-Object {
-                $_ -like "$archiveRoot/src/features/identityRecovery/resources/*.md"
+                $_ -like "$archiveRoot/src/plugins/india-ca/identityRecovery/resources/*.md"
             }
         )
         Add-TestResult -Name 'Runtime Markdown included' -Passed ($runtimeEntries.Count -eq 3) -Detail "entries=$($runtimeEntries.Count)"
@@ -449,7 +449,7 @@ try {
     $istZone = [System.TimeZoneInfo]::FindSystemTimeZoneById('India Standard Time')
     $istNow = [System.TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $istZone)
     for ($index = 0; $index -lt 180; $index += 1) {
-        $name = 'Eod Charting Platform Source Code ' +
+        $name = 'TickAnvil Source Code ' +
             $istNow.AddSeconds($index).ToString('yyyy-MM-dd_HHmmss') + '_IST.zip'
         $null = New-Item -ItemType File -Path (Join-Path $collision.Audit $name) -Force
     }
@@ -642,7 +642,7 @@ try {
     $intermediateDirectories = @(
         Get-ChildItem -LiteralPath $scratchRoot -Recurse -Directory |
             Where-Object {
-                $_.Name -like 'Eod Charting Platform Source Code *' -and
+                $_.Name -like 'TickAnvil Source Code *' -and
                     $_.Parent.Name -eq 'audit'
             }
     )
