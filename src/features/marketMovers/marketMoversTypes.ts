@@ -1,66 +1,70 @@
-import type { ChartEventMarker, InstrumentKey, SymbolExchangeFilter } from '@/platform';
+import type {
+  MarketMoversBasis,
+  MarketMoversBreadth,
+  MarketMoversSummaryResult,
+  SymbolExchangeFilter,
+} from '@/platform';
 
-export type MarketMoversTab = 'gainers' | 'losers' | 'volume';
-export type MoverUniverseId = 'all-equity';
+export type { MarketMoversBasis, MarketMoversBreadth, MarketMoversSummaryResult };
 
-export type CorporateActionStatus =
-  | 'none'
-  | 'adjusted-event'
-  | 'unadjusted-event'
-  | 'unexplained-extreme-move';
+export type MarketMoversTab = 'gainers' | 'losers' | 'volume' | 'turnover';
+export type MarketMoversUniverseScope = 'all-equity' | 'indices' | `watchlist:${string}`;
+
+export const EXTREME_MOVE_THRESHOLD_PERCENT = 50;
+export const EXTREME_MOVE_TOOLTIP =
+  'Extreme 1-day move — check for unadjusted split/bonus or bad tick';
 
 export interface NormalizedMoverRecord {
   symbol: string;
   exchange: string;
+  name: string | null;
+  series: string | null;
+  isIndex: boolean;
+  isBuiltDaily: boolean;
   tradingDate: string;
   close: number;
   previousClose: number;
   absoluteChange: number;
   changePercent: number;
   volume: number;
+  turnover: number;
   averageVolume20: number | null;
   volumeRatio20: number | null;
-  corporateActionStatus: CorporateActionStatus;
-  corporateActionEvents: ChartEventMarker[];
-  corporateActionAdjusted: boolean;
-  corporateActionWarning: string | null;
-  instrument: InstrumentKey;
+  change5dPercent: number | null;
+  change20dPercent: number | null;
+  isExtremeMove: boolean;
 }
 
-export interface MarketMoversSnapshot {
-  asOfDate: string | null;
-  latestDatabaseDate: string | null;
-  commonDateSymbolCount: number;
-  commonDateCoveragePercent: number;
-  coverageWarning: string | null;
-  incompleteUniverseWarning: string | null;
-  databaseIdentity: string;
-  databaseRevision: string;
-  exchange: SymbolExchangeFilter;
-  universeId: MoverUniverseId;
-  generatedAt: string;
+export interface MarketMoversView {
   gainers: NormalizedMoverRecord[];
   losers: NormalizedMoverRecord[];
   volumeSurge: NormalizedMoverRecord[];
-  targetSymbolCount: number;
-  fetchedSymbolCount: number;
-  failedSymbolCount: number;
-  insufficientHistoryCount: number;
-  staleSymbolCount: number;
-  filteredOutSymbolCount: number;
+  mostActive: NormalizedMoverRecord[];
+  breadth: MarketMoversBreadth;
   qualifyingSymbolCount: number;
   excludedSymbolCount: number;
   exclusionReasonCounts: Record<string, number>;
-  fetchFailureMessages: string[];
 }
 
 export interface MarketMoversFilterSettings {
   exchange: SymbolExchangeFilter;
-  universeId: MoverUniverseId;
+  universeScope: MarketMoversUniverseScope;
+  series: string[] | null;
   resultCount: 5 | 10 | 20;
   minPrice: number;
+  maxPrice: number | null;
   minVolume: number;
-  excludeCorporateActionWarnings: boolean;
+  minTurnover: number;
+  hideExtremeMoves: boolean;
+  searchQuery: string;
 }
 
 export type MarketMoversStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'stale' | 'error';
+
+export interface MarketMoversProgress {
+  scanned: number;
+  total: number;
+  fetched: number;
+  failed: number;
+  currentSymbol: string | null;
+}

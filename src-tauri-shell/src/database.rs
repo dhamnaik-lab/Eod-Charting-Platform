@@ -42,6 +42,8 @@ mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
 pub mod eod_write_journal;
+pub mod market_movers;
+pub mod market_movers_cache;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
 mod exchanges;
 #[cfg(feature = "plugin-india-ca")]
@@ -211,6 +213,9 @@ pub use self::intraday_settings_command::{
 };
 pub use self::live_feed_command::{
     get_live_feed, save_waiting_live_ticks, start_live_replay, stop_live_feed,
+};
+pub use self::market_movers::{
+    cancel_market_movers_summary, clear_market_movers_cache, get_market_movers_summary,
 };
 #[cfg(feature = "plugin-india-ca")]
 pub use self::nse_identity_imports::{

@@ -24,9 +24,9 @@ use super::{
     InstrumentRecord, InstrumentSummary, PriceRow, PriceStorageMode, ResolvedInstrumentContext,
     SymbolTransition,
 };
-use symbol_resolution::{
-    augment_context, guard_previous_close, plugin_context, provider_plugin, resolve_provider_alias,
-    validate_merged_rows,
+use symbol_resolution::{augment_context, resolve_provider_alias};
+pub(crate) use symbol_resolution::{
+    guard_previous_close, plugin_context, provider_plugin, validate_merged_rows,
 };
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -219,7 +219,7 @@ pub async fn get_eod_data(app: AppHandle, input: EodDataInputPayload) -> AppResu
     .map_err(|error| error.to_string())?
 }
 
-fn read_chart_data(
+pub(crate) fn read_chart_data(
     folder_path: &Path,
     connection: &Connection,
     input: &EodDataInputPayload,
@@ -510,7 +510,7 @@ pub struct ScanPriceBar {
 ///
 /// Keep the existing padding bound for predecessor reads. Registered exchange
 /// providers decide whether a previous close may be displayed across a gap.
-const SCAN_PADDING_BARS: usize = 8;
+pub(crate) const SCAN_PADDING_BARS: usize = 8;
 
 /// Native-scanner read gateway (NS-01/NS-02).
 ///
@@ -775,7 +775,7 @@ fn resolve_exact_instrument_context(
     }))
 }
 
-fn validate_provider_file_identity(
+pub(crate) fn validate_provider_file_identity(
     resolver: Option<&dyn eod_plugin_sdk::v1::SymbolResolutionProvider>,
     exchange: &str,
     symbol: &str,
@@ -794,7 +794,7 @@ fn validate_provider_file_identity(
     Ok(())
 }
 
-pub(super) fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bool {
+pub(crate) fn same_chart_settlement(exchange: &str, requested: &str, candidate: &str) -> bool {
     provider_plugin(exchange)
         .and_then(|plugin| {
             plugin
@@ -808,7 +808,7 @@ pub(super) fn same_chart_settlement(exchange: &str, requested: &str, candidate: 
         })
 }
 
-pub(super) fn canonical_member_symbols(context: &ResolvedInstrumentContext) -> Vec<String> {
+pub(crate) fn canonical_member_symbols(context: &ResolvedInstrumentContext) -> Vec<String> {
     let mut members: Vec<String> = context
         .related_symbols
         .iter()
@@ -1491,7 +1491,7 @@ fn daily_charts_always_built(connection: &Connection, exchange: &str) -> bool {
 
 /// IEOD-01 I6: whether a symbol has a daily file built from its 1-minute bars.
 /// A name that is not safe as a path has none.
-fn built_daily_file_exists(folder_path: &Path, exchange: &str, symbol: &str) -> bool {
+pub(crate) fn built_daily_file_exists(folder_path: &Path, exchange: &str, symbol: &str) -> bool {
     super::intraday_daily_build::daily_built_path(folder_path, exchange, symbol)
         .map(|path| path.exists())
         .unwrap_or(false)
@@ -1500,7 +1500,7 @@ fn built_daily_file_exists(folder_path: &Path, exchange: &str, symbol: &str) -> 
 /// IEOD-01 I6: the rows of a symbol's built daily file within `from..=to`,
 /// oldest first; with a limit, the newest rows of the range. `None` when the
 /// symbol has no built daily file. The file is only read.
-fn read_built_daily_rows(
+pub(crate) fn read_built_daily_rows(
     folder_path: &Path,
     exchange: &str,
     symbol: &str,
@@ -1536,7 +1536,7 @@ fn read_built_daily_rows(
     ))
 }
 
-fn eod_record_to_price_row(r: &EodRecord, symbol: &str, scale: u32) -> PriceRow {
+pub(crate) fn eod_record_to_price_row(r: &EodRecord, symbol: &str, scale: u32) -> PriceRow {
     PriceRow {
         symbol: symbol.to_string(),
         date: u32_to_date(r.date),
@@ -1550,7 +1550,7 @@ fn eod_record_to_price_row(r: &EodRecord, symbol: &str, scale: u32) -> PriceRow 
     }
 }
 
-fn select_preferred_price_row(
+pub(crate) fn select_preferred_price_row(
     date: &str,
     rows: &[PriceRow],
     context: &ResolvedInstrumentContext,
@@ -1623,7 +1623,7 @@ pub(super) fn load_canonical_adjusted_price_rows(
     ))
 }
 
-pub(super) fn apply_corporate_adjustments(
+pub(crate) fn apply_corporate_adjustments(
     rows: Vec<PriceRow>,
     actions: &[CorporateActionRow],
     include_dividend_adjustments: bool,
@@ -1761,7 +1761,7 @@ fn build_readable_adjustment_actions(
     Ok(readable_actions)
 }
 
-fn recompute_prev_close(rows: Vec<PriceRow>) -> Vec<PriceRow> {
+pub(crate) fn recompute_prev_close(rows: Vec<PriceRow>) -> Vec<PriceRow> {
     let mut previous_close = None;
     rows.into_iter()
         .map(|row| {

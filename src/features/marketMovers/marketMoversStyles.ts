@@ -130,9 +130,16 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     position: 'relative',
   },
 
+  volumeSubChange: {
+    fontSize: '10px',
+    fontWeight: 600,
+    display: 'block',
+    lineHeight: 1.15,
+  },
+
   row: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) 72px 64px',
+    gridTemplateColumns: 'minmax(0, 1fr) 68px 66px',
     alignItems: 'center',
     width: '100%',
     minWidth: 0,
@@ -153,7 +160,7 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
   },
 
   newTabButton: {
-    marginLeft: 6,
+    flexShrink: 0,
     width: 18,
     height: 16,
     padding: 0,
@@ -173,6 +180,13 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     overflow: 'hidden',
   },
 
+  symbolRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    minWidth: 0,
+  },
+
   symbolText: {
     fontWeight: 600,
     color: 'var(--text)',
@@ -180,6 +194,7 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+    minWidth: 0,
   },
 
   exchangeText: {
@@ -215,13 +230,53 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
   },
 
   badge: {
-    display: 'inline-block',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
     padding: '1px 4px',
     borderRadius: '3px',
     fontSize: '9px',
-    fontWeight: 600,
+    fontWeight: 700,
     lineHeight: 1.2,
-    marginLeft: '4px',
+  },
+
+  basisToggle: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+
+  basisButton: {
+    padding: '3px 6px',
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'var(--text-dim)',
+    fontSize: '10px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    lineHeight: 1.1,
+  },
+
+  basisButtonActive: {
+    backgroundColor: 'var(--accent)',
+    color: '#ffffff',
+  },
+
+  searchInput: {
+    backgroundColor: 'var(--bg)',
+    color: 'var(--text)',
+    border: '1px solid var(--border)',
+    borderRadius: '3px',
+    padding: '2px 6px',
+    fontSize: '11px',
+    outline: 'none',
+    minWidth: 0,
+    width: '100%',
+    boxSizing: 'border-box',
   },
 
   warningBadge: {
@@ -368,6 +423,54 @@ export const marketMoversStyles: Record<string, CSSProperties> = {
     textAlign: 'left',
     cursor: 'pointer',
     fontSize: '11px',
+  },
+
+  contextMenuDivider: {
+    height: '1px',
+    backgroundColor: 'var(--border)',
+    margin: '3px 0',
+  },
+
+  submenuPanel: {
+    display: 'flex',
+    flexDirection: 'column',
+    padding: '4px',
+    border: '1px solid var(--border2)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg2)',
+    boxShadow: 'var(--shadow-lg)',
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    zIndex: 1010,
+    boxSizing: 'border-box',
+  },
+
+  breadthBarContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '3px',
+    padding: '5px 10px',
+    borderBottom: '1px solid var(--border)',
+    backgroundColor: 'var(--bg2)',
+    flexShrink: 0,
+  },
+
+  breadthCountsRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '6px',
+    fontSize: '10px',
+    lineHeight: 1.2,
+  },
+
+  breadthTrack: {
+    display: 'flex',
+    width: '100%',
+    height: '4px',
+    borderRadius: '2px',
+    overflow: 'hidden',
+    backgroundColor: 'var(--border2)',
   },
 
 };

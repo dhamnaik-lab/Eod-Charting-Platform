@@ -1,19 +1,76 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { getDesktopApi, type SymbolExchangeFilter } from '@/platform';
+import { getDesktopApi, type MarketMoversBasis, type SymbolExchangeFilter } from '@/platform';
 import { useMarketMoversStore } from './marketMoversStore';
 import type { MarketMoversFilterSettings } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
 
-type FilterCriteria = Pick<
+export interface MarketMoversFilterDraft {
+  minPrice: string;
+  maxPrice: string;
+  minVolume: string;
+  minTurnover: string;
+  seriesText: string;
+  hideExtremeMoves: boolean;
+}
+
+export function createMarketMoversFilterDraft(
+  settings: MarketMoversFilterSettings,
+): MarketMoversFilterDraft {
+  return {
+    minPrice: String(settings.minPrice),
+    maxPrice: settings.maxPrice === null ? '' : String(settings.maxPrice),
+    minVolume: String(settings.minVolume),
+    minTurnover: String(settings.minTurnover),
+    seriesText: settings.series ? settings.series.join(', ') : '',
+    hideExtremeMoves: settings.hideExtremeMoves,
+  };
+}
+
+type NormalizedFilterCriteria = Pick<
   MarketMoversFilterSettings,
-  'minPrice' | 'minVolume' | 'excludeCorporateActionWarnings'
+  'minPrice' | 'maxPrice' | 'minVolume' | 'minTurnover' | 'series' | 'hideExtremeMoves'
 >;
 
-export function normalizeMarketMoversFilterDraft(draft: MarketMoversFilterSettings): FilterCriteria {
+function parseNonNegativeNumber(raw: string, fallback = 0): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+export function normalizeMarketMoversFilterDraft(
+  draft: MarketMoversFilterDraft,
+): NormalizedFilterCriteria {
+  const maxTrimmed = draft.maxPrice.trim();
+  const parsedMax = maxTrimmed ? Number(maxTrimmed) : NaN;
+  const series = draft.seriesText
+    .split(',')
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
   return {
-    minPrice: Math.max(0, Number(draft.minPrice) || 0),
-    minVolume: Math.max(0, Math.floor(Number(draft.minVolume) || 0)),
-    excludeCorporateActionWarnings: draft.excludeCorporateActionWarnings,
+    minPrice: parseNonNegativeNumber(draft.minPrice, 0),
+    maxPrice: Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : null,
+    minVolume: Math.floor(parseNonNegativeNumber(draft.minVolume, 0)),
+    minTurnover: parseNonNegativeNumber(draft.minTurnover, 0),
+    series: series.length > 0 ? Array.from(new Set(series)) : null,
+    hideExtremeMoves: draft.hideExtremeMoves,
+  };
+}
+
+export function clampFloatingPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  margin = 8,
+): { left: number; top: number } {
+  const maxLeft = Math.max(margin, viewportWidth - width - margin);
+  const maxTop = Math.max(margin, viewportHeight - height - margin);
+  return {
+    left: Math.max(margin, Math.min(maxLeft, x)),
+    top: Math.max(margin, Math.min(maxTop, y)),
   };
 }
 
@@ -24,6 +81,7 @@ export function resolveMarketMoversExchangeSelection(
   if (selectedExchange === 'all') return 'all';
   const trimmed = selectedExchange.trim().toUpperCase().replace(/-/g, '_');
   if (!trimmed) return 'all';
+  if (availableExchanges.length === 0) return trimmed;
   return availableExchanges.includes(trimmed) ? trimmed : 'all';
 }
 
@@ -74,7 +132,8 @@ export function useMarketMoversExchanges(activeDatabasePath?: string | null): st
           if (!active) return;
           const cleaned = buildMarketMoversExchangeOptions(exchanges ?? []);
           setAvailableExchanges(cleaned);
-          if (cleaned.length > 0 || Boolean(activeDatabasePath)) {
+          // Safe exchange sync: never wipe saved localStorage exchange on empty/transient results.
+          if (cleaned.length > 0) {
             const currentExchange = useMarketMoversStore.getState().settings.exchange;
             if (currentExchange !== 'all' && !cleaned.includes(currentExchange)) {
               useMarketMoversStore.getState().setSettings({ exchange: 'all' });
@@ -82,6 +141,7 @@ export function useMarketMoversExchanges(activeDatabasePath?: string | null): st
           }
         })
         .catch(() => {
+          // Preserve existing selection on transient errors.
           if (active) setAvailableExchanges([]);
         });
     } else {
@@ -95,16 +155,55 @@ export function useMarketMoversExchanges(activeDatabasePath?: string | null): st
   return availableExchanges;
 }
 
+interface BasisToggleProps {
+  basis: MarketMoversBasis;
+  onChange: (basis: MarketMoversBasis) => void;
+  disabled?: boolean;
+}
+
+export function MarketMoversBasisToggle({ basis, onChange, disabled }: BasisToggleProps) {
+  return (
+    <div style={marketMoversStyles.basisToggle} role="group" aria-label="Price basis">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={basis === 'adjusted'}
+        style={{
+          ...marketMoversStyles.basisButton,
+          ...(basis === 'adjusted' ? marketMoversStyles.basisButtonActive : null),
+        }}
+        title="Canonical Adjusted EOD (Split + Bonus + Demerger + Rights)"
+        onClick={() => onChange('adjusted')}
+      >
+        Adj
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={basis === 'raw'}
+        style={{
+          ...marketMoversStyles.basisButton,
+          ...(basis === 'raw' ? marketMoversStyles.basisButtonActive : null),
+        }}
+        title="Raw unadjusted EOD bars"
+        onClick={() => onChange('raw')}
+      >
+        Raw
+      </button>
+    </div>
+  );
+}
+
 interface MarketMoversFilterControlsProps {
-  draftSettings: MarketMoversFilterSettings;
-  onDraftSettingsChange: Dispatch<SetStateAction<MarketMoversFilterSettings>>;
+  draft: MarketMoversFilterDraft;
+  onDraftChange: Dispatch<SetStateAction<MarketMoversFilterDraft>>;
   onCancel: () => void;
   onApply: () => void;
 }
 
 export function MarketMoversFilterControls({
-  draftSettings,
-  onDraftSettingsChange,
+  draft,
+  onDraftChange,
   onCancel,
   onApply,
 }: MarketMoversFilterControlsProps) {
@@ -115,44 +214,76 @@ export function MarketMoversFilterControls({
         Minimum close price
         <input
           type="number"
+          inputMode="decimal"
           min={0}
-          value={draftSettings.minPrice}
+          value={draft.minPrice}
           onChange={(event) =>
-            onDraftSettingsChange((current) => ({
-              ...current,
-              minPrice: Number(event.target.value),
-            }))
+            onDraftChange((current) => ({ ...current, minPrice: event.target.value }))
           }
-          style={marketMoversStyles.numberInput}
+          style={{ ...marketMoversStyles.numberInput, width: '100%', boxSizing: 'border-box' }}
         />
       </label>
       <label style={marketMoversStyles.filterLabel}>
-        Minimum volume
+        Maximum close price (blank = no max)
         <input
           type="number"
+          inputMode="decimal"
           min={0}
-          value={draftSettings.minVolume}
+          placeholder="Any"
+          value={draft.maxPrice}
           onChange={(event) =>
-            onDraftSettingsChange((current) => ({
-              ...current,
-              minVolume: Number(event.target.value),
-            }))
+            onDraftChange((current) => ({ ...current, maxPrice: event.target.value }))
           }
-          style={marketMoversStyles.numberInput}
+          style={{ ...marketMoversStyles.numberInput, width: '100%', boxSizing: 'border-box' }}
         />
       </label>
-      <label style={{ ...marketMoversStyles.filterLabel, flexDirection: 'row' }}>
+      <label style={marketMoversStyles.filterLabel}>
+        Minimum volume (bypassed for indices)
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          value={draft.minVolume}
+          onChange={(event) =>
+            onDraftChange((current) => ({ ...current, minVolume: event.target.value }))
+          }
+          style={{ ...marketMoversStyles.numberInput, width: '100%', boxSizing: 'border-box' }}
+        />
+      </label>
+      <label style={marketMoversStyles.filterLabel}>
+        Minimum turnover
+        <input
+          type="number"
+          inputMode="decimal"
+          min={0}
+          value={draft.minTurnover}
+          onChange={(event) =>
+            onDraftChange((current) => ({ ...current, minTurnover: event.target.value }))
+          }
+          style={{ ...marketMoversStyles.numberInput, width: '100%', boxSizing: 'border-box' }}
+        />
+      </label>
+      <label style={marketMoversStyles.filterLabel}>
+        Series (comma-separated, blank = default)
+        <input
+          type="text"
+          placeholder="Profile default"
+          value={draft.seriesText}
+          onChange={(event) =>
+            onDraftChange((current) => ({ ...current, seriesText: event.target.value }))
+          }
+          style={marketMoversStyles.searchInput}
+        />
+      </label>
+      <label style={{ ...marketMoversStyles.filterLabel, flexDirection: 'row', alignItems: 'center' }}>
         <input
           type="checkbox"
-          checked={draftSettings.excludeCorporateActionWarnings}
+          checked={draft.hideExtremeMoves}
           onChange={(event) =>
-            onDraftSettingsChange((current) => ({
-              ...current,
-              excludeCorporateActionWarnings: event.target.checked,
-            }))
+            onDraftChange((current) => ({ ...current, hideExtremeMoves: event.target.checked }))
           }
         />
-        Exclude warned corporate actions
+        Hide extreme moves (&gt;= 50%)
       </label>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
         <button type="button" style={marketMoversStyles.iconButton} onClick={onCancel}>

@@ -1,20 +1,21 @@
 import React, { useState } from 'react';
 import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
-import type { NormalizedMoverRecord } from './marketMoversTypes';
+import { formatCompactTurnover } from './marketMoversSelector';
+import { EXTREME_MOVE_TOOLTIP, type NormalizedMoverRecord } from './marketMoversTypes';
 import { marketMoversStyles } from './marketMoversStyles';
 
 interface MarketMoverRowProps {
   record: NormalizedMoverRecord;
   index: number;
   selected: boolean;
-  metric: 'change' | 'volume';
+  metric: 'change' | 'volume' | 'turnover';
   onSelect: (record: NormalizedMoverRecord) => void;
   onOpenActive: (record: NormalizedMoverRecord) => void;
   onOpenNewTab: (record: NormalizedMoverRecord) => void;
   onContextMenu?: (event: React.MouseEvent, record: NormalizedMoverRecord) => void;
 }
 
-export function MarketMoverRow({
+export const MarketMoverRow = React.memo(function MarketMoverRow({
   record,
   index,
   selected,
@@ -26,7 +27,6 @@ export function MarketMoverRow({
 }: MarketMoverRowProps) {
   const [hovered, setHovered] = useState(false);
 
-  // UX-13: opens at once. Ctrl or the middle button opens a new tab, where a double click did.
   const handleClick = (event: React.MouseEvent) => {
     onSelect(record);
     if (event.ctrlKey || event.metaKey) onOpenNewTab(record);
@@ -34,6 +34,8 @@ export function MarketMoverRow({
   };
 
   const positive = record.changePercent >= 0;
+  const pctLabel = `${positive ? '+' : ''}${record.changePercent.toFixed(2)}%`;
+
   return (
     <div
       id={`market-mover-row-${index}`}
@@ -63,14 +65,17 @@ export function MarketMoverRow({
       }}
     >
       <div style={marketMoversStyles.symbolCol}>
-        <span style={marketMoversStyles.symbolText} title={`${record.exchange}:${record.symbol}`}>
-          {record.symbol}
-          {record.corporateActionWarning ? (
+        <div style={marketMoversStyles.symbolRow}>
+          <span style={marketMoversStyles.symbolText} title={`${record.exchange}:${record.symbol}`}>
+            {record.symbol}
+          </span>
+          {record.isExtremeMove ? (
             <span
               style={{ ...marketMoversStyles.badge, ...marketMoversStyles.warningBadge }}
-              title={record.corporateActionWarning}
+              title={EXTREME_MOVE_TOOLTIP}
+              aria-label="Extreme 1-day move"
             >
-              CA
+              !
             </span>
           ) : null}
           {hovered || selected ? (
@@ -89,26 +94,58 @@ export function MarketMoverRow({
               +
             </button>
           ) : null}
+        </div>
+        <span style={marketMoversStyles.exchangeText}>
+          {record.exchange}
+          {record.series ? ` · ${record.series}` : ''}
+          {record.isBuiltDaily ? ' · Intraday' : ''}
         </span>
-        <span style={marketMoversStyles.exchangeText}>{record.exchange}</span>
       </div>
-      <div style={marketMoversStyles.priceCol}>{formatPriceForExchange(record.close, record.exchange)}</div>
+      <div style={marketMoversStyles.priceCol}>
+        {formatPriceForExchange(record.close, record.exchange)}
+      </div>
       <div
         style={{
           ...marketMoversStyles.changeCol,
-          ...(metric === 'volume'
+          ...(metric === 'volume' || metric === 'turnover'
             ? marketMoversStyles.volumeCol
             : positive
               ? marketMoversStyles.greenText
               : marketMoversStyles.redText),
         }}
       >
-        {metric === 'volume'
-          ? record.volumeRatio20 !== null
-            ? `${record.volumeRatio20.toFixed(1)}x`
-            : formatNumberForExchange(record.volume, record.exchange)
-          : `${positive ? '+' : ''}${record.changePercent.toFixed(2)}%`}
+        {metric === 'volume' ? (
+          <>
+            <span>
+              {record.volumeRatio20 !== null
+                ? `${record.volumeRatio20.toFixed(1)}x`
+                : formatNumberForExchange(record.volume, record.exchange)}
+            </span>
+            <span
+              style={{
+                ...marketMoversStyles.volumeSubChange,
+                ...(positive ? marketMoversStyles.greenText : marketMoversStyles.redText),
+              }}
+            >
+              {pctLabel}
+            </span>
+          </>
+        ) : metric === 'turnover' ? (
+          <>
+            <span>{formatCompactTurnover(record.turnover, record.exchange)}</span>
+            <span
+              style={{
+                ...marketMoversStyles.volumeSubChange,
+                ...(positive ? marketMoversStyles.greenText : marketMoversStyles.redText),
+              }}
+            >
+              {pctLabel}
+            </span>
+          </>
+        ) : (
+          pctLabel
+        )}
       </div>
     </div>
   );
-}
+});

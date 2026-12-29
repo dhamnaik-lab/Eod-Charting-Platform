@@ -1,42 +1,82 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openWatchlistAsTab } from '@/features/watchlists/watchlistTab';
+import { MAX_CHARTS_IN_TAB } from '@/features/workspace/chartGroups';
+import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
+import { useChartStore } from '@/store/chartStore';
+import type { SymbolExchangeFilter, Watchlist } from '@/platform';
 import { useDailyMarketMovers } from './useDailyMarketMovers';
-import type { MarketMoversFilterSettings, NormalizedMoverRecord } from './marketMoversTypes';
 import {
+  buildMoversTabTitle,
+  formatCompactTurnover,
+  getOpenAsTabTooltip,
+  selectMarketMoversView,
+} from './marketMoversSelector';
+import { MarketMoversBreadthBar } from './MarketMoversBreadthBar';
+import {
+  MARKET_MOVERS_MENU_HEIGHT,
+  MARKET_MOVERS_MENU_WIDTH,
+  MarketMoversContextMenu,
+} from './MarketMoversContextMenu';
+import { MarketMoversProgressBanner } from './MarketMoversProgressBanner';
+import {
+  EXTREME_MOVE_TOOLTIP,
+  type MarketMoversTab,
+  type MarketMoversUniverseScope,
+  type NormalizedMoverRecord,
+} from './marketMoversTypes';
+import {
+  MarketMoversBasisToggle,
   MarketMoversFilterControls,
   buildMarketMoversExchangeOptions,
+  clampFloatingPosition,
+  createMarketMoversFilterDraft,
   formatMarketMoversAllExchangesLabel,
   formatMarketMoversExchangeLabel,
   normalizeMarketMoversFilterDraft,
   resolveMarketMoversExchangeSelection,
   useMarketMoversExchanges,
+  type MarketMoversFilterDraft,
 } from './MarketMoversFilterControls';
 import { marketMoversStyles } from './marketMoversStyles';
-import { formatNumberForExchange, formatPriceForExchange } from '@/plugins/exchangeProfiles';
-import { useChartStore } from '@/store/chartStore';
-import type { SymbolExchangeFilter } from '@/platform';
 
 const PAGE_SIZE = 100;
+const EMPTY_WATCHLISTS: Watchlist[] = [];
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  record: NormalizedMoverRecord;
+}
 
 export function MarketMoversFullView() {
   const {
     settings,
-    setSettings,
-    snapshot,
+    basis,
+    rawSummary,
     status,
     error,
-    progress,
     dirty,
+    setSettings,
+    setBasis,
     runScan,
     cancelScan,
   } = useDailyMarketMovers();
+
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [resultView, setResultView] = useState<'price' | 'volume'>('price');
+  const [resultView, setResultView] = useState<'price' | 'volume' | 'turnover'>('price');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
-  const [draftSettings, setDraftSettings] = useState<MarketMoversFilterSettings>(settings);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [draft, setDraft] = useState<MarketMoversFilterDraft>(() =>
+    createMarketMoversFilterDraft(settings),
+  );
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
   const activeDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
-  const activeChartTabId = useChartStore((state) => state.activeChartTabId);
-  const duplicateChartTab = useChartStore((state) => state.duplicateChartTab);
+  const watchlists = useChartStore((state) => state.snapshot?.watchlists ?? EMPTY_WATCHLISTS);
+  const createChartTab = useChartStore((state) => state.createChartTab);
+  const addToWatchlist = useChartStore((state) => state.addToWatchlist);
+  const addToast = useChartStore((state) => state.addToast);
   const availableExchanges = useMarketMoversExchanges(activeDatabasePath);
   const exchangeOptions = useMemo(
     () => buildMarketMoversExchangeOptions(availableExchanges, settings.exchange),
@@ -48,65 +88,224 @@ export function MarketMoversFullView() {
     settings.exchange,
   );
 
+  const watchlistMemberKeys = useMemo(() => {
+    if (!settings.universeScope.startsWith('watchlist:')) return null;
+    const idText = settings.universeScope.slice('watchlist:'.length);
+    const wl = watchlists.find((item) => String(item.id) === idText);
+    if (!wl) return new Set<string>();
+    return new Set(
+      wl.items.map(
+        (item) => `${item.exchange.trim().toUpperCase().replace(/-/g, '_')}:${item.symbol.trim().toUpperCase()}`,
+      ),
+    );
+  }, [settings.universeScope, watchlists]);
+
+  const view = useMemo(
+    () => selectMarketMoversView(rawSummary, settings, watchlistMemberKeys),
+    [rawSummary, settings, watchlistMemberKeys],
+  );
+
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
     setSelectedKey(null);
-  }, [snapshot?.databaseRevision]);
+  }, [rawSummary?.databaseRevision, rawSummary?.basis]);
 
-  const gainers = useMemo(
-    () => snapshot?.gainers.slice(0, visibleCount) ?? [],
-    [snapshot, visibleCount],
-  );
-  const losers = useMemo(
-    () => snapshot?.losers.slice(0, visibleCount) ?? [],
-    [snapshot, visibleCount],
-  );
+  useEffect(() => {
+    if (!showFilters && !contextMenu) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (contextMenu && contextMenuRef.current && target && !contextMenuRef.current.contains(target)) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowFilters(false);
+        setContextMenu(null);
+      }
+    };
+    const handleScroll = () => setContextMenu(null);
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [showFilters, contextMenu]);
+
+  const gainers = useMemo(() => view.gainers.slice(0, visibleCount), [view.gainers, visibleCount]);
+  const losers = useMemo(() => view.losers.slice(0, visibleCount), [view.losers, visibleCount]);
   const volumeSurge = useMemo(
-    () => snapshot?.volumeSurge.slice(0, visibleCount) ?? [],
-    [snapshot, visibleCount],
+    () => view.volumeSurge.slice(0, visibleCount),
+    [view.volumeSurge, visibleCount],
   );
-  const hasMore = Boolean(snapshot && (resultView === 'volume'
-    ? snapshot.volumeSurge.length > visibleCount
-    : snapshot.gainers.length > visibleCount || snapshot.losers.length > visibleCount));
+  const mostActive = useMemo(
+    () => view.mostActive.slice(0, visibleCount),
+    [view.mostActive, visibleCount],
+  );
+  const tabRecords =
+    resultView === 'volume' ? volumeSurge : resultView === 'turnover' ? mostActive : gainers;
+  const tabKind: MarketMoversTab =
+    resultView === 'volume' ? 'volume' : resultView === 'turnover' ? 'turnover' : 'gainers';
+  const hasMore =
+    resultView === 'volume'
+      ? view.volumeSurge.length > visibleCount
+      : resultView === 'turnover'
+        ? view.mostActive.length > visibleCount
+        : view.gainers.length > visibleCount || view.losers.length > visibleCount;
 
   const openFilters = () => {
-    setDraftSettings(settings);
+    setDraft(createMarketMoversFilterDraft(settings));
     setShowFilters(true);
   };
   const applyFilters = () => {
-    setSettings(normalizeMarketMoversFilterDraft(draftSettings));
+    setSettings(normalizeMarketMoversFilterDraft(draft));
     setShowFilters(false);
   };
-  const exchangeControl = (
-    <label>
-      Market exchange{' '}
-      <select
-        value={selectedExchangeValue}
-        onChange={(event) =>
-          setSettings({ exchange: event.target.value as SymbolExchangeFilter })
-        }
-        style={marketMoversStyles.selectInput}
+
+  const openActive = useCallback((record: NormalizedMoverRecord) => {
+    void useChartStore
+      .getState()
+      .loadInstrument({ symbol: record.symbol, exchange: record.exchange });
+  }, []);
+  const openNewTab = useCallback(
+    (record: NormalizedMoverRecord) => {
+      createChartTab();
+      void useChartStore
+        .getState()
+        .loadInstrument({ symbol: record.symbol, exchange: record.exchange });
+    },
+    [createChartTab],
+  );
+  const handleAddToWatchlist = useCallback(
+    (watchlist: Watchlist, record: NormalizedMoverRecord) => {
+      void addToWatchlist(watchlist.id, {
+        symbol: record.symbol,
+        exchange: record.exchange,
+      }).then(() => {
+        addToast(`Added ${record.symbol} to ${watchlist.name}.`, 'success', 'Watchlists');
+      });
+    },
+    [addToWatchlist, addToast],
+  );
+  const handleCopySymbol = useCallback(
+    (record: NormalizedMoverRecord) => {
+      void navigator.clipboard.writeText(record.symbol);
+      addToast(`Copied ${record.symbol}`, 'info', 'Clipboard');
+    },
+    [addToast],
+  );
+  const handleOpenTopAsTab = useCallback(() => {
+    if (tabRecords.length === 0) return;
+    openWatchlistAsTab(
+      useChartStore.getState(),
+      buildMoversTabTitle(tabKind, settings.exchange),
+      tabRecords.map((record) => ({ symbol: record.symbol, exchange: record.exchange })),
+    );
+  }, [tabRecords, tabKind, settings.exchange]);
+  const openRecord = (record: NormalizedMoverRecord, inNewTab: boolean) => {
+    setSelectedKey(`${record.exchange}:${record.symbol}`);
+    if (inNewTab) openNewTab(record);
+    else openActive(record);
+  };
+  const handleRowContextMenu = (event: React.MouseEvent, record: NormalizedMoverRecord) => {
+    event.preventDefault();
+    setSelectedKey(`${record.exchange}:${record.symbol}`);
+    const pos = clampFloatingPosition(
+      event.clientX,
+      event.clientY,
+      MARKET_MOVERS_MENU_WIDTH,
+      MARKET_MOVERS_MENU_HEIGHT,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    setContextMenu({ x: pos.left, y: pos.top, record });
+  };
+
+  const toolbarControls = (
+    <div style={{ ...marketMoversStyles.subToolbar, flexWrap: 'wrap', gap: 10 }}>
+      <label>
+        Market exchange{' '}
+        <select
+          value={selectedExchangeValue}
+          onChange={(event) =>
+            setSettings({ exchange: event.target.value as SymbolExchangeFilter })
+          }
+          style={marketMoversStyles.selectInput}
+        >
+          {exchangeOptions.map((exchange) => (
+            <option key={exchange} value={exchange}>
+              {exchange}
+            </option>
+          ))}
+          <option value="all">{allExchangesLabel}</option>
+        </select>
+      </label>
+      <label>
+        Scope{' '}
+        <select
+          value={settings.universeScope}
+          onChange={(event) =>
+            setSettings({ universeScope: event.target.value as MarketMoversUniverseScope })
+          }
+          style={marketMoversStyles.selectInput}
+        >
+          <option value="all-equity">All Equity</option>
+          <option value="indices">Indices</option>
+          {watchlists.map((wl) => (
+            <option key={wl.id} value={`watchlist:${wl.id}`}>
+              {wl.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <MarketMoversBasisToggle basis={basis} onChange={(next) => void setBasis(next)} />
+      <label>
+        Results{' '}
+        <select
+          value={resultView}
+          onChange={(event) => {
+            const val = event.target.value;
+            setResultView(val === 'volume' ? 'volume' : val === 'turnover' ? 'turnover' : 'price');
+            setVisibleCount(PAGE_SIZE);
+          }}
+          style={marketMoversStyles.selectInput}
+        >
+          <option value="price">Gainers and losers</option>
+          <option value="volume">Volume surge</option>
+          <option value="turnover">Most active (Turnover)</option>
+        </select>
+      </label>
+      <input
+        type="search"
+        aria-label="Search symbol or name"
+        placeholder="Search symbol…"
+        value={settings.searchQuery}
+        onChange={(event) => setSettings({ searchQuery: event.target.value })}
+        style={{ ...marketMoversStyles.searchInput, width: 140 }}
+      />
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+        <input
+          type="checkbox"
+          checked={settings.hideExtremeMoves}
+          onChange={(event) => setSettings({ hideExtremeMoves: event.target.checked })}
+        />
+        Hide &gt;= 50%
+      </label>
+      <button
+        type="button"
+        style={marketMoversStyles.iconButton}
+        aria-expanded={showFilters}
+        aria-controls="market-movers-full-filters"
+        onClick={openFilters}
       >
-        {exchangeOptions.map((exchange) => (
-          <option key={exchange} value={exchange}>
-            {exchange}
-          </option>
-        ))}
-        <option value="all">{allExchangesLabel}</option>
-      </select>
-    </label>
+        Filters
+      </button>
+    </div>
   );
-  const filterTrigger = (
-    <button
-      type="button"
-      style={marketMoversStyles.iconButton}
-      aria-expanded={showFilters}
-      aria-controls="market-movers-full-filters"
-      onClick={openFilters}
-    >
-      Filters
-    </button>
-  );
+
   const filterPanel = showFilters ? (
     <div
       id="market-movers-full-filters"
@@ -121,159 +320,147 @@ export function MarketMoversFullView() {
       }}
     >
       <MarketMoversFilterControls
-        draftSettings={draftSettings}
-        onDraftSettingsChange={setDraftSettings}
+        draft={draft}
+        onDraftChange={setDraft}
         onCancel={() => setShowFilters(false)}
         onApply={applyFilters}
       />
     </div>
   ) : null;
 
-  const renderEmptyWithFilters = (content: React.ReactNode) => (
-    <div style={marketMoversStyles.container}>
-      <div style={{ ...marketMoversStyles.subToolbar, justifyContent: 'space-between' }}>
-        {exchangeControl}
-        {filterTrigger}
-      </div>
-      {filterPanel}
-      {content}
-    </div>
-  );
-
-  const openActive = (record: NormalizedMoverRecord) => {
-    void useChartStore
-      .getState()
-      .loadInstrument({ symbol: record.symbol, exchange: record.exchange });
-  };
-  const openNewTab = (record: NormalizedMoverRecord) => {
-    if (activeChartTabId) duplicateChartTab(activeChartTabId);
-    void useChartStore
-      .getState()
-      .loadInstrument({ symbol: record.symbol, exchange: record.exchange });
-  };
-  // UX-13: opens at once. Ctrl or the middle button opens a new tab, where a double click did.
-  const openRecord = (record: NormalizedMoverRecord, inNewTab: boolean) => {
-    setSelectedKey(`${record.exchange}:${record.symbol}`);
-    if (inNewTab) openNewTab(record);
-    else openActive(record);
-  };
-
-  if (!snapshot && status === 'idle') {
-    return renderEmptyWithFilters(
-      <div style={marketMoversStyles.emptyState}>
-        <strong>Market Movers has not been scanned.</strong>
-        <span>Opening this view no longer starts a full-market scan automatically.</span>
-        <button style={marketMoversStyles.primaryButton} onClick={() => void runScan()}>
-          Scan Market
-        </button>
+  if (!rawSummary && status === 'idle') {
+    return (
+      <div style={marketMoversStyles.container}>
+        {toolbarControls}
+        {filterPanel}
+        <div style={marketMoversStyles.emptyState}>
+          <strong>Market Movers has not been scanned.</strong>
+          <span>Opening this view does not start a full-market scan automatically.</span>
+          <button
+            type="button"
+            style={marketMoversStyles.primaryButton}
+            onClick={() => void runScan()}
+          >
+            Scan Market
+          </button>
+        </div>
       </div>
     );
   }
 
-  if (!snapshot && status === 'loading') {
-    return renderEmptyWithFilters(
-      <div style={marketMoversStyles.emptyState}>
-        <strong>Scanning market in background…</strong>
-        <span>
-          {progress?.total
-            ? `${formatNumberForExchange(progress.scanned, settings.exchange)} / ${formatNumberForExchange(progress.total, settings.exchange)} processed`
-            : 'Preparing market universe…'}
-        </span>
-        <button style={marketMoversStyles.iconButton} onClick={() => void cancelScan()}>
-          Cancel
-        </button>
+  if (!rawSummary && status === 'loading') {
+    return (
+      <div style={marketMoversStyles.container}>
+        {toolbarControls}
+        {filterPanel}
+        <MarketMoversProgressBanner
+          exchange={settings.exchange}
+          onCancel={() => void cancelScan()}
+          compact
+        />
       </div>
     );
   }
 
-  if (!snapshot && status === 'error') {
-    return renderEmptyWithFilters(
-      <div style={marketMoversStyles.emptyState}>
-        <strong>Market Movers could not be loaded.</strong>
-        <span>{error}</span>
-        <button style={marketMoversStyles.primaryButton} onClick={() => void runScan()}>
-          Retry
-        </button>
+  if (!rawSummary && status === 'error') {
+    return (
+      <div style={marketMoversStyles.container}>
+        {toolbarControls}
+        {filterPanel}
+        <div style={marketMoversStyles.emptyState}>
+          <strong>Market Movers could not be loaded.</strong>
+          <span>{error}</span>
+          <button
+            type="button"
+            style={marketMoversStyles.primaryButton}
+            onClick={() => void runScan()}
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
 
-  if (!snapshot) {
-    return renderEmptyWithFilters(null);
+  if (!rawSummary) {
+    return (
+      <div style={marketMoversStyles.container}>
+        {toolbarControls}
+        {filterPanel}
+      </div>
+    );
   }
 
-  const selectedExchangeLabel = formatMarketMoversExchangeLabel(
-    settings.exchange,
-    availableExchanges,
-  );
-  const snapshotExchangeLabel = formatMarketMoversExchangeLabel(
-    snapshot.exchange,
-    availableExchanges,
-  );
+  const exchangeLabel = formatMarketMoversExchangeLabel(settings.exchange, availableExchanges);
 
   return (
-    <div style={marketMoversStyles.container}>
+    <div style={marketMoversStyles.container} onClick={() => setContextMenu(null)}>
       <div style={marketMoversStyles.fullViewHeader}>
         <div>
           <strong>Market Movers</strong>
           <div style={{ color: 'var(--text-mute)', fontSize: 11 }}>
-            {snapshotExchangeLabel} ·{' '}
-            {snapshot.asOfDate ? `As of ${snapshot.asOfDate}` : 'No valid common market date'}
+            {exchangeLabel} · {rawSummary.basis === 'adjusted' ? 'Adjusted' : 'Raw'} ·{' '}
+            {rawSummary.asOfDate ? `As of ${rawSummary.asOfDate}` : 'No valid common market date'}
+            {rawSummary.cacheHit ? ' · cached' : ''}
           </div>
           <div style={{ color: 'var(--text-mute)', fontSize: 11 }}>
-            {formatNumberForExchange(snapshot.targetSymbolCount, snapshot.exchange)} targeted ·{' '}
-            {formatNumberForExchange(snapshot.fetchedSymbolCount, snapshot.exchange)} fetched ·{' '}
-            {formatNumberForExchange(snapshot.failedSymbolCount, snapshot.exchange)} failed ·{' '}
-            {formatNumberForExchange(snapshot.qualifyingSymbolCount, snapshot.exchange)} qualifying ·{' '}
-            {formatNumberForExchange(snapshot.excludedSymbolCount, snapshot.exchange)} excluded
+            {formatNumberForExchange(rawSummary.targetSymbolCount, settings.exchange)} targeted ·{' '}
+            {formatNumberForExchange(rawSummary.fetchedSymbolCount, settings.exchange)} fetched ·{' '}
+            {formatNumberForExchange(rawSummary.failedSymbolCount, settings.exchange)} failed ·{' '}
+            {formatNumberForExchange(view.qualifyingSymbolCount, settings.exchange)} qualifying ·{' '}
+            {formatNumberForExchange(view.excludedSymbolCount, settings.exchange)} excluded
           </div>
         </div>
-        <button
-          style={status === 'loading' ? marketMoversStyles.iconButton : marketMoversStyles.primaryButton}
-          onClick={() => {
-            if (status === 'loading') void cancelScan();
-            else void runScan();
-          }}
-        >
-          {status === 'loading' ? 'Cancel' : 'Update'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            disabled={tabRecords.length === 0}
+            title={getOpenAsTabTooltip(tabRecords.length, MAX_CHARTS_IN_TAB)}
+            style={{
+              ...marketMoversStyles.iconButton,
+              opacity: tabRecords.length === 0 ? 0.45 : 1,
+              cursor: tabRecords.length === 0 ? 'default' : 'pointer',
+            }}
+            onClick={handleOpenTopAsTab}
+          >
+            Open as tab
+          </button>
+          <button
+            type="button"
+            style={
+              status === 'loading'
+                ? marketMoversStyles.iconButton
+                : marketMoversStyles.primaryButton
+            }
+            onClick={() => {
+              if (status === 'loading') void cancelScan();
+              else void runScan();
+            }}
+          >
+            {status === 'loading' ? 'Cancel' : 'Update'}
+          </button>
+        </div>
       </div>
 
-      <div style={marketMoversStyles.subToolbar}>
-        {exchangeControl}
-        <label>
-          Results{' '}
-          <select
-            value={resultView}
-            onChange={(event) => {
-              setResultView(event.target.value === 'volume' ? 'volume' : 'price');
-              setVisibleCount(PAGE_SIZE);
-            }}
-            style={marketMoversStyles.selectInput}
-          >
-            <option value="price">Gainers and losers</option>
-            <option value="volume">Volume surge</option>
-          </select>
-        </label>
-        {filterTrigger}
-      </div>
+      {toolbarControls}
+      <MarketMoversBreadthBar breadth={view.breadth} exchange={settings.exchange} />
       {filterPanel}
 
       {status === 'loading' && (
-        <div style={marketMoversStyles.statusBanner}>
-          <span>
-            Updating in background — previous results remain available.
-            {progress?.total
-              ? ` ${formatNumberForExchange(progress.scanned, settings.exchange)}/${formatNumberForExchange(progress.total, settings.exchange)} processed.`
-              : ''}
-          </span>
-        </div>
+        <MarketMoversProgressBanner
+          exchange={settings.exchange}
+          onCancel={() => void cancelScan()}
+        />
       )}
 
       {error && status !== 'loading' && (
         <div style={{ ...marketMoversStyles.statusBanner, ...marketMoversStyles.errorBanner }}>
           <span>{error}</span>
-          <button style={marketMoversStyles.iconButton} onClick={() => void runScan()}>
+          <button
+            type="button"
+            style={marketMoversStyles.iconButton}
+            onClick={() => void runScan()}
+          >
             Retry
           </button>
         </div>
@@ -281,31 +468,37 @@ export function MarketMoversFullView() {
 
       {dirty && status !== 'loading' && (
         <div style={{ ...marketMoversStyles.statusBanner, ...marketMoversStyles.warningBanner }}>
-          {snapshot.exchange !== settings.exchange
-            ? `Showing previous ${snapshotExchangeLabel} results; ${selectedExchangeLabel} is selected. `
-            : ''}
-          Settings or database data changed — select Update to rescan.
+          Database data changed — select Update to rescan.
         </div>
       )}
 
-      {(status === 'stale' || snapshot.coverageWarning || snapshot.incompleteUniverseWarning) && (
+      {status === 'stale' && (
         <div style={{ ...marketMoversStyles.statusBanner, ...marketMoversStyles.warningBanner }}>
-          {status === 'stale' ? 'Market snapshot is stale. ' : ''}
-          {snapshot.coverageWarning ?? snapshot.incompleteUniverseWarning}
+          Market snapshot is stale.
         </div>
       )}
-      {snapshot.failedSymbolCount > 0 && (
+      {rawSummary.coverageWarning && (
+        <div style={{ ...marketMoversStyles.statusBanner, ...marketMoversStyles.warningBanner }}>
+          {rawSummary.coverageWarning}
+        </div>
+      )}
+      {rawSummary.incompleteUniverseWarning && (
+        <div style={{ ...marketMoversStyles.statusBanner, ...marketMoversStyles.warningBanner }}>
+          {rawSummary.incompleteUniverseWarning}
+        </div>
+      )}
+      {rawSummary.failedSymbolCount > 0 && (
         <div style={marketMoversStyles.statusBanner}>
-          {snapshot.failedSymbolCount} symbols failed to load.
-          {snapshot.fetchFailureMessages.length > 0
-            ? ` First error: ${snapshot.fetchFailureMessages[0]}`
+          {rawSummary.failedSymbolCount} symbols failed to load.
+          {rawSummary.fetchFailureMessages.length > 0
+            ? ` First error: ${rawSummary.fetchFailureMessages[0]}`
             : ''}
         </div>
       )}
 
-      {status === 'empty' ? (
+      {view.qualifyingSymbolCount === 0 ? (
         <div style={marketMoversStyles.emptyState}>
-          No qualifying market-mover records for the scanned settings.
+          No qualifying market-mover records for the selected filters.
         </div>
       ) : resultView === 'volume' ? (
         <ResultTable
@@ -313,6 +506,15 @@ export function MarketMoversFullView() {
           records={volumeSurge}
           selectedKey={selectedKey}
           onOpenRecord={openRecord}
+          onContextMenu={handleRowContextMenu}
+        />
+      ) : resultView === 'turnover' ? (
+        <ResultTable
+          title="MOST ACTIVE (TURNOVER)"
+          records={mostActive}
+          selectedKey={selectedKey}
+          onOpenRecord={openRecord}
+          onContextMenu={handleRowContextMenu}
         />
       ) : (
         <div
@@ -330,12 +532,14 @@ export function MarketMoversFullView() {
             records={gainers}
             selectedKey={selectedKey}
             onOpenRecord={openRecord}
+            onContextMenu={handleRowContextMenu}
           />
           <ResultTable
             title="TOP LOSERS"
             records={losers}
             selectedKey={selectedKey}
             onOpenRecord={openRecord}
+            onContextMenu={handleRowContextMenu}
           />
         </div>
       )}
@@ -343,12 +547,28 @@ export function MarketMoversFullView() {
       {hasMore && (
         <div style={{ ...marketMoversStyles.footer, justifyContent: 'center' }}>
           <button
+            type="button"
             style={marketMoversStyles.iconButton}
             onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
           >
             Load next {PAGE_SIZE}
           </button>
         </div>
+      )}
+
+      {contextMenu && (
+        <MarketMoversContextMenu
+          menuRef={contextMenuRef}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          record={contextMenu.record}
+          watchlists={watchlists}
+          onOpenActive={openActive}
+          onOpenNewTab={openNewTab}
+          onAddToWatchlist={handleAddToWatchlist}
+          onCopySymbol={handleCopySymbol}
+          onClose={() => setContextMenu(null)}
+        />
       )}
     </div>
   );
@@ -359,6 +579,7 @@ interface ResultTableProps {
   records: NormalizedMoverRecord[];
   selectedKey: string | null;
   onOpenRecord: (record: NormalizedMoverRecord, inNewTab: boolean) => void;
+  onContextMenu: (event: React.MouseEvent, record: NormalizedMoverRecord) => void;
 }
 
 function ResultTable({
@@ -366,6 +587,7 @@ function ResultTable({
   records,
   selectedKey,
   onOpenRecord,
+  onContextMenu,
 }: ResultTableProps) {
   const compactHeaderStyle: React.CSSProperties = {
     ...marketMoversStyles.th,
@@ -407,11 +629,12 @@ function ResultTable({
       >
         <table style={{ ...marketMoversStyles.table, tableLayout: 'fixed' }}>
           <colgroup>
-            <col style={{ width: '30%' }} />
-            <col style={{ width: '18%' }} />
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '13%' }} />
             <col style={{ width: '17%' }} />
-            <col style={{ width: '23%' }} />
-            <col style={{ width: '12%' }} />
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '13%' }} />
           </colgroup>
           <thead>
             <tr>
@@ -429,6 +652,7 @@ function ResultTable({
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Close</th>
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Chg %</th>
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Volume</th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Turnover</th>
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Vol/20D</th>
             </tr>
           </thead>
@@ -444,11 +668,12 @@ function ResultTable({
                     cursor: 'pointer',
                     ...(selected ? marketMoversStyles.rowSelected : null),
                   }}
-                  title="Click to open, Ctrl+click for a new tab"
+                  title="Click to open, Ctrl+click for a new tab, right-click for actions"
                   onClick={(event) => onOpenRecord(record, event.ctrlKey || event.metaKey)}
                   onAuxClick={(event) => {
                     if (event.button === 1) onOpenRecord(record, true);
                   }}
+                  onContextMenu={(event) => onContextMenu(event, record)}
                 >
                   <td
                     style={{
@@ -456,26 +681,38 @@ function ResultTable({
                       position: 'sticky',
                       left: 0,
                       zIndex: 1,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
                       backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg)',
                     }}
                     title={`${record.exchange}:${record.symbol}`}
                   >
-                    <strong>{record.symbol}</strong>
-                    <span style={{ marginLeft: 5, color: 'var(--text-mute)', fontSize: 10 }}>
-                      {record.exchange}
-                    </span>
-                    {record.corporateActionWarning ? (
+                    <div style={marketMoversStyles.symbolRow}>
                       <span
-                        style={{ ...marketMoversStyles.badge, ...marketMoversStyles.warningBadge }}
-                        title={record.corporateActionWarning}
+                        style={{
+                          ...marketMoversStyles.symbolText,
+                          fontSize: 12,
+                        }}
                       >
-                        CA
+                        {record.symbol}
                       </span>
-                    ) : null}
+                      {record.isExtremeMove ? (
+                        <span
+                          style={{
+                            ...marketMoversStyles.badge,
+                            ...marketMoversStyles.warningBadge,
+                          }}
+                          title={EXTREME_MOVE_TOOLTIP}
+                        >
+                          !
+                        </span>
+                      ) : null}
+                      <span style={{ color: 'var(--text-mute)', fontSize: 10, flexShrink: 0 }}>
+                        {record.exchange}
+                      </span>
+                    </div>
                   </td>
-                  <td style={{ ...compactCellStyle, textAlign: 'right' }}>{formatPriceForExchange(record.close, record.exchange)}</td>
+                  <td style={{ ...compactCellStyle, textAlign: 'right' }}>
+                    {formatPriceForExchange(record.close, record.exchange)}
+                  </td>
                   <td
                     style={{
                       ...compactCellStyle,
@@ -489,6 +726,9 @@ function ResultTable({
                   </td>
                   <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
                     {formatNumberForExchange(record.volume, record.exchange)}
+                  </td>
+                  <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
+                    {formatCompactTurnover(record.turnover, record.exchange)}
                   </td>
                   <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
                     {record.volumeRatio20 !== null ? `${record.volumeRatio20.toFixed(1)}x` : '-'}

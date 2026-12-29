@@ -4,7 +4,10 @@ import { buildChartPriceLegendSnapshot } from '@/components/ChartPriceLegendOver
 import type { OHLCBar } from '@/engine/types';
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { MarketMoverRow } from '@/features/marketMovers/MarketMoverRow';
-import type { NormalizedMoverRecord } from '@/features/marketMovers/marketMoversTypes';
+import {
+  EXTREME_MOVE_TOOLTIP,
+  type NormalizedMoverRecord,
+} from '@/features/marketMovers/marketMoversTypes';
 import {
   formatMarketDateForExchange,
   formatPriceForExchange,
@@ -15,23 +18,27 @@ function makeMoverRecord(
   symbol: string,
   close: number,
   volume: number,
+  changePercent = 0,
 ): NormalizedMoverRecord {
   return {
     symbol,
     exchange,
+    name: symbol,
+    series: null,
+    isIndex: false,
+    isBuiltDaily: false,
     tradingDate: '2026-11-24',
     close,
     previousClose: close,
     absoluteChange: 0,
-    changePercent: 0,
+    changePercent,
     volume,
+    turnover: close * volume,
     averageVolume20: null,
     volumeRatio20: null,
-    corporateActionStatus: 'none',
-    corporateActionEvents: [],
-    corporateActionAdjusted: false,
-    corporateActionWarning: null,
-    instrument: { symbol, exchange },
+    change5dPercent: null,
+    change20dPercent: null,
+    isExtremeMove: Math.abs(changePercent) >= 50,
   };
 }
 
@@ -74,11 +81,11 @@ describe('Wave 3B exchange-aware formatting', () => {
     expect(formatMarketDateForExchange(instant)).toBe('2026-11-24');
   });
 
-  it('renders MarketMoverRow currency and volume grouping according to exchange profile', () => {
+  it('renders MarketMoverRow currency, volume grouping, color-coded % change, and extreme-move badge outside symbol span', () => {
     const noop = vi.fn();
     const cryptoMarkup = renderToStaticMarkup(
       <MarketMoverRow
-        record={makeMoverRecord('CRYPTO', 'BTCUSD', 60500, 1_500_000)}
+        record={makeMoverRecord('CRYPTO', 'BTCUSD', 60500, 1_500_000, 55.2)}
         index={0}
         selected={false}
         metric="volume"
@@ -90,10 +97,14 @@ describe('Wave 3B exchange-aware formatting', () => {
     expect(cryptoMarkup).toContain('$60500.00');
     expect(cryptoMarkup).not.toContain('₹');
     expect(cryptoMarkup).toContain('1,500,000');
+    expect(cryptoMarkup).toContain('+55.20%');
+    expect(cryptoMarkup).toContain(EXTREME_MOVE_TOOLTIP);
+    // Extreme badge `!` sits outside the ellipsized symbol span.
+    expect(cryptoMarkup).toMatch(/BTCUSD<\/span><span[^>]*>!<\/span>/);
 
     const nseMarkup = renderToStaticMarkup(
       <MarketMoverRow
-        record={makeMoverRecord('NSE', 'INFY', 2500, 1_500_000)}
+        record={makeMoverRecord('NSE', 'INFY', 2500, 1_500_000, -2.5)}
         index={0}
         selected={false}
         metric="volume"
@@ -104,6 +115,7 @@ describe('Wave 3B exchange-aware formatting', () => {
     );
     expect(nseMarkup).toContain('₹2500.00');
     expect(nseMarkup).toContain('15,00,000');
+    expect(nseMarkup).toContain('-2.50%');
   });
 
   it('formats ChartPriceLegendOverlay volume with metric/en-US fallback for non-India exchanges', () => {

@@ -152,10 +152,11 @@ describe('UX-26 the tab actions work on whole tabs', () => {
     expect(h.getState().chartGroups[2]).toMatchObject({ title: 'Index', grid: '2x2' });
     expect(new Set(h.ids()).size).toBe(h.ids().length);
 
-    // Market Movers opens its symbol in a copy of the chart shown. It must not copy a whole tab.
+    // Market Movers opens its symbol in a new single-chart tab (matching Sidebar). It must not copy a whole tab.
     for (const path of ['src/features/marketMovers/MarketMoversPanel.tsx', 'src/features/marketMovers/MarketMoversFullView.tsx']) {
-      expect(source(path)).toContain('if (activeChartTabId) duplicateChartTab(activeChartTabId);');
+      expect(source(path)).toContain('createChartTab();');
       expect(source(path)).not.toContain('duplicateChartGroup');
+      expect(source(path)).not.toContain('duplicateChartTab');
     }
   });
 
