@@ -20,7 +20,11 @@ New tests: both sides of midnight in India for a notice, a notice after midnight
 
 ## Effect on the saved data
 
-Counted read-only in `EOD DATABASE`: 22 saved NSE records, all collected between 00:00 and 05:29 on the day after their ex-date, are no longer proof. They are 18 dividends (12 approved), 1 approved split, 1 pending rights notice and 2 informational notices. For these the identity can now read "missing evidence". Nothing approved is changed: a determination is made on each read and is not stored. Of the approvals, only the one for rights uses it.
+21 saved NSE records, all collected between 00:00 and 05:29 on the day after their ex-date, are no longer proof. For 14 notices it was the only proof, so their identity now reads "missing evidence": 12 dividends (8 approved) and 2 informational notices. The other 7 have an earlier capture and stay verified.
+
+**Correction:** the first count here said 22 records, one of them a pending rights notice (RELTD, import 496). That record is a backfill, which was never proof, so nothing changes for that notice.
+
+Nothing approved is changed: a determination is made on each read and is not stored. Of the approvals, only the one for rights uses it.
 
 ## Not changed
 
@@ -36,12 +40,12 @@ Counted read-only in `EOD DATABASE`: 22 saved NSE records, all collected between
 - Cargo ran from the worktree with `--target-dir` set to the shared project `target`, because the shared wrapper accepts only the main project folder. The test build of the application ran out of memory twice (4 GB free). It worked with `-j 1` and `CARGO_PROFILE_DEV_DEBUG=0`, which leaves out debug information for that run only. It also needs a `dist` folder; an empty one was made and removed.
 - Both test runs were repeated on `main @ b3cc6917` with the same results. With 4 GB free, the test build of the application then also needed smaller code units: `cargo rustc -j 1 --lib --profile test -- -C codegen-units=128`.
 
-The application was not rebuilt or opened for this.
+**In the application:** PASS. The owner's portable build `20261229.222128` from `861e741a`, `TickAnvil.exe` SHA-256 `4282B4C3C53F44588B67FDB2EFA3A9BD888CD63C66D3C82DCF031D5EA4B5D054`, on a copy of the database with a profile of its own. The app read all 22 notices as described above: 14 "missing evidence" with the capture day in India, 7 verified by an earlier capture, and RELTD "missing evidence" as before. The results came from the app's own exact-ID read; the Details panel was not looked at, and nothing was approved. The files at the top of `EOD DATABASE` had the same size and time before and after. Evidence, in the main folder: `tmp/fixtures/ca-capture-day-app-test-20261229`.
 
 ## Remaining
 
 Merged on `main @ ab31e14e` ([PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443)); all eight of its checks passed.
-Next: the owner's portable rebuild. Then look at the one pending rights notice among the 22 records: its identity may read "missing evidence".
+Built and tested in the application on 29 December 2026. Nothing is left to do for this change.
 
 Known limits, left as they are:
 

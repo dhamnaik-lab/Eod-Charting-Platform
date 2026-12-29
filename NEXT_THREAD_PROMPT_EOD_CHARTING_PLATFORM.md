@@ -1,7 +1,7 @@
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
 
-- **Done:** a notice captured after midnight in India no longer counts for the day before ([record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md)). Merged in [PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443), not built.
-- **Next:** the owner's portable rebuild and a look at the one pending rights notice that may now read "missing evidence".
+- **Done:** a notice captured after midnight in India no longer counts for the day before ([record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md)). Merged in [PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443), built and tested in the application.
+- **Next:** nothing for this change.
 - **Not now, decided by the owner:** the same correction for the face value of a rights notice in `rights_demerger.rs`. Do not start it without a new yes.
 
 ## Continue here: brokers, Database Settings, Symbol Manager — 28 December 2026 IST
