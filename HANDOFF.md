@@ -1,3 +1,9 @@
+## START HERE: the TickAnvil mark in the app — 29 December 2026 IST
+
+- **Resume point:** branch `claude/brand-mark`. New `src/components/BrandMark.tsx`: a simple mark in the title bar, the full one with a tagline in About. The app icon files are unchanged.
+- **Backup:** `backups/pre_opencode_changes_20261229_181330_brand-mark` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word; one portable build (also shows the slim folder of #439); a look at title bar and About. The big Start menu tile is not done.
+
 ## START HERE: after the rename — 29 December 2026 IST
 
 - **Merged:** #437 (app is TickAnvil), #438 (scripts, repository), #439 (portable folder is the exe and a README).
