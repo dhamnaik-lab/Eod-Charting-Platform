@@ -28,7 +28,7 @@ One table for the whole workstream. Update it with every phase. Statuses: Pendin
 
 - Confirm whether a notice may be Ready while its event-date identity or price history is not proven (seen on BSE CHOICEIN and SOBME).
 - CA-08: decided on 23 December 2026. The daily quotation update reports completion first and refreshes the adjusted store in the background ([change record](2026-12-23_IST_ADJUSTED_BACKGROUND_REFRESH.md)).
-- CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof".
+- CA-02A: show identity in Details through the list read; accept "official notice captured on or before its ex-date is dated proof". On 29 December 2026 the capture day became the [day in India](2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md); the owner left the face value of a rights notice on the UTC day for now.
 - CA-02B: accept the 7-day window limit and the 20% terms band as reporting thresholds.
 - CA-07: the combined update shortcut (kept off), whether the daily summary replaces the current completion message, and guided wording.
 - CA-06: accept reuse of unchanged checks as the default for Load & Validate, with the 7-day limit and the Full recheck button.

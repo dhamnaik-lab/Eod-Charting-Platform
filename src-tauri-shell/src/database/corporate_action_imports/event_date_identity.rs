@@ -11,6 +11,7 @@
 //! Everything else (current instruments, local identity or ISIN history, and
 //! notices captured after the event) only nominates candidates.
 use super::*;
+use chrono::{DateTime, NaiveDateTime};
 use eod_plugin_india_ca::event_date_identity::{
     determine, settlement_series_for, sha256_hex, Authority, Claim, Determination, Dimension,
     Input, Observation, Provenance, Transition,
@@ -77,6 +78,22 @@ fn day(value: &str) -> Option<String> {
         .map(|_| text.to_string())
 }
 
+/// Day in India on which saved evidence was captured. Capture times are stored
+/// in UTC, five and a half hours behind the market days they are compared with.
+/// A plain day is kept; a time whose zone is unknown gives no day.
+fn capture_day(value: &str) -> Option<String> {
+    let text = value.trim();
+    if text.len() == 10 {
+        return day(text);
+    }
+    let utc = DateTime::parse_from_rfc3339(text)
+        .map(|time| time.naive_utc())
+        .or_else(|_| NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S%.f"))
+        .ok()?;
+    let india = utc.checked_add_signed(ChronoDuration::minutes(330))?;
+    Some(india.format("%Y-%m-%d").to_string())
+}
+
 fn upper(value: Option<&str>) -> Option<String> {
     value
         .map(|text| text.trim().to_ascii_uppercase())
@@ -114,13 +131,12 @@ pub(super) fn load_chain_source(c: &Connection) -> AppResult<Option<ChainSource>
         .is_ok()
         && reqwest::Url::parse(&url)
             .is_ok_and(|u| u.scheme() == "https" && u.path().ends_with("/symbolchange.csv"));
-    if !official
-        || bytes.len() > MAX_SOURCE_BYTES
-        || sha256_hex(&bytes) != digest
-        || day(&captured).is_none()
-    {
+    if !official || bytes.len() > MAX_SOURCE_BYTES || sha256_hex(&bytes) != digest {
         return Ok(None);
     }
+    let Some(captured) = capture_day(&captured) else {
+        return Ok(None);
+    };
     let Ok(rows) = super::super::nse_identity_imports::parse_ca_symbol_change_source(&bytes) else {
         return Ok(None);
     };
@@ -139,6 +155,8 @@ fn official_notices(c: &Connection, s: &Subject<'_>) -> AppResult<Vec<Observatio
         has(
             &columns(c, "corporate_action_import_evidence")?,
             &[
+                "id",
+                "import_id",
                 "source_code",
                 "source_locator",
                 "captured_at",
@@ -178,9 +196,12 @@ fn official_notices(c: &Connection, s: &Subject<'_>) -> AppResult<Vec<Observatio
         .map_err(|e| e.to_string())?;
     let mut notices = Vec::new();
     for (id, source, locator, captured, symbol, isin, seen_date, raw, note) in rows {
-        let (Some(locator), Some(raw), Some(symbol), Some(captured)) =
-            (locator, raw, upper(symbol.as_deref()), day(&captured))
-        else {
+        let (Some(locator), Some(raw), Some(symbol), Some(captured)) = (
+            locator,
+            raw,
+            upper(symbol.as_deref()),
+            capture_day(&captured),
+        ) else {
             continue;
         };
         let trusted = match (s.exchange, source.as_str()) {
@@ -454,7 +475,7 @@ fn symbol_links(
                             source.id
                         ),
                         sha256: source.digest.clone(),
-                        evidence_date: day(&source.captured).unwrap_or_default(),
+                        evidence_date: source.captured.clone(),
                         row_locator: format!("line:{line}"),
                     }),
                 });
@@ -560,7 +581,8 @@ fn read_master_capture(manifest_path: &Path) -> Option<MasterCapture> {
     if text("source").as_deref() != Some("BSE_IDENTITY_MASTER") {
         return None;
     }
-    let (url, digest, captured) = (text("url")?, text("sha256")?, day(&text("capturedAt")?)?);
+    let (url, digest) = (text("url")?, text("sha256")?);
+    let captured = capture_day(&text("capturedAt")?)?;
     super::super::official_source_urls::validate_bse_official_source_url(&url).ok()?;
     let name = manifest_path.file_name()?.to_str()?;
     let body_name = format!("{}.csv", name.strip_suffix(".manifest.json")?);
@@ -606,8 +628,10 @@ fn read_master_capture(manifest_path: &Path) -> Option<MasterCapture> {
     })
 }
 
-/// Master rows that share an identifier with the notice. A code, symbol or
-/// ISIN listed more than once in one capture is left out of that capture.
+/// Master rows that share an identifier with the notice. A code or symbol
+/// listed more than once in one capture is left out of that capture. A repeated
+/// ISIN is kept, because an ordinary line and its T+0 line share one; the plugin
+/// rejects rows that disagree about the owner.
 fn master_observations(s: &Subject<'_>, masters: &[MasterCapture]) -> Vec<Observation> {
     if s.exchange != "BSE" {
         return Vec::new();
@@ -845,6 +869,119 @@ mod tests {
     }
 
     #[test]
+    fn capture_times_are_read_as_days_in_india() {
+        for (saved, expected) in [
+            ("2026-12-18T18:29:59Z", Some("2026-12-18")),
+            ("2026-12-18T18:30:00Z", Some("2026-12-19")),
+            ("2026-12-18T18:30:00.123456789+00:00", Some("2026-12-19")),
+            ("2026-12-19T00:10:00+05:30", Some("2026-12-19")),
+            ("2026-12-18 18:29:59", Some("2026-12-18")),
+            ("2026-12-18 18:30:00", Some("2026-12-19")),
+            ("2026-12-31T20:00:00Z", Some("2027-01-01")),
+            ("2026-12-18", Some("2026-12-18")),
+            ("2026-12-18T18:30:00", None),
+            ("2026-12-18INVALID", None),
+            ("2026-02-30", None),
+            ("", None),
+        ] {
+            assert_eq!(capture_day(saved).as_deref(), expected, "{saved}");
+        }
+    }
+
+    #[test]
+    fn a_notice_captured_after_midnight_in_india_is_after_its_ex_date() {
+        let s = subject("NSE", "FIXCO", "INE000A01010", "2026-12-18");
+        // 23:59:59 on the ex-date in India, then 00:00 on the next day. Both
+        // are 18 December in UTC.
+        for (captured, expected) in [
+            ("2026-12-18T18:29:59+00:00", Status::Verified),
+            ("2026-12-18T18:30:00+00:00", Status::MissingEvidence),
+            ("2026-12-18 18:30:00", Status::MissingEvidence),
+        ] {
+            let c = database();
+            notice(&c, 1, NSE_NOTICE, captured, &s);
+            assert_eq!(
+                evaluate(&c, &s, None).unwrap().status,
+                expected,
+                "{captured}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_master_capture_states_identity_on_its_day_in_india() {
+        let folder = tempfile::tempdir().unwrap();
+        let body = "Security Code,Security Id,ISIN No\n500001,ONE,INE000A01010\n";
+        fs::write(folder.path().join("a.csv"), body).unwrap();
+        fs::write(
+            folder.path().join("a.manifest.json"),
+            serde_json::json!({
+                "source": "BSE_IDENTITY_MASTER",
+                "url": "https://api.bseindia.com/BseIndiaAPI/api/ListofScripData/w",
+                "sha256": sha256_hex(body.as_bytes()),
+                "capturedAt": "2026-12-18T20:00:00+00:00",
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let masters = load_master_captures(Some(folder.path()));
+        let mut s = subject("BSE", "ONE", "INE000A01010", "2026-12-19");
+        s.bse_scrip_code = Some("500001");
+        let seen = master_observations(&s, &masters);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].valid_from.as_deref(), Some("2026-12-19"));
+        assert_eq!(seen[0].valid_to.as_deref(), Some("2026-12-20"));
+    }
+
+    #[test]
+    fn a_rename_chain_cut_at_the_limit_never_looks_complete() {
+        let c = database();
+        let s = subject("NSE", "S0", "INE000A01010", "2026-12-18");
+        notice(&c, 1, NSE_NOTICE, "2026-12-10T04:00:00Z", &s);
+        // `count` names in one line of renames, one a month, all long ago.
+        let chain = |count: u64| ChainSource {
+            id: 1,
+            url: NSE_RENAMES.into(),
+            digest: "0".repeat(64),
+            captured: "2026-12-10".into(),
+            rows: (1..count)
+                .map(|n| {
+                    let date = format!("{}-{:02}-01", 2000 + n / 12, n % 12 + 1);
+                    (
+                        format!("S{}", count - n),
+                        format!("S{}", count - n - 1),
+                        date,
+                        n,
+                    )
+                })
+                .collect(),
+        };
+        let whole = evaluate(&c, &s, Some(&chain(MAX_CHAIN_MEMBERS as u64))).unwrap();
+        assert_eq!(whole.status, Status::Verified);
+        for count in [MAX_CHAIN_MEMBERS as u64 + 1, 200] {
+            let cut = evaluate(&c, &s, Some(&chain(count))).unwrap();
+            assert_eq!(cut.status, Status::Conflicting);
+            assert!(cut
+                .secondary_blockers
+                .contains(&"TRANSITION_CHAIN_AMBIGUOUS".to_string()));
+        }
+
+        // The same long line known only from local history needs proof.
+        for (old, new, date, _) in chain(200).rows {
+            c.execute(
+                "INSERT INTO instrument_identity_history
+                 (exchange,old_symbol,new_symbol,effective_date) VALUES ('NSE',?,?,?)",
+                params![old, new, date],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            evaluate(&c, &s, None).unwrap().status,
+            Status::UnverifiedTransition
+        );
+    }
+
+    #[test]
     fn ca02a_rename_needs_the_retained_official_source() {
         let c = database();
         c.execute_batch(
@@ -878,6 +1015,11 @@ mod tests {
             .any(|e| e.role == "TRANSITION" && e.row_locator.as_deref() == Some("line:2")));
         assert!(renamed.missing_evidence.iter().any(|m| m.contains("ISIN")));
 
+        assert!(renamed
+            .evidence_examined
+            .iter()
+            .any(|e| e.role == "TRANSITION" && e.evidence_date.as_deref() == Some("2026-12-20")));
+
         // Tampered bytes are not evidence.
         c.execute(
             "UPDATE corporate_action_symbol_chain_sources SET source_hash='00'",
@@ -910,6 +1052,8 @@ mod tests {
             row("500004", "OTHER", "INE000E01012", 6),
             row("12", "SHORT", "INE000F01019", 7),
             row("500005", "", "INE000G01017", 8),
+            row("500006", "SIX", "INE000H01015", 9),
+            row("500007", "SIX#", "INE000H01015", 10),
         ])];
         let lines = |symbol: &str, isin: &str| {
             master_observations(&subject("BSE", symbol, isin, "2026-12-18"), &masters)
@@ -923,6 +1067,8 @@ mod tests {
         assert!(lines("TWICE", "NONE").is_empty());
         assert!(lines("NONE", "INE000B01018").is_empty());
         assert!(lines("500004", "NONE").is_empty());
+        // An ordinary line and its T+0 line share an ISIN; both are kept.
+        assert_eq!(lines("SIX", "INE000H01015"), ["line:9", "line:10"]);
         // Incomplete rows are never observations.
         assert!(lines("SHORT", "NONE").is_empty());
         assert!(lines("NONE", "INE000G01017").is_empty());
@@ -987,5 +1133,17 @@ mod tests {
         let result = evaluate(&old, &s, load_chain_source(&old).unwrap().as_ref()).unwrap();
         assert_eq!(result.status, Status::MissingEvidence);
         assert_eq!(result.financial_eligibility, "NOT_ASSESSED");
+
+        // So does one whose evidence table does not name the import.
+        old.execute_batch(
+            "CREATE TABLE corporate_action_import_evidence (id INTEGER PRIMARY KEY,
+               source_code TEXT, source_locator TEXT, captured_at TEXT, symbol_seen TEXT,
+               isin_seen TEXT, event_date_seen TEXT, raw_reference TEXT, note TEXT);",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate(&old, &s, None).unwrap().status,
+            Status::MissingEvidence
+        );
     }
 }
