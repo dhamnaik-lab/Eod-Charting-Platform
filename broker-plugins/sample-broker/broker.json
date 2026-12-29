@@ -2,7 +2,7 @@
   "id": "sample",
   "name": "Sample broker (made-up prices)",
   "version": "1.2.0",
-  "publisher": "EOD Charting Platform",
+  "publisher": "TickAnvil",
   "contractVersion": 1,
   "program": {
     "windows": "eod-broker-sample.exe",

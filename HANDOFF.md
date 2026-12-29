@@ -1,4 +1,11 @@
-## START HERE: the broker work is in `main` — 29 December 2026 IST
+## START HERE: the app is now TickAnvil — 29 December 2026 IST
+
+- **Resume point:** branch `claude/rename-tickanvil`. Only what people see is renamed, and the portable build: folder `TickAnvil Portable`, `TickAnvil.exe`.
+- **Kept on purpose:** `com.eodchart.tauri.shell`, the login text `EOD Chart broker login 1`, `Documents\EOD Chart Profile`, `EOD Chart Database Safety`, scanner source tags, `.eod`, `EOD DATABASE`, `eod-*` names, the project folder and the repository. Changing one of them can lose settings, logins or data.
+- **Backup:** `backups/pre_opencode_changes_20261229_151119_rename-tickanvil` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word; the owner's portable build; then look that the database, profile and broker login are still there.
+
+## The broker work is in `main` — 29 December 2026 IST
 
 - **Merged:** [#435](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/435) (`d927fa13`), with all checks green; #431 to #434 show as merged with it. Where a section below says "not pushed", "local branch" or "draft", that is history.
 - **One test was corrected for GitHub:** the live day bar is compared in the feed's time zone, not the computer's (`dd0a2130`, only `live_chart_bars_tests.rs`).

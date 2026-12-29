@@ -29,7 +29,7 @@ const dangerButtonStyle: CSSProperties = {
 };
 
 export const CLOSE_BLOCKED_BY_SAVE_MESSAGE =
-  'EOD Chart is still saving prices (a download, import, quote change or approval). ' +
+  'TickAnvil is still saving prices (a download, import, quote change or approval). ' +
   'Closing now can leave that work for recovery to finish at the next start.';
 
 /** AUD-H-03: send the owner's choice to the desktop shell. */
@@ -71,11 +71,11 @@ export function CloseBlockedBySaveDialog({ onClose }: { onClose: () => void }) {
       >
         <h2 id={title} style={{ marginTop: 0, fontSize: 16 }}>Prices are being saved</h2>
         <p id={description}>
-          {waiting ? 'EOD Chart will close as soon as the save finishes.' : CLOSE_BLOCKED_BY_SAVE_MESSAGE}
+          {waiting ? 'TickAnvil will close as soon as the save finishes.' : CLOSE_BLOCKED_BY_SAVE_MESSAGE}
         </p>
         {error ? <p role="alert">{error}</p> : null}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-          <button type="button" style={buttonStyle} onClick={onClose} disabled={waiting}>Keep EOD Chart open</button>
+          <button type="button" style={buttonStyle} onClick={onClose} disabled={waiting}>Keep TickAnvil open</button>
           <button type="button" style={primaryButtonStyle} onClick={() => choose('whenDone')} disabled={waiting}>Close when the save finishes</button>
           <button type="button" style={dangerButtonStyle} onClick={() => choose('now')}>Close now</button>
         </div>

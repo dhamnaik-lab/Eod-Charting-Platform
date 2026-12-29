@@ -740,7 +740,7 @@ pub(super) fn verify_deletion_ownership(
     ).map_err(refuse)?;
     if core_tables != 2 {
         return Err(refuse(
-            "The SQLite file does not have the EOD Chart database schema.",
+            "The SQLite file does not have the TickAnvil database schema.",
         ));
     }
     for sql in [
@@ -772,7 +772,7 @@ pub(super) fn verify_deletion_ownership(
             .map_err(refuse)?;
         if core_version < CORE_SCHEMA_USER_VERSION || !has_settings {
             return Err(refuse(
-                "The SQLite file does not have the EOD Chart database schema.",
+                "The SQLite file does not have the TickAnvil database schema.",
             ));
         }
         connection
@@ -872,7 +872,7 @@ fn open_database_at_internal(app: &AppHandle, folder_path: PathBuf) -> AppResult
     let (label, database_file_path) = load_database_file_info(&normalized_path)?;
     if !database_file_path.is_file() {
         return Err(format!(
-            "Selected folder is not an EOD Chart database: {}",
+            "Selected folder is not a TickAnvil database: {}",
             path_to_string(&normalized_path)
         ));
     }

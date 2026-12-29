@@ -149,10 +149,10 @@ describe('Custom frameless title bar & integrated menu bar', () => {
     expect(findItemById(viewMenu.items, 'layout-tile')).toMatchObject({ checked: true });
   });
 
-  it('returns only EOD Chart without appending a database folder name', () => {
-    expect(formatTitleBarContext(null)).toBe('EOD Chart');
-    expect(formatTitleBarContext('C:\\Data\\EOD DATABASE\\')).toBe('EOD Chart');
-    expect(formatTitleBarContext('/srv/eod/NSE_2026')).toBe('EOD Chart');
+  it('returns only TickAnvil without appending a database folder name', () => {
+    expect(formatTitleBarContext(null)).toBe('TickAnvil');
+    expect(formatTitleBarContext('C:\\Data\\EOD DATABASE\\')).toBe('TickAnvil');
+    expect(formatTitleBarContext('/srv/eod/NSE_2026')).toBe('TickAnvil');
   });
 
   it('renders left menu bar, centered title, drag region, and right minimize/maximize/close buttons', () => {
@@ -163,7 +163,7 @@ describe('Custom frameless title bar & integrated menu bar', () => {
     expect(markup).toContain('>Database<');
     expect(markup).toContain('>Chart<');
     expect(markup).toContain('>Help<');
-    expect(markup).toContain('>EOD Chart<');
+    expect(markup).toContain('>TickAnvil<');
     expect(markup).not.toContain('—');
     expect(markup).toContain('data-testid="app-titlebar-drag"');
     expect(markup).toContain('data-testid="window-control-minimize"');

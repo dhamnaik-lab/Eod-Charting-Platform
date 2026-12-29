@@ -1448,7 +1448,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .text(MENU_OPEN_FAQ, "FAQ")
         .text(MENU_OPEN_KEYBOARD_SHORTCUTS, "Keyboard Shortcuts")
         .separator()
-        .text(MENU_ABOUT, "About EOD Chart")
+        .text(MENU_ABOUT, "About TickAnvil")
         .build()?;
 
     let mut menu_builder = MenuBuilder::new(app)
@@ -2036,7 +2036,7 @@ fn main() {
     if let Err(error) = result {
         let message = format_startup_error(&error.to_string());
         let _ = rfd::MessageDialog::new()
-            .set_title("EOD Chart startup error")
+            .set_title("TickAnvil startup error")
             .set_description(&message)
             .set_level(rfd::MessageLevel::Error)
             .show();

@@ -30,7 +30,7 @@ $workspaceRoot = Split-Path -Parent $PSScriptRoot
 $sourceExe = Join-Path $workspaceRoot 'target\release\eod-charting-platform-shell.exe'
 $rendererDistRoot = Join-Path $workspaceRoot 'dist'
 $portableBase = Join-Path $workspaceRoot 'release\tauri-portable-win'
-$portableName = 'EOD Chart Portable'
+$portableName = 'TickAnvil Portable'
 $portableRoot = Join-Path $portableBase $portableName
 $stagingRoot = Join-Path $portableBase "_staging-$portableName"
 $buildMetadataPath = Join-Path $workspaceRoot 'src-tauri-shell\gen\build-info.json'
@@ -51,8 +51,8 @@ if (Test-Path $stagingRoot) {
   Remove-Item -LiteralPath $stagingRoot -Recurse -Force
 }
 
-$portableExe = Join-Path $stagingRoot 'EOD Chart.exe'
-$portableLauncher = Join-Path $stagingRoot 'Launch Portable EOD Chart.cmd'
+$portableExe = Join-Path $stagingRoot 'TickAnvil.exe'
+$portableLauncher = Join-Path $stagingRoot 'Launch Portable TickAnvil.cmd'
 $portableDataDir = Join-Path $stagingRoot 'portable-data'
 $portableStateDir = Join-Path $portableDataDir 'state'
 $portableLogDir = Join-Path $portableDataDir 'logs'
@@ -78,7 +78,7 @@ $launcher = @"
 @echo off
 setlocal
 set "EOD_CHART_PORTABLE_ROOT=%~dp0portable-data"
-start "" /D "%~dp0" "%~dp0EOD Chart.exe"
+start "" /D "%~dp0" "%~dp0TickAnvil.exe"
 "@
 
 Set-Content -Path $portableLauncher -Value $launcher -Encoding ASCII
@@ -86,7 +86,7 @@ Set-Content -Path $portableLauncher -Value $launcher -Encoding ASCII
 $buildMetadata = Get-Content -Path $buildMetadataPath -Raw | ConvertFrom-Json
 $builtAt = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
 $readme = @"
-EOD Chart portable Windows preview
+TickAnvil portable Windows preview
 
 Version:
   $($buildMetadata.version)
@@ -98,10 +98,10 @@ Build Metadata Timestamp:
   $($buildMetadata.builtAt)
 
 Launch:
-  Launch Portable EOD Chart.cmd
+  Launch Portable TickAnvil.cmd
 
 Fallback launch:
-  EOD Chart.exe
+  TickAnvil.exe
 
 Portable mode:
   Portable mode is guaranteed when you use the launcher because it sets EOD_CHART_PORTABLE_ROOT to the local portable-data folder.
@@ -111,7 +111,7 @@ Portable mode:
 
 Runtime state paths:
   Runtime state root: portable-data\state
-  Frontend assets: index.html and assets\ staged directly beside EOD Chart.exe
+  Frontend assets: index.html and assets\ staged directly beside TickAnvil.exe
 
 Application profile:
   Default profile root: Documents\EOD Chart Profile (auto-created if missing)

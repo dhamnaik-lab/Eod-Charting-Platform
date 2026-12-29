@@ -25,7 +25,7 @@ export function AboutDialog() {
   useEffect(() => {
     registerWindow({
       id: ABOUT_WINDOW_ID,
-      title: 'About EOD Chart',
+      title: 'About TickAnvil',
       bounds: {
         x: 220,
         y: 110,
@@ -108,7 +108,7 @@ export function AboutDialog() {
         <div style={heroStyle}>
           <div style={titleRowStyle}>
             <div>
-              <div style={appNameStyle}>{appInfo?.name ?? 'EOD Chart'}</div>
+              <div style={appNameStyle}>{appInfo?.name ?? 'TickAnvil'}</div>
               <div style={versionLineStyle}>
                 <span>Version {appInfo?.version ?? 'unknown'}</span>
                 <span>Build {appInfo?.buildNumber ?? 'unknown'}</span>

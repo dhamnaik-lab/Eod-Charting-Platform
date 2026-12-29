@@ -157,7 +157,7 @@ fn append_runtime_log_line(log_file: &Path, level: &str, message: &str, details:
 
 pub fn format_startup_error(error: &str) -> String {
     [
-        "EOD Chart could not start.",
+        "TickAnvil could not start.",
         "",
         error,
         "",

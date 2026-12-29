@@ -24,7 +24,7 @@ const LONGEST_ANSWER: usize = 256 * 1024 * 1024;
 const NOT_OPEN: &str = "DhamTaHub-X does not answer. Open it, and switch on \"Let other apps connect\" there under Settings, Other Apps. If its port was changed, choose Forget login… here and log in again.";
 const TOO_SLOW: &str = "DhamTaHub-X is open, but it did not answer in time. Its list of symbols can take half a minute after the first login of a day. Try again then.";
 const NOT_THE_HUB: &str = "Another program answers on this port, or DhamTaHub-X has a version that is not known here. Its port is shown under Settings, Other Apps. If it was changed, choose Forget login… here and log in again.";
-const WRONG_KEY: &str = "DhamTaHub-X does not know this key. Add EOD Chart there under Settings, Other Apps, and paste the key that it shows.";
+const WRONG_KEY: &str = "DhamTaHub-X does not know this key. Add TickAnvil there under Settings, Other Apps, and paste the key that it shows.";
 pub const BROKE: &str = "The connection to DhamTaHub-X has ended.";
 
 /// Why something did not work, fit to be shown to the user.

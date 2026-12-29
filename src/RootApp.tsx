@@ -736,7 +736,7 @@ export default function RootApp() {
       {initStatus !== 'ready' ? (
         <div style={initOverlayStyle}>
           <div style={initPanelStyle}>
-            <div style={initTitleStyle}>{initStatus === 'error' ? 'Startup Error' : 'Starting EOD Chart'}</div>
+            <div style={initTitleStyle}>{initStatus === 'error' ? 'Startup Error' : 'Starting TickAnvil'}</div>
             <div style={initBodyStyle}>
               {initStatus === 'error'
                 ? initError ?? 'The app could not finish loading.'

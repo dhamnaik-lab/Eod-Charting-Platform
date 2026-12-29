@@ -1,7 +1,7 @@
 {
   "name": "eod-chart",
   "version": "0.1.0",
-  "description": "EOD charting platform for Indian markets",
+  "description": "Charting platform for Indian markets",
   "scripts": {
     "dev": "npm run tauri:dev",
     "dev:renderer": "vite",

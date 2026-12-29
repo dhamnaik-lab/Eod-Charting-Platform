@@ -49,7 +49,7 @@ if (!$PSCmdlet.ShouldProcess($releaseTarget, 'Build and stage the portable app, 
 }
 
 Assert-OrdinaryDirectory $root
-foreach ($directory in @((Join-Path $root 'release'), $portableBase, (Join-Path $portableBase 'EOD Chart Portable'))) {
+foreach ($directory in @((Join-Path $root 'release'), $portableBase, (Join-Path $portableBase 'TickAnvil Portable'))) {
     if (Test-Path -LiteralPath $directory) { Assert-OrdinaryDirectory $directory }
 }
 if (Test-Path -LiteralPath $targetRoot) { Assert-OrdinaryDirectory $targetRoot }
@@ -71,7 +71,7 @@ try {
     Assert-OrdinaryDirectory $finalRoot
     Assert-ReleaseTargetSafe
 
-    $finalExe = Join-Path $finalRoot 'EOD Chart.exe'
+    $finalExe = Join-Path $finalRoot 'TickAnvil.exe'
     foreach ($exe in @($sourceExe, $finalExe)) {
         $exeItem = Get-Item -LiteralPath $exe -Force
         if ($exeItem -isnot [IO.FileInfo] -or ($exeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

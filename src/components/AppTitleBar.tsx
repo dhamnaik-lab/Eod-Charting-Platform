@@ -375,7 +375,7 @@ export function AppTitleBar() {
           className="app-titlebar-brand"
           onMouseDown={handleDragMouseDown}
           aria-hidden="true"
-          title="EOD Chart"
+          title="TickAnvil"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <line x1="3.5" y1="1.5" x2="3.5" y2="12.5" stroke="currentColor" strokeWidth="1.2" />

@@ -117,7 +117,7 @@ impl Broker for DhamTaHubX {
                     secret: false,
                 },
             ],
-            login_help: "In DhamTaHub-X, open Settings, Other Apps, and switch on \"Let other apps connect\". Type the name EOD Chart, choose Add app, then Copy key. The key is shown only then. It gives prices only, and no trades.".to_string(),
+            login_help: "In DhamTaHub-X, open Settings, Other Apps, and switch on \"Let other apps connect\". Type the name TickAnvil, choose Add app, then Copy key. The key is shown only then. It gives prices only, and no trades.".to_string(),
             max_symbols: MOST_SYMBOLS,
             heartbeat_ms: 10_000,
             utc_offset_minutes: 330,

@@ -433,7 +433,7 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'help-whats-new', label: "What's New", command: 'menu:openWhatsNew' },
     { kind: 'command', id: 'help-getting-started', label: 'Getting Started Checklist', command: 'menu:openOnboarding' },
     { kind: 'separator', id: 'sep-help-about' },
-    { kind: 'command', id: 'help-about', label: 'About EOD Chart', command: 'menu:about' },
+    { kind: 'command', id: 'help-about', label: 'About TickAnvil', command: 'menu:about' },
   ];
 
   const menus: AppTopLevelMenu[] = [
@@ -458,5 +458,5 @@ export function buildAppMenuBar(
 }
 
 export function formatTitleBarContext(_activeDatabasePath?: string | null): string {
-  return 'EOD Chart';
+  return 'TickAnvil';
 }
