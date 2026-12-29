@@ -52,6 +52,33 @@ fn kept(plugin: &Plugin) -> Vec<(String, String)> {
 }
 
 #[test]
+fn live_prices_count_until_the_last_closing_price_is_there() {
+    let (definedge, folder) = (Definedge::start(Play::default()), folder());
+    let mut plugin = Plugin::start(&definedge, &folder);
+    plugin.say(r#"{"type":"hello","contractVersion":1}"#);
+    let BrokerMessageV1::Ready(ready) = plugin.next() else {
+        panic!("no first answer")
+    };
+    assert!(ready.check().is_ok());
+    let hours = ready.trading_hours.iter();
+    let hours: Vec<_> = hours
+        .map(|one| (one.exchange.as_str(), one.start_minute, one.end_minute))
+        .collect();
+    // 09:15 to 15:45, and shares of BSE to 16:00.
+    let expected = [
+        ("NSE", 555, 945),
+        ("BSE", 555, 960),
+        ("NSE_INDEX", 555, 945),
+        ("BSE_INDEX", 555, 945),
+        ("NFO", 555, 945),
+        ("BFO", 555, 945),
+        // The evening of MCX, in winter.
+        ("MCX", 540, 1_435),
+    ];
+    assert_eq!(hours, expected);
+}
+
+#[test]
 fn a_login_asks_for_the_one_time_password_and_is_kept() {
     let (definedge, folder) = (Definedge::start(Play::default()), folder());
     let mut plugin = Plugin::start(&definedge, &folder);
@@ -162,6 +189,30 @@ fn the_list_is_given_without_a_login_and_a_code_counts() {
 }
 
 #[test]
+fn a_contract_is_found_by_its_name_and_has_prices_with_a_volume() {
+    let time = now() - 5;
+    let definedge = Definedge::start(Play {
+        live: says(&[format!(
+            r#"{{"t":"tf","e":"NFO","tk":"48757","lp":"1301.50","v":"4500","ft":"{time}"}}"#
+        )]),
+        ..Play::default()
+    });
+    let folder = folder();
+    let mut plugin = Plugin::logged_in(&definedge, &folder);
+    let asked = "NFO:RELIANCE-28JAN2027-FUT NFO:RELIANCE-25FEB2027-FUT NFO:RELIANCE";
+    let found = plugin.find(asked).unwrap();
+    let names: Vec<_> = found.iter().map(|one| one.name.as_deref()).collect();
+    assert_eq!(names, [Some("NFO|48757"), None, None]);
+    plugin.start_prices("NFO:RELIANCE-28JAN2027-FUT");
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    let price = plugin.next_price();
+    assert_eq!(
+        (price.price.as_str(), price.volume),
+        ("1301.50", Some(4_500))
+    );
+}
+
+#[test]
 fn an_older_list_helps_for_some_days() {
     let definedge = Definedge::start(Play {
         list: None,
@@ -172,7 +223,7 @@ fn an_older_list_helps_for_some_days() {
     let problem = plugin.find("NSE:RELIANCE").unwrap_err();
     assert!(problem.contains("not there (HTTP 503)"), "{problem}");
     let old = |days: i64| {
-        let text = format!("2 {}\n{LIST}", now() - days * DAY);
+        let text = format!("4 {}\n{LIST}", now() - days * DAY);
         fs::write(folder.path().join("symbols.csv"), text).unwrap();
     };
     old(5);
@@ -402,7 +453,7 @@ fn five_hundred_symbols_are_asked_for_in_groups() {
     assert!(message.contains("allows 500"), "{message}");
 }
 
-/// Asks for 1-minute or daily bars of RELIANCE on NSE.
+/// Asks for past bars of RELIANCE on NSE.
 fn history(plugin: &mut Plugin, size: &str, from: i64, to: i64) -> Result<Vec<i64>, String> {
     plugin.say(&format!(
         r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NSE","symbol":"RELIANCE"}},"size":"{size}","fromUs":{},"toUs":{}}}"#,
@@ -447,14 +498,65 @@ fn history_keeps_to_the_period_and_the_limits() {
         asked,
         ["/history/NSE/2885/minute/241220260915/241220260916"]
     );
-    // A year becomes 149 days, in parts of 60.
+    // A year is asked for as a whole, in parts of 60 days. No limit is ours.
     let (now, before) = (now(), Instant::now());
     history(&mut plugin, "1m", now - 365 * DAY, now).unwrap();
-    assert_eq!(definedge.asked("/history/").len(), 1 + 3);
+    assert_eq!(definedge.asked("/history/").len(), 1 + 7);
     assert!(before.elapsed() >= Duration::from_millis(700));
-    // The app would take adjusted prices for real ones.
-    let problem = history(&mut plugin, "1d", now - 30 * DAY, now).unwrap_err();
-    assert!(problem.contains("adjusted for splits"), "{problem}");
+    // Days are one question, however many years. Each starts at midnight.
+    let years = history(&mut plugin, "1d", now - 30 * 365 * DAY, now + DAY).unwrap();
+    let asked = definedge.asked("/history/NSE/2885/day/");
+    assert_eq!((years, asked.len()), (vec![OPEN - 33_300], 1));
+}
+
+#[test]
+fn ticks_come_as_bars_of_one_second() {
+    let definedge = Definedge::start(Play {
+        history: Box::new(|wanted| {
+            // It has today's session only.
+            if wanted != "NSE/2885/tick/241220260000/241220260916" {
+                return (400, "No data".to_string());
+            }
+            let tick = |after: i64, price: &str, quantity: u32| {
+                format!("{},{price},{quantity},0\n", OPEN + after)
+            };
+            let ticks = [
+                tick(0, "1234.05", 10),
+                tick(0, "1236", 5),
+                tick(0, "1235.15", 1),
+                tick(3, "1235", 2),
+                tick(120, "1235", 2),
+            ];
+            (200, ticks.concat())
+        }),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    let bars = history(&mut plugin, "1s", OPEN - DAY, OPEN + 120).unwrap();
+    assert_eq!(bars, [OPEN, OPEN + 3]);
+    let asked = definedge.asked("/history/");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(asked[0], "/history/NSE/2885/tick/231220260915/241220260916");
+}
+
+#[test]
+fn a_future_has_no_ticks_of_the_contract_before() {
+    let definedge = Definedge::start(Play {
+        history: Box::new(|_| (200, format!("{OPEN},1,1,1\n"))),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    // Its series began before the contract of December had ended.
+    plugin.say(&format!(
+        r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NFO","symbol":"RELIANCE-28JAN2027-FUT"}},"size":"1s","fromUs":{},"toUs":{}}}"#,
+        OPEN * 1_000_000,
+        (OPEN + 60) * 1_000_000
+    ));
+    let BrokerMessageV1::Bars { bars, .. } = plugin.next() else {
+        panic!("no bars");
+    };
+    assert!(bars.is_empty(), "{bars:?}");
+    assert!(definedge.asked("/history/").is_empty());
 }
 
 #[test]
@@ -490,4 +592,48 @@ fn after_too_many_requests_it_waits_and_gives_up_in_time() {
     assert!(start.elapsed() >= Duration::from_secs(5));
     let problem = history(&mut plugin, "1m", OPEN, OPEN + 60).unwrap_err();
     assert!(problem.contains("too many requests"), "{problem}");
+}
+
+#[test]
+fn prices_go_on_while_the_past_is_loaded() {
+    let definedge = Definedge::start(Play {
+        live: Arc::new(|socket| {
+            for round in 1.. {
+                let (volume, time) = (round * 100, now());
+                let price = format!(
+                    r#"{{"t":"tf","e":"NSE","tk":"2885","lp":"1234.05","v":"{volume}","ft":"{time}"}}"#
+                );
+                if !say(socket, &price) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }),
+        history: Box::new(|_| {
+            thread::sleep(Duration::from_millis(1_500));
+            (200, "241220260915,1,1,1,1,1\n".to_string())
+        }),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&definedge, &folder());
+    plugin.start_prices("NSE:RELIANCE");
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    let _ = plugin.next_price();
+    plugin.say(&format!(
+        r#"{{"type":"history","requestId":7,"symbol":{{"exchange":"NSE","symbol":"RELIANCE"}},"size":"1m","fromUs":{},"toUs":{}}}"#,
+        OPEN * 1_000_000,
+        (OPEN + 60) * 1_000_000
+    ));
+    let mut prices = 0;
+    loop {
+        match plugin.next() {
+            BrokerMessageV1::Prices { .. } => prices += 1,
+            BrokerMessageV1::Bars { bars, .. } => {
+                assert_eq!(bars.len(), 1);
+                break;
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(prices >= 5, "{prices} prices came meanwhile");
 }

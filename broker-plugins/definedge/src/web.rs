@@ -22,6 +22,8 @@ pub struct Problem {
     pub text: String,
     /// The user has to log in again.
     pub login_ended: bool,
+    /// Definedge does not answer for this period or symbol (HTTP 400).
+    pub not_served: bool,
 }
 
 impl Problem {
@@ -29,6 +31,7 @@ impl Problem {
         Self {
             text: LOGIN_NOT_ACCEPTED.to_string(),
             login_ended: true,
+            not_served: false,
         }
     }
 }
@@ -38,6 +41,7 @@ impl<T: Into<String>> From<T> for Problem {
         Self {
             text: text.into(),
             login_ended: false,
+            not_served: false,
         }
     }
 }
@@ -162,9 +166,11 @@ impl Web {
                     if about.contains("session") || about.contains("api key") {
                         return Err(Problem::login_ended());
                     }
-                    return Err(
-                        format!("Definedge refused the request (HTTP {status}).{says}").into(),
-                    );
+                    let text = format!("Definedge refused the request (HTTP {status}).{says}");
+                    return Err(Problem {
+                        not_served: status == 400,
+                        ..text.into()
+                    });
                 }
             }
         }

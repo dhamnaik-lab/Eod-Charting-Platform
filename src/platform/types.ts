@@ -169,6 +169,7 @@ export type {
   IntradayStoredDataInput,
   IntradayStoredData,
   BrokerFeedPhase,
+  BrokerFeedHours,
   BrokerFeedStatus,
   BrokerLogOut,
   BrokerLoginAnswer,
@@ -193,14 +194,21 @@ export type {
   ManagedSymbolState,
   SearchBrokerSymbolsInput,
   SymbolDecision,
+  LiveDayBar,
+  SymbolDeletePreview,
+  DeleteSymbolInput,
   SymbolManagerOverview,
   DataSourceOverview,
   NamedDatabase,
   SetDataSourceInput,
+  SetSavingHoursInput,
+  TradingSession,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedState,
   LiveFeedStatus,
+  PastPricesStatus,
+  BrokerDaysInfo,
   LiveReplaySpeed,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
@@ -456,6 +464,8 @@ export type DesktopApi = Pick<
   | 'onMenuCommand'
   | 'getEodData'
   | 'getIntradayHistory'
+  | 'getLiveChartBars'
+  | 'getLiveDayBar'
   | 'getIntradayCoverage'
   | 'getIntradaySettings'
   | 'saveIntradaySettings'
@@ -483,11 +493,18 @@ export type DesktopApi = Pick<
   | 'getDataSource'
   | 'setDataSource'
   | 'connectDataSource'
+  | 'renewLiveSymbols'
+  | 'loadPastPrices'
+  | 'saveAllPricesToday'
+  | 'setSavingHours'
+  | 'setDatabaseTimeZone'
   | 'getSymbolManager'
   | 'loadBrokerSymbols'
   | 'searchBrokerSymbols'
   | 'addBrokerSymbols'
   | 'decideBrokerSymbol'
+  | 'getSymbolDeletePreview'
+  | 'deleteDatabaseSymbol'
   | 'getLiveSymbolPrices'
   | 'disconnectBroker'
   | 'runIntradayScan'
@@ -646,6 +663,7 @@ export type DesktopApi = Pick<
   | 'onDailyMarketSnapshotProgress'
   | 'onIntradayImportProgress'
   | 'onLiveFeedStatus'
+  | 'onPastPrices'
   | 'onIntradayScanProgress'
   | 'onLiveScanUpdate'
   | 'onLiveScanEnd'

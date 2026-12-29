@@ -327,13 +327,14 @@ fn say_bars(out: &Out, request_id: u64, mut bars: Vec<BrokerBarV1>) {
 }
 
 /// One wrong line would lose its whole message in the app, so it is said here.
-fn say_list(out: &Out, request_id: u64, mut symbols: Vec<BrokerListedV1>) {
+fn say_list(out: &Out, request_id: u64, symbols: Vec<BrokerListedV1>) {
     if let Some(problem) = symbols.iter().find_map(|one| one.check().err()) {
         return out.failed(Some(request_id), problem);
     }
+    let mut rest = symbols.into_iter().peekable();
     loop {
-        let rest = symbols.split_off(symbols.len().min(BROKER_MAX_LISTED));
-        let more = !rest.is_empty();
+        let symbols = rest.by_ref().take(BROKER_MAX_LISTED).collect();
+        let more = rest.peek().is_some();
         out.say(&BrokerMessageV1::SymbolList {
             request_id,
             symbols,
@@ -342,7 +343,6 @@ fn say_list(out: &Out, request_id: u64, mut symbols: Vec<BrokerListedV1>) {
         if !more {
             return;
         }
-        symbols = rest;
     }
 }
 

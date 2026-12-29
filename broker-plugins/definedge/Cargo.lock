@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "eod-broker-definedge"
-version = "0.2.0"
+version = "0.6.0"
 dependencies = [
  "eod-broker-check",
  "eod-broker-kit",

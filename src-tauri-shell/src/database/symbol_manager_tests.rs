@@ -28,6 +28,12 @@ fn setup() -> (TempDir, SymbolList, Connection) {
         listed("1", "NSE", "ONE"),
         listed("2", "NSE", "TWO"),
         listed("3", "NSE", &long),
+        BrokerListedV1 {
+            kind: BrokerSymbolKindV1::Call,
+            expiry: Some("2026-12-29".to_string()),
+            strike: Some("25000.00".to_string()),
+            ..listed("4", "NFO", "NIFTY")
+        },
     ];
     SymbolList::write(&file, "broker", 1, &symbols).unwrap();
     let connection = Connection::open_in_memory().unwrap();
@@ -86,6 +92,16 @@ fn symbols_go_into_the_database_and_to_the_end_of_the_watchlist() {
     assert_eq!((all.len(), more), (1, false));
     let (all, more) = managed_symbols(&connection, Some(7), 2).unwrap();
     assert_eq!((all.len(), more), (2, true));
+}
+
+#[test]
+fn a_contract_goes_into_the_watchlist_under_its_own_name() {
+    let (_folder, list, connection) = setup();
+    let answer = add_symbols(&connection, &list, &codes(&["4"]), Some(7)).unwrap();
+    assert_eq!((answer.added, answer.in_watchlist), (1, 1), "{answer:?}");
+    let (all, _) = managed_symbols(&connection, Some(7), 10).unwrap();
+    let option = AppSymbol::new("NFO", "NIFTY-29DEC2026-25000-CE");
+    assert_eq!(all[1], (option, true, true));
 }
 
 #[test]

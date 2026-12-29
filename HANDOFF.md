@@ -1,10 +1,84 @@
+## START HERE: push and merge of the broker work — 29 December 2026 IST
+
+- **All of it is on one local branch, `claude/past-1-second-data-071a4e`** (worktree `live-feed-replay-review-b3e485`). It contains #431, #432, #433, the symbols while connected and #434, and after them: past seconds, delete by right-click, two texts, charts that move with each price. Everything is committed, **nothing of the later part is pushed.** `claude/broker-backfill` has one commit more, only a document (`a83f5ab6`).
+- **The owner's build of 29 December has all of it:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
+- **Not known yet:** the owner's look at the live charts (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes).
+- **Next:** (1) take `a83f5ab6` in, push the branch and open one pull request to `main`; (2) wait for green checks, there the shell's own tests run for the first time; (3) **merge only on the owner's word**; (4) close what is left of #431 to #434.
+- **Then, only on the owner's word,** remove the worktrees `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, after a look for uncommitted files. Their `backups/` and `release/` go with them; plugin 0.6.0 is installed in the app already. The about 45 worktrees of other tools are not part of it.
+
+## Charts that move with each price — 29 December 2026 IST
+
+- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December. [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
+- **Affected:** new `live_ticks_recent.rs` and `live_chart_bars.rs` of the shell, `live_feed_session.rs`, `intraday_history.rs`, `intraday_history_command.rs`, new `src/features/intraday/liveCharts.ts`, `chartIntradayBarsService.ts`, `chartStore.ts`, `Sidebar.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261229_122813_live-charts` in the worktree `live-feed-replay-review-b3e485`.
+- **Remaining:** a look on a trading day, with several indicators and several charts; the owner's yes for the push. Then step 2 (what is kept) and step 6 (Renko, live) of the plan, each with its own yes.
+
+## Delete a symbol from the database by right-click — 29 December 2026 IST
+
+- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed.** In the owner's build of 29 December, not looked at yet. [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
+- **Affected:** new `symbol_delete.rs` and `symbol_delete_command.rs` of the shell, `broker_backfill.rs`, `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261229_111825_delete-symbol` and `..._111933_delete-symbol-dialogs` in the worktree `live-feed-replay-review-b3e485`.
+- **Remaining:** a look in the application, and the owner's yes for the push.
+- **Also corrected:** the login window on a new day, and the line "this broker sends none" about volume. Backup `..._121627_login-texts`.
+
+## Past seconds from the broker — 29 December 2026 IST
+
+- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Not pushed.** In the owner's build of 29 December, 11:03, with plugin 0.6.0. Past seconds came from the real account, and their volume is right. [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-broker-check`, the Definedge plugin 0.6.0, `src-tauri-shell/src/database` (new `broker_seconds.rs` and `intraday_history_seconds.rs`), `src/features/charts`.
+- **Backup:** `backups/pre_opencode_changes_20261229_023603_past-seconds` in that worktree.
+- **Checks:** in the record.
+- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. Keep the worktree.
+- **Remaining:** the owner's look at a chart in 5 seconds, one minute of NIFTY beside Definedge's own chart, and the yes for the push.
+- **Next step, with a yes of its own:** "Store prices as", step 2 of the live prices plan: live prices as 1-second bars instead of ticks.
+
+## Past prices from the broker (backfill) — 29 December 2026 IST
+
+- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434), which stands on #433. The last commits, without limits of ours and with only the own past of a future (plugin 0.5.1), are **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-symbols`, the Definedge plugin 0.5.0, `src-tauri-shell/src/database` (five new files), `src/features/dataSource`.
+- **Backup:** in that worktree, `backups/pre_opencode_changes_20261228_234514_backfill-plan-review`, `..._20261229_002516_broker-backfill-rest` (all changed source files, taken from Git after the first edits) and `..._20261229_012926_backfill-docs`.
+- **In the owner's app since 29 December:** build `20261229.003853` with plugin 0.5.0, and past prices came. The build of #433 is kept as `EOD Chart Portable before backfill`. Keep the worktree.
+- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.5.1. Then look how far back Definedge really goes. Compare an option with its real prices of some days ago. The futures in the test database keep their wrong past. A new intraday database of the owner should begin with plugin 0.5.1.
+- **Offered, not decided:** joining the owner's imported minutes `NSE:NIFTY` and `NSE:BANKNIFTY` (since September 2024) with the live indices.
+- **#431:** the owner has seen live prices of NSE, BSE and MCX. The number of left-out prices is not known yet, so its records are still open.
+
+## Symbols can be added while a broker is connected — 28 December 2026 IST
+
+- **Resume point:** written on the local branch `claude/symbols-while-connected`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/definedge-derivatives` (draft [#433](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/433)). Not pushed. [Record](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md).
+- **Affected:** `crates/eod-broker-host`, `data_source.rs` and `symbol_manager.rs` of the shell, `src/features/dataSource/dataSourceStore.ts`, `src/features/symbolManager`, `src/RootApp.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261228_225845_symbols-while-connected` in that worktree.
+- **Remaining:** the owner's yes for the push; a look with a real broker after a rebuild: load the list while connected, add a symbol, see its prices.
+- **Decided by the owner:** the rules for adding symbols and for the backfill belong to the app and are the same for every broker. DhamTaHub-X is the model.
+
+## Futures, options and MCX with Definedge — 28 December 2026 IST
+
+- **Resume point:** written on the local branch `claude/definedge-derivatives`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/simpler-live-settings` (draft [#432](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/432)), and that on #431. In draft [#433](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/433), and in the owner's build of 28 December, evening. [Record](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-symbols`, `crates/eod-broker-check`, `crates/eod-broker-kit`, the Definedge plugin 0.4.0, `symbol_manager.rs` of the shell, `src/features/symbolManager`.
+- **Backup:** `backups/pre_opencode_changes_20261228_204255_definedge-derivatives` in that worktree.
+- **Remaining:** real prices of one contract of `NFO` and one of `MCX`.
+
+## Trading hours and one time zone in Database Settings — 28 December 2026 IST
+
+- **Resume point:** built on the local branch `claude/simpler-live-settings`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/live-trading-hours` (draft #431). Draft [#432](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/432), not in the owner's build. [Record](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md).
+- **Affected:** `crates/eod-broker-host`, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/intraday/intradayViewSettings.ts`, `src/components/IntradaySettingsDialog.tsx`, `src/store/chartStore.ts`.
+- **Backup:** `backups/pre_opencode_changes_20261228_171519_simpler-live-settings` and `..._172133_simpler-live-settings-docs` in that worktree.
+- **Remaining:** a look in the application after a rebuild. First comes the live check of #431, on the next trading day.
+
+## Live prices only within the trading hours — 28 December 2026 IST
+
+- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431). [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
+- **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host` (new `hours.rs`), the Definedge plugin 0.3.0, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/brokers/brokerTexts.ts`.
+- **Backup:** in the worktree `stoic-haibt-dc1bd4`, `backups/pre_opencode_changes_20261228_151509_live-trading-hours` and `..._152156_live-trading-hours-docs`.
+- **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests pass on GitHub.
+- **Also on this branch:** the correction of [live saves that ran on and then paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), in `live_feed_session.rs`. Backup `..._154829_live-save-rounds`. Its test passes on GitHub.
+- **Remaining:** a look at the owner's build `20261228.161420` on the next trading day (saves once a minute, prices left out after 15:45); the merge; the owner's yes for step 2. The owner also wants fewer clicks: the hours in Database Settings, and one time zone instead of two clocks.
+
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
-- **Resume point:** nothing is running. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`. The corrections were tested in build `20261228.121220`; one message (an empty intraday chart of the running feed) was finished after it. The branch is on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).
+- **Resume point:** nothing is running. **Merged in [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), `main @ 0650c5c8`, with #422 and #426 to #429;** where the sections below still say "draft", that is over. The first [live test with the real Definedge](docs/changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) passed. The build `20261228.110330` was tested on copies, and five small faults of the renderer are corrected on `claude/symbol-manager-fixes`. The corrections were tested in build `20261228.121220`; one message (an empty intraday chart of the running feed) was finished after it. The branch is on top of `claude/symbol-manager` (PR #429). [Record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md).
 - **Affected:** `src/features/symbolManager`, `src/features/dataSource` (new `firstPrices.ts`), `src/store/uiStore.ts`, and in `src/components` the side panel, the status bar, the empty chart, the time frame menu, Recent Databases and Delete Databases.
 - **Backup:** in the worktree `symbol-manager-contracts-c770ad`, `backups/pre_opencode_changes_20261228_120657_symbol_manager_fixes`.
 - **Checks:** the whole renderer suite, 5,133 passed and 1 skipped; typecheck PASS.
-- **Remaining:** the checks of the draft [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), a look at the message of an empty intraday chart after the next rebuild, and the live test with Definedge.
+- **Remaining:** a look at the message of an empty intraday chart after the next rebuild, the rest of the live test, and the owner's approval of the [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md).
 
 ## Backtester V2 Tier V2-B (Phases V3–V6) — 27 December 2026 IST
 

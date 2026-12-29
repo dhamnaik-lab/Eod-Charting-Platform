@@ -2,6 +2,7 @@
 //! Brokers does it: chosen, connected with the saved login, fed into a live
 //! feed, killed, and switched off.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -73,7 +74,8 @@ impl Page {
     }
 
     fn connect(&self, symbols: Vec<LiveSymbolV1>) -> Result<BrokerFeed, String> {
-        self.desk.connect("sample", symbols, Vec::new())
+        self.desk
+            .connect("sample", symbols, Vec::new(), BTreeMap::new())
     }
 
     fn phase(&self) -> Option<BrokerFeedPhase> {
@@ -299,6 +301,14 @@ fn a_watchlist_is_connected_and_its_prices_arrive_as_ticks() {
         assert!(of_first[1..].iter().any(|size| *size > 0));
     }
 
+    // Its list comes from the program that runs, and the prices go on.
+    let kinds = vec![BrokerSymbolKindV1::Share];
+    let list = page.desk.symbol_list("sample", kinds).unwrap();
+    assert!(list.len() > 1_000, "{}", list.len());
+    let before = run.count();
+    wait_for("prices after the list", || run.count() > before);
+    assert_eq!(page.phase(), Some(BrokerFeedPhase::Connected));
+
     // Disconnect ends the program, and the feed with it.
     page.desk.disconnect();
     assert_eq!(page.phase(), Some(BrokerFeedPhase::Ended));
@@ -489,17 +499,21 @@ fn the_list_is_loaded_without_a_login_and_a_linked_symbol_gets_prices() {
         symbol: "SEVEN".to_string(),
     };
     page.desk.use_for_live_prices("sample", true).unwrap();
-    let connect = |codes| page.desk.connect("sample", vec![mine.clone()], codes);
+    let connect = |codes| {
+        page.desk
+            .connect("sample", vec![mine.clone()], codes, BTreeMap::new())
+    };
     assert!(connect(Vec::new()).err().unwrap().contains("knows none"));
     let feed = connect(vec![Some(list[7].code.clone())]).unwrap();
-    // One program of a broker at a time.
+    // One program of a broker at a time, and this one gives no prices yet.
     let problem = page.desk.symbol_list("sample", kinds()).unwrap_err();
-    assert!(problem.contains("after Disconnect"), "{problem}");
+    assert!(problem.contains("Try again soon"), "{problem}");
     let run = run(feed, false);
     let until = Instant::now() + Duration::from_secs(10);
     while run.count() == 0 {
         assert!(Instant::now() < until, "no price came");
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert_eq!(page.desk.symbol_list("sample", kinds()).unwrap(), list);
     page.desk.disconnect();
 }

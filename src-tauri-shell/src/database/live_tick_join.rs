@@ -14,13 +14,15 @@
 // The gaps a feed reported are kept in `intraday_feed_gaps`, one row for each
 // symbol and gap, until a backfill fills them.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eod_plugin_sdk::live_feed::LiveFeedInfoV1;
+use eod_plugin_sdk::live_feed::{LiveFeedInfoV1, LiveFeedKindV1};
 use rusqlite::{params, Connection};
 
+use super::intraday_format::MICROS_PER_MINUTE;
+use super::intraday_partial_minutes::note_partial_minutes;
 use super::intraday_store::{replace_file, tick_day_number};
 use super::intraday_tick_csv::ParsedTick;
 use super::intraday_tick_import::{join_live_ticks, LiveTickJoin, TickImportLimits};
@@ -44,7 +46,8 @@ pub struct LiveJoinReport {
 }
 
 /// Joins what a log file holds between `from` and `length` with the tick
-/// store. `from` is where the last join of the same file ended, or 0.
+/// store. `from` is where the last join of the same file ended, or 0. With
+/// `ends`, nothing more is written to the file.
 ///
 /// The caller must not hold the price-store operation lock.
 pub fn join_live_log(
@@ -53,15 +56,27 @@ pub fn join_live_log(
     path: &Path,
     from: u64,
     length: Option<u64>,
+    ends: bool,
 ) -> Result<LiveJoinReport, String> {
     let mut feed: Option<LiveFeedInfoV1> = None;
+    let mut seen = SeenTimes::default();
     let mut touched: HashSet<(u32, i64)> = HashSet::new();
     let mut gaps: Vec<GapEvent> = Vec::new();
     let mut report = LiveJoinReport::default();
     let end = read_live_log(path, length, &mut |at, frame| {
         match frame {
             LogFrame::Feed(info) => feed = Some(info),
-            LogFrame::Trades(trades) if at >= from => {
+            LogFrame::Trades(trades) => {
+                for logged in &trades {
+                    seen.add(
+                        logged.carried,
+                        logged.trade.symbol_index,
+                        logged.trade.time_us,
+                    );
+                }
+                if at < from {
+                    return Ok(());
+                }
                 for logged in trades.iter().filter(|logged| !logged.carried) {
                     report.trades_read += 1;
                     touched.insert((
@@ -71,7 +86,7 @@ pub fn join_live_log(
                 }
             }
             LogFrame::Gap(event) if at >= from => gaps.push(event),
-            LogFrame::Trades(_) | LogFrame::Gap(_) | LogFrame::End => {}
+            LogFrame::Gap(_) | LogFrame::End => {}
         }
         Ok(())
     })?;
@@ -88,6 +103,11 @@ pub fn join_live_log(
             "The live log {} names a symbol its feed does not have. It is left as it is.",
             path.display()
         ));
+    }
+    // Before the ticks: with them the bars are built, and a bar of the broker
+    // that is there for such a minute already must not give way.
+    if feed.kind == LiveFeedKindV1::Live {
+        note_partial_minutes(connection, &seen.partial(&feed, ends))?;
     }
     let exchanges: BTreeSet<&str> = touched
         .iter()
@@ -136,6 +156,47 @@ pub fn join_live_log(
     }
     report.gaps_changed = record_gaps(connection, &feed, &gaps)?;
     Ok(report)
+}
+
+/// The first and the last time of each symbol in a log file. A file belongs to
+/// one connection: a new one starts a new file.
+#[derive(Default)]
+struct SeenTimes {
+    times: HashMap<u32, (i64, i64)>,
+    /// The file goes on for one that became too long. Its first minutes are
+    /// whole then, together with those of the file before.
+    goes_on: bool,
+}
+
+impl SeenTimes {
+    fn add(&mut self, carried: bool, symbol: u32, time_us: i64) {
+        self.goes_on |= carried;
+        let times = self.times.entry(symbol).or_insert((time_us, time_us));
+        times.0 = times.0.min(time_us);
+        times.1 = times.1.max(time_us);
+    }
+
+    /// The minutes that the feed saw only a part of. In the first one of a
+    /// symbol, what traded before its first price is not known. In the last
+    /// one of the feed, what came after the end is not.
+    fn partial<'a>(&self, feed: &'a LiveFeedInfoV1, ends: bool) -> Vec<(&'a str, &'a str, i64)> {
+        let minute = |time_us: i64| time_us.div_euclid(MICROS_PER_MINUTE);
+        let newest = self.times.values().map(|(_, last)| *last).max();
+        let mut partial = Vec::new();
+        for (symbol, (first, last)) in &self.times {
+            let Some(named) = feed.symbols.get(*symbol as usize) else {
+                continue;
+            };
+            let mut note = |time| partial.push((&*named.exchange, &*named.symbol, time));
+            if !self.goes_on {
+                note(*first);
+            }
+            if ends && newest.map(minute) == Some(minute(*last)) {
+                note(*last);
+            }
+        }
+        partial
+    }
 }
 
 fn ensure_gap_table(connection: &Connection) -> Result<(), String> {
@@ -232,6 +293,27 @@ pub fn has_open_gap(
         .map_err(|error| format!("Cannot read the live gaps: {error}"))
 }
 
+/// Marks the gaps of a symbol within a period as filled. How many there were.
+pub(super) fn fill_gaps(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+    from_us: i64,
+    to_us: i64,
+) -> Result<usize, String> {
+    if !has_gap_table(connection)? {
+        return Ok(0);
+    }
+    connection
+        .execute(
+            "UPDATE intraday_feed_gaps SET filled_at = datetime('now')
+             WHERE exchange = ?1 AND symbol = ?2 AND filled_at IS NULL
+               AND start_us >= ?3 AND end_us <= ?4",
+            params![exchange, symbol, from_us, to_us],
+        )
+        .map_err(|error| format!("Cannot update the live gaps: {error}"))
+}
+
 /// Removes the gaps of a symbol whose intraday data was deleted.
 pub(super) fn delete_gaps(
     connection: &Connection,
@@ -303,7 +385,7 @@ pub fn save_waiting_live_logs(
     let _lock = LiveLogLock::acquire(database_folder)?;
     // Listed again: the feed that held the lock may have joined some of them.
     for path in live_log_files(database_folder)? {
-        let joined = join_live_log(database_folder, connection, &path, 0, None)?;
+        let joined = join_live_log(database_folder, connection, &path, 0, None, true)?;
         retire_live_log(&path, joined.damaged)?;
         report.logs_saved += 1;
         report.trades_read += joined.trades_read;

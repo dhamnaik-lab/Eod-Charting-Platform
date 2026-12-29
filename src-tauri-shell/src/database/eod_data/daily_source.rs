@@ -21,6 +21,7 @@ use super::{
     scan_price_bar_from_row, AppResult, BuiltDaily, ResolvedInstrumentContext, ScanPriceBar,
     SCAN_PADDING_BARS,
 };
+use crate::database::broker_daily::broker_days_owner;
 use crate::database::intraday_daily_build::{
     last_built_day_is_unfinished, INTRADAY_DAILY_BUILT_DIR,
 };
@@ -28,7 +29,7 @@ use crate::database::intraday_settings_store::read_intraday_settings;
 use crate::database::intraday_store::INTRADAY_ROOT_DIR;
 use crate::database::{
     binary_eod::MAX_WINDOW_BARS, normalize_exchange, normalize_symbol,
-    open_read_only_connection_for_folder,
+    open_read_only_connection_for_folder, BrokerDaysInfo,
 };
 
 const FIRST_DATE: &str = "1900-01-01";
@@ -51,7 +52,8 @@ pub(crate) fn reads_built_daily(
     Ok(own_bars.is_empty())
 }
 
-/// What a reader should know about a built daily file: whether its last day is unfinished.
+/// What a reader should know about a built daily file: whether its last day is unfinished,
+/// and whether its days come from a broker.
 pub(crate) fn describe_built_daily(
     folder: &Path,
     connection: &Connection,
@@ -67,7 +69,18 @@ pub(crate) fn describe_built_daily(
     } else {
         None
     };
-    Ok(BuiltDaily { unfinished_date })
+    let broker_days = if daily_charts_always_built(connection, exchange) {
+        None
+    } else {
+        broker_days_owner(folder, connection, exchange, symbol)?.map(|owner| BrokerDaysInfo {
+            broker_name: owner.name,
+            adjusted: owner.adjusted,
+        })
+    };
+    Ok(BuiltDaily {
+        unfinished_date,
+        broker_days,
+    })
 }
 
 /// The built daily bars a scan of this symbol reads, or `None` when it reads its own daily
@@ -136,6 +149,9 @@ pub struct BuiltDailySymbol {
     pub symbol: String,
     /// The last day, when a scan leaves it out because it was not over.
     pub unfinished_date: Option<String>,
+    /// Whose days are among them. Missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broker_days: Option<BrokerDaysInfo>,
 }
 
 /// The targets of a scan that are read from built daily bars, so the window can say so.
@@ -179,11 +195,12 @@ pub(super) fn built_daily_symbols(
             None if built_daily_file_exists(folder, &exchange, &symbol) => (exchange, symbol),
             _ => continue,
         };
+        let about = describe_built_daily(folder, connection, &read_as.0, &read_as.1)?;
         built.push(BuiltDailySymbol {
             exchange: target.exchange.clone(),
             symbol: target.symbol.clone(),
-            unfinished_date: describe_built_daily(folder, connection, &read_as.0, &read_as.1)?
-                .unfinished_date,
+            unfinished_date: about.unfinished_date,
+            broker_days: about.broker_days,
         });
     }
     Ok(built)

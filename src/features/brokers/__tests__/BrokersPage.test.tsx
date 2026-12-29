@@ -24,12 +24,12 @@ const MANIFEST = {
 };
 const BROKER: BrokerRow = {
   id: 'sample', manifest: { ...MANIFEST, offers: [...MANIFEST.offers] }, fingerprint: 'ab'.repeat(32),
-  enabled: true, problem: null, login: 'nothing', watchlist: null, maxSymbols: null,
+  enabled: true, problem: null, login: 'nothing', watchlist: null, maxSymbols: null, utcOffsetMinutes: null, tradingHours: [],
 };
 const FEED: BrokerFeedStatus = {
   broker: 'sample', name: 'Sample broker', phase: 'connected', retryInSeconds: null, problem: null,
   symbolCount: 2, maxSymbols: 10, unknownCount: 0, unknown: [], removedCount: 0, removed: [],
-  pricesLeftOut: 0, pricesRefused: 0, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
+  pricesLeftOut: 0, pricesRefused: 0, tradingHours: [], pricesOutsideHours: 0, savesAllToday: false, wrongLines: 0, sendsVolume: true, symbolsWithoutVolume: 0,
   volumeFell: 0, reconnects: 0, failures: 0, notes: [], loginNotSaved: null,
 };
 const LIVE: LiveFeedStatus = {
@@ -146,7 +146,9 @@ describe('the login window', () => {
     expect(markup).toMatch(/User name<\/span><input type="text"[^>]*autoComplete="off"/i);
     expect(markup).toMatch(/PIN<\/span><input type="password"/);
     expect(markup).toContain('Any PIN.');
-    expect(markup).toContain('role="alert">Wrong PIN.</div>');
+    // Before the user has typed anything, it is no error of theirs.
+    expect(markup).toContain('role="status">Wrong PIN.</div>');
+    expect(markup).not.toContain('role="alert"');
     expect(button(markup, 'Log in')).toContain('type="submit"');
   });
 
@@ -203,6 +205,13 @@ describe('the status of a connected broker', () => {
       'Sample broker said: These prices are made up.',
     ]);
     expect(first({ sendsVolume: false }).join(' ')).toContain('No volume: this broker sends none');
+    for (const phase of ['connecting', 'ended'] as const) {
+      expect(first({ sendsVolume: false, phase }).join(' ')).not.toContain('No volume');
+    }
+  });
+
+  it('names what was left out', () => {
+    expect(first({ pricesOutsideHours: 1 })).toContain('1 price outside today’s trading hours was left out.');
   });
 
   it('says how many symbols fit', () => {

@@ -266,7 +266,7 @@ pub fn find_other_size_scale(
             "
             SELECT size_scale
             FROM intraday_partition_state
-            WHERE exchange = ? AND symbol = ? AND store IN ('ticks', 'bars_1m')
+            WHERE exchange = ? AND symbol = ? AND store IN ('ticks', 'bars_1m', 'bars_1s')
               AND size_scale <> ?
             ORDER BY store, partition_name
             LIMIT 1
@@ -336,7 +336,7 @@ pub fn tick_fingerprint(headers: &[(i64, IntradayHeader)]) -> Result<String, Str
 
 /// The names in a folder, each with whether it is a folder. A missing folder
 /// has no names.
-fn child_names(directory: &Path) -> Result<Vec<(String, bool)>, String> {
+pub(super) fn child_names(directory: &Path) -> Result<Vec<(String, bool)>, String> {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),

@@ -117,7 +117,10 @@ export function brokerStatusLines(feed: BrokerFeedStatus, live: LiveFeedStatus |
     lines.push(`${count(feed.unknownCount, 'symbol is', 'symbols are')} not known to this broker and ${feed.unknownCount === 1 ? 'gets' : 'get'} no prices.`);
   }
   if (!feed.sendsVolume) {
-    lines.push('No volume: this broker sends none, so the rules for volume spike and VWAP cannot work.');
+    // Before the first connection, the broker has not said it yet.
+    if (feed.phase === 'connected' || feed.phase === 'waiting') {
+      lines.push('No volume: this broker sends none, so the rules for volume spike and VWAP cannot work.');
+    }
   } else if (feed.symbolsWithoutVolume > 0) {
     lines.push(`No volume for ${count(feed.symbolsWithoutVolume, 'symbol', 'symbols')}, such as an index.`);
   }
@@ -125,6 +128,12 @@ export function brokerStatusLines(feed: BrokerFeedStatus, live: LiveFeedStatus |
     lines.push(
       `Gap: the connection was lost ${count(live.gaps, 'time', 'times')}. Prices of that time are missing, and the minute before and after can be incomplete.`,
     );
+  }
+  if (feed.pricesOutsideHours > 0) {
+    lines.push(`${count(feed.pricesOutsideHours, 'price', 'prices')} outside today’s trading hours ${feed.pricesOutsideHours === 1 ? 'was' : 'were'} left out.`);
+  }
+  if (feed.savesAllToday && feed.phase !== 'ended') {
+    lines.push('Every price of today is saved now, also outside the trading hours. This ends with the day.');
   }
   if (feed.pricesLeftOut > 0) {
     lines.push(`${count(feed.pricesLeftOut, 'price was', 'prices were')} left out by the broker’s program, because it could not keep up.`);

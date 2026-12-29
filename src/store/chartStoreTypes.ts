@@ -31,6 +31,8 @@ import type {
 import type {
   AppSnapshot,
   ImportResult,
+  BrokerDaysInfo,
+  LiveDayBar,
   InstrumentKey,
   InstrumentSummary,
   SymbolSeriesFilter,
@@ -126,6 +128,8 @@ export interface ChartTabState {
   displayBars: OHLCBar[];
   /** IEOD-01 I6: set while the tab's time frame is a tick, second, minute or hour one. */
   intraday?: ChartTabIntradayState | null;
+  /** The bar of today from a running feed, for daily and longer charts of this symbol, as `EXCHANGE:SYMBOL`. */
+  liveDay?: { of: string; bar: LiveDayBar } | null;
   events: ChartMarkerEvent[];
   compareOverlays: ChartCompareOverlay[];
   timeframe: Timeframe;
@@ -154,6 +158,8 @@ export interface ChartTabState {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   loadedAdjusted: boolean | null;
+  /** Whose daily bars these are, when they come from a broker. */
+  brokerDays?: BrokerDaysInfo | null;
   loadedDividendAdjusted: boolean | null;
   loadedRightsAdjusted: boolean | null;
   sheets: Sheet[];
@@ -282,7 +288,7 @@ export interface ChartStoreState {
   /** IEOD-01 I6: loads the page of intraday bars before the oldest one a tab holds. */
   loadOlderIntradayBars: (tabId: string) => Promise<void>;
   /** IEOD-01 I6: drops loaded intraday bars so open intraday charts read again, after an import. */
-  reloadIntradayCharts: () => void;
+  reloadIntradayCharts: (symbols?: ReadonlySet<string>) => void;
   /**
    * UX-02: open intraday charts take in the newest bars and keep their place, zoom and older bars.
    * UX-26: only the charts on screen read now; the others are marked and read when their tab is shown.
@@ -290,6 +296,9 @@ export interface ChartStoreState {
   refreshIntradayCharts: () => void;
   /** UX-26: reads the newest bars of a chart that was marked while it was not on screen. */
   refreshMarkedIntradayChart: (tabId: string) => void;
+  /** The charts on screen take in the newest prices of the running feed. */
+  followLiveCharts: () => void;
+  endLiveCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

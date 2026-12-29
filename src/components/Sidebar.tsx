@@ -15,7 +15,7 @@ const LOCAL_TZ_LABEL = (() => {
   }
 })();
 import { shallow } from 'zustand/shallow';
-import { getDesktopApi, type InstrumentSummary, type SymbolExchangeFilter, type Watchlist } from '@/platform';
+import { getDesktopApi, type InstrumentKey, type InstrumentSummary, type SymbolExchangeFilter, type Watchlist } from '@/platform';
 import { getSymbolFilterVisibility } from '@/features/watchlists/symbolFilterVisibility';
 import { getSidebarListWindow } from '@/features/watchlists/sidebarListWindow';
 import {
@@ -54,6 +54,8 @@ import { searchChartSymbols } from '@/features/charts/chartSymbolSearchService';
 import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
 import { useDataSourceStore } from '@/features/dataSource/dataSourceStore';
 import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
+import { useLivePricesStore, withLivePrice } from '@/features/intraday/liveCharts';
+import { DeleteSymbolDialog } from '@/features/symbolManager/DeleteSymbolDialog';
 import { startWatchlistQuickAddSearch } from '@/features/watchlists/watchlistQuickAddSearch';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
@@ -338,6 +340,7 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const brokerList = useDataSourceStore((state) => state.source?.brokerName ?? null);
   const openSymbolManager = useUiStore((state) => state.openSymbolManagerDialog);
   const [watchlistSortOrder, setWatchlistSortOrder] = useState<'default' | 'asc' | 'desc'>('default');
+  const [symbolToDelete, setSymbolToDelete] = useState<InstrumentSummary | null>(null);
   const [symbolContextMenu, setSymbolContextMenu] = useState<SymbolItemContextMenuState | null>(null);
   const [watchlistSubmenuOpen, setWatchlistSubmenuOpen] = useState(false);
   const [indicatorQuery, setIndicatorQuery] = useState('');
@@ -1104,6 +1107,14 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
   const handleClearRecentSymbols = useCallback(() => {
     setRecentSymbols([]);
     writeStoredRecentSymbols([]);
+  }, []);
+
+  const handleSymbolDeleted = useCallback((gone: InstrumentKey) => {
+    setRecentSymbols((recent) => {
+      const kept = recent.filter((one) => one.symbol !== gone.symbol || one.exchange !== gone.exchange);
+      writeStoredRecentSymbols(kept);
+      return kept;
+    });
   }, []);
 
   const handleSymbolContextMenu = useCallback(
@@ -2340,6 +2351,16 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
           >
             Delete from Watchlist
           </button>
+          <button
+            type="button"
+            style={{ ...contextMenuButtonStyle, color: 'var(--red-text)' }}
+            onClick={() => {
+              setSymbolToDelete(watchlistItemContextMenu.item);
+              setWatchlistItemContextMenu(null);
+            }}
+          >
+            Delete from Database...
+          </button>
         </div>
       ) : null}
       {!collapsed && activePanel === 'symbols' && symbolContextMenu ? (
@@ -2453,7 +2474,25 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
           >
             Edit Quotations
           </button>
+          <div style={contextMenuDividerStyle} />
+          <button
+            type="button"
+            style={{ ...contextMenuButtonStyle, color: 'var(--red-text)' }}
+            onClick={() => {
+              setSymbolToDelete(symbolContextMenu.item);
+              setSymbolContextMenu(null);
+            }}
+          >
+            Delete from Database...
+          </button>
         </div>
+      ) : null}
+      {symbolToDelete ? (
+        <DeleteSymbolDialog
+          instrument={symbolToDelete}
+          onClose={() => setSymbolToDelete(null)}
+          onDeleted={handleSymbolDeleted}
+        />
       ) : null}
       {watchlistCreateDialogOpen ? (
         <WatchlistNameDialog
@@ -2676,13 +2715,16 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
     [exchange, symbol, sparklineKey, dataRevision],
   );
   // The price, the change, the sparkline and the day come from one source: the later of the two.
-  const { closes, lastDate } = useMemo(
+  const livePrice = useLivePricesStore((state) => state.prices.get(watchlistClosesKey(exchange, symbol)));
+  const stored = useMemo(
     () => pickWatchlistCloses(
       { closes: loadedCloses, lastDate: useChartStore.getState().peekCachedLastCloseDate(exchange, symbol) },
       readCloses,
     ),
     [exchange, symbol, loadedCloses, readCloses],
   );
+  // While a feed runs, its price is the close of today.
+  const { closes, lastDate } = useMemo(() => withLivePrice(stored, livePrice), [stored, livePrice]);
   const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
   // UX-22: a price from an older day than the newest one stored for the exchange says so.
   const newestDate = useWatchlistClosesStore((state) => selectNewestDate(state, exchange));

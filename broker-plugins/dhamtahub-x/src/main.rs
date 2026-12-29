@@ -124,6 +124,9 @@ impl Broker for DhamTaHubX {
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: false,
+            trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 
@@ -231,6 +234,10 @@ impl Broker for DhamTaHubX {
             "/v1/history?symbol={}&interval={}&from={}&to={}",
             in_address(name),
             match size {
+                // `ready` names none, so the app does not ask.
+                BrokerBarSizeV1::Second => {
+                    return Err("DhamTaHub-X has no 1-second bars.".to_string());
+                }
                 BrokerBarSizeV1::Minute => "1m",
                 BrokerBarSizeV1::Day => "1d",
             },

@@ -233,6 +233,19 @@ describe('IEOD-01 I5 intraday history bridge', () => {
     fromUs: 1_790_812_800_000_000, toUs: 1_790_899_200_000_000, limit: 4096,
   };
 
+  it('reads the newest bars of a running feed as such a page, or none', async () => {
+    const input = { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'TCS', timeFrame: '5s' };
+    mock.invoke.mockResolvedValue(new ArrayBuffer(0));
+    expect(await (await api()).getLiveChartBars(input)).toBeNull();
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_live_chart_bars_raw', { input });
+    mock.invoke.mockResolvedValue(page().buffer);
+    expect((await (await api()).getLiveChartBars(input))?.bars).toBeDefined();
+    const { timeFrame: _none, ...day } = input;
+    mock.invoke.mockResolvedValue(null);
+    expect(await (await api()).getLiveDayBar(day)).toBeNull();
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_live_day_bar', { input: day });
+  });
+
   it('sends one read command with the fields of the contract and nothing else', async () => {
     mock.invoke.mockResolvedValue(page().buffer);
     const desktop = await api();

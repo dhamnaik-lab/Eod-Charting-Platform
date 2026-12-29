@@ -31,6 +31,11 @@ pub(crate) mod storage_paths;
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
 mod database_deletion;
 pub use self::database_deletion::require_unblocked as require_database_not_marked;
+mod broker_backfill;
+mod broker_backfill_command;
+pub mod broker_daily;
+pub mod broker_minutes;
+pub mod broker_seconds;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod corporate_action_history;
 #[cfg(feature = "plugin-india-ca")]
@@ -62,6 +67,7 @@ mod intraday_history_command;
 pub mod intraday_import_api;
 mod intraday_import_command;
 pub mod intraday_maintenance;
+mod intraday_partial_minutes;
 pub mod intraday_range;
 pub mod intraday_scan;
 pub mod intraday_scan_candles;
@@ -77,6 +83,7 @@ pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
 pub mod intraday_time;
+pub mod live_chart_bars;
 mod live_feed_broker;
 mod live_feed_command;
 pub mod live_feed_replay;
@@ -84,6 +91,7 @@ pub mod live_feed_session;
 pub mod live_scan;
 pub mod live_tick_join;
 pub mod live_tick_log;
+pub mod live_ticks_recent;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
@@ -103,6 +111,8 @@ mod quotes;
 mod rename_chain;
 mod settings;
 mod storage_mode;
+pub mod symbol_delete;
+mod symbol_delete_command;
 mod symbol_manager;
 mod symbol_search;
 mod watchlists;
@@ -126,6 +136,7 @@ pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validat
 pub(crate) use self::bootstrap::{
     configure_database_connection, load_db_stats, prepare_database_connection,
 };
+pub use self::broker_backfill_command::load_past_prices;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::bse_identity_imports::{
     apply_bse_current_universe_sync, apply_bse_name_history, download_bse_current_universe_master,
@@ -177,7 +188,10 @@ pub use self::corporate_action_imports::{
     try_run_historical_isin_bootstrap_maintenance,
 };
 pub use self::daily_market_snapshot::{cancel_daily_market_snapshot, get_daily_market_snapshot};
-pub use self::data_source::{connect_data_source, get_data_source, set_data_source};
+pub use self::data_source::{
+    connect_data_source, get_data_source, renew_live_symbols, save_all_prices_today,
+    set_data_source, set_database_time_zone, set_saving_hours,
+};
 pub use self::dnn_research_export::export_dnn_research_dataset;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::duplicate_date_repair::{
@@ -197,7 +211,9 @@ pub use self::eod_data::{read_adjusted_scan_bars_for_folder, read_scan_bars_for_
 pub use self::exchanges::list_exchanges;
 pub use self::import_kind_command::inspect_import_files;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
-pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_history_raw};
+pub use self::intraday_history_command::{
+    get_intraday_coverage, get_intraday_history_raw, get_live_chart_bars_raw, get_live_day_bar,
+};
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
 };
@@ -263,6 +279,7 @@ pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
 };
 pub use self::storage_mode::{get_price_storage_mode, set_price_storage_mode, PriceStorageMode};
+pub use self::symbol_delete_command::{delete_database_symbol, get_symbol_delete_preview};
 pub use self::symbol_manager::{
     add_broker_symbols, decide_broker_symbol, get_live_symbol_prices, get_symbol_manager,
     load_broker_symbols, search_broker_symbols,
@@ -571,6 +588,18 @@ pub struct EodDataResult {
 pub struct BuiltDaily {
     /// The last day, when it was imported before its trading was over.
     pub unfinished_date: Option<String>,
+    /// Whose days come before those from the intraday data. Missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broker_days: Option<BrokerDaysInfo>,
+}
+
+/// The daily bars of a broker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerDaysInfo {
+    pub broker_name: String,
+    /// Adjusted for splits and bonuses.
+    pub adjusted: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

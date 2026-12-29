@@ -36,12 +36,16 @@ import type {
   FoundBrokerSymbols,
   LiveSymbolPrice,
   SearchBrokerSymbolsInput,
+  LiveDayBar,
+  SymbolDeletePreview,
   SymbolManagerOverview,
   DataSourceOverview,
   SetDataSourceInput,
+  SetSavingHoursInput,
   LiveFeedInput,
   LiveFeedOverview,
   LiveFeedStatus,
+  PastPricesStatus,
   SaveWaitingTicksResult,
   StartLiveReplayInput,
   IntradayScanInput,
@@ -422,6 +426,11 @@ export function getTauriDesktopApi(): DesktopApi | null {
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
       );
     },
+    getLiveDayBar: async (input) => tauriInvoke<LiveDayBar | null>('get_live_day_bar', { input }),
+    getLiveChartBars: async (input) => {
+      const bytes = await tauriInvoke<ArrayBuffer>('get_live_chart_bars_raw', { input });
+      return bytes instanceof ArrayBuffer && bytes.byteLength === 0 ? null : decodeIntradayHistory(bytes);
+    },
     getIntradayCoverage: async (input: IntradayCoverageInput) => {
       // IEOD-01 I6: only the fields of the contract are sent.
       const { version, symbol, exchange } = input;
@@ -504,6 +513,14 @@ export function getTauriDesktopApi(): DesktopApi | null {
     setDataSource: async (input: SetDataSourceInput) => tauriInvoke<DataSourceOverview>('set_data_source', { input }),
     connectDataSource: async (databasePath: string) =>
       tauriInvoke<LiveFeedOverview>('connect_data_source', { input: { databasePath } }),
+    renewLiveSymbols: async (databasePath: string, linksChanged: boolean) =>
+      tauriInvoke<boolean>('renew_live_symbols', { input: { databasePath, linksChanged } }),
+    loadPastPrices: async (input) => tauriInvoke<boolean>('load_past_prices', { input }),
+    saveAllPricesToday: async (databasePath: string) =>
+      tauriInvoke<void>('save_all_prices_today', { input: { databasePath } }),
+    setSavingHours: async (input: SetSavingHoursInput) => tauriInvoke<DataSourceOverview>('set_saving_hours', { input }),
+    setDatabaseTimeZone: async (databasePath: string, utcOffsetMinutes: number) =>
+      tauriInvoke<string | null>('set_database_time_zone', { input: { databasePath, utcOffsetMinutes } }),
     getSymbolManager: async () => tauriInvoke<SymbolManagerOverview>('get_symbol_manager'),
     loadBrokerSymbols: async (databasePath: string) =>
       tauriInvoke<SymbolManagerOverview>('load_broker_symbols', { input: { databasePath } }),
@@ -513,6 +530,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<AddedBrokerSymbols>('add_broker_symbols', { input }),
     decideBrokerSymbol: async (input: DecideBrokerSymbolInput) =>
       tauriInvoke<SymbolManagerOverview>('decide_broker_symbol', { input }),
+    getSymbolDeletePreview: async (input) =>
+      tauriInvoke<SymbolDeletePreview>('get_symbol_delete_preview', { input }),
+    deleteDatabaseSymbol: async (input) => tauriInvoke<void>('delete_database_symbol', { input }),
     getLiveSymbolPrices: async () => tauriInvoke<LiveSymbolPrice[]>('get_live_symbol_prices'),
     disconnectBroker: async () => tauriInvoke<void>('disconnect_broker'),
     // Scanner phases 7 and 10. Only the fields of the contract are sent.
@@ -1348,6 +1368,11 @@ export function getTauriDesktopApi(): DesktopApi | null {
         }
       };
     },
+    onPastPrices: (callback) => listenToBackend<PastPricesStatus>('past-prices:status', (status) => {
+      // The daily bars of such a symbol are other ones now, as after an import.
+      if (status.changed.length > 0) invalidateTauriEodDataCache();
+      callback(status);
+    }),
     onIntradayScanProgress: (callback) => listenToBackend<IntradayScanProgress>('intraday-scan:progress', callback),
     onLiveScanUpdate: (callback) => listenToBackend<LiveScanUpdate>('live-scan:update', callback),
     onLiveScanEnd: (callback) => listenToBackend<LiveScanEnd>('live-scan:end', callback),

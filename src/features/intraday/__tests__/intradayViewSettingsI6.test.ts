@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IntradaySettingsInput, IntradaySettingsResult, IntradaySettingsValues } from '@/platform';
 import {
+  chartClockInUse,
   DEFAULT_CHART_CLOCK,
   INTRADAY_CHART_CLOCK_KEY,
   intradaySettingsForExchange,
@@ -10,6 +11,7 @@ import {
   pcUtcOffsetMinutesNow,
   readChartClock,
   resetIntradayViewSettings,
+  setChartsShowDatabaseZone,
   weekStartsFingerprint,
   weekStartsOnForExchange,
   whenIntradayViewSettingsRead,
@@ -131,6 +133,26 @@ describe('IEOD-01 I6 the settings the charts go by', () => {
     expect(intradaySettingsForExchange('XCH').barTimeShows).toBe('end');
     await expect(whenIntradayViewSettingsRead()).resolves.toBeUndefined();
     await expect(loadIntradayViewSettings(null)).resolves.toBeUndefined();
+  });
+});
+
+describe('the one time zone of a database with a broker', () => {
+  it('is what its charts show, whatever the chart clock or an exchange says', async () => {
+    const storage = memoryStorage();
+    writeChartClock({ kind: 'utc' }, storage);
+    await loadIntradayViewSettings(apiWith({ marketTimeZone: '+05:30' }, { BINANCE: { marketTimeZone: '+00:00' } }));
+    expect(chartClockInUse(storage)).toEqual({ kind: 'utc' });
+    const heard = vi.fn();
+    const stop = onIntradayViewSettingsChanged(heard);
+    setChartsShowDatabaseZone(true);
+    setChartsShowDatabaseZone(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(chartClockInUse(storage)).toEqual({ kind: 'offset', minutes: 330 });
+    // A local database again: its clock is as it was.
+    setChartsShowDatabaseZone(false);
+    expect(chartClockInUse(storage)).toEqual({ kind: 'utc' });
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
   });
 });
 

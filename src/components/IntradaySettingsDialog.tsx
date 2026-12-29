@@ -42,6 +42,7 @@ import {
   writeChartClock,
 } from '@/features/intraday/intradayViewSettings';
 import type { ChartClock } from '@/features/intraday/intradaySettings';
+import { readDataSource, useDataSourceStore } from '@/features/dataSource/dataSourceStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -78,6 +79,8 @@ export function IntradaySettingsDialog() {
   const [readCount, setReadCount] = useState(0);
 
   const api = getDesktopApi();
+  // A database with a broker has one time zone, and its charts show it.
+  const hasBroker = useDataSourceStore((state) => (state.source?.broker ?? null) !== null);
   // The stored-data section opens on the symbol of the chart.
   const chartInstrument = useChartStore(
     (state) => getActiveChartTab(state.chartTabs, state.activeChartTabId)?.instrument ?? null,
@@ -174,6 +177,8 @@ export function IntradaySettingsDialog() {
       setSavedLines(saveResultLines(result));
       await applySavedIntradaySettings(api);
       setReadCount((count) => count + 1);
+      // Database Settings shows the time zone as well.
+      void readDataSource(api).catch(() => undefined);
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -194,13 +199,17 @@ export function IntradaySettingsDialog() {
       return;
     }
     if (!settingsNeedSaving(scope, loaded, values)) {
+      setError(null);
+      if (hasBroker) {
+        setSavedLines(['Nothing was changed.']);
+        return;
+      }
       // Only the chart clock can have changed, and it is not kept in the database.
       writeChartClock(clock.clock);
-      setError(null);
       setSavedLines(['The chart clock is saved. The other settings were not changed.']);
       return;
     }
-    void send(input.input, clock.clock);
+    void send(input.input, hasBroker ? null : clock.clock);
   };
 
   const handleRemoveCopy = () => {
@@ -303,6 +312,7 @@ export function IntradaySettingsDialog() {
             onChange={update}
             clockForm={clockForm}
             clockDisabled={saving}
+            hasBroker={hasBroker}
             onClockChange={(next) => {
               setClockForm(next);
               setError(null);
@@ -361,6 +371,8 @@ export interface IntradaySettingsFieldsProps {
   onChange: (changes: Partial<IntradaySettingsValues>) => void;
   clockForm: ChartClockForm;
   clockDisabled: boolean;
+  /** The database has a broker: its charts show the time zone of the database, and there is no other clock. */
+  hasBroker?: boolean;
   onClockChange: (next: ChartClockForm) => void;
   pcUtcOffsetMinutes: number;
 }
@@ -372,6 +384,7 @@ export function IntradaySettingsFields({
   onChange: update,
   clockForm,
   clockDisabled,
+  hasBroker = false,
   onClockChange,
   pcUtcOffsetMinutes: pcOffset,
 }: IntradaySettingsFieldsProps) {
@@ -437,6 +450,7 @@ export function IntradaySettingsFields({
         </div>
         <div style={{ color: 'var(--text-dim)' }}>
           00:00 to 00:00 means the session is not set. A night session may run through midnight.
+          Which live prices are saved is set in Database &gt; Database Settings.
         </div>
         <div style={settingsGridStyle}>
           <label style={fieldStyle}>
@@ -529,7 +543,7 @@ export function IntradaySettingsFields({
         </div>
       </div>
 
-      <div style={sectionStyle}>
+      {hasBroker ? null : <div style={sectionStyle}>
         <div style={sectionLabelStyle}>This app</div>
         <div style={settingsGridStyle}>
           <label style={fieldStyle}>
@@ -563,9 +577,9 @@ export function IntradaySettingsFields({
         </div>
         <div style={{ color: 'var(--text-dim)' }}>
           The clock that intraday charts show their times on. It is kept with this app on this PC,
-          for every database.
+          for every local database. With a broker, charts show the time zone of the database.
         </div>
-      </div>
+      </div>}
     </>
   );
 }

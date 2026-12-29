@@ -25,11 +25,10 @@ use super::connection_registry::{
     open_connection_for_folder, open_read_only_connection_for_folder,
     resolve_active_database_folder,
 };
-use super::data_source::{named, read_data_source, same_folder, NamedDatabase, ANOTHER_DATABASE};
-use super::database_use::DatabasePath;
+use super::data_source::{named, read_data_source, seen_folder, NamedDatabase};
 use super::intraday_symbols::list_intraday_only_symbols;
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
-use super::live_feed_command::{current, NO_DATABASE};
+use super::live_feed_command::current;
 use super::{run_connection_transaction, AppResult};
 
 const NO_BROKER: &str =
@@ -92,6 +91,8 @@ pub struct SearchBrokerSymbolsInput {
 pub struct FoundSymbol {
     #[serde(flatten)]
     listed: BrokerListedV1,
+    /// Its name in the app. That of a contract has its last day.
+    app_symbol: String,
     /// The database has a symbol of this very name.
     in_database: bool,
 }
@@ -169,16 +170,6 @@ fn now_ms() -> i64 {
 
 fn is_symbol(symbol: &AppSymbol) -> Result<(), String> {
     validate_exchange(&symbol.exchange).and_then(|()| validate_symbol(&symbol.symbol))
-}
-
-/// The open database, which has to be the one that the user saw.
-fn seen_folder(app: &AppHandle, seen: &str) -> AppResult<DatabasePath> {
-    let folder = resolve_active_database_folder(app)?.ok_or_else(|| NO_DATABASE.to_string())?;
-    if same_folder(seen, &named(&folder).path) {
-        Ok(folder)
-    } else {
-        Err(ANOTHER_DATABASE.to_string())
-    }
 }
 
 fn broker_of(connection: &Connection) -> AppResult<String> {
@@ -268,12 +259,18 @@ fn overview(app: &AppHandle) -> AppResult<SymbolManagerOverview> {
         answer.list = Some(list.info()?);
         answer.exchanges = list.exchanges()?;
     }
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
     for (symbol, live, added) in symbols {
         let state = match &list {
             Some(list) => {
                 let isin = links::isin_of(&connection, &symbol)?;
                 let link = decided.get(&symbol);
-                Some(links::state_of(list, &symbol, isin.as_deref(), link)?)
+                let state = links::state_of(list, &symbol, isin.as_deref(), link)?;
+                let expired = match state {
+                    SymbolState::Unknown => links::expired_on(&connection, &symbol, &today)?,
+                    _ => None,
+                };
+                Some(expired.map_or(state, |on| SymbolState::Expired { on }))
             }
             None => None,
         };
@@ -306,7 +303,13 @@ pub async fn load_broker_symbols(
         let broker = broker_of(&open_read_only_connection_for_folder(&folder)?)?;
         let desk = crate::brokers::desk(&app)?;
         desk.allow(&broker)?;
-        let kinds = vec![BrokerSymbolKindV1::Share, BrokerSymbolKindV1::Index];
+        let kinds = vec![
+            BrokerSymbolKindV1::Share,
+            BrokerSymbolKindV1::Index,
+            BrokerSymbolKindV1::Future,
+            BrokerSymbolKindV1::Call,
+            BrokerSymbolKindV1::Put,
+        ];
         let symbols = desk.symbol_list(&broker, kinds)?;
         if symbols.is_empty() {
             return Err("The broker gave an empty list of symbols.".to_string());
@@ -335,9 +338,10 @@ pub async fn search_broker_symbols(
             limit: MOST_SHOWN,
         })?;
         let symbols = found.symbols.into_iter().map(|listed| {
-            let symbol = AppSymbol::new(&listed.exchange, &listed.symbol);
+            let symbol = AppSymbol::from(&listed);
             Ok(FoundSymbol {
                 in_database: links::is_there(&connection, &symbol)?,
+                app_symbol: symbol.symbol,
                 listed,
             })
         });
@@ -379,7 +383,7 @@ pub(crate) fn add_symbols(
                     .push(format!("{code}: not in the list any more"));
                 continue;
             };
-            let symbol = AppSymbol::new(&listed.exchange, &listed.symbol);
+            let symbol = AppSymbol::from(&listed);
             // Prices are kept in folders of these names.
             if let Err(problem) = is_symbol(&symbol) {
                 let name = format!("{}:{}", symbol.exchange, symbol.symbol);

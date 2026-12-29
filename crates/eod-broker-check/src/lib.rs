@@ -17,9 +17,10 @@ use eod_broker_host::{
     BrokerTimes, BrowserReturn,
 };
 use eod_plugin_sdk::broker::{
-    shown_text, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerListedV1, BrokerLoginFieldV1,
-    BrokerMessageV1, BrokerOfferV1, BrokerPriceV1, BrokerReadyV1, BrokerSecretV1,
-    BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1, HostMessageV1,
+    shown_text, BrokerBarSizeV1, BrokerBarV1, BrokerFoundV1, BrokerHistoryV1, BrokerListedV1,
+    BrokerLoginFieldV1, BrokerMessageV1, BrokerOfferV1, BrokerPriceV1, BrokerReadyV1,
+    BrokerSecretV1, BrokerSymbolKindV1, BrokerSymbolV1, BrokerValuesV1, BrokerVolumeV1,
+    HostMessageV1,
 };
 use tempfile::TempDir;
 
@@ -118,6 +119,7 @@ const PRICES: &str = "The live prices follow the rules";
 const STOPS_PRICES: &str = "The prices end when they are stopped";
 const MINUTES: &str = "The 1-minute history follows the rules";
 const DAYS: &str = "The daily history follows the rules";
+const SECONDS: &str = "The 1-second history follows the rules";
 const LINES: &str = "Every message is valid";
 const SECRETS: &str = "No text repeats a part of the login";
 const ENDS: &str = "The program ends by itself";
@@ -506,6 +508,17 @@ impl Check<'_> {
                 now,
             )?;
             self.history(broker, symbol, BrokerBarSizeV1::Day, now - 30 * DAY_US, now)?;
+            // The app never asks a program for them that does not name any.
+            let of_symbol = |one: &&BrokerHistoryV1| one.exchange == symbol.exchange;
+            let has_seconds = |one: &BrokerHistoryV1| one.second_days > 0;
+            if ready
+                .history
+                .iter()
+                .find(of_symbol)
+                .is_some_and(has_seconds)
+            {
+                self.history(broker, symbol, BrokerBarSizeV1::Second, now - DAY_US, now)?;
+            }
         } else {
             self.add(Outcome::NotChecked, MINUTES, "It offers no history.");
         }
@@ -625,20 +638,16 @@ impl Check<'_> {
             if !codes.insert(&one.code) {
                 return Err(at(format!("The code {} is there twice.", one.code)));
             }
-            let name = (&one.exchange, &one.symbol);
-            if !one.kind.is_contract() && !names.insert(name) {
-                return Err(at(format!(
-                    "{}:{} is there twice.",
-                    one.exchange, one.symbol
-                )));
+            let name = format!("{}:{}", one.exchange, one.app_symbol());
+            if names.contains(&name) {
+                return Err(at(format!("{name} is there twice.")));
             }
+            names.insert(name);
         }
         for symbol in wanted.iter_mut() {
-            let listed = all.iter().find(|one| {
-                !one.kind.is_contract()
-                    && one.exchange == symbol.exchange
-                    && one.symbol == symbol.symbol
-            });
+            let listed = all
+                .iter()
+                .find(|one| one.exchange == symbol.exchange && one.app_symbol() == symbol.symbol);
             let name = format!("{}:{}", symbol.exchange, symbol.symbol);
             let listed = listed.ok_or_else(|| at(format!("{name} is known, but not in it.")))?;
             symbol.code = Some(listed.code.clone());
@@ -827,6 +836,7 @@ impl Check<'_> {
         let (what, request_id) = match size {
             BrokerBarSizeV1::Minute => (MINUTES, 2),
             BrokerBarSizeV1::Day => (DAYS, 3),
+            BrokerBarSizeV1::Second => (SECONDS, 4),
         };
         let at = |problem: String| (what, problem);
         broker
@@ -885,6 +895,12 @@ impl Check<'_> {
         if minute && all.iter().any(|bar| bar.time_us % MINUTE_US != 0) {
             return Err(at(
                 "A 1-minute bar does not start at a full minute.".to_string()
+            ));
+        }
+        let second = size == BrokerBarSizeV1::Second;
+        if second && all.iter().any(|bar| bar.time_us % SECOND_US != 0) {
+            return Err(at(
+                "A 1-second bar does not start at a full second.".to_string()
             ));
         }
         self.add(Outcome::Pass, what, format!("{} bars", all.len()));

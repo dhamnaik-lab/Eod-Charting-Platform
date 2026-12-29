@@ -4,7 +4,7 @@
 // section 2. As in AmiBroker, a database is local or has one broker. The choice
 // is kept in the database, and nothing connects before the user says so.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import {
   buttonsStyle,
@@ -18,23 +18,36 @@ import { BrokerLoginDialog } from '@/features/brokers/BrokerDialogs';
 import { messageOf } from '@/features/brokers/brokerLoginFlow';
 import { brokerStatusLines, loginText, symbolsText } from '@/features/brokers/brokerTexts';
 import {
+  formatSessionMinute,
+  MAX_UTC_OFFSET_MINUTES,
+  MIN_UTC_OFFSET_MINUTES,
+  UTC_OFFSET_STEP_MINUTES,
+} from '@/features/intraday/intradaySettings';
+import {
   getDesktopApi,
   type BrokerOverview,
   type BrokerWatchlistChoice,
   type DataSourceOverview,
   type LiveFeedStatus,
+  type PastPricesStatus,
+  type TradingSession,
   type Watchlist,
 } from '@/platform';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import {
+  changeSavingHours,
+  changeTimeZone,
   chooseDataSource,
   connectDataSource,
   disconnectDataSource,
   readDataSource,
+  saveAllPricesToday,
   useDataSourceStore,
 } from './dataSourceStore';
+import { usePastPricesStore } from './pastPrices';
+import { pastPricesText, savingHoursRows, timeZoneText, typedHours, type SavingHoursRow } from './dataSourceTexts';
 
 export const DATABASE_SETTINGS_WINDOW_ID = 'database-settings';
 
@@ -54,6 +67,7 @@ export function DatabaseSettingsDialog() {
   const closeWindow = useWindowStore((state) => state.closeWindow);
   const watchlists = useChartStore((state) => state.snapshot?.watchlists ?? NO_WATCHLISTS);
   const { source, brokers, busy, error, note } = useDataSourceStore();
+  const past = usePastPricesStore((state) => state.past);
   // The live feed, whichever runs: a broker's or a replay's.
   const [live, setLive] = useState<LiveFeedStatus | null>(null);
   const [login, setLogin] = useState<{ id: string; name: string } | null>(null);
@@ -63,7 +77,7 @@ export function DatabaseSettingsDialog() {
     registerWindow({
       id: DATABASE_SETTINGS_WINDOW_ID,
       title: 'Database Settings',
-      bounds: { x: 220, y: 110, width: 560, height: 420 },
+      bounds: { x: 220, y: 110, width: 600, height: 560 },
       minWidth: 420,
       minHeight: 300,
     });
@@ -122,12 +136,16 @@ export function DatabaseSettingsDialog() {
           brokers={brokers}
           watchlists={watchlists}
           live={live}
+          past={past}
           busy={busy}
           error={error}
           note={note}
           onChoose={(broker, watchlist) => void chooseDataSource(api, broker, watchlist)}
           onConnect={() => void connectDataSource(api)}
           onDisconnect={() => void disconnectDataSource(api)}
+          onSaveAllToday={() => void saveAllPricesToday(api)}
+          onHours={(exchange, hours) => void changeSavingHours(api, exchange, hours)}
+          onTimeZone={(minutes) => void changeTimeZone(api, minutes)}
           onLogIn={(id, name) => setLogin({ id, name })}
           onOpenBrokers={() => openSettings('brokers')}
           onOpenSymbolManager={() => openSymbolManager()}
@@ -156,12 +174,17 @@ export interface DatabaseSettingsContentProps {
   brokers: BrokerOverview | null;
   watchlists: Watchlist[];
   live: LiveFeedStatus | null;
+  past?: PastPricesStatus | null;
   busy: boolean;
   error: string | null;
   note: string;
   onChoose: (broker: string | null, watchlist: BrokerWatchlistChoice | null) => void;
   onConnect: () => void;
   onDisconnect: () => void;
+  onSaveAllToday: () => void;
+  /** `null` for the hours of the broker. */
+  onHours: (exchange: string, hours: TradingSession | null) => void;
+  onTimeZone: (minutes: number) => void;
   onLogIn: (id: string, name: string) => void;
   onOpenBrokers: () => void;
   onOpenSymbolManager: () => void;
@@ -174,12 +197,16 @@ export function DatabaseSettingsContent({
   brokers,
   watchlists,
   live,
+  past = null,
   busy,
   error,
   note,
   onChoose,
   onConnect,
   onDisconnect,
+  onSaveAllToday,
+  onHours,
+  onTimeZone,
   onLogIn,
   onOpenBrokers,
   onOpenSymbolManager,
@@ -216,7 +243,13 @@ export function DatabaseSettingsContent({
   // The status of this database's broker: while it is connected here, and why it ended.
   const own = brokers.feed !== null && brokers.feed.broker === source.broker
     && (brokerFeed === null || feedHere || feedDatabase === null) ? brokers.feed : null;
+  const hoursKnown = typeof broker?.utcOffsetMinutes === 'number';
+  const otherClock = hoursKnown && source.timeZoneMinutes !== broker.utcOffsetMinutes;
+  const rows = savingHoursRows(list?.items.map((one) => one.exchange) ?? [], source.savingHours, broker?.tradingHours ?? []);
+  const pastText = own ? pastPricesText(past, database.path) : '';
   const status = own ? brokerStatusLines(own, live !== null && live.feedName === own.name ? live : null) : [];
+  // Right below the first line, which says how the connection stands.
+  if (pastText) status.splice(1, 0, pastText);
 
   return (
     <div style={frameStyle}>
@@ -310,12 +343,49 @@ export function DatabaseSettingsContent({
               <div style={errorStyle} role="alert">{name} is not installed on this PC. Add it with Brokers….</div>
             )}
             {broker?.problem ? <div style={errorStyle} role="alert">{broker.problem}</div> : null}
+            <TimeZoneLine
+              minutes={source.timeZoneMinutes}
+              ofBroker={broker?.utcOffsetMinutes ?? null}
+              brokerName={name}
+              disabled={busy || !source.confirmed}
+              onChange={onTimeZone}
+            />
+            {rows.length > 0 ? (
+              <Line label="Save prices">
+                <div style={statusStyle}>
+                  {rows.map((row) => (
+                    <HoursRow
+                      // Typed text goes when other hours count.
+                      key={`${row.exchange} ${row.hours?.startMinute} ${row.hours?.endMinute} ${row.own}`}
+                      row={row}
+                      known={hoursKnown}
+                      disabled={!source.confirmed}
+                      onSave={(hours) => onHours(row.exchange, hours)}
+                    />
+                  ))}
+                  <span style={hintStyle}>
+                    {hoursKnown ? '' : `${name} fills in its hours after Log in or Connect. `}
+                    Only prices of today, Monday to Friday. A change counts from the next price on.
+                    {otherClock ? ` These hours are on the clock of ${name}, ${timeZoneText(broker?.utcOffsetMinutes ?? 0)}.` : ''}
+                  </span>
+                </div>
+              </Line>
+            ) : null}
             {status.length > 0 ? (
               <Line label="Status">
                 <div role="status" aria-live="polite" style={statusStyle}>
                   {status.map((line, index) => (
                     <span key={index} style={index === 0 ? undefined : hintStyle}>{line}</span>
                   ))}
+                  {pastText && past !== null && past.problems.length > 0 ? (
+                    <details>
+                      <summary style={hintStyle}>Past data that could not be loaded</summary>
+                      <span style={hintStyle}>
+                        {past.problems.join(' ')}
+                        {past.problemCount > past.problems.length ? ` And ${past.problemCount - past.problems.length} more.` : ''}
+                      </span>
+                    </details>
+                  ) : null}
                   {own !== null && own.unknownCount > 0 ? (
                     <details>
                       <summary style={hintStyle}>Symbols this broker does not know</summary>
@@ -324,6 +394,19 @@ export function DatabaseSettingsContent({
                         {own.unknownCount > own.unknown.length ? ` and ${(own.unknownCount - own.unknown.length).toLocaleString('en-US')} more` : ''}
                       </span>
                     </details>
+                  ) : null}
+                  {own !== null && own.phase !== 'ended' && feedHere && own.pricesOutsideHours > 0 && !own.savesAllToday ? (
+                    <div>
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        disabled={busy}
+                        title="For a special session, such as Muhurat trading or a trading Sunday."
+                        onClick={onSaveAllToday}
+                      >
+                        Save today’s prices anyway
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               </Line>
@@ -360,6 +443,97 @@ export function DatabaseSettingsContent({
           ) : null}
         </span>
       </div>
+    </div>
+  );
+}
+
+/** The one time zone of the database. Its charts show it, and its days go by it. */
+function TimeZoneLine({ minutes, ofBroker, brokerName, disabled, onChange }: {
+  minutes: number | null;
+  ofBroker: number | null;
+  brokerName: string;
+  disabled: boolean;
+  onChange: (minutes: number) => void;
+}) {
+  const choices = useMemo(() => {
+    const all: number[] = [];
+    for (let one = MIN_UTC_OFFSET_MINUTES; one <= MAX_UTC_OFFSET_MINUTES; one += UTC_OFFSET_STEP_MINUTES) all.push(one);
+    return all;
+  }, []);
+  return (
+    <Line label="Time zone">
+      <select
+        aria-label="Time zone of the database"
+        title="The charts of this database show this time."
+        style={selectStyle}
+        value={minutes ?? ''}
+        disabled={disabled}
+        onChange={(event) => onChange(Number(event.target.value))}
+      >
+        {minutes === null ? <option value="" disabled>{brokerName} fills it in</option> : null}
+        {choices.map((one) => <option key={one} value={one}>{timeZoneText(one)}</option>)}
+      </select>
+      {ofBroker !== null && ofBroker === minutes ? <span style={hintStyle}>as {brokerName}</span> : null}
+      {ofBroker !== null && ofBroker !== minutes ? (
+        <button type="button" style={buttonStyle} disabled={disabled} onClick={() => onChange(ofBroker)}>
+          Use {timeZoneText(ofBroker)}
+        </button>
+      ) : null}
+    </Line>
+  );
+}
+
+/** The hours of one exchange. They are kept when the user leaves the line or presses Enter. */
+function HoursRow({ row, known, disabled, onSave }: {
+  row: SavingHoursRow;
+  /** Whether the broker has said its hours already. */
+  known: boolean;
+  disabled: boolean;
+  onSave: (hours: TradingSession | null) => void;
+}) {
+  const [start, setStart] = useState(row.hours ? formatSessionMinute(row.hours.startMinute) : '');
+  const [end, setEnd] = useState(row.hours ? formatSessionMinute(row.hours.endMinute) : '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const keep = () => {
+    const typed = typedHours(row, start, end);
+    setProblem(typed.kind === 'wrong' ? typed.message : null);
+    if (typed.kind === 'save') onSave(typed.hours);
+  };
+  const field = (label: string, value: string, change: (text: string) => void) => (
+    <input
+      type="text"
+      aria-label={`${row.exchange} ${label}`}
+      style={timeStyle}
+      value={value}
+      placeholder="09:15"
+      disabled={disabled}
+      onChange={(event) => change(event.target.value)}
+      onKeyDown={(event) => { if (event.key === 'Enter') keep(); }}
+    />
+  );
+  const nextDay = row.hours !== null && row.hours.endMinute !== 0 && row.hours.endMinute < row.hours.startMinute;
+  return (
+    <div
+      style={hoursRowStyle}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) keep();
+      }}
+    >
+      <span style={exchangeStyle}>{row.exchange}</span>
+      {field('from', start, setStart)}
+      <span>to</span>
+      {field('to', end, setEnd)}
+      {nextDay ? <span style={hintStyle}>the next day</span> : null}
+      {row.own ? (
+        <>
+          <span style={hintStyle}>changed</span>
+          <button type="button" style={buttonStyle} disabled={disabled} onClick={() => onSave(null)}>
+            {row.ofBroker ? `Use ${row.ofBroker}` : 'Undo'}
+          </button>
+        </>
+      ) : null}
+      {!row.own && known && row.hours === null ? <span style={hintStyle}>{row.ofBroker || 'every price of the day'}</span> : null}
+      {problem ? <span style={errorStyle} role="alert">{problem}</span> : null}
     </div>
   );
 }
@@ -403,3 +577,6 @@ const lineStyle: CSSProperties = {
 const lineContentStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 };
 const selectStyle: CSSProperties = { ...inputStyle, minWidth: 200, maxWidth: 280 };
 const statusStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 };
+const hoursRowStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 };
+const exchangeStyle: CSSProperties = { minWidth: 90 };
+const timeStyle: CSSProperties = { ...inputStyle, width: 62, textAlign: 'center' };

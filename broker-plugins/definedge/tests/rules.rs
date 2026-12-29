@@ -90,10 +90,15 @@ fn it_keeps_every_rule_with_a_simulated_definedge() {
                 thread::sleep(Duration::from_millis(200));
             }
         }),
-        // The first minute of the period that was asked for.
+        // The first minute of the period that was asked for, or its last day.
         history: Box::new(|wanted| {
-            let from = wanted.split('/').nth(3).unwrap();
-            let text = format!("{from},1,1,1,1,1\n");
+            let parts: Vec<_> = wanted.split('/').collect();
+            let time = parts[if parts[2] == "day" { 4 } else { 3 }];
+            let text = if parts[2] == "tick" {
+                format!("{},1,1,1\n", now() - 3_600)
+            } else {
+                format!("{time},1,1,1,1,1\n")
+            };
             // The period can begin in the middle of its first minute.
             (200, text)
         }),
@@ -106,17 +111,13 @@ fn it_keeps_every_rule_with_a_simulated_definedge() {
         ("NSE_INDEX", "NIFTY"),
     ];
     let all = findings(env!("CARGO_BIN_EXE_definedge_simulated"), &symbols);
-    // The tool ends at the refused daily history. What it would check after
-    // that (valid messages, no secret in a text, the end of the program) is
-    // checked in `definedge.rs`.
-    assert_eq!(all.len(), 12, "{all:?}");
+    // Also what comes after the history: valid messages, no secret in a text,
+    // and the end of the program.
+    assert_eq!(all.len(), 16, "{all:?}");
     for one in &all {
-        if one.what.starts_with("The daily history") {
-            // Refused on purpose: these prices are adjusted.
-            assert_eq!(one.outcome, Outcome::Fail, "{one:?}");
-            assert!(one.detail.contains("adjusted for splits"), "{one:?}");
-        } else {
-            assert_ne!(one.outcome, Outcome::Fail, "{one:?}");
+        assert_ne!(one.outcome, Outcome::Fail, "{one:?}");
+        if one.what.contains("history") {
+            assert_eq!(one.outcome, Outcome::Pass, "{one:?}");
         }
     }
 }

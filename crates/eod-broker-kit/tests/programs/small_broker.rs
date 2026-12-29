@@ -43,6 +43,9 @@ impl Broker for SmallBroker {
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: true,
+            trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 
@@ -97,7 +100,11 @@ impl Broker for SmallBroker {
             description: None,
             kind,
             exchange: "TEST".to_string(),
-            symbol: "ONE".to_string(),
+            symbol: if number == 1 {
+                "ONE".to_string()
+            } else {
+                format!("ONE{number}")
+            },
             expiry: kind.is_contract().then(|| "2030-12-31".to_string()),
             strike: None,
             lot_size: None,
@@ -134,6 +141,7 @@ impl Broker for SmallBroker {
         to_us: i64,
     ) -> Result<Vec<BrokerBarV1>, String> {
         let length = match size {
+            BrokerBarSizeV1::Second => SECOND_US,
             BrokerBarSizeV1::Minute => 60 * SECOND_US,
             BrokerBarSizeV1::Day => 24 * 3_600 * SECOND_US,
         };

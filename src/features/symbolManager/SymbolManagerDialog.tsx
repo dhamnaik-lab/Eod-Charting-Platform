@@ -8,7 +8,12 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { buttonsStyle, buttonStyle, errorStyle, hintStyle, inputStyle, rowStyle } from '@/components/intradaySectionStyles';
 import { messageOf } from '@/features/brokers/brokerLoginFlow';
-import { readDataSource } from '@/features/dataSource/dataSourceStore';
+import {
+  isBrokerConnectedHere,
+  readDataSource,
+  renewLiveSymbols,
+  useDataSourceStore,
+} from '@/features/dataSource/dataSourceStore';
 import {
   getDesktopApi,
   type BrokerSymbolKind,
@@ -23,6 +28,7 @@ import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
 import {
+  aboutText,
   addedText,
   isListOfToday,
   listText,
@@ -235,7 +241,9 @@ export function SymbolManagerDialog() {
         setChosen(new Set());
       }
       if (result.refused.length > 0) setError(`Not added: ${result.refused.join('; ')}`);
-      return addedText(result, watchlist?.name ?? null);
+      const isLive = watchlist !== null && useDataSourceStore.getState().source?.watchlist?.id === watchlist.id;
+      const starts = isLive && result.inWatchlist > 0 && isBrokerConnectedHere();
+      return `${addedText(result, watchlist?.name ?? null)}${starts ? ' Live prices start in a few seconds.' : ''}`;
     }, 'Adding…');
   };
 
@@ -249,9 +257,10 @@ export function SymbolManagerDialog() {
       });
       if (read === reading.current) setOverview(next);
       if (decision === 'remove') await showChangedSymbols();
-      // A broker that is connected keeps the symbols it was started with.
-      const source = await readDataSource(api).then(() => api.getDataSource());
-      return source.feedDatabase?.path === path ? 'This counts from the next Connect on.' : '';
+      await readDataSource(api);
+      if (decision === 'remove' || !symbol.live || !isBrokerConnectedHere()) return '';
+      if (!await renewLiveSymbols(api, true)) throw new Error(useDataSourceStore.getState().error ?? 'The live prices were not changed.');
+      return 'The live prices go by this now.';
     });
   };
 
@@ -403,15 +412,16 @@ function AddSymbols({
   const watchlist = watchlists.find((one) => one.id === watchlistId) ?? null;
   const inWatchlist = new Set((watchlist?.items ?? []).map(symbolName));
   // A symbol that is there already can still go into the watchlist.
+  const nameOf = (row: FoundBrokerSymbols['symbols'][number]) => symbolName({ exchange: row.exchange, symbol: row.appSymbol });
   const isDone = (row: FoundBrokerSymbols['symbols'][number]) =>
-    row.inDatabase && (watchlist === null || inWatchlist.has(symbolName(row)));
+    row.inDatabase && (watchlist === null || inWatchlist.has(nameOf(row)));
   return (
     <>
       <div style={{ ...buttonsStyle, alignItems: 'center' }}>
         <input
           type="search"
           aria-label="Search in the broker's list"
-          placeholder="Symbol or company, such as reliance or nifty bank"
+          placeholder="Such as reliance, nifty bank or nifty 29dec 25000 ce"
           autoFocus
           spellCheck={false}
           style={{ ...inputStyle, flex: '1 1 220px' }}
@@ -427,6 +437,9 @@ function AddSymbols({
           <option value="">All types</option>
           <option value="share">Shares</option>
           <option value="index">Indices</option>
+          <option value="future">Futures</option>
+          <option value="call">Call options</option>
+          <option value="put">Put options</option>
         </select>
         <select
           aria-label="Exchange"
@@ -440,7 +453,7 @@ function AddSymbols({
       </div>
       <div style={listStyle}>
         {found && found.symbols.length === 0 ? (
-          <div style={{ ...hintStyle, padding: 10 }}>{broker} has no share or index that fits.</div>
+          <div style={{ ...hintStyle, padding: 10 }}>{broker} has no symbol that fits.</div>
         ) : null}
         <table style={tableStyle}>
           <tbody>
@@ -451,7 +464,7 @@ function AddSymbols({
                   <td style={{ ...cellStyle, width: 24 }}>
                     <input
                       type="checkbox"
-                      aria-label={`Choose ${symbolName(row)}`}
+                      aria-label={`Choose ${nameOf(row)}`}
                       checked={chosen.has(row.code)}
                       disabled={done || busy}
                       onChange={(event) => {
@@ -462,9 +475,9 @@ function AddSymbols({
                       }}
                     />
                   </td>
-                  <td style={cellStyle}><strong>{row.symbol}</strong></td>
+                  <td style={cellStyle}><strong>{row.appSymbol}</strong></td>
                   <td style={{ ...cellStyle, ...hintStyle }}>{row.exchange}</td>
-                  <td style={cellStyle}>{row.description ?? row.name}</td>
+                  <td style={cellStyle}>{aboutText(row)}</td>
                   <td style={{ ...cellStyle, ...hintStyle }}>
                     {done && watchlist ? 'in the watchlist' : row.inDatabase ? 'in the database' : ''}
                   </td>

@@ -39,11 +39,11 @@ const NEUTRAL: IntradaySettingsValues = {
   dailyChartsRead: 'dailyFileWhenPresent', barTimeShows: 'start',
 };
 
-function fields(values: IntradaySettingsValues, clockKind: 'pcLocal' | 'offset' = 'pcLocal') {
+function fields(values: IntradaySettingsValues, clockKind: 'pcLocal' | 'offset' = 'pcLocal', hasBroker = false) {
   return renderToStaticMarkup(createElement(IntradaySettingsFields, {
     values, disabled: false, onChange: () => {},
     clockForm: { kind: clockKind, offsetText: clockKind === 'offset' ? '+09:00' : '' },
-    clockDisabled: false, onClockChange: () => {}, pcUtcOffsetMinutes: 330,
+    clockDisabled: false, hasBroker, onClockChange: () => {}, pcUtcOffsetMinutes: 330,
   }));
 }
 
@@ -150,6 +150,13 @@ describe('the Intraday settings dialog', () => {
     const typed = fields(NEUTRAL, 'offset');
     expect(typed).toContain('<span>Offset from UTC</span>');
     expect(typed).toMatch(/<input type="text"[^>]*value="\+09:00"/);
+  });
+
+  it('has no second clock for a database with a broker', () => {
+    const html = fields(NEUTRAL, 'pcLocal', true);
+    expect(html).not.toContain('Chart clock');
+    expect(html).toContain('<span>Market time zone</span>');
+    expect(html).toContain('Which live prices are saved is set in Database &gt; Database Settings.');
   });
 
   it('builds no market in', () => {

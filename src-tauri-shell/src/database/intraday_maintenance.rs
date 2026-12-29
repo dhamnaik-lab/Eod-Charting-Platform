@@ -10,7 +10,8 @@
 //   line with the ticks and the settings, for a chart that reported a stale
 //   month.
 // - Deleting removes the intraday data of one symbol: its tick files, its
-//   1-minute bar files, its built daily file, their rows in
+//   1-minute bar files, the 1-second and daily bars of a broker, its built daily
+//   file, their rows in
 //   `intraday_partition_state` and its price step. The daily files in
 //   `eod_data/` and `eod_adjusted/` are never touched.
 // - Nothing here names a market: an exchange name is only a label.
@@ -23,6 +24,8 @@ use std::sync::atomic::AtomicBool;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
+use super::broker_daily::{broker_daily_path, delete_broker_history, BROKER_DAILY_DIR};
+use super::broker_seconds::delete_second_files;
 use super::intraday_bar_build::{
     SpikeFilter, SPIKE_FILTER_DEFAULT_BASIS_POINTS, SPIKE_FILTER_MAX_BASIS_POINTS,
 };
@@ -38,6 +41,7 @@ use super::intraday_daily_build::{
     daily_built_directory, daily_built_path, INTRADAY_DAILY_BUILT_DIR,
 };
 use super::intraday_history::tick_file_days;
+use super::intraday_partial_minutes::delete_partial_minutes;
 use super::intraday_range::{read_price_step, write_price_step};
 use super::intraday_store::{
     ensure_partition_state_table, tick_partition_directory, tick_partition_names,
@@ -371,8 +375,10 @@ pub fn delete_intraday_data(
             bar_files_removed += 1;
         }
     }
+    let second_files_removed = delete_second_files(database_folder, &exchange, &symbol)?;
     let built_daily_file_removed =
         remove_file(&daily_built_path(database_folder, &exchange, &symbol)?)?;
+    remove_file(&broker_daily_path(database_folder, &exchange, &symbol)?)?;
 
     // The folders of the symbol, then of the exchange name, then the intraday
     // root, each only when nothing is left in it.
@@ -392,10 +398,13 @@ pub fn delete_intraday_data(
     remove_empty_directory(&storage_paths::directory(database_folder, &ticks)?);
     remove_empty_directory(&storage_paths::directory(database_folder, &bars)?);
     remove_empty_directory(&daily_built_directory(database_folder, &exchange)?);
+    let broker_days = [INTRADAY_ROOT_DIR, BROKER_DAILY_DIR, exchange.as_str()];
+    remove_empty_directory(&storage_paths::directory(database_folder, &broker_days)?);
     for store in [
         INTRADAY_TICKS_DIR,
         INTRADAY_BARS_DIR,
         INTRADAY_DAILY_BUILT_DIR,
+        BROKER_DAILY_DIR,
     ] {
         remove_empty_directory(&storage_paths::directory(
             database_folder,
@@ -412,13 +421,16 @@ pub fn delete_intraday_data(
         )
         .map_err(|error| format!("Cannot update the intraday partition table: {error}"))?;
     delete_gaps(connection, &exchange, &symbol)?;
+    delete_partial_minutes(connection, &exchange, &symbol)?;
+    // A broker that is connected later gives its past prices again.
+    delete_broker_history(connection, &exchange, &symbol)?;
     let price_step_removed = read_setting_price_step(connection, &exchange, &symbol);
     write_price_step(connection, &exchange, &symbol, None)?;
 
     crate::runtime::log_data_path_event(
         "INFO",
         &format!(
-            "intraday-data-deleted exchange={exchange} symbol={symbol} tick_files={tick_files_removed} bar_files={bar_files_removed}"
+            "intraday-data-deleted exchange={exchange} symbol={symbol} tick_files={tick_files_removed} bar_files={bar_files_removed} second_files={second_files_removed}"
         ),
     );
     Ok(DeleteIntradayDataResult {
