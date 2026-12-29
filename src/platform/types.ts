@@ -194,6 +194,7 @@ export type {
   ManagedSymbolState,
   SearchBrokerSymbolsInput,
   SymbolDecision,
+  LiveDayBar,
   SymbolDeletePreview,
   DeleteSymbolInput,
   SymbolManagerOverview,
@@ -464,6 +465,7 @@ export type DesktopApi = Pick<
   | 'getEodData'
   | 'getIntradayHistory'
   | 'getLiveChartBars'
+  | 'getLiveDayBar'
   | 'getIntradayCoverage'
   | 'getIntradaySettings'
   | 'saveIntradaySettings'

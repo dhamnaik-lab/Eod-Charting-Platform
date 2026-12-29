@@ -4,14 +4,18 @@
 // one page with `read_intraday_history` and sends it as raw bytes. The read
 // itself and everything it decides live in `intraday_history.rs`.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use rusqlite::Connection;
 use serde::Deserialize;
 use tauri::AppHandle;
 
 use super::connection_registry::{resolve_active_database_folder, with_connection_for_folder};
 use super::data_source::seen_folder;
+use super::intraday_bar_build::SpikeFilter;
 use super::intraday_bar_refresh::read_spike_filter;
+use super::intraday_daily_build::DailyBarClock;
 use super::intraday_history::{
     encode_intraday_history_page, read_intraday_history, IntradayHistoryInput,
 };
@@ -19,7 +23,7 @@ use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_symbols::{read_intraday_coverage, IntradayCoverage, IntradayCoverageInput};
 use super::intraday_tick_csv::normalize_name;
 use super::intraday_time::TimeFrame;
-use super::live_chart_bars::LiveCharts;
+use super::live_chart_bars::{LiveCharts, LiveDayBar};
 use super::live_feed_command::current;
 use super::live_feed_session::LiveFeedSession;
 use super::AppResult;
@@ -76,6 +80,50 @@ pub struct LiveChartBarsInput {
     time_frame: String,
 }
 
+/// What a live chart is read from.
+struct LiveRead<'a> {
+    session: &'a LiveFeedSession,
+    folder: &'a Path,
+    connection: &'a Connection,
+    exchange: &'a str,
+    symbol: &'a str,
+    clock: DailyBarClock,
+    filter: SpikeFilter,
+}
+
+/// `None` when no feed saves into this database.
+fn with_live_charts<T>(
+    app: &AppHandle,
+    database_path: &str,
+    (exchange, symbol): (&str, &str),
+    read: impl FnOnce(&mut LiveCharts, &LiveRead) -> Result<Option<T>, String>,
+) -> AppResult<Option<T>> {
+    let folder = seen_folder(app, database_path)?;
+    let running =
+        |session: &Arc<LiveFeedSession>| session.is_running() && session.saves_into(&folder);
+    let Some(session) = current().filter(running) else {
+        return Ok(None);
+    };
+    let (exchange, symbol) = (normalize_name(exchange), normalize_name(symbol));
+    with_connection_for_folder(app, &folder, false, |connection| {
+        let offset = crate::runtime::pc_utc_offset_minutes();
+        let live = LiveRead {
+            session: &session,
+            folder: &folder,
+            connection,
+            exchange: &exchange,
+            symbol: &symbol,
+            clock: stored_daily_bar_clock(connection, &exchange, offset)?,
+            filter: read_spike_filter(connection)?,
+        };
+        let mut charts = LIVE_CHARTS.lock().unwrap_or_else(PoisonError::into_inner);
+        if !Weak::ptr_eq(&charts.0, &Arc::downgrade(&session)) {
+            *charts = (Arc::downgrade(&session), None);
+        }
+        read(charts.1.get_or_insert_with(LiveCharts::default), &live)
+    })
+}
+
 /// The newest bars of a chart with every price of the running feed, in the form
 /// of a page of history. Empty when the feed has none for it. Writes nothing.
 #[tauri::command]
@@ -84,31 +132,60 @@ pub async fn get_live_chart_bars_raw(
     input: LiveChartBarsInput,
 ) -> AppResult<tauri::ipc::Response> {
     tauri::async_runtime::spawn_blocking(move || {
-        let folder = seen_folder(&app, &input.database_path)?;
-        let running =
-            |session: &Arc<LiveFeedSession>| session.is_running() && session.saves_into(&folder);
-        let Some(session) = current().filter(running) else {
-            return Ok(tauri::ipc::Response::new(Vec::new()));
-        };
-        let exchange = normalize_name(&input.exchange);
-        let symbol = normalize_name(&input.symbol);
         let time_frame = TimeFrame::parse(&input.time_frame)?.normalized();
-        let page = with_connection_for_folder(&app, &folder, false, |connection| {
-            let offset = crate::runtime::pc_utc_offset_minutes();
-            let clock = stored_daily_bar_clock(connection, &exchange, offset)?;
-            let filter = read_spike_filter(connection)?;
-            let mut charts = LIVE_CHARTS.lock().unwrap_or_else(PoisonError::into_inner);
-            if !Weak::ptr_eq(&charts.0, &Arc::downgrade(&session)) {
-                *charts = (Arc::downgrade(&session), None);
-            }
-            let charts = charts.1.get_or_insert_with(LiveCharts::default);
-            let chart = (exchange.as_str(), symbol.as_str(), time_frame);
-            charts.read(&session, &folder, connection, chart, clock, filter)
+        let names = (input.exchange.as_str(), input.symbol.as_str());
+        let page = with_live_charts(&app, &input.database_path, names, |charts, live| {
+            let chart = (live.exchange, live.symbol, time_frame);
+            let (session, folder) = (live.session, live.folder);
+            charts.read(
+                session,
+                folder,
+                live.connection,
+                chart,
+                live.clock,
+                live.filter,
+            )
         })?;
         let bytes = page.map(|page| encode_intraday_history_page(&page));
         Ok(tauri::ipc::Response::new(
             bytes.transpose()?.unwrap_or_default(),
         ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// A symbol whose daily or longer chart follows the running feed.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LiveDayBarInput {
+    /// The database that the user saw.
+    database_path: String,
+    exchange: String,
+    symbol: String,
+}
+
+/// The bar of today of a daily chart. Missing when the feed has none for the
+/// symbol. Writes nothing.
+#[tauri::command]
+pub async fn get_live_day_bar(
+    app: AppHandle,
+    input: LiveDayBarInput,
+) -> AppResult<Option<LiveDayBar>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let names = (input.exchange.as_str(), input.symbol.as_str());
+        with_live_charts(&app, &input.database_path, names, |charts, live| {
+            let names = (live.exchange, live.symbol);
+            let (session, folder) = (live.session, live.folder);
+            charts.read_day(
+                session,
+                folder,
+                live.connection,
+                names,
+                live.clock,
+                live.filter,
+            )
+        })
     })
     .await
     .map_err(|error| error.to_string())?

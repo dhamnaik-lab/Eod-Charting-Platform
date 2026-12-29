@@ -10,6 +10,7 @@ import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/c
 import type { ChartTimeframe, OHLCBar } from '@/engine/types';
 import {
   createDefaultViewport,
+  toBar,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
 import {
@@ -28,7 +29,9 @@ import type {
   InstrumentKey,
   IntradayHistoryBar,
   IntradayHistoryResult,
+  LiveDayBar,
 } from '@/platform';
+import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import type { ChartStoreState, ChartTabIntradayState, ChartTabState } from '@/store/chartStoreTypes';
 import {
   createIntradayBarMarker,
@@ -69,13 +72,46 @@ export function intradayBarsForChart(
 
 /** The bars a tab's chart is built from: the daily history, or the intraday bars on an intraday time frame. */
 export function chartSourceBars(
-  tab: Pick<ChartTabState, 'rawBars' | 'intraday' | 'instrument'>,
+  tab: Pick<ChartTabState, 'rawBars' | 'intraday' | 'instrument' | 'liveDay'>,
   timeframe: ChartTimeframe,
   instrument: InstrumentKey | null = tab.instrument,
 ): OHLCBar[] {
   return isIntradayChartTimeframe(timeframe)
     ? intradayBarsForChart(tab.intraday, instrument, timeframe)
-    : tab.rawBars;
+    : withLiveDay(tab.rawBars, tab.liveDay, instrument);
+}
+
+/**
+ * The stored daily bars with the bar of today from a running feed. The stored bars themselves stay as they are: the
+ * Scanner, patterns and backtests go by them.
+ */
+export function withLiveDay(
+  rawBars: OHLCBar[],
+  liveDay: ChartTabState['liveDay'],
+  instrument: InstrumentKey | null,
+): OHLCBar[] {
+  const last = rawBars[rawBars.length - 1];
+  if (!liveDay || !instrument || !last || liveDay.of !== `${instrument.exchange}:${instrument.symbol}`) return rawBars;
+  const { hasDailyFile, ...day } = liveDay.bar;
+  if (last.date > day.date || (last.date === day.date && hasDailyFile)) return rawBars;
+  const before = last.date === day.date ? rawBars.slice(0, -1) : rawBars;
+  const bar = toBar({ ...day, prevClose: before[before.length - 1]?.close ?? null });
+  return [...before, bar];
+}
+
+/** Puts the bar of today on a daily or longer chart. Returns the same tab when nothing is new. */
+export function applyLiveDayToTab(tab: ChartTabState, of: string, bar: LiveDayBar): ChartTabState {
+  const { instrument } = tab;
+  if (!instrument || of !== `${instrument.exchange}:${instrument.symbol}` || isIntradayChartTimeframe(tab.timeframe)) return tab;
+  if (tab.rawBars.length === 0) return tab;
+  const known = tab.liveDay?.of === of ? tab.liveDay.bar : null;
+  if (known && (Object.keys(bar) as (keyof LiveDayBar)[]).every((key) => known[key] === bar[key])) return tab;
+  const next = { ...tab, liveDay: { of, bar } };
+  const displayBars = buildChartDisplayBars(
+    chartSourceBars(next, tab.timeframe), tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings,
+    weekStartsOnForExchange(instrument.exchange),
+  );
+  return { ...next, ...withDisplayBars(tab, displayBars) };
 }
 
 /** The view of a chart that has no settings to go by: the PC's clock, bar starts, days on UTC. */
@@ -369,6 +405,24 @@ function withNewestBars(
   if (joined.length === held.length && joined.every((bar, index) => bar === held[index])) return tab;
   const bars = withPreviousDayCloses(markOlderBars(joined, nextBefore !== null), intraday.dailyCloses?.rows);
   const displayBars = buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings);
+  return {
+    ...tab,
+    intraday: {
+      ...intraday,
+      bars,
+      nextBefore,
+      finestTimeFrame: page.finestTimeFrame ?? intraday.finestTimeFrame,
+      message: null,
+      // An older page that is being read fits only behind the bars it was asked for.
+      loadingOlder: meeting === null ? false : intraday.loadingOlder,
+      ...(notes ? { notes } : {}),
+    },
+    ...withDisplayBars(tab, displayBars),
+  };
+}
+
+/** What changes with the bars that a chart shows, when only the newest of them are other ones. */
+function withDisplayBars(tab: ChartTabState, displayBars: OHLCBar[]) {
   const shift = viewportShift(tab, displayBars);
   const viewport = clampViewport(
     { startIndex: tab.viewport.startIndex + shift, endIndex: tab.viewport.endIndex + shift },
@@ -387,17 +441,6 @@ function withNewestBars(
   );
   const hovered = sameTimes && tab.hoverBar ? tab.displayBars.indexOf(tab.hoverBar) : -1;
   return {
-    ...tab,
-    intraday: {
-      ...intraday,
-      bars,
-      nextBefore,
-      finestTimeFrame: page.finestTimeFrame ?? intraday.finestTimeFrame,
-      message: null,
-      // An older page that is being read fits only behind the bars it was asked for.
-      loadingOlder: meeting === null ? false : intraday.loadingOlder,
-      ...(notes ? { notes } : {}),
-    },
     displayBars,
     drawings,
     drawingScopes: sameTimes ? tab.drawingScopes : setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
@@ -540,7 +583,7 @@ export function intradayChartNeedsImport(
 }
 
 interface IntradayControllerDeps {
-  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars'>>) | null;
+  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars' | 'getLiveDayBar'>>) | null;
   getState: () => Pick<ChartStoreState, 'chartTabs'> & Partial<Pick<ChartStoreState, 'snapshot'>>;
   setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
   /** How bars of this exchange name are shown: the chart clock and the Intraday settings. */
@@ -736,6 +779,30 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     }
   };
 
+  /** The bar of today, for a daily or longer chart. */
+  const followLiveDay = async (tab: ChartTabState): Promise<void> => {
+    const api = deps.getApi();
+    const databasePath = deps.getState().snapshot?.activeDatabasePath;
+    if (!tab.instrument || tab.rawBars.length === 0 || !databasePath || typeof api?.getLiveDayBar !== 'function') return;
+    const last = following.get(tab.id);
+    const pause = tab.rawBars.length > MANY_LIVE_BARS ? 1_000 : 0;
+    if (last && (last.asking || Date.now() - last.at < pause)) return;
+    const mine = { at: Date.now(), asking: true };
+    following.set(tab.id, mine);
+    const { exchange, symbol } = tab.instrument;
+    try {
+      const bar = await api.getLiveDayBar({ databasePath, exchange, symbol });
+      if (!bar || following.get(tab.id) !== mine || deps.getState().snapshot?.activeDatabasePath !== databasePath) return;
+      const apply = () => updateTab(tab.id, (now) => applyLiveDayToTab(now, `${exchange}:${symbol}`, bar));
+      if (deps.whileLive) deps.whileLive(apply);
+      else apply();
+    } catch {
+      // The chart goes on once a minute, with each save.
+    } finally {
+      mine.asking = false;
+    }
+  };
+
   /** The daily bars whose unadjusted closes are being read, by tab. */
   const readingClosesFor = new Map<string, OHLCBar[]>();
 
@@ -816,10 +883,16 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     followLiveCharts: () => {
       const shown = deps.getShownTabIds?.() ?? null;
       for (const tab of deps.getState().chartTabs) {
-        if (tab.intraday && (!shown || shown.has(tab.id))) void followLive(tab);
+        if (shown && !shown.has(tab.id)) continue;
+        if (!isIntradayChartTimeframe(tab.timeframe)) void followLiveDay(tab);
+        else if (tab.intraday) void followLive(tab);
       }
     },
     endLiveCharts: () => {
+      // The last save has the day of a symbol without a daily file of its own. That of the others stays on the chart.
+      deps.setState((state) => (state.chartTabs.some((tab) => tab.liveDay && !tab.liveDay.bar.hasDailyFile)
+        ? { chartTabs: state.chartTabs.map((tab) => (tab.liveDay && !tab.liveDay.bar.hasDailyFile ? { ...tab, liveDay: null } : tab)) }
+        : {}));
       liveBars.clear();
       following.clear();
     },

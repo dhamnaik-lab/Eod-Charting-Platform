@@ -648,6 +648,18 @@ export interface LiveChartBarsInput {
   timeFrame: string;
 }
 
+export interface LiveDayBar {
+  /** YYYY-MM-DD. */
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  /** The daily chart shows a daily file of its own. When that has this day already, it counts. */
+  hasDailyFile: boolean;
+}
+
 /** What deleting a symbol from the open database would remove. */
 export interface SymbolDeletePreview {
   exchange: string;
@@ -4017,6 +4029,8 @@ export interface DesktopBridgeApi {
   listBuiltDailySymbols(input: { targets: Array<{ exchange: string; symbol: string }> }): Promise<BuiltDailySymbol[]>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
+  /** The bar of today of a daily chart with every price of the running feed. Null when the feed has none for the symbol. */
+  getLiveDayBar(input: Omit<LiveChartBarsInput, 'timeFrame'>): Promise<LiveDayBar | null>;
   /** The newest bars of a chart with every price of the running feed. Null when the feed has none for it. */
   getLiveChartBars(input: LiveChartBarsInput): Promise<IntradayHistoryResult | null>;
   /** IEOD-01 I6: the finest intraday data stored for one symbol. Reads file names only. */

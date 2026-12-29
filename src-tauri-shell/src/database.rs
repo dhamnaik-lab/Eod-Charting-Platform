@@ -212,7 +212,7 @@ pub use self::exchanges::list_exchanges;
 pub use self::import_kind_command::inspect_import_files;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
 pub use self::intraday_history_command::{
-    get_intraday_coverage, get_intraday_history_raw, get_live_chart_bars_raw,
+    get_intraday_coverage, get_intraday_history_raw, get_live_chart_bars_raw, get_live_day_bar,
 };
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,

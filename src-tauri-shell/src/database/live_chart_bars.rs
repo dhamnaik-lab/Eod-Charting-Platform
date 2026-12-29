@@ -8,6 +8,10 @@
 // chart. So it is the chart that opens later. In between, the new ticks are
 // added to the last bar, which costs nearly nothing.
 //
+// The bar of today of daily and longer charts is made in the same way, from the
+// 1-minute bars of its trading day, as the built daily file is
+// (`intraday_daily_build.rs`). No daily file is written for it.
+//
 // Bars of ticks and ranges are counted from the start of the day. They are read
 // again once a second instead.
 
@@ -16,6 +20,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
+use serde::Serialize;
 
 use super::intraday_bar_build::SpikeFilter;
 use super::intraday_daily_build::DailyBarClock;
@@ -25,10 +30,12 @@ use super::intraday_history::{
     INTRADAY_HISTORY_VERSION, MAX_INTRADAY_PAGE_BARS,
 };
 use super::intraday_time::{
-    intraday_bar_bounds_us, is_visible, BarSource, TimeFrame, TimeFrameUnit,
+    intraday_bar_bounds_us, is_visible, trading_day, BarSource, DailyChartsRead, SessionFilter,
+    TimeFrame, TimeFrameUnit,
 };
 use super::live_feed_session::LiveFeedSession;
-use super::live_ticks_recent::LivePlace;
+use super::live_ticks_recent::{LivePlace, LiveTicks};
+use super::storage_paths;
 
 const READ_AGAIN: Duration = Duration::from_secs(1);
 const TRIES: usize = 3;
@@ -55,6 +62,25 @@ struct Series {
 #[derive(Default)]
 pub struct LiveCharts {
     series: HashMap<ChartName, Series>,
+    /// Today of a symbol, as one bar from its start to its end, with its date.
+    days: HashMap<(String, String), (Series, u32)>,
+}
+
+/// The bar of today of a daily chart, with every price of the feed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveDayBar {
+    /// As `YYYY-MM-DD`.
+    pub date: String,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    /// Whole units.
+    pub volume: u64,
+    /// The daily chart shows a daily file of its own, such as an official one.
+    /// When that has this day already, it counts, and not this bar.
+    pub has_daily_file: bool,
 }
 
 impl LiveCharts {
@@ -125,19 +151,7 @@ impl LiveCharts {
             },
             before: None,
         };
-        let mut tries = 0;
-        let page = loop {
-            let folder = database_folder;
-            match read_live_intraday_history(folder, connection, &input, &clock, filter, &live) {
-                Ok(page) => break page,
-                // A save can replace a file in this very moment.
-                Err(_) if tries < TRIES => {
-                    tries += 1;
-                    std::thread::sleep(TRY_AGAIN);
-                }
-                Err(error) => return Err(error),
-            }
-        };
+        let page = read_page(database_folder, connection, &input, &clock, filter, &live)?;
         if self.series.len() >= MOST_CHARTS {
             self.series.clear();
         }
@@ -159,9 +173,138 @@ impl LiveCharts {
         );
         Ok(Some(page))
     }
+
+    /// The bar of the newest day of a symbol. `None` when the feed has no tick
+    /// for it that is not long saved.
+    pub fn read_day(
+        &mut self,
+        session: &LiveFeedSession,
+        database_folder: &Path,
+        connection: &Connection,
+        (exchange, symbol): (&str, &str),
+        clock: DailyBarClock,
+        filter: SpikeFilter,
+    ) -> Result<Option<LiveDayBar>, String> {
+        let Some(index) = session.symbol_index(exchange, symbol) else {
+            return Ok(None);
+        };
+        let has_daily_file = clock.settings.daily_charts_read
+            == DailyChartsRead::DailyFileWhenPresent
+            && storage_paths::eod_path(database_folder, exchange, symbol)?.is_file();
+        let name = (exchange.to_string(), symbol.to_string());
+        let day_frame = TimeFrame::new(1, TimeFrameUnit::Day)?;
+        if let Some((series, date)) = self.days.get_mut(&name) {
+            let same = series.clock == clock && series.filter == filter;
+            if same && series.goes_on(session, index, day_frame)? {
+                return Ok(series.day_bar(*date, has_daily_file));
+            }
+        }
+        let (place, live) = session.live_ticks(index);
+        let newest_us = live
+            .as_ref()
+            .and_then(|live| live.ticks.iter().map(|tick| tick.time_us).max());
+        let (Some(live), Some(newest_us)) = (live, newest_us) else {
+            self.days.remove(&name);
+            return Ok(None);
+        };
+        let day = trading_day(&clock.settings, clock.pc_utc_offset_minutes, newest_us)?;
+        // A daily bar takes every minute of its day, also one that an intraday
+        // chart does not show.
+        let mut all_hours = clock;
+        all_hours.settings.filtering = SessionFilter::Show24Hours;
+        all_hours.settings.filter_weekends = false;
+        let input = IntradayHistoryInput {
+            version: INTRADAY_HISTORY_VERSION,
+            symbol: symbol.to_string(),
+            exchange: exchange.to_string(),
+            time_frame: "1m".to_string(),
+            from_us: day.start_us,
+            to_us: day.end_us,
+            limit: MAX_INTRADAY_PAGE_BARS,
+            before: None,
+        };
+        let mut page = read_page(
+            database_folder,
+            connection,
+            &input,
+            &all_hours,
+            filter,
+            &live,
+        )?;
+        let whole = page.bars.iter().copied().reduce(|mut whole, bar| {
+            whole.high = whole.high.max(bar.high);
+            whole.low = whole.low.min(bar.low);
+            whole.close = bar.close;
+            whole.volume = whole.volume.saturating_add(bar.volume);
+            whole
+        });
+        let Some(mut whole) = whole else {
+            return Ok(None);
+        };
+        (whole.start_us, whole.end_us) = (day.start_us, day.end_us);
+        page.bars = vec![whole];
+        let date = u32::try_from(day.year * 10_000 + day.month * 100 + day.day)
+            .map_err(|_| "The day of the feed has no date.".to_string())?;
+        let series = Series {
+            page,
+            place,
+            newest_us,
+            read_at: Instant::now(),
+            clock,
+            filter,
+        };
+        let bar = series.day_bar(date, has_daily_file);
+        self.days.insert(name, (series, date));
+        Ok(bar)
+    }
+}
+
+fn read_page(
+    database_folder: &Path,
+    connection: &Connection,
+    input: &IntradayHistoryInput,
+    clock: &DailyBarClock,
+    filter: SpikeFilter,
+    live: &LiveTicks,
+) -> Result<IntradayHistoryPage, String> {
+    let mut tries = 0;
+    loop {
+        let folder = database_folder;
+        match read_live_intraday_history(folder, connection, input, clock, filter, live) {
+            Ok(page) => return Ok(page),
+            // A save can replace a file in this very moment.
+            Err(_) if tries < TRIES => {
+                tries += 1;
+                std::thread::sleep(TRY_AGAIN);
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 impl Series {
+    fn day_bar(&self, date: u32, has_daily_file: bool) -> Option<LiveDayBar> {
+        let bar = self.page.bars.last()?;
+        let price_scale = f64::from(self.page.metadata.price_scale?);
+        let size_scale = u64::from(self.page.metadata.size_scale?).max(1);
+        let price = |scaled: i64| scaled as f64 / price_scale;
+        Some(LiveDayBar {
+            date: format!(
+                "{:04}-{:02}-{:02}",
+                date / 10_000,
+                date / 100 % 100,
+                date % 100
+            ),
+            open: price(bar.open),
+            high: price(bar.high),
+            low: price(bar.low),
+            close: price(bar.close),
+            // Rounded as in the built daily file.
+            volume: bar.volume.saturating_add(size_scale / 2) / size_scale,
+            has_daily_file,
+        })
+    }
+
     /// Adds what came since. False when the chart has to be read again: after a
     /// save, or for a tick that came late.
     fn goes_on(
@@ -192,7 +335,8 @@ impl Series {
     }
 
     fn add(&mut self, tick: &TickRecord, time_frame: TimeFrame) -> Result<bool, String> {
-        if !is_visible(&self.clock.settings, tick.time_us)? {
+        let is_day = time_frame.source() == BarSource::DailyFile;
+        if !is_day && !is_visible(&self.clock.settings, tick.time_us)? {
             return Ok(true);
         }
         if tick.time_us < self.newest_us {
@@ -210,6 +354,9 @@ impl Series {
                 bar.flags |= BAR_FLAG_BUILT_FROM_TICKS;
                 return Ok(true);
             }
+        }
+        if is_day {
+            return Ok(false);
         }
         let (start_us, end_us) = intraday_bar_bounds_us(
             &self.clock.settings,

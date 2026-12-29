@@ -32,6 +32,7 @@ import type {
   AppSnapshot,
   ImportResult,
   BrokerDaysInfo,
+  LiveDayBar,
   InstrumentKey,
   InstrumentSummary,
   SymbolSeriesFilter,
@@ -127,6 +128,8 @@ export interface ChartTabState {
   displayBars: OHLCBar[];
   /** IEOD-01 I6: set while the tab's time frame is a tick, second, minute or hour one. */
   intraday?: ChartTabIntradayState | null;
+  /** The bar of today from a running feed, for daily and longer charts of this symbol, as `EXCHANGE:SYMBOL`. */
+  liveDay?: { of: string; bar: LiveDayBar } | null;
   events: ChartMarkerEvent[];
   compareOverlays: ChartCompareOverlay[];
   timeframe: Timeframe;

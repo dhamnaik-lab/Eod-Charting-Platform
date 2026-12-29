@@ -36,6 +36,7 @@ import type {
   FoundBrokerSymbols,
   LiveSymbolPrice,
   SearchBrokerSymbolsInput,
+  LiveDayBar,
   SymbolDeletePreview,
   SymbolManagerOverview,
   DataSourceOverview,
@@ -425,6 +426,7 @@ export function getTauriDesktopApi(): DesktopApi | null {
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
       );
     },
+    getLiveDayBar: async (input) => tauriInvoke<LiveDayBar | null>('get_live_day_bar', { input }),
     getLiveChartBars: async (input) => {
       const bytes = await tauriInvoke<ArrayBuffer>('get_live_chart_bars_raw', { input });
       return bytes instanceof ArrayBuffer && bytes.byteLength === 0 ? null : decodeIntradayHistory(bytes);

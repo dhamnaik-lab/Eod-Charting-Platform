@@ -4,7 +4,7 @@ import {
   toBar,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
-import { intradayBarsForChart } from '@/features/charts/chartIntradayBarsService';
+import { intradayBarsForChart, withLiveDay } from '@/features/charts/chartIntradayBarsService';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import { beginChartDataRead, chartReadKey, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
@@ -306,7 +306,7 @@ export function applyEodResultToTab(
   const displayBars = buildChartDisplayBars(
     isIntradayChartTimeframe(tab.timeframe)
       ? intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe)
-      : rawBars,
+      : withLiveDay(rawBars, tab.liveDay, resolvedInstrument),
     tab.timeframe,
     tab.chartType,
     tab.renkoBrickSize,

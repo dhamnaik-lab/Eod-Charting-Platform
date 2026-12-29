@@ -305,3 +305,83 @@ fn between_two_saves_a_price_reads_no_file() {
         std::fs::remove_file(&ticks).unwrap();
     });
 }
+
+/// The last day of the built daily file, as date, prices and volume.
+fn stored_day(target: &TestDatabase) -> (u32, [i64; 4], u64) {
+    use crate::database::intraday_daily_build::{daily_built_path, decode_daily_file};
+    let path = daily_built_path(target.root(), ABC.0, ABC.1).unwrap();
+    let (.., days) = decode_daily_file(&std::fs::read(path).unwrap()).unwrap();
+    let day = days.last().unwrap();
+    let prices = [day.open, day.high, day.low, day.close];
+    (day.date, prices, day.volume)
+}
+
+#[test]
+fn the_bar_of_today_is_the_day_that_is_stored_later() {
+    let _scope = test_price_store_scope();
+    let trades = many_trades(4_000);
+    for join_every in [1, 40, 60_000] {
+        let live = database();
+        let mut last = None;
+        with_feed(&live, Duration::from_millis(join_every), |session, send| {
+            let connection = open(live.root());
+            let mut charts = LiveCharts::default();
+            let (clock, filter) = (
+                DailyBarClock::neutral(crate::runtime::pc_utc_offset_minutes()),
+                SpikeFilter::Off,
+            );
+            for (step, part) in trades.chunks(80).enumerate() {
+                send(part);
+                let root = live.root();
+                let day = charts
+                    .read_day(session, root, &connection, ABC, clock, filter)
+                    .unwrap()
+                    .unwrap();
+                // The whole day until now, made by other code.
+                let mut whole = made_of(&trades[..(step + 1) * 80], "1m");
+                let of_day = |time_us: i64| {
+                    trading_day(&clock.settings, clock.pc_utc_offset_minutes, time_us)
+                        .unwrap()
+                        .start_us
+                };
+                let newest = of_day(whole.last().unwrap().start_us);
+                whole.retain(|bar| of_day(bar.start_us) == newest);
+                let volume: u64 = whole.iter().map(|bar| bar.volume).sum();
+                assert_eq!(day.volume, volume, "{step}, saved every {join_every} ms");
+                let close = whole.last().unwrap().close as f64 / 1e8;
+                let high = whole.iter().map(|bar| bar.high).max().unwrap() as f64 / 1e8;
+                assert_eq!((day.close, day.high), (close, high));
+                assert!(!day.has_daily_file);
+                last = Some(day);
+            }
+        });
+        let (date, prices, volume) = stored_day(&live);
+        let day = last.unwrap();
+        assert_eq!(day.date.replace('-', ""), date.to_string());
+        let shown = [day.open, day.high, day.low, day.close];
+        assert_eq!(shown, prices.map(|price| price as f64 / 1e8));
+        assert_eq!(day.volume, volume);
+    }
+}
+
+#[test]
+fn a_symbol_with_a_daily_file_says_so() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    let path = storage_paths::eod_path(live.root(), ABC.0, ABC.1).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"official").unwrap();
+    with_feed(&live, Duration::from_secs(60), |session, send| {
+        send(&[trade(0, OCT_1, 100, 1)]);
+        let connection = open(live.root());
+        let (clock, filter) = (DailyBarClock::neutral(0), SpikeFilter::Off);
+        let mut charts = LiveCharts::default();
+        let day = charts.read_day(session, live.root(), &connection, ABC, clock, filter);
+        let day = day.unwrap().unwrap();
+        assert_eq!(
+            (day.date.as_str(), day.has_daily_file),
+            ("2026-10-01", true)
+        );
+    });
+    assert_eq!(std::fs::read(&path).unwrap(), b"official");
+}
