@@ -143,8 +143,6 @@ export function AboutDialog() {
         </Section>
 
         <Section title="Runtime Paths">
-          <PathRow label="Data" value={appInfo?.dataDir} />
-          <PathRow label="State" value={appInfo?.stateDir} />
           <PathRow label="Log" value={appInfo?.logFile} />
           <PathRow label="Executable" value={appInfo?.executableDir} />
         </Section>

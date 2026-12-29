@@ -1,3 +1,11 @@
+## START HERE: a slim portable folder — 29 December 2026 IST
+
+- **Resume point:** branch `claude/slim-portable`. The portable folder is `TickAnvil.exe` and `README.txt`. About no longer shows Data and State. Without `portable-data` the log still goes to the profile.
+- **Affected:** `scripts/prepare-tauri-portable.ps1`, `AboutDialog.tsx`, `runtime.rs`, `src-tauri-shell/README.md`.
+- **Backup:** `backups/pre_opencode_changes_20261229_172250_slim-portable` in the worktree `new-session-f4aa29`.
+- **Seen by the owner before this:** the TickAnvil build opened the database, and Definedge connected with the saved login.
+- **Remaining:** merge on the owner's word; a portable build; a shortcut to the old launcher must point to `TickAnvil.exe`. Also open: the source snapshot script's test fails on three resource paths moved on 12 December.
+
 ## START HERE: rename to TickAnvil, stages 1 and 2 — 29 December 2026 IST
 
 - **Stage 1, done:** the GitHub repository is `dhamnaik-lab/TickAnvil`; `origin` is updated. The app rename is merged (#437).
