@@ -1963,6 +1963,8 @@ fn main() {
             search_broker_symbols,
             add_broker_symbols,
             decide_broker_symbol,
+            get_symbol_delete_preview,
+            delete_database_symbol,
             get_live_symbol_prices,
             get_daily_market_snapshot,
             get_latest_closes,

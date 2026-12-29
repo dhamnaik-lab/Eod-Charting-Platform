@@ -194,6 +194,8 @@ export type {
   ManagedSymbolState,
   SearchBrokerSymbolsInput,
   SymbolDecision,
+  SymbolDeletePreview,
+  DeleteSymbolInput,
   SymbolManagerOverview,
   DataSourceOverview,
   NamedDatabase,
@@ -498,6 +500,8 @@ export type DesktopApi = Pick<
   | 'searchBrokerSymbols'
   | 'addBrokerSymbols'
   | 'decideBrokerSymbol'
+  | 'getSymbolDeletePreview'
+  | 'deleteDatabaseSymbol'
   | 'getLiveSymbolPrices'
   | 'disconnectBroker'
   | 'runIntradayScan'

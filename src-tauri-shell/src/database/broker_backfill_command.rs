@@ -31,6 +31,13 @@ fn current() -> Option<Arc<Backfill>> {
         .clone()
 }
 
+/// Whether past prices can still be stored into this database.
+pub(super) fn is_loading_into(database_path: &str) -> bool {
+    current().is_some_and(|one| {
+        !one.is_finished() && same_folder(&named(one.folder()).path, database_path)
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LoadPastPricesInput {

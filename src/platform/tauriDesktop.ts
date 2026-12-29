@@ -36,6 +36,7 @@ import type {
   FoundBrokerSymbols,
   LiveSymbolPrice,
   SearchBrokerSymbolsInput,
+  SymbolDeletePreview,
   SymbolManagerOverview,
   DataSourceOverview,
   SetDataSourceInput,
@@ -523,6 +524,9 @@ export function getTauriDesktopApi(): DesktopApi | null {
       tauriInvoke<AddedBrokerSymbols>('add_broker_symbols', { input }),
     decideBrokerSymbol: async (input: DecideBrokerSymbolInput) =>
       tauriInvoke<SymbolManagerOverview>('decide_broker_symbol', { input }),
+    getSymbolDeletePreview: async (input) =>
+      tauriInvoke<SymbolDeletePreview>('get_symbol_delete_preview', { input }),
+    deleteDatabaseSymbol: async (input) => tauriInvoke<void>('delete_database_symbol', { input }),
     getLiveSymbolPrices: async () => tauriInvoke<LiveSymbolPrice[]>('get_live_symbol_prices'),
     disconnectBroker: async () => tauriInvoke<void>('disconnect_broker'),
     // Scanner phases 7 and 10. Only the fields of the contract are sent.

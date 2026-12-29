@@ -19,6 +19,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -155,6 +156,7 @@ pub(super) struct Backfill {
     /// How long after a new connection every symbol is looked at once more.
     once_more: Duration,
     work: Mutex<Work>,
+    finished: AtomicBool,
 }
 
 fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -196,6 +198,7 @@ impl Backfill {
             live,
             once_more: ONCE_MORE,
             work: Mutex::new(work),
+            finished: AtomicBool::new(false),
         }
     }
 
@@ -209,6 +212,12 @@ impl Backfill {
 
     pub(super) fn is_over(&self) -> bool {
         self.feed.has_ended()
+    }
+
+    /// Whether nothing is stored any more. This comes a moment after the end of
+    /// the connection.
+    pub(super) fn is_finished(&self) -> bool {
+        self.finished.load(Ordering::SeqCst)
     }
 
     /// Whether the broker has anything of the past for a symbol.
@@ -230,6 +239,7 @@ impl Backfill {
             self.problem("Loading past prices stopped unexpectedly.".to_string());
         }
         hold(&self.work).queue.clear();
+        self.finished.store(true, Ordering::SeqCst);
         self.tell(report);
     }
 

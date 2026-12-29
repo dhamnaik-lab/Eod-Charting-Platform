@@ -641,6 +641,24 @@ export interface DecideBrokerSymbolInput {
   code: string | null;
 }
 
+/** What deleting a symbol from the open database would remove. */
+export interface SymbolDeletePreview {
+  exchange: string;
+  symbol: string;
+  intraday: IntradayStoredData;
+  watchlists: string[];
+  /** Why it cannot be deleted now. */
+  refused: string | null;
+}
+
+export interface DeleteSymbolInput {
+  databasePath: string;
+  exchange: string;
+  symbol: string;
+  /** What the user typed. */
+  confirmSymbol: string;
+}
+
 export interface LiveSymbolPrice {
   exchange: string;
   symbol: string;
@@ -4066,6 +4084,10 @@ export interface DesktopBridgeApi {
   addBrokerSymbols(input: AddBrokerSymbolsInput): Promise<AddedBrokerSymbols>;
   /** Keeps what the user said about one symbol. */
   decideBrokerSymbol(input: DecideBrokerSymbolInput): Promise<SymbolManagerOverview>;
+  /** What a delete of the symbol would remove. Changes nothing. */
+  getSymbolDeletePreview(input: Omit<DeleteSymbolInput, 'confirmSymbol'>): Promise<SymbolDeletePreview>;
+  /** Deletes a symbol with its intraday prices from the open database. It cannot be undone. */
+  deleteDatabaseSymbol(input: DeleteSymbolInput): Promise<void>;
   /** The last prices of a feed that saves into the open database. */
   getLiveSymbolPrices(): Promise<LiveSymbolPrice[]>;
   /** Ends the connection for live prices. It resolves when the broker's program has ended. */

@@ -1,0 +1,30 @@
+# Delete a symbol from the database by right-click — 29 December 2026 IST
+
+The owner on 29 December: "We need right click option for delete symbol. In sidebar symbols with safely." On the local branch `claude/past-1-second-data-071a4e`. **Not pushed, and not in any build yet.**
+
+## What is different
+
+- **Right-click a symbol in the side panel, in Symbols or in a watchlist: "Delete from Database..."** "Delete from Watchlist" stays as it was.
+- A window shows first what goes: days of ticks, months of 1-minute bars, and the watchlists. **The symbol has to be typed.** Then its prices go (ticks, 1-minute bars, 1-second bars, the days of a broker), and it goes out of every watchlist, out of the Symbols panel and out of the links to the broker's list. It cannot be undone.
+- **It is refused:**
+  - while a broker is connected to this database or a feed runs. The prices would bring a part of the symbol back.
+  - for a symbol with official or imported daily data. Its history and corporate actions stay, and the next update would bring it back.
+  - when another database was opened meanwhile, or while another import saves.
+- Drawings and alerts of the symbol are not touched.
+
+## Files
+
+`src-tauri-shell/src/database/symbol_delete.rs` (the rules) and `symbol_delete_command.rs`, `broker_backfill.rs` (says when nothing is stored any more), `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`. `eod_data` and `eod_adjusted` are never written.
+
+When it is interrupted, the prices are gone and the symbol is still there. Deleting it again finishes the work.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| The rules: only this symbol goes, a wrong word, a connected broker, a busy store, a symbol with daily data | PASS, 4 new tests |
+| The window: what it says, and when its button works | PASS, 4 new tests |
+| Whole renderer suite and the type check | PASS, 5,157 tests |
+| `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
+
+**Not looked at in the application yet.**

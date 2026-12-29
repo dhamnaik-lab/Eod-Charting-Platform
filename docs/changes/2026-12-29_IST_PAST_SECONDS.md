@@ -1,6 +1,6 @@
 # Past seconds from the broker — 29 December 2026 IST
 
-The owner on 29 December: "I don't want tick, better we get 1 sec data." On the local branch `claude/past-1-second-data-071a4e`, which stands on `claude/broker-backfill` (`8590a0f1`). **Not pushed, not in any build, and never tried with the real account.** It needs a new portable build and the Definedge plugin 0.6.0.
+The owner on 29 December: "I don't want tick, better we get 1 sec data." On the local branch `claude/past-1-second-data-071a4e`, which stands on `claude/broker-backfill` (`8590a0f1`). **Not pushed.** In the owner's build of 29 December, 11:03, with the Definedge plugin 0.6.0.
 
 ## What is different
 
@@ -50,15 +50,23 @@ The owner on 29 December: "I don't want tick, better we get 1 sec data." On the 
 | SDK, broker host, kit, checking tool, and the other three plugins | PASS |
 | Whole renderer suite, 5,153 tests, and the type check | PASS |
 | `cargo check --tests` of the desktop shell | PASS |
-| Plugin folder 0.6.0, `release/broker-plugins/definedge` of the worktree `live-feed-replay-review-b3e485`, program SHA-256 `5E0176D7…5D8D990F` | Built, not installed |
+| Plugin folder 0.6.0, `release/broker-plugins/definedge` of the worktree `live-feed-replay-review-b3e485`, program SHA-256 `5E0176D7…5D8D990F` | Built, and installed by the owner |
 | `rustfmt --edition 2021 --check` on every changed Rust file | PASS |
 
 As before, the tests of the store were run from the same files in a small program outside the project, because the whole shell is too large for this PC.
 
+## First look with the real account, 29 December, 11:12
+
+Read from the files of the owner's test database.
+
+- **Seconds came for 14 of 16 symbols:** 24, 28 and 29 December (the 25th was a holiday), and the evening of the 23rd for two gold futures. `SILVER-05MAR2027-FUT` and `SILVERM-26FEB2027-FUT` have none, probably because the end of their older contracts is not known yet.
+- **The volume is right:** the sum of the seconds is that of the 1-minute bar in nearly every minute, for `NSE:RELIANCE`, `NSE:TCS`, `NSE:HDFCBANK`, `BSE:TCS` and `CRUDEOIL-19JAN2027-FUT`.
+- **The prices of these are right,** but for the small errors of unrounded minutes that were there before.
+- **`NSE_INDEX:NIFTY` differs:** its last second and the close of its 1-minute bar are mostly less than 1 point apart, and 13.9 at most. The reason is not known.
+
 ## Not proven yet
 
-- **Everything with the real account:** the address, the form of the answer, how far back it goes, and how long it takes for the whole watchlist.
-- **The volume.** One full minute of a share has to be compared: the sum of its seconds with its 1-minute bar.
+- Why the seconds and the minutes of an index differ. One minute has to be compared with Definedge's own chart.
 - Whether a refusal for a holiday looks different from one for the time. If not, the status may show a refusal of seconds on a day without trading. Minutes and days come all the same.
 
 ## Not part of it

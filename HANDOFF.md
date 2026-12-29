@@ -1,11 +1,19 @@
+## Delete a symbol from the database by right-click — 29 December 2026 IST
+
+- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed, not in any build, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
+- **Affected:** new `symbol_delete.rs` and `symbol_delete_command.rs` of the shell, `broker_backfill.rs`, `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261229_111825_delete-symbol` and `..._111933_delete-symbol-dialogs` in the worktree `live-feed-replay-review-b3e485`.
+- **Remaining:** a new portable build, a look in the application, and the owner's yes for the push.
+- **Noticed, not done:** the status says "this broker sends none" about volume when a connection ends before it began; the login window shows "not accepted" on a new day, when only the one-time password is needed.
+
 ## Past seconds from the broker — 29 December 2026 IST
 
-- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Not pushed, not built, not tried with the real account.** [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
+- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Not pushed.** In the owner's build of 29 December, 11:03, with plugin 0.6.0. Past seconds came from the real account, and their volume is right. [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-broker-check`, the Definedge plugin 0.6.0, `src-tauri-shell/src/database` (new `broker_seconds.rs` and `intraday_history_seconds.rs`), `src/features/charts`.
 - **Backup:** `backups/pre_opencode_changes_20261229_023603_past-seconds` in that worktree.
 - **Checks:** in the record.
-- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. Keep the worktree. The app is not built yet.
-- **Remaining, each with the owner's yes:** a new portable build and the push. Then a look with the real account: a chart in 5 seconds of yesterday, and the volume of one full minute beside its 1-minute bar.
+- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. Keep the worktree.
+- **Remaining:** the owner's look at a chart in 5 seconds, one minute of NIFTY beside Definedge's own chart, and the yes for the push.
 - **Next step, with a yes of its own:** "Store prices as", step 2 of the live prices plan: live prices as 1-second bars instead of ticks.
 
 ## Past prices from the broker (backfill) — 29 December 2026 IST

@@ -33,6 +33,8 @@ it('sends each broker command with its contract', async () => {
   await api.searchBrokerSymbols({ databasePath: 'E:\\Live', text: 'nifty', kind: 'index', exchange: null });
   await api.addBrokerSymbols({ databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 });
   await api.decideBrokerSymbol({ databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' });
+  await api.getSymbolDeletePreview({ databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X' });
+  await api.deleteDatabaseSymbol({ databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', confirmSymbol: 'x' });
   await api.getLiveSymbolPrices();
   await api.disconnectBroker();
   expect(mock.invoke.mock.calls).toEqual([
@@ -63,6 +65,10 @@ it('sends each broker command with its contract', async () => {
     ['add_broker_symbols', { input: { databasePath: 'E:\\Live', codes: ['NSE|1'], watchlistId: 3 } }],
     ['decide_broker_symbol', {
       input: { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', decision: 'yes', code: 'NSE|1' },
+    }],
+    ['get_symbol_delete_preview', { input: { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X' } }],
+    ['delete_database_symbol', {
+      input: { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'X', confirmSymbol: 'x' },
     }],
     ['get_live_symbol_prices', undefined],
     ['disconnect_broker', undefined],

@@ -109,6 +109,8 @@ mod quotes;
 mod rename_chain;
 mod settings;
 mod storage_mode;
+pub mod symbol_delete;
+mod symbol_delete_command;
 mod symbol_manager;
 mod symbol_search;
 mod watchlists;
@@ -273,6 +275,7 @@ pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
 };
 pub use self::storage_mode::{get_price_storage_mode, set_price_storage_mode, PriceStorageMode};
+pub use self::symbol_delete_command::{delete_database_symbol, get_symbol_delete_preview};
 pub use self::symbol_manager::{
     add_broker_symbols, decide_broker_symbol, get_live_symbol_prices, get_symbol_manager,
     load_broker_symbols, search_broker_symbols,
