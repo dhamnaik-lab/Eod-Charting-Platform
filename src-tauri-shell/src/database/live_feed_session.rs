@@ -36,11 +36,14 @@ use serde::Serialize;
 
 use super::intraday_bar_store::find_other_size_scale;
 use super::intraday_store::{ensure_partition_state_table, tick_day_number, tick_partition_names};
-use super::intraday_tick_csv::{decimal_scale, normalize_name, validate_exchange, validate_symbol};
+use super::intraday_tick_csv::{
+    decimal_scale, normalize_name, validate_exchange, validate_symbol, TICK_CSV_PRICE_SCALE,
+};
 use super::live_tick_join::{join_live_log, retire_live_log};
 use super::live_tick_log::{
     live_log_directory, live_log_files, GapEvent, LiveLogLock, LiveLogWriter,
 };
+use super::live_ticks_recent::{LivePlace, LiveTicks, RecentTicks};
 use super::price_store_operation_lock::PRICE_STORE_OPERATION_BUSY_REASON;
 
 /// The version of the live feed requests and of the status.
@@ -162,6 +165,7 @@ struct Signs {
     symbols: Vec<(String, String)>,
     /// The time and price of the last trade of each symbol. Zero for none.
     last_prices: Vec<(i64, i64)>,
+    size_scale: u32,
     database_folder: PathBuf,
 }
 
@@ -195,6 +199,8 @@ pub struct LiveFeedSession {
     board: Mutex<Board>,
     parts: Mutex<Parts>,
     parts_changed: Condvar,
+    /// The newest ticks, for charts that move with each price.
+    recent: Mutex<RecentTicks>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -258,6 +264,28 @@ impl LiveFeedSession {
             .filter(|(_, (time_us, _))| *time_us > 0)
             .map(|(symbol, (time_us, price))| (symbol.clone(), *time_us, *price))
             .collect()
+    }
+
+    /// The place of a symbol in the feed.
+    pub fn symbol_index(&self, exchange: &str, symbol: &str) -> Option<u32> {
+        let board = locked(&self.board);
+        let is_it = |one: &(String, String)| one.0 == exchange && one.1 == symbol;
+        let place = board.signs.symbols.iter().position(is_it)?;
+        u32::try_from(place).ok()
+    }
+
+    pub(super) fn recent<T>(&self, look: impl FnOnce(&RecentTicks) -> T) -> T {
+        look(&locked(&self.recent))
+    }
+
+    /// The newest ticks of a symbol, and the place that they reach to. The day
+    /// files are read after them: see `live_ticks_recent.rs`.
+    pub(super) fn live_ticks(&self, index: u32) -> (LivePlace, Option<LiveTicks>) {
+        let size_scale = locked(&self.board).signs.size_scale;
+        self.recent(|recent| {
+            let ticks = recent.of(index, TICK_CSV_PRICE_SCALE, size_scale);
+            (recent.place(index), ticks)
+        })
     }
 
     /// The database the feed saves into, from its start on.
@@ -598,6 +626,7 @@ impl Writer<'_> {
                 .is_none_or(|number| seen.entry(counted_with).or_default().insert(number))
         });
         self.log.trades(now_us(), &trades)?;
+        locked(&self.session.recent).add(&trades);
         self.used |= !trades.is_empty();
         let mut late = 0;
         let mut newest = None;
@@ -724,6 +753,13 @@ impl Joiner<'_> {
     /// so to wait for the end of the file here would join without a stop, and
     /// the rest after it would be as many times longer.
     fn join_all(&self) -> JoinPass {
+        locked(&self.session.recent).save_begins();
+        let pass = self.join_files();
+        locked(&self.session.recent).save_ended(matches!(pass, JoinPass::Done));
+        pass
+    }
+
+    fn join_files(&self) -> JoinPass {
         let paths: Vec<PathBuf> = locked(&self.session.parts)
             .files
             .iter()
@@ -910,6 +946,7 @@ fn run_checked(
                 .map(|named| (named.exchange.clone(), named.symbol.clone()))
                 .collect(),
             last_prices: vec![(0, 0); info.symbols.len()],
+            size_scale: decimal_scale(info.size_decimals)?,
             database_folder: database_folder.to_path_buf(),
             ..Signs::default()
         };

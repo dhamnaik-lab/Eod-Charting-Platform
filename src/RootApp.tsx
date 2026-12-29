@@ -41,6 +41,7 @@ import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSet
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
 import { followDataSource, followLiveWatchlist } from '@/features/dataSource/dataSourceStore';
 import { followPastPrices } from '@/features/dataSource/pastPrices';
+import { followLiveCharts } from '@/features/intraday/liveCharts';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
@@ -378,6 +379,12 @@ export default function RootApp() {
       watchlists: () => useChartStore.getState().snapshot?.watchlists ?? [],
       subscribe: (changed) => useChartStore.subscribe(changed),
     }, (problem) => useChartStore.getState().addToast(problem, 'error', 'Live prices'));
+  }, []);
+
+  // The charts on screen and the Watchlist panel move with each price of a feed.
+  useEffect(() => {
+    const api = getDesktopApi();
+    return api ? followLiveCharts(api, useChartStore.getState()) : undefined;
   }, []);
 
   // The past prices of a connected broker, also for a chart whose symbol is not in its watchlist.

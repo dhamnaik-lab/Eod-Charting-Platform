@@ -1917,6 +1917,7 @@ fn main() {
             get_eod_data_binary,
             get_eod_data_raw,
             get_intraday_history_raw,
+            get_live_chart_bars_raw,
             get_intraday_coverage,
             preview_intraday_csv,
             import_intraday_csv,

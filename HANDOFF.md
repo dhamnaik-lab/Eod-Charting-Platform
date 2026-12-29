@@ -1,3 +1,10 @@
+## Charts that move with each price — 29 December 2026 IST
+
+- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Not pushed, not in any build, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
+- **Affected:** new `live_ticks_recent.rs` and `live_chart_bars.rs` of the shell, `live_feed_session.rs`, `intraday_history.rs`, `intraday_history_command.rs`, new `src/features/intraday/liveCharts.ts`, `chartIntradayBarsService.ts`, `chartStore.ts`, `Sidebar.tsx`.
+- **Backup:** `backups/pre_opencode_changes_20261229_122813_live-charts` in the worktree `live-feed-replay-review-b3e485`.
+- **Remaining:** a new portable build and a look on a trading day, with several indicators and several charts; the owner's yes for the push. Then step 2 (what is kept) and step 6 (Renko, live) of the plan, each with its own yes.
+
 ## Delete a symbol from the database by right-click — 29 December 2026 IST
 
 - **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed, not in any build, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).

@@ -293,6 +293,9 @@ export interface ChartStoreState {
   refreshIntradayCharts: () => void;
   /** UX-26: reads the newest bars of a chart that was marked while it was not on screen. */
   refreshMarkedIntradayChart: (tabId: string) => void;
+  /** The charts on screen take in the newest prices of the running feed. */
+  followLiveCharts: () => void;
+  endLiveCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;
   setRenkoSettings: (settings: Partial<RenkoSettings>) => void;

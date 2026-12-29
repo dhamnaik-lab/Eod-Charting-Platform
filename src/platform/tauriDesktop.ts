@@ -425,6 +425,10 @@ export function getTauriDesktopApi(): DesktopApi | null {
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),
       );
     },
+    getLiveChartBars: async (input) => {
+      const bytes = await tauriInvoke<ArrayBuffer>('get_live_chart_bars_raw', { input });
+      return bytes instanceof ArrayBuffer && bytes.byteLength === 0 ? null : decodeIntradayHistory(bytes);
+    },
     getIntradayCoverage: async (input: IntradayCoverageInput) => {
       // IEOD-01 I6: only the fields of the contract are sent.
       const { version, symbol, exchange } = input;

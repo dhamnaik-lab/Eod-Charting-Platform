@@ -463,6 +463,7 @@ export type DesktopApi = Pick<
   | 'onMenuCommand'
   | 'getEodData'
   | 'getIntradayHistory'
+  | 'getLiveChartBars'
   | 'getIntradayCoverage'
   | 'getIntradaySettings'
   | 'saveIntradaySettings'

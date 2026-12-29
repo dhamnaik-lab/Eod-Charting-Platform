@@ -54,6 +54,7 @@ import { searchChartSymbols } from '@/features/charts/chartSymbolSearchService';
 import { findTabWithDailyBars } from '@/features/charts/chartTabWorkspaceService';
 import { useDataSourceStore } from '@/features/dataSource/dataSourceStore';
 import { databaseNameOf } from '@/features/dataSource/dataSourceTexts';
+import { useLivePricesStore, withLivePrice } from '@/features/intraday/liveCharts';
 import { DeleteSymbolDialog } from '@/features/symbolManager/DeleteSymbolDialog';
 import { startWatchlistQuickAddSearch } from '@/features/watchlists/watchlistQuickAddSearch';
 import { openSymbolSearch } from '@/features/app/appCommandDispatch';
@@ -2714,13 +2715,16 @@ const WatchlistRowTrailing = memo(function WatchlistRowTrailing({
     [exchange, symbol, sparklineKey, dataRevision],
   );
   // The price, the change, the sparkline and the day come from one source: the later of the two.
-  const { closes, lastDate } = useMemo(
+  const livePrice = useLivePricesStore((state) => state.prices.get(watchlistClosesKey(exchange, symbol)));
+  const stored = useMemo(
     () => pickWatchlistCloses(
       { closes: loadedCloses, lastDate: useChartStore.getState().peekCachedLastCloseDate(exchange, symbol) },
       readCloses,
     ),
     [exchange, symbol, loadedCloses, readCloses],
   );
+  // While a feed runs, its price is the close of today.
+  const { closes, lastDate } = useMemo(() => withLivePrice(stored, livePrice), [stored, livePrice]);
   const priceText = formatWatchlistPrice(closes[closes.length - 1], exchange);
   // UX-22: a price from an older day than the newest one stored for the exchange says so.
   const newestDate = useWatchlistClosesStore((state) => selectNewestDate(state, exchange));

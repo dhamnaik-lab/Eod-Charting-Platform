@@ -263,7 +263,11 @@ function stringifyWorkspaceForSave(
   });
 }
 
+// Prices come faster than the workspace is saved. They are no change of it, and would put the save off for ever.
+let applyingLiveBars = false;
+
 function scheduleWorkspaceAutosave() {
+  if (applyingLiveBars) return;
   if (chartSnapshotHydrationController?.isRestoringWorkspace()) {
     return;
   }
@@ -441,6 +445,14 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       if (message) get().addToast(message, 'info', 'Time frame');
     },
     getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
+    whileLive: (apply) => {
+      applyingLiveBars = true;
+      try {
+        apply();
+      } finally {
+        applyingLiveBars = false;
+      }
+    },
   });
 
   const chartSearch = createChartSearchController({
@@ -757,6 +769,8 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
   refreshMarkedIntradayChart: chartIntraday.refreshMarkedIntradayChart,
+  followLiveCharts: chartIntraday.followLiveCharts,
+  endLiveCharts: chartIntraday.endLiveCharts,
   setChartType: (chartType) => {
     try {
       set((state) => ({

@@ -25,7 +25,7 @@
 // - Everything here only reads. Nothing is created, written or rebuilt.
 // - No market is named here: an exchange name is only a folder label.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -34,7 +34,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::broker_seconds::{read_second_partition, second_file_days, second_partition_path};
-use super::intraday_bar_build::{spike_marks, SpikeFilter};
+use super::intraday_bar_build::{build_minute_bars, spike_marks, SpikeFilter};
 use super::intraday_bar_refresh::read_spike_filter;
 use super::intraday_bar_store::{
     bar_file_months, bar_partition_name, bar_partition_path, read_bar_partition,
@@ -61,6 +61,7 @@ use super::intraday_time::{
     intraday_bar_bounds_us, is_visible, trading_day, BarSource, IntradaySettings, SessionFilter,
     TimeFrame, TimeFrameUnit, TradingDay,
 };
+use super::live_ticks_recent::LiveTicks;
 use super::storage_paths;
 
 /// The version of the request and of the response.
@@ -773,6 +774,8 @@ struct Store<'a> {
     tick_files: Vec<TickFile>,
     bar_files: Vec<BarFile>,
     second_files: Vec<SecondFile>,
+    /// The ticks of a running feed that may not be in the files yet.
+    live: Option<&'a LiveTicks>,
     has_state_table: bool,
     bar_months_not_current: BTreeSet<i64>,
     visibility: Visibility,
@@ -824,10 +827,99 @@ impl<'a> Store<'a> {
             tick_files: Vec::new(),
             bar_files: Vec::new(),
             second_files: Vec::new(),
+            live: None,
             has_state_table,
             bar_months_not_current: BTreeSet::new(),
             visibility: Visibility::new(clock.settings),
         })
+    }
+
+    /// Reads the files together with the newest ticks of a running feed.
+    fn take_in(&mut self, live: &'a LiveTicks) -> Result<(), String> {
+        for tick in &live.ticks {
+            self.tick_days
+                .insert(tick.time_us.div_euclid(MICROS_PER_DAY));
+            self.bar_months
+                .insert(bar_partition_bounds_us(tick.time_us)?.0);
+        }
+        self.live = Some(live);
+        Ok(())
+    }
+
+    /// The ticks of a UTC day from its file, with the live ones.
+    fn with_live(
+        &mut self,
+        day_number: i64,
+        stored: Vec<TickRecord>,
+    ) -> Result<Vec<TickRecord>, String> {
+        let Some(live) = self.live else {
+            return Ok(stored);
+        };
+        let (start_us, end_us) = (
+            day_number * MICROS_PER_DAY,
+            (day_number + 1) * MICROS_PER_DAY,
+        );
+        if !live.has_any(start_us, end_us) {
+            return Ok(stored);
+        }
+        let scales = (live.price_scale, live.size_scale);
+        if *self.scales.get_or_insert(scales) != scales {
+            return Err("The live ticks have other decimals than the stored ones.".to_string());
+        }
+        Ok(live.joined_with(stored, start_us, end_us))
+    }
+
+    /// The 1-minute bars of a month, where the minutes that the feed still
+    /// changes are built from their ticks, as the next save will build them.
+    fn with_live_minutes(
+        &mut self,
+        month_start_us: i64,
+        stored: Vec<BarRecord>,
+    ) -> Result<Vec<BarRecord>, String> {
+        let Some(live) = self.live else {
+            return Ok(stored);
+        };
+        let (start_us, end_us) = bar_partition_bounds_us(month_start_us)?;
+        let days: BTreeSet<i64> = live
+            .ticks
+            .iter()
+            .filter(|tick| (start_us..end_us).contains(&tick.time_us))
+            .map(|tick| tick.time_us.div_euclid(MICROS_PER_DAY))
+            .collect();
+        if days.is_empty() {
+            return Ok(stored);
+        }
+        let partial = partial_minutes(
+            self.connection,
+            self.exchange,
+            self.symbol,
+            start_us,
+            end_us,
+        )?;
+        let mut bars: BTreeMap<i64, BarRecord> =
+            stored.into_iter().map(|bar| (bar.start_us, bar)).collect();
+        for day_number in days {
+            let path =
+                tick_partition_path(self.database_folder, self.exchange, self.symbol, day_number)?;
+            let of_file = match read_tick_partition(&path)? {
+                Some((header, records)) => {
+                    self.note_scales(&header)?;
+                    records
+                }
+                None => Vec::new(),
+            };
+            let ticks = self.with_live(day_number, of_file)?;
+            let built = build_minute_bars(&ticks, self.filter)?.bars;
+            for bar in built.into_iter().filter(|bar| bar.start_us >= live.from_us) {
+                let keeps = |there: &BarRecord| {
+                    there.flags & BAR_FLAG_BUILT_FROM_TICKS == 0 && partial.contains(&bar.start_us)
+                };
+                if !bars.get(&bar.start_us).is_some_and(keeps) {
+                    bars.insert(bar.start_us, bar);
+                }
+            }
+        }
+        Ok(bars.into_values().collect())
     }
 
     fn belongs(&self, header: &IntradayHeader, store: IntradayStore, start_us: i64) -> bool {
@@ -919,6 +1011,7 @@ impl<'a> Store<'a> {
             .retain(|file| needed.contains(&file.day_number));
         let (mut total, mut fresh) = (0_u64, 0_u64);
         let mut to_read = Vec::new();
+        let mut only_live = Vec::new();
         for &day_number in &needed {
             if let Some(file) = self
                 .tick_files
@@ -930,8 +1023,14 @@ impl<'a> Store<'a> {
             }
             let path =
                 tick_partition_path(self.database_folder, self.exchange, self.symbol, day_number)?;
-            let header = read_partition_header(&path)?
-                .ok_or_else(|| format!("The tick file {} is gone.", path.display()))?;
+            let header = match read_partition_header(&path)? {
+                Some(header) => header,
+                None if self.live.is_some() => {
+                    only_live.push(day_number);
+                    continue;
+                }
+                None => return Err(format!("The tick file {} is gone.", path.display())),
+            };
             total += header.record_count;
             fresh += header.record_count;
             to_read.push((day_number, path, header));
@@ -940,6 +1039,9 @@ impl<'a> Store<'a> {
             if self.records_read > 0 {
                 // The page so far is good. The day gets a request of its own.
                 return Ok(TickDay::NextRequest);
+            }
+            if self.live.is_some() {
+                return Err("The day has too many ticks to follow each price.".to_string());
             }
             // Nothing is in memory yet, so every file of the day is in `to_read`.
             return Ok(TickDay::InParts(to_read));
@@ -961,8 +1063,18 @@ impl<'a> Store<'a> {
             }
             self.note_scales(&header)?;
             self.records_read += header.record_count;
+            let records = self.with_live(day_number, records)?;
             // The filter runs over the whole UTC day, as it does when the
             // 1-minute bars are built, so both mark the same trades.
+            let left_out = spike_marks(&records, self.filter);
+            self.tick_files.push(TickFile {
+                day_number,
+                records,
+                left_out,
+            });
+        }
+        for day_number in only_live {
+            let records = self.with_live(day_number, Vec::new())?;
             let left_out = spike_marks(&records, self.filter);
             self.tick_files.push(TickFile {
                 day_number,
@@ -1126,8 +1238,18 @@ impl<'a> Store<'a> {
                 self.symbol,
                 month_start_us,
             )?;
-            let header = read_partition_header(&path)?
-                .ok_or_else(|| format!("The bar file {} is gone.", path.display()))?;
+            let header = match read_partition_header(&path)? {
+                Some(header) => header,
+                None if self.live.is_some() => {
+                    let records = self.with_live_minutes(month_start_us, Vec::new())?;
+                    self.bar_files.push(BarFile {
+                        month_start_us,
+                        records,
+                    });
+                    continue;
+                }
+                None => return Err(format!("The bar file {} is gone.", path.display())),
+            };
             total += header.record_count;
             fresh += header.record_count;
             to_read.push((month_start_us, path, header));
@@ -1152,6 +1274,7 @@ impl<'a> Store<'a> {
             if !self.bar_month_is_current(month_start_us, &header)? {
                 self.bar_months_not_current.insert(month_start_us);
             }
+            let records = self.with_live_minutes(month_start_us, records)?;
             self.bar_files.push(BarFile {
                 month_start_us,
                 records,
@@ -1247,6 +1370,47 @@ pub(crate) fn read_intraday_history_with(
     filter: SpikeFilter,
     limits: IntradayHistoryLimits,
 ) -> Result<IntradayHistoryPage, String> {
+    read_page(
+        database_folder,
+        connection,
+        input,
+        clock,
+        filter,
+        limits,
+        None,
+    )
+}
+
+/// Reads one page as it will be after the ticks of a running feed are saved.
+pub(super) fn read_live_intraday_history(
+    database_folder: &Path,
+    connection: &Connection,
+    input: &IntradayHistoryInput,
+    clock: &DailyBarClock,
+    filter: SpikeFilter,
+    live: &LiveTicks,
+) -> Result<IntradayHistoryPage, String> {
+    let limits = IntradayHistoryLimits::CONTRACT;
+    read_page(
+        database_folder,
+        connection,
+        input,
+        clock,
+        filter,
+        limits,
+        Some(live),
+    )
+}
+
+fn read_page(
+    database_folder: &Path,
+    connection: &Connection,
+    input: &IntradayHistoryInput,
+    clock: &DailyBarClock,
+    filter: SpikeFilter,
+    limits: IntradayHistoryLimits,
+    live: Option<&LiveTicks>,
+) -> Result<IntradayHistoryPage, String> {
     if input.version != INTRADAY_HISTORY_VERSION
         || !(1..=limits.max_page_bars).contains(&input.limit)
     {
@@ -1335,6 +1499,9 @@ pub(crate) fn read_intraday_history_with(
         limits.max_records,
         time_frame.unit() == TimeFrameUnit::Second,
     )?;
+    if let Some(live) = live {
+        store.take_in(live)?;
+    }
     let mut page = PageBuilder::new(input.limit);
     let (stopped_by, resume) = read_days(&mut store, &request, clock, cursor, bound_us, &mut page)?;
     if stopped_by != IntradayHistoryStop::Bars {

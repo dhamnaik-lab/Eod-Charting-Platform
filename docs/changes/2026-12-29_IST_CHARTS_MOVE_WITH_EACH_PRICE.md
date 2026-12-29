@@ -1,0 +1,39 @@
+# Charts that move with each price — 29 December 2026 IST
+
+The owner on 29 December: "I am not seeing realtime update", and "Yes, build it". Step 5 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). On the local branch `claude/past-1-second-data-071a4e`. **Not pushed, not in any build, not looked at in the application.**
+
+**What it was before.** Prices came and were saved without a hole, but a chart read them only after a save, once a minute. No update had changed that: it was built so.
+
+## What is different
+
+- **An intraday chart on screen moves up to four times a second** while a feed runs, in seconds, minutes and hours. Charts of ticks and ranges move once a second. Each price counts in the open, high, low, close and volume, also when several come between two drawings.
+- A chart with more than 5,000 bars loaded moves once a second, because its indicators are worked out anew each time.
+- **The Watchlist panel** shows live prices and their change once a second.
+- The place, the zoom, the drawings and the bar under the pointer stay. Charts in tabs that are not shown do nothing until they are shown.
+- **As before, once a minute:** daily and longer charts, the Scanner and the alerts. A new symbol without any stored price shows its first bars after the first save.
+
+## How no price counts twice
+
+1. The newest ticks are also kept in memory until the second save after them.
+2. A chart reads the stored files together with these ticks, by the same code that reads any chart. A tick in both counts once, by the rule of an import. This is done at the start and after each save.
+3. In between, only the new ticks are added to the last bar. A tick that comes late, or a save that begins, makes it read again.
+4. The answer has whole bars, not changes. So an answer that is lost costs nothing.
+
+**Good to know:** the spike filter needs the next prices to judge one. So a wrong price can be on a live chart for up to a minute, until the next save.
+
+## Files
+
+`src-tauri-shell/src/database`: new `live_ticks_recent.rs` and `live_chart_bars.rs`; changed `live_feed_session.rs`, `intraday_history.rs`, `intraday_history_command.rs`. `src`: new `features/intraday/liveCharts.ts`; changed `chartIntradayBarsService.ts`, `chartStore.ts`, `RootApp.tsx`, `Sidebar.tsx`. Live prices do not count as a change of the workspace: otherwise it would never be saved while a feed runs.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| **The most important one:** after each of 50 parts of a feed, five time frames are the bars that were made one by one by other code, with saves all the time, sometimes and never | PASS |
+| No hole between the stored and the live bars, charts of ticks and ranges, no file read between two saves | PASS |
+| The tests of the intraday store and the live feed that were there before | PASS, but for the known one with the folder `CON` |
+| The chart, the Watchlist panel and the bridge | PASS, 7 new tests |
+| Whole renderer suite and the type check | PASS, 5,164 tests |
+| `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
+
+Measured with 180,000 ticks of one symbol in a day: about 0.1 seconds after each save, and 0.1 milliseconds between two saves. How quickly the screen draws it was not measured.

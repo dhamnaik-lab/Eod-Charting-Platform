@@ -83,6 +83,7 @@ pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
 pub mod intraday_time;
+pub mod live_chart_bars;
 mod live_feed_broker;
 mod live_feed_command;
 pub mod live_feed_replay;
@@ -90,6 +91,7 @@ pub mod live_feed_session;
 pub mod live_scan;
 pub mod live_tick_join;
 pub mod live_tick_log;
+pub mod live_ticks_recent;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
@@ -209,7 +211,9 @@ pub use self::eod_data::{read_adjusted_scan_bars_for_folder, read_scan_bars_for_
 pub use self::exchanges::list_exchanges;
 pub use self::import_kind_command::inspect_import_files;
 pub use self::instrument_mutations::{apply_corporate_action, merge_symbols};
-pub use self::intraday_history_command::{get_intraday_coverage, get_intraday_history_raw};
+pub use self::intraday_history_command::{
+    get_intraday_coverage, get_intraday_history_raw, get_live_chart_bars_raw,
+};
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
 };
