@@ -50,6 +50,7 @@ The owner on 29 December: "I don't want tick, better we get 1 sec data." On the 
 | SDK, broker host, kit, checking tool, and the other three plugins | PASS |
 | Whole renderer suite, 5,153 tests, and the type check | PASS |
 | `cargo check --tests` of the desktop shell | PASS |
+| Plugin folder 0.6.0, `release/broker-plugins/definedge` of the worktree `live-feed-replay-review-b3e485`, program SHA-256 `5E0176D7…5D8D990F` | Built, not installed |
 | `rustfmt --edition 2021 --check` on every changed Rust file | PASS |
 
 As before, the tests of the store were run from the same files in a small program outside the project, because the whole shell is too large for this PC.

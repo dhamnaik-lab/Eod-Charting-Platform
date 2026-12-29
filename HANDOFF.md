@@ -4,7 +4,8 @@
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-broker-check`, the Definedge plugin 0.6.0, `src-tauri-shell/src/database` (new `broker_seconds.rs` and `intraday_history_seconds.rs`), `src/features/charts`.
 - **Backup:** `backups/pre_opencode_changes_20261229_023603_past-seconds` in that worktree.
 - **Checks:** in the record.
-- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.6.0. Then a look with the real account: a chart in 5 seconds of yesterday, and the volume of one full minute beside its 1-minute bar.
+- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. Keep the worktree. The app is not built yet.
+- **Remaining, each with the owner's yes:** a new portable build and the push. Then a look with the real account: a chart in 5 seconds of yesterday, and the volume of one full minute beside its 1-minute bar.
 - **Next step, with a yes of its own:** "Store prices as", step 2 of the live prices plan: live prices as 1-second bars instead of ticks.
 
 ## Past prices from the broker (backfill) — 29 December 2026 IST
