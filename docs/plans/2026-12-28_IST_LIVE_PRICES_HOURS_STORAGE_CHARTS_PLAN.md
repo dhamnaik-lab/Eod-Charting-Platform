@@ -1,6 +1,6 @@
 # Live prices: trading hours, what is kept, and charts that move · plan · 28 December 2026 IST
 
-**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. **Step 5, charts that move, is built** ([record](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)), also for daily and longer charts, on the owner's word. The folder of 1-second bars is there for the [past seconds of a broker](../changes/2026-12-29_IST_PAST_SECONDS.md); step 2 still has to write the live ones into it. Each further step of section 7 needs its own yes.
+**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. **Step 5, charts that move, is built** ([record](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)), also for daily and longer charts, on the owner's word. The folder of 1-second bars is there for the [past seconds of a broker](../changes/2026-12-29_IST_PAST_SECONDS.md); live prices stay ticks, because step 2 is cancelled (section 4). Each further step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 0650c5c8`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). It comes before step 6 there (backfill) and contains step 7 (charts that move). Where this plan and the [intraday design](2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) differ about stored 1-second bars, this plan is the newer one.
 
@@ -13,7 +13,7 @@
 - **Renko is never stored.** It is always calculated from prices.
 - **Renko bricks continue from one day to the next,** as in the owner's AmiBroker, and sit at fixed levels (section 6).
 - The choice is made for each database, when a broker is chosen.
-- **The owner's scalping database keeps "1 second":** 1-second bars for 30 days, and 1-minute bars for ever. The owner sets it in Database Settings once step 2 is built; until then it keeps every tick.
+- **Changed on 29 December: the app deletes no price data.** Every database keeps every tick, and its 1-second and 1-minute bars, for ever. Before, the owner's scalping database was to keep 1-second bars for 30 days instead of ticks.
 - Prices after the market has closed must not get into the database again. That was the worst experience with AmiBroker and DhamTaHub.
 
 ## 2. What was found
@@ -55,10 +55,10 @@ For a full trading day, worked out from finding 6. "500 shares" is an average sh
 | Kept as | These 10 symbols | 500 shares | 500 shares in a year |
 | --- | --- | --- | --- |
 | 1 minute | 0.24 MB | 12 MB | 3 GB |
-| 1 second | 10 MB | about 460 MB | with 30 days kept: about 10 GB at any time, and the 3 GB of minutes |
+| 1 second | 10 MB | about 460 MB | about 115 GB |
 | Every tick | 13 MB | about 300 MB | about 76 GB |
 
-Drive E: has 26 GB free.
+Drive E: had 26 GB free on 28 December, and 19 GB on 29 December.
 
 ## 3. Trading hours: what is saved
 
@@ -96,6 +96,8 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 - Prices that are stored already stay. **Filtering** in Intraday Settings hides them.
 
 ## 4. What is kept: 1 minute, 1 second or every tick
+
+**Not to be built in this form. The owner on 29 December 2026: "I do not want to delete any data. you know tick data and 1 sec is very precious."** The choices "1 minute" and "1 second" would have deleted ticks, so "Store prices as" is cancelled, with rules 1 to 6. Every database stays on what is called "Every tick" here. **Rule 7, saving faster, deletes nothing and is still open.** If space runs short, data is moved to another drive. The 30 days of the past seconds are gone too ([record](../changes/2026-12-29_IST_PAST_SECONDS.md)). What follows is the plan as it was.
 
 **Today is always kept in full.** So every time frame, also ticks and seconds, works for the running day in every database. The choice says what stays **when the day is over**.
 
@@ -181,7 +183,7 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 | Step | What | Main files | The owner sees |
 | --- | --- | --- | --- |
 | 1 | Trading hours | `broker.rs` in the SDK (an extra field, the contract stays version 1), the Definedge plugin 0.3.0, `live_feed_session.rs`, `data_source.rs`, `DatabaseSettingsDialog.tsx` | No price after 15:45, and how many were left out |
-| 2 | What is kept, with 1-second bars. Two pull requests | `intraday_format.rs`, `intraday_bar_refresh.rs`, `intraday_history.rs`, a new file for making days smaller, `intraday_maintenance.rs`, `DatabaseSettingsDialog.tsx` | "Store prices as" |
+| 2 | **Cancelled on 29 December, but for rule 7 of section 4 (a faster save).** What is kept, with 1-second bars. Two pull requests | `intraday_format.rs`, `intraday_bar_refresh.rs`, `intraday_history.rs`, a new file for making days smaller, `intraday_maintenance.rs`, `DatabaseSettingsDialog.tsx` | "Store prices as" |
 | 3 | Charts that move | `live_feed_session.rs`, `live_feed_command.rs`, `ChartEngine.ts`, `chartIntradayBarsService.ts`, `ChartCanvas.tsx` | A living chart |
 | 4 | Renko, live | `chartTypeTransformService.ts`, chart settings | Bricks at once, and none that change |
 | 5 | Many symbols, if the measurement of step 2 shows the need | `live_feed_session.rs`, `live_tick_join.rs` | A save of 500 symbols well under a minute |
@@ -229,8 +231,8 @@ An approval takes the recommendations, unless the owner says otherwise.
 | # | Question | Recommendation |
 | --- | --- | --- |
 | 1 | Save shares and indices from 09:15 to 15:45? | **Decided: yes,** because of the closing auction, and shares of BSE until 16:00 |
-| 2 | What do new databases with a broker keep? | 1 minute |
-| 3 | How long are 1-second bars kept? | **Decided: 30 days,** with "1 second" for the scalping database |
+| 2 | What do new databases with a broker keep? | **Decided on 29 December: everything** |
+| 3 | How long are 1-second bars kept? | **Decided on 29 December: for ever.** On 28 December it was 30 days |
 | 4 | Does Renko in seconds begin anew each trading day? | **Decided: no,** the bricks continue. The first recommendation was yes, because older days would change the bricks of today. With fixed levels they do not |
 | 5 | What comes first, moving charts or the backfill? | **Decided: moving charts.** Changed later on 28 December: the backfill, which is built |
 | 6 | Which symbols and brick sizes are used on Renko? | For the tests. In AmiBroker 25 and 10 points; the symbols are open |

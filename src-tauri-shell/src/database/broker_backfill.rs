@@ -36,7 +36,7 @@ use super::broker_daily::{
     DaysOwner,
 };
 use super::broker_minutes::{bars_to_store, days_to_store, minutes_to_store, store_broker_minutes};
-use super::broker_seconds::{store_broker_seconds, SECONDS_KEPT_DAYS};
+use super::broker_seconds::{store_broker_seconds, SECONDS_ASKED_DAYS};
 use super::intraday_daily_build::{date_start_us, DailyBarClock};
 use super::intraday_format::{
     civil_from_days, MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND,
@@ -461,8 +461,7 @@ impl Backfill {
             return Ok(true);
         }
         let names = (symbol.exchange.as_str(), symbol.symbol.as_str());
-        let kept_us = i64::from(SECONDS_KEPT_DAYS) * MICROS_PER_DAY;
-        let back_us = kept_us.min(i64::from(limits.second_days) * MICROS_PER_DAY);
+        let back_us = i64::from(limits.second_days.min(SECONDS_ASKED_DAYS)) * MICROS_PER_DAY;
         let (broker, bars) = (&self.owner.broker, BrokerBars::Seconds);
         let known =
             asked_period(connection, broker, names.0, names.1, bars).map_err(Trouble::Left)?;
@@ -484,17 +483,8 @@ impl Backfill {
         let bars = bars_to_store(&bars, MICROS_PER_SECOND, hours.as_ref(), keeps_volume);
         let asked = period.with(known);
         let (folder, owner) = (&self.folder, &self.owner);
-        let changed = self.store(|| {
-            store_broker_seconds(
-                folder,
-                connection,
-                owner,
-                names,
-                &bars,
-                asked,
-                now - kept_us,
-            )
-        })?;
+        let changed =
+            self.store(|| store_broker_seconds(folder, connection, owner, names, &bars, asked))?;
         if changed {
             self.changed(symbol);
         }

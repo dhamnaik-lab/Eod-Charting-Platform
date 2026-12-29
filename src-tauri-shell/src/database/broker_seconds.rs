@@ -10,7 +10,9 @@
 //   (`intraday_history_seconds.rs`).
 // - A minute is always that of one answer. When it comes again, the newer
 //   answer replaces it, and nothing is counted twice.
-// - They are kept for 30 days. Ticks and 1-minute bars are never removed here.
+// - They are kept for ever, on the owner's word of 29 December 2026: a broker has
+//   them for some days only, so they could not be loaded again. Only the user
+//   deletes them, with the intraday data of a symbol or with the symbol.
 // - No market is named here.
 
 use std::collections::BTreeSet;
@@ -24,9 +26,7 @@ use rusqlite::Connection;
 use super::broker_daily::{note_asked, BrokerBars, DaysOwner};
 use super::broker_minutes::SIZE_SCALE;
 use super::intraday_bar_refresh::{with_refresh_lock, BarStore};
-use super::intraday_bar_store::{
-    child_names, delete_partition_state, find_other_size_scale, BAR_FILE_EXTENSION,
-};
+use super::intraday_bar_store::{child_names, find_other_size_scale, BAR_FILE_EXTENSION};
 use super::intraday_format::{
     days_from_civil, decode_intraday_header, decode_second_partition, encode_second_partition,
     BarRecord, IntradayHeader, IntradayPartitionSpec, MICROS_PER_DAY, MICROS_PER_MINUTE,
@@ -41,8 +41,9 @@ use super::storage_paths;
 pub const INTRADAY_SECONDS_DIR: &str = "bars_1s";
 /// The `store` value of these files in `intraday_partition_state`.
 pub const PARTITION_STORE_SECONDS: &str = "bars_1s";
-/// How long 1-second bars are kept, and how far back a broker is asked for them.
-pub const SECONDS_KEPT_DAYS: u32 = 30;
+/// How far back a broker is asked for 1-second bars. What is stored stays, however
+/// old it is.
+pub const SECONDS_ASKED_DAYS: u32 = 30;
 
 /// The folder of a symbol. Nothing is created.
 pub fn second_symbol_directory(
@@ -109,10 +110,9 @@ pub fn read_second_partition(
         .map_err(|error| format!("The bar file {} is damaged. {error}", path.display()))
 }
 
-/// Stores the 1-second bars of an answer, which are in the order of time, notes
-/// `asked`, all that the broker was asked for until now, and removes the days
-/// of this symbol that ended before `keep_from_us`. True when bars were added
-/// or changed.
+/// Stores the 1-second bars of an answer, which are in the order of time, and
+/// notes `asked`, all that the broker was asked for until now. No stored day is
+/// removed. True when bars were added or changed.
 ///
 /// The caller must not hold the price-store operation lock.
 pub fn store_broker_seconds(
@@ -122,7 +122,6 @@ pub fn store_broker_seconds(
     (exchange, symbol): (&str, &str),
     bars: &[BarRecord],
     asked: AskedPeriod,
-    keep_from_us: i64,
 ) -> Result<bool, String> {
     with_refresh_lock(database_folder, connection, |store| {
         if find_other_size_scale(connection, exchange, symbol, SIZE_SCALE)?.is_some() {
@@ -130,27 +129,13 @@ pub fn store_broker_seconds(
                 "{exchange}:{symbol} is stored with decimals in its volume, and a broker has none. Its past seconds were not loaded."
             ));
         }
-        let is_kept = |day_number: i64| (day_number + 1) * MICROS_PER_DAY > keep_from_us;
         let mut changed = false;
         for day in bars
             .chunk_by(|one, next| tick_day_number(one.start_us) == tick_day_number(next.start_us))
         {
             let day_number = tick_day_number(day[0].start_us);
-            if is_kept(day_number) {
-                let path = second_partition_path(database_folder, exchange, symbol, day_number)?;
-                changed |= store_day(store, connection, (exchange, symbol), &path, day)?;
-            }
-        }
-        for day_number in second_file_days(database_folder, exchange, symbol)? {
-            if is_kept(day_number) {
-                continue;
-            }
             let path = second_partition_path(database_folder, exchange, symbol, day_number)?;
-            fs::remove_file(&path)
-                .map_err(|error| format!("Cannot remove {}: {error}", path.display()))?;
-            let (_, partition) = tick_partition_names(day_number)?;
-            let store = PARTITION_STORE_SECONDS;
-            delete_partition_state(connection, exchange, symbol, store, &partition)?;
+            changed |= store_day(store, connection, (exchange, symbol), &path, day)?;
         }
         let seconds = BrokerBars::Seconds;
         note_asked(connection, owner, exchange, symbol, seconds, asked)?;
