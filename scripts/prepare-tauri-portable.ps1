@@ -28,7 +28,6 @@ function Get-Sha256Hex {
 
 $workspaceRoot = Split-Path -Parent $PSScriptRoot
 $sourceExe = Join-Path $workspaceRoot 'target\release\eod-charting-platform-shell.exe'
-$rendererDistRoot = Join-Path $workspaceRoot 'dist'
 $portableBase = Join-Path $workspaceRoot 'release\tauri-portable-win'
 $portableName = 'TickAnvil Portable'
 $portableRoot = Join-Path $portableBase $portableName
@@ -37,10 +36,6 @@ $buildMetadataPath = Join-Path $workspaceRoot 'src-tauri-shell\gen\build-info.js
 
 if (!(Test-Path $sourceExe)) {
   throw "Missing built Tauri executable: $sourceExe`nRun 'npm run tauri:build' first."
-}
-
-if (!(Test-Path (Join-Path $rendererDistRoot 'index.html'))) {
-  throw "Missing built renderer assets: $rendererDistRoot`nRun 'npm run build:renderer' first."
 }
 
 if (!(Test-Path $buildMetadataPath)) {
@@ -52,18 +47,10 @@ if (Test-Path $stagingRoot) {
 }
 
 $portableExe = Join-Path $stagingRoot 'TickAnvil.exe'
-$portableLauncher = Join-Path $stagingRoot 'Launch Portable TickAnvil.cmd'
-$portableDataDir = Join-Path $stagingRoot 'portable-data'
-$portableStateDir = Join-Path $portableDataDir 'state'
-$portableLogDir = Join-Path $portableDataDir 'logs'
 $readmePath = Join-Path $stagingRoot 'README.txt'
 
 $null = New-Item -ItemType Directory -Path $stagingRoot -Force
-$null = New-Item -ItemType Directory -Path $portableStateDir -Force
-$null = New-Item -ItemType Directory -Path $portableLogDir -Force
-
 Copy-Item -LiteralPath $sourceExe -Destination $portableExe -Force
-Copy-Item -Path (Join-Path $rendererDistRoot '*') -Destination $stagingRoot -Recurse -Force
 
 $sourceExeHash = Get-Sha256Hex -Path $sourceExe
 $portableExeHash = Get-Sha256Hex -Path $portableExe
@@ -74,19 +61,10 @@ if ($sourceExeHash -ne $portableExeHash) {
 
 Write-Host "Verified portable executable SHA-256: $portableExeHash"
 
-$launcher = @"
-@echo off
-setlocal
-set "EOD_CHART_PORTABLE_ROOT=%~dp0portable-data"
-start "" /D "%~dp0" "%~dp0TickAnvil.exe"
-"@
-
-Set-Content -Path $portableLauncher -Value $launcher -Encoding ASCII
-
 $buildMetadata = Get-Content -Path $buildMetadataPath -Raw | ConvertFrom-Json
 $builtAt = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
 $readme = @"
-TickAnvil portable Windows preview
+TickAnvil for Windows
 
 Version:
   $($buildMetadata.version)
@@ -94,38 +72,18 @@ Version:
 Build Number:
   $($buildMetadata.buildNumber)
 
-Build Metadata Timestamp:
-  $($buildMetadata.builtAt)
-
-Launch:
-  Launch Portable TickAnvil.cmd
-
-Fallback launch:
+Start:
   TickAnvil.exe
 
-Portable mode:
-  Portable mode is guaranteed when you use the launcher because it sets EOD_CHART_PORTABLE_ROOT to the local portable-data folder.
-  The launcher also forces the working directory to the portable app folder so frontend assets resolve consistently.
-  The bare exe can still launch, but the launcher is the supported workflow for predictable portable paths and asset resolution.
-  You can move this whole folder to another Windows PC and keep the app's runtime state with it.
+To give the app to another person, TickAnvil.exe is enough. The screens are built into it.
 
-Runtime state paths:
-  Runtime state root: portable-data\state
-  Frontend assets: index.html and assets\ staged directly beside TickAnvil.exe
-
-Application profile:
-  Default profile root: Documents\EOD Chart Profile (auto-created if missing)
-  App settings file: <profile>\app-settings.json
-  Recent database file: <profile>\database-registry.json
-  Runtime log file: Documents\EOD Chart Profile\logs\app-runtime.log
-  Optional custom profile pointer: Documents\EOD Chart Profile\app-profile-location.json (stored outside the portable folder so rebuilds never reset your profile).
-
-Database note:
-  Your actual chart database folders stay wherever you create or open them.
-  The portable folder stores runtime diagnostics and profile bootstrap state, not the market database itself.
+Your files are not in this folder:
+  Settings and recent databases: Documents\EOD Chart Profile
+  Runtime log: Documents\EOD Chart Profile\logs\app-runtime.log
+  Chart databases: the folders where you created them
 
 Requirement:
-  Microsoft WebView2 Runtime must be available on the target Windows machine.
+  Microsoft WebView2 Runtime on the Windows PC.
 
 Built:
   $builtAt

@@ -102,7 +102,8 @@ fn build_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
         .map_err(|error| format!("Unable to resolve the app data directory: {error}"))?;
     ensure_directory(&app_data_dir, "app data directory")?;
     let state_dir = app_data_dir.join(STATE_DIR_NAME);
-    let log_dir = app_data_dir.join(LOG_DIR_NAME);
+    // The log stays in the profile, also without a 'portable-data' folder.
+    let log_dir = resolve_default_profile_log_dir(app)?;
     ensure_directory(&state_dir, "state directory")?;
     ensure_directory(&log_dir, "log directory")?;
 
