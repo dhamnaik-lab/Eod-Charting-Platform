@@ -222,6 +222,7 @@ impl Reader<'_> {
             to_us,
             limit,
             before: before.map(str::to_string),
+            renko: None,
         }
     }
 
@@ -3144,3 +3145,6 @@ fn reading_range_bars_changes_nothing() {
     assert_eq!(tree(database.root()), files);
     assert_eq!(tables(&database.connection), rows);
 }
+
+#[path = "intraday_history_renko_tests.rs"]
+mod renko;

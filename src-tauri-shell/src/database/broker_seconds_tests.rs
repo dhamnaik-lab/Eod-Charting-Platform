@@ -11,6 +11,7 @@ use crate::database::intraday_history::{
     read_intraday_history_with, tick_file_days, IntradayHistoryInput, IntradayHistoryLimits,
 };
 use crate::database::intraday_maintenance::{delete_intraday_data, DeleteIntradayDataInput};
+use crate::database::intraday_renko::{RenkoInput, RenkoSizeMode};
 use crate::database::intraday_symbols::{read_intraday_coverage, IntradayCoverageInput};
 use crate::database::live_tick_join::join_live_log;
 use crate::database::live_tick_join::tests::{database, feed, trade, TestDatabase, OCT_1, SECOND};
@@ -92,6 +93,7 @@ fn chart(
         to_us: OCT_1 + 100 * MICROS_PER_DAY,
         limit: page,
         before: None,
+        renko: None,
     };
     let limits = IntradayHistoryLimits {
         max_page_bars: page,
@@ -182,6 +184,69 @@ fn a_chart_in_seconds_shows_them_and_nothing_else_is_made_of_them() {
     for time_frame in ["1t", "1m"] {
         assert!(chart(&target, time_frame, WHOLE).is_empty());
     }
+}
+
+/// Inside a second the price goes from the open to the side away from the close
+/// first. The ticks of the next minute go on from there.
+#[test]
+fn bricks_of_a_chart_in_seconds_go_through_them_and_the_ticks() {
+    let _scope = test_price_store_scope();
+    let target = database();
+    let bars = [
+        past(600, ["50"; 4], Some(1)),
+        // Down to 48 first, and then up to 52.
+        past(601, ["50", "52", "48", "51.5"], Some(6)),
+        // Up to 54 first, and then down to 50.
+        past(602, ["52", "54", "50", "51"], Some(8)),
+    ];
+    assert!(store(&target, &bars));
+    live(&target, &[(11, 0, 0), (11, 5, 2)]);
+    let input = IntradayHistoryInput {
+        version: 1,
+        symbol: ABC.1.to_string(),
+        exchange: ABC.0.to_string(),
+        time_frame: "1s".to_string(),
+        from_us: 0,
+        to_us: OCT_1 + MICROS_PER_DAY,
+        limit: 100,
+        before: None,
+        renko: Some(RenkoInput {
+            size: RenkoSizeMode::Points,
+            value: Some("1".to_string()),
+        }),
+    };
+    let (root, clock) = (target.root(), DailyBarClock::neutral(330));
+    let limits = IntradayHistoryLimits::CONTRACT;
+    let connection = &target.connection;
+    let page =
+        read_intraday_history_with(root, connection, &input, &clock, SpikeFilter::Off, limits);
+    let page = page.unwrap();
+    let whole = |price: i64| price / 100_000_000;
+    let bricks: Vec<_> = page
+        .bars
+        .iter()
+        .map(|bar| {
+            (
+                (bar.end_us - OCT_1) / SECOND,
+                whole(bar.open),
+                whole(bar.close),
+            )
+        })
+        .collect();
+    let second_601 = [(50, 49), (49, 48), (49, 50), (50, 51), (51, 52)];
+    let second_602 = [(52, 53), (53, 54), (53, 52), (52, 51), (51, 50)];
+    // The ticks are at 60.
+    let ticks = (51..60).map(|open| (660, open, open + 1));
+    let expected: Vec<_> = second_601
+        .map(|(open, close)| (601, open, close))
+        .into_iter()
+        .chain(second_602.map(|(open, close)| (602, open, close)))
+        .chain(ticks)
+        .chain([(665, 60, 60)])
+        .collect();
+    assert_eq!(bricks, expected);
+    let volume: u64 = page.bars.iter().map(|bar| bar.volume).sum();
+    assert_eq!(volume, 17);
 }
 
 #[test]

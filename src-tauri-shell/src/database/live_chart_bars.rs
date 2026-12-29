@@ -13,7 +13,8 @@
 // (`intraday_daily_build.rs`). No daily file is written for it.
 //
 // Bars of ticks and ranges are counted from the start of the day. They are read
-// again once a second instead.
+// again once a second instead. Renko bricks are counted too, but the next tick
+// is added to them as to the last bar (`intraday_history_renko.rs`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -26,9 +27,10 @@ use super::intraday_bar_build::SpikeFilter;
 use super::intraday_daily_build::DailyBarClock;
 use super::intraday_format::{TickRecord, BAR_FLAG_BUILT_FROM_TICKS};
 use super::intraday_history::{
-    read_live_intraday_history, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryPage,
-    INTRADAY_HISTORY_VERSION, MAX_INTRADAY_PAGE_BARS,
+    read_live_intraday_history, BricksGoOn, IntradayHistoryBar, IntradayHistoryInput,
+    IntradayHistoryPage, INTRADAY_HISTORY_VERSION, MAX_INTRADAY_PAGE_BARS,
 };
+use super::intraday_renko::{BrickSize, RenkoInput};
 use super::intraday_time::{
     intraday_bar_bounds_us, is_visible, trading_day, BarSource, DailyChartsRead, SessionFilter,
     TimeFrame, TimeFrameUnit,
@@ -45,7 +47,8 @@ const MOST_CHARTS: usize = 64;
 /// Later than any price.
 const END_US: i64 = 4_000_000_000_000_000;
 
-/// A chart, as `(exchange, symbol, time frame)`, each in its stored form.
+/// A chart, as `(exchange, symbol, time frame)`, each in its stored form. The
+/// time frame of Renko bricks has their size behind it.
 type ChartName = (String, String, String);
 
 struct Series {
@@ -56,6 +59,8 @@ struct Series {
     read_at: Instant,
     clock: DailyBarClock,
     filter: SpikeFilter,
+    /// For Renko bricks.
+    bricks: Option<BricksGoOn>,
 }
 
 /// The charts of one feed.
@@ -94,6 +99,7 @@ impl LiveCharts {
         database_folder: &Path,
         connection: &Connection,
         (exchange, symbol, time_frame): (&str, &str, TimeFrame),
+        renko: Option<&RenkoInput>,
         clock: DailyBarClock,
         filter: SpikeFilter,
     ) -> Result<Option<IntradayHistoryPage>, String> {
@@ -102,15 +108,17 @@ impl LiveCharts {
         };
         let is_counted = match time_frame.source() {
             BarSource::DailyFile => return Ok(None),
-            _ => matches!(
-                time_frame.unit(),
-                TimeFrameUnit::Tick | TimeFrameUnit::Range
-            ),
+            _ => {
+                let unit = time_frame.unit();
+                renko.is_none() && matches!(unit, TimeFrameUnit::Tick | TimeFrameUnit::Range)
+            }
         };
+        let size = renko.map(BrickSize::parse).transpose()?;
+        let size_text = size.map(|size| format!(" {}", size.to_text()));
         let name = (
             exchange.to_string(),
             symbol.to_string(),
-            time_frame.to_text(),
+            time_frame.to_text() + &size_text.unwrap_or_default(),
         );
         if let Some(series) = self.series.get_mut(&name) {
             if series.clock == clock && series.filter == filter {
@@ -127,6 +135,9 @@ impl LiveCharts {
             // A counted bar can have begun long before.
             if is_counted {
                 Ok(0)
+            } else if renko.is_some() {
+                // A brick belongs to the time of its end.
+                Ok(first_us)
             } else {
                 intraday_bar_bounds_us(&clock.settings, offset, time_frame, first_us)
                     .map(|(start_us, _)| start_us)
@@ -141,7 +152,7 @@ impl LiveCharts {
             version: INTRADAY_HISTORY_VERSION,
             symbol: name.1.clone(),
             exchange: name.0.clone(),
-            time_frame: name.2.clone(),
+            time_frame: time_frame.to_text(),
             from_us: from_us(live.from_us)?,
             to_us: END_US,
             limit: if is_counted {
@@ -150,8 +161,9 @@ impl LiveCharts {
                 MAX_INTRADAY_PAGE_BARS
             },
             before: None,
+            renko: renko.cloned(),
         };
-        let page = read_page(database_folder, connection, &input, &clock, filter, &live)?;
+        let (page, bricks) = read_page(database_folder, connection, &input, &clock, filter, &live)?;
         if self.series.len() >= MOST_CHARTS {
             self.series.clear();
         }
@@ -169,6 +181,7 @@ impl LiveCharts {
                 read_at: Instant::now(),
                 clock,
                 filter,
+                bricks,
             },
         );
         Ok(Some(page))
@@ -222,8 +235,9 @@ impl LiveCharts {
             to_us: day.end_us,
             limit: MAX_INTRADAY_PAGE_BARS,
             before: None,
+            renko: None,
         };
-        let mut page = read_page(
+        let (mut page, _) = read_page(
             database_folder,
             connection,
             &input,
@@ -252,6 +266,7 @@ impl LiveCharts {
             read_at: Instant::now(),
             clock,
             filter,
+            bricks: None,
         };
         let bar = series.day_bar(date, has_daily_file);
         self.days.insert(name, (series, date));
@@ -266,12 +281,12 @@ fn read_page(
     clock: &DailyBarClock,
     filter: SpikeFilter,
     live: &LiveTicks,
-) -> Result<IntradayHistoryPage, String> {
+) -> Result<(IntradayHistoryPage, Option<BricksGoOn>), String> {
     let mut tries = 0;
     loop {
         let folder = database_folder;
         match read_live_intraday_history(folder, connection, input, clock, filter, live) {
-            Ok(page) => return Ok(page),
+            Ok(read) => return Ok(read),
             // A save can replace a file in this very moment.
             Err(_) if tries < TRIES => {
                 tries += 1;
@@ -335,6 +350,13 @@ impl Series {
     }
 
     fn add(&mut self, tick: &TickRecord, time_frame: TimeFrame) -> Result<bool, String> {
+        if let Some(bricks) = &mut self.bricks {
+            if tick.time_us < self.newest_us {
+                return Ok(false);
+            }
+            self.newest_us = tick.time_us;
+            return bricks.add(tick, &mut self.page.bars);
+        }
         let is_day = time_frame.source() == BarSource::DailyFile;
         if !is_day && !is_visible(&self.clock.settings, tick.time_us)? {
             return Ok(true);

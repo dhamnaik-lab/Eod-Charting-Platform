@@ -20,7 +20,8 @@
 use std::collections::VecDeque;
 
 use super::intraday_format::{
-    BarRecord, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_MINUTE,
+    BarRecord, TickRecord, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_SPIKE_FILTERED, MICROS_PER_DAY,
+    MICROS_PER_MINUTE,
 };
 
 /// The threshold a new database starts with: 100 basis points, which is 1%.
@@ -180,6 +181,79 @@ impl SpikeMarker {
             self.accepted = Some(tick.price);
         }
         Some((tick, comes_back))
+    }
+}
+
+/// The spike filter for a chart that moves with each price. It gives every trade
+/// the mark that `spike_marks` gives it, as soon as the mark is certain: at once
+/// for a price near the last accepted one, and for a price that is away when the
+/// price has come back, or has stayed away for five trades. Until then the trade
+/// waits here, and no chart shows it.
+#[derive(Debug)]
+pub struct SpikeGate {
+    filter: SpikeFilter,
+    accepted: Option<i64>,
+    /// The UTC day of the accepted price. The filter starts fresh on each day.
+    day: i64,
+    /// The first one is away. Oldest first.
+    waiting: VecDeque<TickRecord>,
+}
+
+impl SpikeGate {
+    pub fn new(filter: SpikeFilter) -> Self {
+        Self {
+            filter,
+            accepted: None,
+            day: i64::MIN,
+            waiting: VecDeque::new(),
+        }
+    }
+
+    /// The trades that wait for the ones after them.
+    pub fn waiting(&self) -> usize {
+        self.waiting.len()
+    }
+
+    /// Takes the next trade in the order of time, and hands out each trade whose
+    /// mark is certain now. `true` leaves the trade out.
+    pub fn push(&mut self, tick: TickRecord, take: &mut impl FnMut(TickRecord, bool)) {
+        let day = tick.time_us.div_euclid(MICROS_PER_DAY);
+        if day != self.day {
+            // The day before has no more trades.
+            self.decide(true, take);
+            self.accepted = None;
+            self.day = day;
+        }
+        self.waiting.push_back(tick);
+        self.decide(false, take);
+    }
+
+    fn decide(&mut self, is_over: bool, take: &mut impl FnMut(TickRecord, bool)) {
+        while let Some(&tick) = self.waiting.front() {
+            let near = |price: i64| {
+                self.accepted
+                    .is_none_or(|accepted| !self.filter.is_away(price, accepted))
+            };
+            let comes_back = !near(tick.price)
+                && self
+                    .waiting
+                    .iter()
+                    .skip(1)
+                    .take(SPIKE_FILTER_LOOK_AHEAD)
+                    .any(|next| near(next.price));
+            let is_certain = near(tick.price)
+                || comes_back
+                || is_over
+                || self.waiting.len() > SPIKE_FILTER_LOOK_AHEAD;
+            if !is_certain {
+                return;
+            }
+            self.waiting.pop_front();
+            if !comes_back {
+                self.accepted = Some(tick.price);
+            }
+            take(tick, comes_back);
+        }
     }
 }
 
@@ -688,5 +762,50 @@ mod tests {
         }
         // The fixture does leave trades out, so the marks compared are not all `false`.
         assert!(left_out_in_all > 1_000, "{left_out_in_all}");
+    }
+
+    #[test]
+    fn a_chart_that_moves_gets_the_same_marks_and_waits_only_for_a_price_that_is_away() {
+        let mut waited = 0;
+        for seed in 0..40_u64 {
+            for filter in [
+                SpikeFilter::Off,
+                SpikeFilter::basis_points(50).unwrap(),
+                SpikeFilter::default(),
+            ] {
+                // Two UTC days: the filter starts fresh on the second one.
+                let first = marker_fixture(seed, 300);
+                let mut second = marker_fixture(seed + 1_000, 300);
+                for tick in &mut second {
+                    tick.time_us += MICROS_PER_DAY;
+                }
+                let expected = [spike_marks(&first, filter), spike_marks(&second, filter)].concat();
+                let mut gate = SpikeGate::new(filter);
+                let mut marked: Vec<(TickRecord, bool)> = Vec::new();
+                let mut accepted: Option<i64> = None;
+                for tick in first.iter().chain(&second) {
+                    let before = gate.waiting();
+                    let had = marked.len();
+                    gate.push(*tick, &mut |tick, left_out| marked.push((tick, left_out)));
+                    assert!(gate.waiting() <= SPIKE_FILTER_LOOK_AHEAD);
+                    // A price near the last accepted one is there at once.
+                    let is_near = accepted.is_none_or(|price| !filter.is_away(tick.price, price));
+                    if before == 0 && is_near {
+                        assert_eq!(marked[had..], [(*tick, false)]);
+                    }
+                    waited += usize::from(gate.waiting() > 0);
+                    accepted = marked
+                        .iter()
+                        .rev()
+                        .find(|(_, out)| !out)
+                        .map(|(one, _)| one.price);
+                }
+                gate.decide(true, &mut |tick, left_out| marked.push((tick, left_out)));
+                let (in_order, marks): (Vec<TickRecord>, Vec<bool>) = marked.into_iter().unzip();
+                assert_eq!(in_order, [first, second].concat());
+                assert_eq!(marks, expected, "seed {seed}, {filter:?}");
+            }
+        }
+        assert!(waited > 100, "{waited}");
     }
 }

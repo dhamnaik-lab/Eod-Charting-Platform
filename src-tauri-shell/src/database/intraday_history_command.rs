@@ -19,6 +19,7 @@ use super::intraday_daily_build::DailyBarClock;
 use super::intraday_history::{
     encode_intraday_history_page, read_intraday_history, IntradayHistoryInput,
 };
+use super::intraday_renko::RenkoInput;
 use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_symbols::{read_intraday_coverage, IntradayCoverage, IntradayCoverageInput};
 use super::intraday_tick_csv::normalize_name;
@@ -78,6 +79,9 @@ pub struct LiveChartBarsInput {
     exchange: String,
     symbol: String,
     time_frame: String,
+    /// Renko bricks in place of the bars of the time frame.
+    #[serde(default)]
+    renko: Option<RenkoInput>,
 }
 
 /// What a live chart is read from.
@@ -142,6 +146,7 @@ pub async fn get_live_chart_bars_raw(
                 folder,
                 live.connection,
                 chart,
+                input.renko.as_ref(),
                 live.clock,
                 live.filter,
             )

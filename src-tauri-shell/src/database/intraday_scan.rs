@@ -672,6 +672,7 @@ fn read_bars(
             to_us: range.1,
             limit,
             before: None,
+            renko: None,
         },
         clock,
         scope.filter,
