@@ -88,7 +88,7 @@ function Check-ProtectedContents([string]$workspace) {
     return $items
 }
 function Assert-NoActiveWriters {
-    $names = @('EOD Chart','eod-charting-platform-shell','cargo','rustc','rustdoc','tauri','cl','link','lld-link')
+    $names = @('TickAnvil','EOD Chart','eod-charting-platform-shell','cargo','rustc','rustdoc','tauri','cl','link','lld-link')
     $active = @(Get-Process -Name $names -ErrorAction SilentlyContinue)
     if ($active.Count -gt 0) { throw ('Active app/build process: ' + ($active.ProcessName -join ', ')) }
 }

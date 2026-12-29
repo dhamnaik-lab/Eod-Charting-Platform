@@ -1,4 +1,6 @@
-# EOD Charting Platform
+# TickAnvil
+
+Formerly **EOD Chart** (EOD Charting Platform). The folder, repository, application identifier, profile folder and file formats keep their old names.
 
 Local-first desktop charting and end-of-day market-data application focused on **NSE/BSE EOD**, with a shared Core and a standalone build (multi-exchange `.eod` storage, dynamic exchange discovery, charts, indicators, drawings, scanner, alerts, `host_api_v1` backend plugin registry, and `PluginHost` v2) alongside decoupled Indian exchange (NSE/BSE) Bhavcopy ingestion (`crates/eod-plugin-india-bhavcopy`) and Corporate Actions / Identity Recovery workflows. The active application uses a **React 18 / TypeScript / Vite renderer**, **Tauri 2 desktop shell**, and **Rust backend** (`src-tauri-shell/src/lib.rs` + `src/main.rs`). Sources: [package.json](package.json), [Tauri configuration](src-tauri-shell/tauri.conf.json), [Rust manifest](src-tauri-shell/Cargo.toml), [desktop entry](src-tauri-shell/src/main.rs).
 

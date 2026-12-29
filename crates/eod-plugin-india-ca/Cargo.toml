@@ -1,8 +1,8 @@
 [package]
 name = "eod-plugin-india-ca"
 version = "0.1.0"
-description = "India Corporate Actions, NSE/BSE identity, and exchange alias plugin for the EOD Charting Platform"
-authors = ["EOD Charting Platform"]
+description = "India Corporate Actions, NSE/BSE identity, and exchange alias plugin for TickAnvil"
+authors = ["TickAnvil"]
 edition = "2021"
 
 [dependencies]

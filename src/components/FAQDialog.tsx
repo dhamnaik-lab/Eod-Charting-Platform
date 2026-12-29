@@ -49,7 +49,7 @@ export function FAQDialog() {
       <div style={contentStyle} className="tab-strip-scroll">
         <Section title="Getting Started">
           <Item
-            question="What is EOD Chart?"
+            question="What is TickAnvil?"
             answer="A high-performance Technical Analysis platform for End-Of-Day (EOD) and intraday data, built with Tauri and React."
           />
           <Item

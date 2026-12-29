@@ -1,4 +1,4 @@
-# Current architecture — EOD Charting Platform
+# Current architecture — TickAnvil
 
 ## EOD runtime boundary
 

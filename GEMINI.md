@@ -1,4 +1,4 @@
-# GEMINI.md - EOD Charting Platform Project Instructions
+# GEMINI.md - TickAnvil Project Instructions
 
 ## Project Scope
 Work only inside:

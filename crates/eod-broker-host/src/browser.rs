@@ -17,7 +17,7 @@ const MAX_VISITORS: usize = 32;
 /// Browsers open connections that they may never use.
 const VISITOR_TIME: Duration = Duration::from_secs(10);
 
-const DONE_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>EOD Chart</title><p>The login came back to EOD Chart. You can close this page.</p>";
+const DONE_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>TickAnvil</title><p>The login came back to TickAnvil. You can close this page.</p>";
 
 /// The host of a login page, for the user to see. `None` when the address is
 /// not one the app opens: it has to be `https`, or on this PC.

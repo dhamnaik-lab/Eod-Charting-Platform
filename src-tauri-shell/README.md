@@ -30,8 +30,8 @@ This directory contains the active Tauri 2 shell for the React + Vite + TypeScri
 ## Packaging Status
 
 - `npm run tauri:build` builds the shell executable at `target/release/eod-charting-platform-shell.exe`
-- `npm run tauri:portable:win` stages the supported Windows portable folder at `release/tauri-portable-win/EOD Chart Portable`
-- the supported portable entry point is `Launch Portable EOD Chart.cmd`
+- `npm run tauri:portable:win` stages the supported Windows portable folder at `release/tauri-portable-win/TickAnvil Portable`
+- the supported portable entry point is `Launch Portable TickAnvil.cmd`
 - `npm run tauri:bundle:nsis` provides the Windows NSIS installer path for this shell
 - `tauri.conf.json` still keeps `"bundle.active": false` so the default build stays fast; installer production remains an explicit packaging step
 
@@ -40,7 +40,7 @@ This directory contains the active Tauri 2 shell for the React + Vite + TypeScri
 - the launcher sets `EOD_CHART_PORTABLE_ROOT` so runtime state and logs live under the local `portable-data` folder
 - runtime diagnostics currently write to `portable-data/logs/app-runtime.log` in portable mode
 - the recent-database registry currently lives at `portable-data/state/database-registry.json` in portable mode
-- direct launch of the staged `EOD Chart.exe` is fallback-only and is not the primary portable guarantee
+- direct launch of the staged `TickAnvil.exe` is fallback-only and is not the primary portable guarantee
 - another Windows PC still needs Microsoft WebView2 Runtime available
 
 ## Current Runtime Status

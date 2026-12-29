@@ -1,8 +1,8 @@
 [package]
 name = "eod-broker-kit"
 version = "0.1.0"
-description = "The plugin's side of a broker program for the EOD Charting Platform"
-authors = ["EOD Charting Platform"]
+description = "The plugin's side of a broker program for TickAnvil"
+authors = ["TickAnvil"]
 edition = "2021"
 
 # Only for the tests, which check it as the app would run it.

@@ -1,8 +1,8 @@
 [package]
 name = "eod-plugin-sdk"
 version = "0.1.0"
-description = "Versioned host-plugin contract (host_api_v1) for the EOD Charting Platform"
-authors = ["EOD Charting Platform"]
+description = "Versioned host-plugin contract (host_api_v1) for TickAnvil"
+authors = ["TickAnvil"]
 edition = "2021"
 
 [dependencies]

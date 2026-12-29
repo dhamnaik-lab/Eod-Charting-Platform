@@ -1,8 +1,8 @@
 [package]
 name = "eod-broker-host"
 version = "0.1.0"
-description = "Installs, approves, starts and stops broker plugins for the EOD Charting Platform"
-authors = ["EOD Charting Platform"]
+description = "Installs, approves, starts and stops broker plugins for TickAnvil"
+authors = ["TickAnvil"]
 edition = "2021"
 
 # Only for the tests, which run it as a broker that breaks the rules. Cargo tells
