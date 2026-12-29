@@ -231,6 +231,7 @@ export type {
   DeleteIntradayDataResult,
   IntradayHistoryInput,
   IntradayHistoryResult,
+  IntradayRenkoInput,
   IntradayCsvKind,
   IntradayCsvKindChoice,
   IntradayCsvPreviewInput,

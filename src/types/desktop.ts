@@ -214,6 +214,16 @@ export interface IntradayHistoryInput {
   limit: number;
   /** `nextBefore` of the page read before this one. Omit for the newest page. */
   before?: string;
+  /** Renko bricks from every price in place of the bars. Only for a tick, second or range time frame. */
+  renko?: IntradayRenkoInput;
+}
+
+/** How the size of the bricks of each trading day is found. */
+export interface IntradayRenkoInput {
+  /** `percent`: of the close of the day before. `atr`: the average range of the 1-minute bars of the day before. */
+  size: 'points' | 'percent' | 'atr';
+  /** The points or the percentage, with at most four decimals. */
+  value?: string;
 }
 
 export interface IntradayHistoryBar {
@@ -226,9 +236,13 @@ export interface IntradayHistoryBar {
   low: number;
   close: number;
   volume: number;
+  /** For a Renko brick: its number among the bricks of its trading day, from 0. */
   openInterest: number;
   tradeCount: number;
-  /** Bit 0: built from ticks. Bit 1: imported. Bit 3: the spike filter left a trade out of the prices. */
+  /**
+   * Bit 0: built from ticks. Bit 1: imported. Bit 3: the spike filter left a trade out of the prices.
+   * Bit 16: a Renko brick that the price has not finished yet.
+   */
   flags: number;
 }
 
@@ -255,6 +269,8 @@ export interface IntradayHistoryResult {
   recordsRead: number;
   /** Months this page looked at whose 1-minute bar file is missing or out of date. */
   barMonthsNotCurrent: number;
+  /** Only for Renko bricks. The box size of the newest day is null on a page behind another one. */
+  renko?: { boxSize: number | null };
   /**
    * `nextBefore` is null when the range holds no older bar. A page stopped by
    * `records` can hold no bar and still carry a continuation: read on.
@@ -646,6 +662,7 @@ export interface LiveChartBarsInput {
   exchange: string;
   symbol: string;
   timeFrame: string;
+  renko?: IntradayRenkoInput;
 }
 
 export interface LiveDayBar {

@@ -9,7 +9,7 @@ import {
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
-import { intradayChartHasNothingStored, intradayChartKey, intradayChartNotice } from '@/features/charts/chartIntradayBarsService';
+import { intradayChartHasNothingStored, intradayChartNotice, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
@@ -356,7 +356,7 @@ export function ChartCanvas({
   const historyLoaded = chartTab != null && chartTab.loadedAdjusted !== null;
   // IEOD-01: the notes belong to the bars shown, so only to the chart they were read for.
   const intradayNotesKey = chartTab?.instrument && chartTab.intraday
-    && chartTab.intraday.key === intradayChartKey(chartTab.instrument, chartTab.timeframe)
+    && chartTab.intraday.key === intradayKeyOfChart(chartTab)
     && chartTab.intraday.bars.length > 0
     ? chartTab.intraday.key
     : null;
@@ -2476,6 +2476,7 @@ export function ChartCanvas({
           <ChartSettingsWindow
             windowId={chartSettingsWindowId(tabId ?? 'main')}
             chartType={chartType}
+            timeframe={timeframe}
             renkoSettings={renkoSettings}
             visualSettings={visualSettings}
             showVolume={showVolume}

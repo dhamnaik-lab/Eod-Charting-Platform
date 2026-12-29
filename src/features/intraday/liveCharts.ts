@@ -36,7 +36,7 @@ export function withLivePrice<Row extends { closes: readonly number[]; lastDate:
 }
 
 export interface LiveChartFollower {
-  followLiveCharts: () => void;
+  followLiveCharts: (isReplay?: boolean) => void;
   endLiveCharts: () => void;
 }
 
@@ -78,7 +78,8 @@ export function followLiveCharts(
       end();
       return;
     }
-    charts.followLiveCharts();
+    // Only a replay knows how many ticks it has.
+    charts.followLiveCharts(status.progressTotal > 0);
     askPrices();
   });
   return () => {

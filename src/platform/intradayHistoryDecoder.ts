@@ -9,7 +9,8 @@ import type { IntradayHistoryBar, IntradayHistoryResult } from './types';
 // (8 bytes each, signed), open, high, low, close (8 each, signed), volume and
 // open interest (8 each, unsigned), trade count and flags (4 each, unsigned).
 // Every number is little-endian. Prices and sizes arrive as the stored whole
-// numbers and are divided here by the page's price scale and size scale.
+// numbers and are divided here by the page's price scale and size scale. A
+// Renko brick has its number in place of the open interest.
 
 export const INTRADAY_HISTORY_ROW_BYTES = 72;
 const HEADER_BYTES = 24;
@@ -28,6 +29,10 @@ function isScale(value: unknown): value is number | null {
 
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
+}
+
+function isRenko(value: unknown): value is { boxSize: number | null } {
+  return typeof value === 'object' && value !== null && isScale((value as Record<string, unknown>).boxSize);
 }
 
 function isMetadata(value: unknown, count: number): value is Metadata {
@@ -51,6 +56,7 @@ function isMetadata(value: unknown, count: number): value is Metadata {
     && (filter.barsDropped === null || isCount(filter.barsDropped))
     && isCount(data.recordsRead)
     && isCount(data.barMonthsNotCurrent)
+    && (data.renko === undefined || isRenko(data.renko))
     && typeof page === 'object' && page !== null
     && page.version === VERSION
     && (page.nextBefore === null || isText(page.nextBefore))
@@ -118,7 +124,7 @@ export function decodeIntradayHistory(buffer: ArrayBuffer): IntradayHistoryResul
       low: safeInteger(view.getBigInt64(offset + 32, true), 'low', at) / price,
       close: safeInteger(view.getBigInt64(offset + 40, true), 'close', at) / price,
       volume: safeInteger(view.getBigUint64(offset + 48, true), 'volume', at) / size,
-      openInterest: safeInteger(view.getBigUint64(offset + 56, true), 'open interest', at) / size,
+      openInterest: safeInteger(view.getBigUint64(offset + 56, true), 'open interest', at) / (metadata.renko ? 1 : size),
       tradeCount: view.getUint32(offset + 64, true),
       flags: view.getUint32(offset + 68, true),
     };
@@ -139,6 +145,9 @@ export function decodeIntradayHistory(buffer: ArrayBuffer): IntradayHistoryResul
     },
     recordsRead: metadata.recordsRead,
     barMonthsNotCurrent: metadata.barMonthsNotCurrent,
+    ...(metadata.renko
+      ? { renko: { boxSize: metadata.renko.boxSize === null ? null : metadata.renko.boxSize / price } }
+      : {}),
     historyPage: {
       version: 1,
       nextBefore: metadata.historyPage.nextBefore,

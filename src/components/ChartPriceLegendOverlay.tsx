@@ -579,7 +579,7 @@ function resolveValueIndex(
   return Math.max(0, Math.min(bars.length - 1, Math.ceil(lastVisible) - 1));
 }
 
-function buildRenkoTitleDetail(settings: RenkoSettings, bar: OHLCBar | null): string {
+function buildRenkoTitleDetail(settings: RenkoSettings, bar: OHLCBar | null, timeframe: ChartTimeframe): string {
   const boxSize = typeof bar?.renkoBoxSize === "number" ? bar.renkoBoxSize : settings.boxSize;
   const formattedBoxSize = formatPrice(boxSize);
 
@@ -589,7 +589,8 @@ function buildRenkoTitleDetail(settings: RenkoSettings, bar: OHLCBar | null): st
     case "percent":
       return `Renko [Percentage, ${formatPrice(settings.percent)}%, ${formattedBoxSize}]`;
     case "atr":
-      return `Renko [ATR(${settings.atrPeriod}), ${formattedBoxSize}]`;
+      // On an intraday chart it is that of the whole day before.
+      return `Renko [${isIntradayChartTimeframe(timeframe) ? "ATR" : `ATR(${settings.atrPeriod})`}, ${formattedBoxSize}]`;
   }
 }
 
@@ -619,7 +620,7 @@ function buildPriceSummary(
   valueIndex: number,
 ): { title: string; segments: LegendSegment[] } {
   const titleBar = valueIndex >= 0 && valueIndex < bars.length ? bars[valueIndex] : null;
-  const chartTypeLabel = chartType === "renko" ? buildRenkoTitleDetail(renkoSettings, titleBar) : null;
+  const chartTypeLabel = chartType === "renko" ? buildRenkoTitleDetail(renkoSettings, titleBar, timeframe) : null;
   const instrumentLabel = buildInstrumentTitleLabel(instrument, instrumentName);
   const title = [instrumentLabel, timeframe, instrument?.exchange, chartTypeLabel]
     .filter(Boolean)

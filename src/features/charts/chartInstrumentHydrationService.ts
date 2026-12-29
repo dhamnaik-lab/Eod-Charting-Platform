@@ -269,7 +269,7 @@ function showsIntradayBarsOf(tab: ChartTabState, ...instruments: InstrumentKey[]
   return shown !== null
     && instruments.every((item) => item.symbol === shown.symbol && item.exchange === shown.exchange)
     && isIntradayChartTimeframe(tab.timeframe)
-    && intradayBarsForChart(tab.intraday, shown, tab.timeframe).length > 0;
+    && intradayBarsForChart(tab.intraday, shown, tab.timeframe, tab).length > 0;
 }
 
 export function applyEodResultToTab(
@@ -305,7 +305,8 @@ export function applyEodResultToTab(
   // is kept as it is for the day and longer time frames.
   const displayBars = buildChartDisplayBars(
     isIntradayChartTimeframe(tab.timeframe)
-      ? intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe)
+      // Bars that give no bricks stay as they are, and the chart says why.
+      ? (tab.intraday?.displayError ? [] : intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe, tab))
       : withLiveDay(rawBars, tab.liveDay, resolvedInstrument),
     tab.timeframe,
     tab.chartType,

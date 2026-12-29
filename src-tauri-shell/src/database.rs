@@ -69,6 +69,7 @@ mod intraday_import_command;
 pub mod intraday_maintenance;
 mod intraday_partial_minutes;
 pub mod intraday_range;
+pub mod intraday_renko;
 pub mod intraday_scan;
 pub mod intraday_scan_candles;
 mod intraday_scan_command;

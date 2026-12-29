@@ -414,13 +414,14 @@ export function getTauriDesktopApi(): DesktopApi | null {
     getIntradayHistory: async (input: IntradayHistoryInput) => {
       // IEOD-01 I5: a read of one bounded page. The backend refuses a field it
       // does not know, so only the fields of the contract are sent.
-      const { version, symbol, exchange, timeFrame, fromUs, toUs, limit, before } = input;
+      const { version, symbol, exchange, timeFrame, fromUs, toUs, limit, before, renko } = input;
       if (!Number.isSafeInteger(fromUs) || !Number.isSafeInteger(toUs)) {
         throw new Error('Intraday history times must be whole microseconds.');
       }
       const backendInput = {
         version, symbol, exchange, timeFrame, fromUs, toUs, limit,
         ...(before !== undefined ? { before } : {}),
+        ...(renko !== undefined ? { renko } : {}),
       };
       return decodeIntradayHistory(
         await tauriInvoke<ArrayBuffer>('get_intraday_history_raw', { input: backendInput }),

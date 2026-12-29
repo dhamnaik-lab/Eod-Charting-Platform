@@ -1,3 +1,10 @@
+## Renko, live — 29 December 2026 IST
+
+- **Completed, not merged:** bricks from every price that are there at once and stay, on the branch `claude/live-renko` ([record](docs/changes/2026-12-29_IST_RENKO_LIVE.md)). Tested in the cloud, not seen in the application.
+- **Running:** nothing.
+- **Next:** the merge and a portable build, each on the owner's word. Then the five looks on a trading day at the end of the record.
+- **Open for the owner:** one brick at a turn, or two as in AmiBroker.
+
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
 
 - **Done:** a notice captured after midnight in India no longer counts for the day before ([record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md)). Merged in [PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443), built and tested in the application.
@@ -22,7 +29,7 @@
 - **Completed, only on this PC:** [past seconds](docs/changes/2026-12-29_IST_PAST_SECONDS.md): the past ticks of Definedge as 1-second bars, for charts in seconds, with the Definedge plugin 0.6.0. On the local branch `claude/past-1-second-data-071a4e` (worktree `live-feed-replay-review-b3e485`), which stands on `claude/broker-backfill`. Seen with the real account on 29 December. On the same branch, in the owner's build of 29 December from `217f6a25`: [charts that move with each price](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md), step 5 of the live prices plan, and [a symbol is deleted from the database by right-click](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
 - **Seen live on 28 December, 23:21 to 23:24:** the day files of MCX were saved once a minute, in the owner's build of #433.
 - **Next:** the push of `claude/past-1-second-data-071a4e` as one pull request, which contains #431 to #434, and the merge on the owner's word. The steps are at the top of `HANDOFF.md`. After it, each with its own yes:
-  1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December. The owner decided its open points: Renko that continues over the days, and on 29 December that no price data is ever deleted by the app. The backfill came first after all, with the owner's yes of 28 December. **Step 2, "Store prices as", is cancelled,** because it would have deleted ticks; only its faster save is still open. Step 6, Renko live, is next and needs its own yes.
+  1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December. The owner decided its open points: Renko that continues over the days, and on 29 December that no price data is ever deleted by the app. The backfill came first after all, with the owner's yes of 28 December. **Step 2, "Store prices as", is cancelled,** because it would have deleted ticks; only its faster save is still open. Renko, live, is written on `claude/live-renko`, see the top.
   2. Step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), loading missing bars from the broker, is built. Definedge writes the start of a minute.
   3. Step 6 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): the broker's own names, and list import. Step 5, futures, options and MCX, is written.
 - **Small things noticed, not decided:** the checking tool ends at a refused history and leaves out its last three points (Definedge 0.5.0 gives daily bars, so it does not end there); a click on the status label could open the broker's details.
