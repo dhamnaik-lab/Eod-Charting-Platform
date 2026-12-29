@@ -1,6 +1,6 @@
 # Delete a symbol from the database by right-click — 29 December 2026 IST
 
-The owner on 29 December: "We need right click option for delete symbol. In sidebar symbols with safely." On the local branch `claude/past-1-second-data-071a4e`. **Not pushed, and not in any build yet.**
+The owner on 29 December: "We need right click option for delete symbol. In sidebar symbols with safely." On the local branch `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December from `217f6a25`.
 
 ## What is different
 

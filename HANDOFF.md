@@ -1,16 +1,24 @@
+## START HERE: push and merge of the broker work — 29 December 2026 IST
+
+- **All of it is on one local branch, `claude/past-1-second-data-071a4e`** (worktree `live-feed-replay-review-b3e485`). It contains #431, #432, #433, the symbols while connected and #434, and after them: past seconds, delete by right-click, two texts, charts that move with each price. Everything is committed, **nothing of the later part is pushed.** `claude/broker-backfill` has one commit more, only a document (`a83f5ab6`).
+- **The owner's build of 29 December has all of it:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
+- **Not known yet:** the owner's look at the live charts (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes).
+- **Next:** (1) take `a83f5ab6` in, push the branch and open one pull request to `main`; (2) wait for green checks, there the shell's own tests run for the first time; (3) **merge only on the owner's word**; (4) close what is left of #431 to #434.
+- **Then, only on the owner's word,** remove the worktrees `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, after a look for uncommitted files. Their `backups/` and `release/` go with them; plugin 0.6.0 is installed in the app already. The about 45 worktrees of other tools are not part of it.
+
 ## Charts that move with each price — 29 December 2026 IST
 
-- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Not pushed.** The build of 29 December, 13:00 (`21f54416`), has it without the daily and longer charts, which came after it. [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
+- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December. [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
 - **Affected:** new `live_ticks_recent.rs` and `live_chart_bars.rs` of the shell, `live_feed_session.rs`, `intraday_history.rs`, `intraday_history_command.rs`, new `src/features/intraday/liveCharts.ts`, `chartIntradayBarsService.ts`, `chartStore.ts`, `Sidebar.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261229_122813_live-charts` in the worktree `live-feed-replay-review-b3e485`.
-- **Remaining:** a new portable build and a look on a trading day, with several indicators and several charts; the owner's yes for the push. Then step 2 (what is kept) and step 6 (Renko, live) of the plan, each with its own yes.
+- **Remaining:** a look on a trading day, with several indicators and several charts; the owner's yes for the push. Then step 2 (what is kept) and step 6 (Renko, live) of the plan, each with its own yes.
 
 ## Delete a symbol from the database by right-click — 29 December 2026 IST
 
-- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed, not in any build, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
+- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed.** In the owner's build of 29 December, not looked at yet. [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
 - **Affected:** new `symbol_delete.rs` and `symbol_delete_command.rs` of the shell, `broker_backfill.rs`, `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261229_111825_delete-symbol` and `..._111933_delete-symbol-dialogs` in the worktree `live-feed-replay-review-b3e485`.
-- **Remaining:** a new portable build, a look in the application, and the owner's yes for the push.
+- **Remaining:** a look in the application, and the owner's yes for the push.
 - **Also corrected:** the login window on a new day, and the line "this broker sends none" about volume. Backup `..._121627_login-texts`.
 
 ## Past seconds from the broker — 29 December 2026 IST

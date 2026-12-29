@@ -1,6 +1,6 @@
 # Live prices: trading hours, what is kept, and charts that move · plan · 28 December 2026 IST
 
-**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. Each further step of section 7 needs its own yes.
+**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. **Step 5, charts that move, is built** ([record](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)), also for daily and longer charts, on the owner's word. The folder of 1-second bars is there for the [past seconds of a broker](../changes/2026-12-29_IST_PAST_SECONDS.md); step 2 still has to write the live ones into it. Each further step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 0650c5c8`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). It comes before step 6 there (backfill) and contains step 7 (charts that move). Where this plan and the [intraday design](2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) differ about stored 1-second bars, this plan is the newer one.
 
