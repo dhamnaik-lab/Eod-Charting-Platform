@@ -326,10 +326,9 @@ fn the_bar_of_today_is_the_day_that_is_stored_later() {
         with_feed(&live, Duration::from_millis(join_every), |session, send| {
             let connection = open(live.root());
             let mut charts = LiveCharts::default();
-            let (clock, filter) = (
-                DailyBarClock::neutral(crate::runtime::pc_utc_offset_minutes()),
-                SpikeFilter::Off,
-            );
+            // The feed's time zone, which the save writes into the database,
+            // and not the one of the computer that runs the test.
+            let (clock, filter) = (DailyBarClock::neutral(330), SpikeFilter::Off);
             for (step, part) in trades.chunks(80).enumerate() {
                 send(part);
                 let root = live.root();
