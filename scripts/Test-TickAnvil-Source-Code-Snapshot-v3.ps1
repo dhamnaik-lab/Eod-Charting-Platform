@@ -8,7 +8,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$snapshotScript = Join-Path $PSScriptRoot 'Create-EOD-Source-Code-Snapshot-v3.ps1'
+$snapshotScript = Join-Path $PSScriptRoot 'Create-TickAnvil-Source-Code-Snapshot-v3.ps1'
 $testFixturePath = 'docs\changes\2026-10-30-bse-name-history\native-proof-1793303233854903400\official-name-history.json'
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) (
     'eod-snapshot-zip-only-tests-' + [Guid]::NewGuid().ToString('N')
@@ -110,7 +110,7 @@ function New-SnapshotFixture {
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'src\market.eod')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'src\node_modules\ignored.js')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'public\asset.txt')
-    Copy-Item -LiteralPath $snapshotScript -Destination (Join-Path $source 'scripts\Create-EOD-Source-Code-Snapshot-v3.ps1')
+    Copy-Item -LiteralPath $snapshotScript -Destination (Join-Path $source 'scripts\Create-TickAnvil-Source-Code-Snapshot-v3.ps1')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'tests\sample.ts')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $source 'docs\allowed.md')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'docs\archive.zip')
@@ -194,7 +194,7 @@ function Get-ExpectedRelativePaths {
         'src\features\identityRecovery\resources\Identity-Recovery-Guide.md',
         'src\main.ts',
         'public\asset.txt',
-        'scripts\Create-EOD-Source-Code-Snapshot-v3.ps1',
+        'scripts\Create-TickAnvil-Source-Code-Snapshot-v3.ps1',
         'tests\sample.ts',
         'docs\allowed.md',
         $testFixturePath,

@@ -3,7 +3,7 @@ name: Windows Validation Runner Parser
 on:
   pull_request:
     paths:
-      - scripts/Invoke-EOD-WindowsValidation.ps1
+      - scripts/Invoke-TickAnvil-WindowsValidation.ps1
       - .github/workflows/windows-validation-runner-parser.yml
   workflow_dispatch:
 
@@ -27,7 +27,7 @@ jobs:
           $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile(
-            'scripts/Invoke-EOD-WindowsValidation.ps1',
+            'scripts/Invoke-TickAnvil-WindowsValidation.ps1',
             [ref]$tokens,
             [ref]$errors
           ) | Out-Null

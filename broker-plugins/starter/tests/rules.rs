@@ -1,5 +1,5 @@
 //! The plugin starts, gives nothing without a login, and ends, as the app
-//! needs it. No login is needed here. `scripts/Check-EOD-BrokerPlugin.ps1`
+//! needs it. No login is needed here. `scripts/Check-TickAnvil-BrokerPlugin.ps1`
 //! checks the rest with your login.
 
 use std::fs;

@@ -1,6 +1,6 @@
 //! The empty broker plugin to start from. The guide is `docs/ADD_A_BROKER.md`.
 //!
-//! Make your own copy with `scripts/New-EOD-BrokerPlugin.ps1`, and fill in the
+//! Make your own copy with `scripts/New-TickAnvil-BrokerPlugin.ps1`, and fill in the
 //! places marked `TODO`, from the top down. Everything else that a plugin has
 //! to do is in `crates/eod-broker-kit`.
 //!
