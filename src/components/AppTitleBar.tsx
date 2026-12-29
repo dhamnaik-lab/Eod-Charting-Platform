@@ -378,7 +378,7 @@ export function AppTitleBar() {
           aria-hidden="true"
           title="TickAnvil"
         >
-          <BrandMark size={18} simple />
+          <BrandMark size={18} />
         </div>
 
         <nav

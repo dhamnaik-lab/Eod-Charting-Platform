@@ -1,6 +1,6 @@
 ## START HERE: the TickAnvil mark in the app — 29 December 2026 IST
 
-- **Resume point:** branch `claude/brand-mark`. New `src/components/BrandMark.tsx`: a simple mark in the title bar, the full one with a tagline in About. The app icon files are unchanged.
+- **Resume point:** branch `claude/brand-mark`. The app icon is the owner's new framed picture (`src-tauri-shell/icons`), also shown in About (`src/assets/tickanvil-icon.png`) with "Advanced charting & technical analysis". `BrandMark.tsx` is a simple mark for the title bar.
 - **Backup:** `backups/pre_opencode_changes_20261229_181330_brand-mark` in the worktree `new-session-f4aa29`.
 - **Remaining:** merge on the owner's word; one portable build (also shows the slim folder of #439); a look at title bar and About. The big Start menu tile is not done.
 

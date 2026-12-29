@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BrandMark } from '@/components/BrandMark';
+import tickAnvilIcon from '@/assets/tickanvil-icon.png';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { APP_VERSION_HISTORY } from '@/features/app/appVersionHistory';
 import { requireDesktopShellApi } from '@/platform/shell';
@@ -108,10 +108,10 @@ export function AboutDialog() {
       <div style={contentStyle} className="tab-strip-scroll">
         <div style={heroStyle}>
           <div style={titleRowStyle}>
-            <BrandMark size={64} />
+            <img src={tickAnvilIcon} width={72} height={72} alt="" />
             <div style={titleTextStyle}>
               <div style={appNameStyle}>{appInfo?.name ?? 'TickAnvil'}</div>
-              <div style={taglineStyle}>EOD &amp; real-time charting platform</div>
+              <div style={taglineStyle}>Advanced charting &amp; technical analysis</div>
               <div style={versionLineStyle}>
                 <span>Version {appInfo?.version ?? 'unknown'}</span>
                 <span>Build {appInfo?.buildNumber ?? 'unknown'}</span>
