@@ -101,7 +101,7 @@ So Definedge keeps one series for the nearest contract, one for the next, and so
 
 The plugin's 40 tests pass, one of them new for this.
 
-**Both parts need a new portable build and plugin 0.5.1. Neither is built yet.**
+**Built on 29 December from `8590a0f1`, not started yet:** the portable build `20261229.023020` (`EOD Chart.exe` SHA-256 `A9B94923…4EC440`) and plugin 0.5.1 (program SHA-256 `7F02786D…51C0C0`). The build before them is kept as `EOD Chart Portable before no limits`. Add the plugin before the first Connect.
 
 ## Good to know
 
