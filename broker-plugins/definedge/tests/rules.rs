@@ -1,5 +1,5 @@
 //! The checking tool with this plugin: the real one without a login, and then
-//! one with a simulated Definedge. `scripts/Check-EOD-BrokerPlugin.ps1` does
+//! one with a simulated Definedge. `scripts/Check-TickAnvil-BrokerPlugin.ps1` does
 //! the same with your login.
 
 // The other test uses more of it.

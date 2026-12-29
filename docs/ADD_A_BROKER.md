@@ -45,7 +45,7 @@ Find these in the broker's documentation. If one of the first three is missing, 
 ### 1. Make the plugin
 
 ```powershell
-./scripts/New-EOD-BrokerPlugin.ps1 -Id newbroker -Name 'New Broker' -Publisher 'Your name'
+./scripts/New-TickAnvil-BrokerPlugin.ps1 -Id newbroker -Name 'New Broker' -Publisher 'Your name'
 ```
 
 This copies the [starter](../broker-plugins/starter/src/main.rs) to `broker-plugins/newbroker`. It is a program that starts and answers, and does nothing else yet.
@@ -126,7 +126,7 @@ Say `gives_symbol_list: true` in `ready`, and write `symbol_list`. The Symbol Ma
 This makes `release/broker-plugins/newbroker` with the program and `broker.json`:
 
 ```powershell
-./scripts/Build-EOD-BrokerPlugin.ps1 -Name newbroker -Mode Run
+./scripts/Build-TickAnvil-BrokerPlugin.ps1 -Name newbroker -Mode Run
 ```
 
 If you added a library, first let Cargo write it down: `cargo update --workspace --manifest-path broker-plugins/newbroker/Cargo.toml`.
@@ -136,13 +136,13 @@ If you added a library, first let Cargo write it down: `cargo update --workspace
 Without a login:
 
 ```powershell
-./scripts/Check-EOD-BrokerPlugin.ps1 -Name newbroker
+./scripts/Check-TickAnvil-BrokerPlugin.ps1 -Name newbroker
 ```
 
 With your login, and with symbols that the broker has. Do this while the market is open:
 
 ```powershell
-./scripts/Check-EOD-BrokerPlugin.ps1 -Name newbroker -LogIn -Symbols NSE:RELIANCE,NSE:TCS
+./scripts/Check-TickAnvil-BrokerPlugin.ps1 -Name newbroker -LogIn -Symbols NSE:RELIANCE,NSE:TCS
 ```
 
 The [checking tool](../crates/eod-broker-check/src/lib.rs) runs the plugin as the app does, and prints `PASS`, `FAIL` or `----` (not checked) for each rule, with the reason. It uses nothing of the app: no database, no saved login. What you type for a secret field is not shown. It keeps your login only in the memory, and does not log out, because that could end your login elsewhere.

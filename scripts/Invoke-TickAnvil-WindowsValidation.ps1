@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
 $authorizedRoot = 'E:\TA Projects\EOD Charting Platform'
 $tmp = Join-Path $root 'tmp'
-$sharedCargo = Join-Path $root 'scripts\Invoke-EOD-SharedCargo.ps1'
+$sharedCargo = Join-Path $root 'scripts\Invoke-TickAnvil-SharedCargo.ps1'
 
 if ($root -cne $authorizedRoot) { throw "Wrong EOD workstream root: $root" }
 if (-not (Test-Path -LiteralPath $tmp -PathType Container)) { throw "Project tmp directory missing: $tmp" }
