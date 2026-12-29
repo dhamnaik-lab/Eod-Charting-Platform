@@ -1,6 +1,14 @@
+## START HERE: the source snapshot has all the source — 29 December 2026 IST
+
+- **Cause:** the script took a fixed list of folders, without `crates`, `broker-plugins` and `.github`, and skipped every folder named `coverage`. 146 tracked files were missing.
+- **Done, on `claude/snapshot-complete`:** in a Git checkout the list is what Git knows (tracked files, and new ones that are not ignored), with `docs` as before. Without Git, the folders, now with those three.
+- **Checks:** PASS: the snapshot test 28/28, two of them new, and a real ZIP of the main folder: every tracked file but one archive under `docs`. Not tried: a build from an unpacked ZIP.
+- **Backup:** `backups/pre_opencode_changes_20261229_233949_snapshot-complete` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word.
+
 ## START HERE: Renko, live — 29 December 2026 IST
 
-- **Resume point:** the branch `claude/live-renko`, on `main @ 74d078a4`. Written and tested in the cloud, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_RENKO_LIVE.md).
+- **Resume point:** the branch `claude/live-renko`, with `main @ 42297e28`, [PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449). Written and tested in the cloud, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_RENKO_LIVE.md).
 - **What it does:** with the new source "Every price", which is the default, a brick is there at once and stays. The bricks come from every tick, in Rust. A brick of an unfinished minute is pale until the minute is over. One size a day, and older days change no brick.
 - **Affected:** `src-tauri-shell/src/database`: `intraday_renko.rs`, `intraday_history_renko.rs`, `intraday_history.rs`, `live_chart_bars.rs`, `intraday_bar_build.rs`; `src/features/charts`: `chartTypeTransformService.ts`, `chartIntradayBarsService.ts`, `chartTabStateMutationService.ts`; the chart settings, and the tests of all.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
@@ -13,7 +21,7 @@
 - **Resume point:** branch `claude/about-notes`. A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
 - **Checks:** PASS: renderer typecheck and the tests of `src/components` and `src/features/app`. Not looked at in a built app.
 - **Backup:** `backups/pre_opencode_changes_20261229_231526_about-notes` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word; it shows after the owner's next portable build.
+- **Remaining:** merged ([PR #448](https://github.com/dhamnaik-lab/TickAnvil/pull/448)). It shows after the owner's next portable build.
 
 ## START HERE: the target folder no longer grows with plugin and crate builds — 29 December 2026 IST
 
