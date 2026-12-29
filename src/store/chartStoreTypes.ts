@@ -129,7 +129,7 @@ export interface ChartTabState {
   /** IEOD-01 I6: set while the tab's time frame is a tick, second, minute or hour one. */
   intraday?: ChartTabIntradayState | null;
   /** The bar of today from a running feed, for daily and longer charts of this symbol, as `EXCHANGE:SYMBOL`. */
-  liveDay?: { of: string; bar: LiveDayBar } | null;
+  liveDay?: { of: string; bar: LiveDayBar; isOver?: boolean } | null;
   events: ChartMarkerEvent[];
   compareOverlays: ChartCompareOverlay[];
   timeframe: Timeframe;
@@ -297,7 +297,7 @@ export interface ChartStoreState {
   /** UX-26: reads the newest bars of a chart that was marked while it was not on screen. */
   refreshMarkedIntradayChart: (tabId: string) => void;
   /** The charts on screen take in the newest prices of the running feed. */
-  followLiveCharts: () => void;
+  followLiveCharts: (isReplay?: boolean) => void;
   endLiveCharts: () => void;
   setChartType: (chartType: ChartType) => void;
   setRenkoBrickSize: (size: number) => void;

@@ -191,11 +191,15 @@ export function applyTimeframeToTab(
   };
 }
 
-/** The drawings of the tab, placed on the bars of the chart after a change to Renko, back, or of the box size. */
+/**
+ * The drawings of the tab, placed on the bars of the chart after a change to Renko, back, or of the box size. When the
+ * new bars are not read yet, each drawing gets the time it sits on now, and finds its bar when they arrive.
+ */
 function drawingsOnDisplayBars(
   tab: ChartTabState,
-  displayBars: readonly OHLCBar[],
+  newBars: readonly OHLCBar[],
 ): Pick<ChartTabState, 'drawings' | 'drawingScopes'> {
+  const displayBars = newBars.length === 0 && isIntradayChartTimeframe(tab.timeframe) ? tab.displayBars : newBars;
   const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars, {
     ...drawingRemapOptionsForExchange(tab.instrument?.exchange),
     sameLoadedBars: true,
@@ -215,7 +219,7 @@ export function setTabChartType(
 
   try {
     displayBars = buildChartDisplayBars(
-      chartSourceBars(tab, tab.timeframe),
+      chartSourceBars({ ...tab, chartType }, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -242,7 +246,7 @@ export function setTabChartType(
     renkoSettings = DEFAULT_RENKO_SETTINGS;
     renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
     displayBars = buildChartDisplayBars(
-      chartSourceBars(tab, tab.timeframe),
+      chartSourceBars({ ...tab, chartType, renkoSettings }, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -308,7 +312,7 @@ export function setTabRenkoSettings(
   }, tab.renkoBrickSize);
   const renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
   const displayBars = buildChartDisplayBars(
-    chartSourceBars(tab, tab.timeframe),
+    chartSourceBars({ ...tab, renkoSettings }, tab.timeframe),
     tab.timeframe,
     tab.chartType,
     renkoBrickSize,
