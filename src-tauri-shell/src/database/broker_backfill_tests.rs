@@ -451,15 +451,41 @@ fn seconds_come_before_the_older_minutes_and_only_once() {
 }
 
 #[test]
-fn seconds_are_not_asked_for_longer_than_they_are_kept() {
+fn seconds_are_asked_for_30_days_back_and_older_ones_stay() {
     let _scope = test_price_store_scope();
     let live = database();
     let answer = |asked: &PastBars| quotes(asked, 10);
+    // From a year ago, when another broker was connected.
+    let year_ago = (now_us() - 365 * DAY).div_euclid(DAY) * DAY + DAY / 2;
+    let period = AskedPeriod {
+        from_us: year_ago,
+        to_us: year_ago + MINUTE,
+    };
+    let old = PastBars {
+        symbol: BrokerSymbolV1::new("X", "ONE"),
+        size: BrokerBarSizeV1::Second,
+        from_us: period.from_us,
+        to_us: period.to_us,
+    };
+    let old = bars_to_store(&quotes(&old, 10).unwrap(), MICROS_PER_SECOND, None, true);
+    assert_eq!(old.len(), 1);
+    let owner = DaysOwner {
+        broker: "earlier".to_string(),
+        name: "Earlier broker".to_string(),
+        adjusted: false,
+    };
+    let (root, connection) = (live.root(), &live.connection);
+    store_broker_seconds(root, connection, &owner, ("X", "ONE"), &old, period).unwrap();
+    let path = second_partition_path(root, "X", "ONE", year_ago.div_euclid(DAY)).unwrap();
+    let file = std::fs::read(&path).unwrap();
+
     let (_, _, asked) = load(&live, &["ONE"], with_seconds(0, 36_500), answer);
     assert_eq!(asked.len(), 10);
     let oldest = now_us() - 31 * DAY;
     assert!(asked.iter().all(|one| one.from_us > oldest));
-    assert!((29..=31).contains(&stored_seconds(&live, "ONE")));
+    // The one of a year ago, and those that came now.
+    assert!((30..=32).contains(&stored_seconds(&live, "ONE")));
+    assert_eq!(std::fs::read(&path).unwrap(), file);
 }
 
 #[test]

@@ -3,13 +3,25 @@
 - **Resume point:** branch `claude/brand-mark`. The app icon is the owner's new framed picture (`src-tauri-shell/icons`), also shown in About (`src/assets/tickanvil-icon.png`) with "Advanced charting & technical analysis". `BrandMark.tsx` is a simple mark for the title bar.
 - **Backup:** `backups/pre_opencode_changes_20261229_181330_brand-mark` in the worktree `new-session-f4aa29`.
 - **Remaining:** merge on the owner's word; one portable build (also shows the slim folder of #439); a look at title bar and About. The big Start menu tile is not done.
+- **With this:** #442 (past 1-second bars are kept for ever) is now merged into `main`, so the same portable build has it.
 
-## START HERE: after the rename — 29 December 2026 IST
+## START HERE: price data is never deleted by the app — 29 December 2026 IST
+
+- **Decided by the owner:** "I do not want to delete any data." Ticks and bars have no age limit. The rule is in `AGENTS.md`.
+- **Resume point:** on the branch `claude/canonical-intraday-symbols-f73679`, in the worktree `sweet-torvalds-ea95a4`. In a pull request, **not merged, not built.** The past 1-second bars of a broker are no longer removed after 30 days ([record](docs/changes/2026-12-29_IST_PAST_SECONDS.md), last section).
+- **Affected:** `broker_seconds.rs`, `broker_backfill.rs`, their tests, and the documents.
+- **Backup:** `backups/pre_opencode_changes_20261229_185407_keep-all-seconds` in that worktree.
+- **Checks:** PASS: the broker storage tests (29) and the other tests of the intraday store (224), one of them with bars of a year ago that stay when new ones are loaded; `rustfmt --edition 2021 --check` on the four Rust files. As before, they ran in a small program outside the project, without `symbols_and_months_are_found_from_the_folders`, which this Windows refuses. **Not run:** `cargo check` of the whole shell, and the application.
+- **Remaining:** merge on the owner's word, then the owner's portable build, **before late January 2027:** the present build would then remove the first bars.
+- **Cancelled:** "Store prices as", step 2 of the live prices plan, because it would have deleted ticks. Only its faster save is still open.
+- **Open for the owner:** a change of the broker replaces the daily bars of the one before.
+
+## After the rename — 29 December 2026 IST
 
 - **Merged:** #437 (app is TickAnvil), #438 (scripts, repository), #439 (portable folder is the exe and a README).
 - **Owner's check:** the TickAnvil build is tested; the database opened and Definedge connected with the saved login. No build with #439 has been looked at yet.
 - **On `claude/snapshot-script`:** the source snapshot script had three resource paths from before 12 December. Corrected, ZIP name `TickAnvil Source Code <date>_IST`; its test passes 26/26. Backup `backups/pre_opencode_changes_20261229_175812_snapshot-script` in the worktree `new-session-f4aa29`.
-- **Next, each with the owner's yes:** "Store prices as", step 2 of the live prices plan. The project folder move comes later.
+- **Next:** the project folder move comes later. "Store prices as" is cancelled, see above.
 - **Not confirmed:** delete by right-click.
 
 ## START HERE: a slim portable folder — 29 December 2026 IST
@@ -42,7 +54,7 @@
 - **The owner's build of 29 December has the app code:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
 - **Worktrees removed on the owner's word:** `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, **with their `backups/` and `release/`**. Backup paths below that name them no longer exist. An empty folder of the third may be left.
 - **Not known yet:** the owner's look at the live charts on a trading day (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes) and at the delete by right-click.
-- **Next, each with the owner's yes:** step 2 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) ("Store prices as": 1-second bars instead of ticks), then step 6 (Renko, live).
+- **Next, with the owner's yes:** Renko, live, of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). Its step 2 ("Store prices as") is cancelled, see the top.
 
 ## Charts that move with each price — 29 December 2026 IST
 

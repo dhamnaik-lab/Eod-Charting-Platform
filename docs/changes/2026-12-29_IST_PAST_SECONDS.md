@@ -6,7 +6,7 @@ The owner on 29 December: "I don't want tick, better we get 1 sec data." On the 
 
 - **After Connect, each live symbol also gets 1-second bars of the past,** and so does the symbol of a chart that is opened. Definedge has the ticks of the last two sessions. The plugin makes the bars from them, and the ticks are not stored.
 - **Charts in seconds show them,** such as 1s, 5s and 30s. Charts in ticks and ranges go on needing live or imported ticks.
-- **They are kept for 30 days.** When new ones of a symbol are stored, its files that are older go. Ticks and 1-minute bars are never removed by this.
+- **They are kept for ever,** since the change at the end of this record. At first they were kept for 30 days.
 - **Nothing else changes:** no 1-minute bar and no daily bar is made from them, and `eod_data` and `eod_adjusted` are never written.
 - "Delete intraday data" of a symbol removes them too, with the note of what was asked for.
 - There is no setting. The rules are in the app, and are the same for every broker.
@@ -73,3 +73,16 @@ Read from the files of the owner's test database.
 
 - **Live prices are still stored as ticks.** Storing them as 1-second bars instead is "Store prices as", step 2 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). It is the next step and needs its own yes.
 - Old seconds of a symbol that is not loaded any more stay until its intraday data is deleted.
+
+## Changed the same day: nothing goes by its age
+
+The owner on 29 December: "I do not want to delete any data. you know tick data and 1 sec is very precious", and "Yes, remove it".
+
+- `store_broker_seconds` removes no file any more. The first bars, of 23 December, would have gone in late January 2027.
+- **A broker is still asked for at most 30 days back** (`SECONDS_ASKED_DAYS`). Definedge has two sessions, so nothing is missed there. For a broker with more, this is a question for the owner, because of the space.
+- "Delete intraday data" and the deletion of a symbol still remove them, on the user's word.
+- **Not changed, and noticed:** when a file of 1-second bars is damaged and new bars of that day come, the new ones replace the damaged file. It is not kept under another name, as a damaged live log is.
+- **Files:** `broker_seconds.rs`, `broker_backfill.rs` and their tests. The files in a database have the same form as before.
+- **Checks:** PASS: the broker storage tests (29) and the other tests of the intraday store (224), one of them with bars of a year ago that stay when new ones are loaded; `rustfmt --edition 2021 --check` on the four Rust files. As before, they ran in a small program outside the project, without `symbols_and_months_are_found_from_the_folders`, which this Windows refuses. **Not run:** `cargo check` of the whole shell, and the application.
+- **Backup:** `backups/pre_opencode_changes_20261229_185407_keep-all-seconds` in the worktree `sweet-torvalds-ea95a4`.
+- **It counts only from the next portable build on.** The build of 29 December still has the 30 days.
