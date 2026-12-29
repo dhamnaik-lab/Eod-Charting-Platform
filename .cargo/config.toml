@@ -1,2 +1,12 @@
 [build]
 target-dir = "target"
+
+# The crates and the broker plugins have manifests of their own, but share
+# this target folder. These apply to every dev and test build from this tree,
+# so that it does not grow with their caches and full debug data.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = 0
