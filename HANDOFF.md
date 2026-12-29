@@ -1,3 +1,10 @@
+## START HERE: the TickAnvil mark in the app — 29 December 2026 IST
+
+- **Resume point:** branch `claude/brand-mark`. The app icon is the owner's new framed picture (`src-tauri-shell/icons`), also shown in About (`src/assets/tickanvil-icon.png`) with "Advanced charting & technical analysis". `BrandMark.tsx` is a simple mark for the title bar.
+- **Backup:** `backups/pre_opencode_changes_20261229_181330_brand-mark` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word; one portable build (also shows the slim folder of #439); a look at title bar and About. The big Start menu tile is not done.
+- **With this:** #442 (past 1-second bars are kept for ever) is now merged into `main`, so the same portable build has it.
+
 ## START HERE: price data is never deleted by the app — 29 December 2026 IST
 
 - **Decided by the owner:** "I do not want to delete any data." Ticks and bars have no age limit. The rule is in `AGENTS.md`.

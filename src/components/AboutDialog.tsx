@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import tickAnvilIcon from '@/assets/tickanvil-icon.png';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { APP_VERSION_HISTORY } from '@/features/app/appVersionHistory';
 import { requireDesktopShellApi } from '@/platform/shell';
@@ -107,8 +108,10 @@ export function AboutDialog() {
       <div style={contentStyle} className="tab-strip-scroll">
         <div style={heroStyle}>
           <div style={titleRowStyle}>
-            <div>
+            <img src={tickAnvilIcon} width={72} height={72} alt="" />
+            <div style={titleTextStyle}>
               <div style={appNameStyle}>{appInfo?.name ?? 'TickAnvil'}</div>
+              <div style={taglineStyle}>Advanced charting &amp; technical analysis</div>
               <div style={versionLineStyle}>
                 <span>Version {appInfo?.version ?? 'unknown'}</span>
                 <span>Build {appInfo?.buildNumber ?? 'unknown'}</span>
@@ -245,6 +248,15 @@ const titleRowStyle: React.CSSProperties = {
   alignItems: 'flex-start',
   justifyContent: 'space-between',
   gap: 16,
+};
+
+const titleTextStyle: React.CSSProperties = {
+  flex: 1,
+};
+
+const taglineStyle: React.CSSProperties = {
+  fontSize: 13,
+  color: 'var(--text-dim)',
 };
 
 const appNameStyle: React.CSSProperties = {
