@@ -40,8 +40,8 @@ The application was not rebuilt or opened for this.
 
 ## Remaining
 
-1. Merge, on the owner's word.
-2. The owner's portable rebuild. Then look at the one pending rights notice among the 22 records: its identity may read "missing evidence".
+Merged on `main @ ab31e14e` ([PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443)); all eight of its checks passed.
+Next: the owner's portable rebuild. Then look at the one pending rights notice among the 22 records: its identity may read "missing evidence".
 
 Known limits, left as they are:
 

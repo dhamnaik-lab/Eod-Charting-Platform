@@ -1,10 +1,10 @@
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
 
-- **Resume point:** nothing is running. The change is in the worktree `backtester-remaining-steps-227c2f`, branch `claude/event-date-identity-audit-8df825`, in a pull request, **not merged, not built**. [Record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md).
+- **Resume point:** nothing is running. Merged on `main @ ab31e14e` ([PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443)), **not built**. [Record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md).
 - **Affected:** the reader `src-tauri-shell/src/database/corporate_action_imports/event_date_identity.rs` with its tests, and the tests of the India rules.
-- **Backup:** in that worktree, `backups/pre_opencode_changes_20261229_202050_ca_capture_day_ist`.
-- **Checks:** PASS: `rustfmt`, the identity rules (17) and the corporate action tests of the application (653 passed, 20 ignored).
-- **Remaining:** merge on the owner's word; then the owner's portable rebuild, and a look at the one pending rights notice that may now read "missing evidence".
+- **Backup:** in the worktree `backtester-remaining-steps-227c2f`, `backups/pre_opencode_changes_20261229_202050_ca_capture_day_ist`.
+- **Checks:** PASS: `rustfmt`, the identity rules (17) and the corporate action tests of the application (653 passed, 20 ignored), and all eight checks of the pull request.
+- **Remaining:** the owner's portable rebuild (first update the main folder), and a look at the one pending rights notice that may now read "missing evidence".
 - **Decided by the owner:** the same date fault in the face value of a rights notice (`nse_notice_face_value` in `rights_demerger.rs`) is not corrected now. It and two other known limits are listed in the record.
 
 ## START HERE: the TickAnvil mark in the app — 29 December 2026 IST
