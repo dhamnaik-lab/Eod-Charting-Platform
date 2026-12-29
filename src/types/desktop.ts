@@ -1227,6 +1227,86 @@ export interface DailyMarketSnapshotInput {
   seriesValues?: string[];
 }
 
+export type MarketMoversBasis = 'adjusted' | 'raw';
+
+export interface MarketMoversSummaryInput {
+  requestId?: string;
+  expectedDatabasePath?: string;
+  asOfDate?: string;
+  basis: MarketMoversBasis;
+  forceRefresh?: boolean;
+  cacheOnly?: boolean;
+}
+
+export interface CancelMarketMoversSummaryInput {
+  requestId: string;
+}
+
+export interface CancelMarketMoversSummaryResult {
+  cancelled: boolean;
+}
+
+export interface MarketMoverSummaryRow {
+  symbol: string;
+  exchange: string;
+  name: string | null;
+  series: string | null;
+  isIndex: boolean;
+  tradingDate: string;
+  close: number;
+  previousClose: number;
+  absoluteChange: number;
+  changePercent: number;
+  volume: number;
+  turnover: number;
+  averageVolume20: number | null;
+  volumeRatio20: number | null;
+  change5dPercent: number | null;
+  change20dPercent: number | null;
+  isBuiltDaily: boolean;
+}
+
+export interface MarketMoversBreadth {
+  advances: number;
+  declines: number;
+  unchanged: number;
+}
+
+export interface MarketMoversSummaryResult {
+  requestId: string;
+  cacheHit: boolean;
+  durationMs: number;
+  databaseIdentity: string;
+  databaseRevision: string;
+  basis: MarketMoversBasis;
+  asOfDate: string | null;
+  latestDatabaseDate: string | null;
+  commonDateSymbolCount: number;
+  commonDateCoveragePercent: number;
+  coverageWarning: string | null;
+  incompleteUniverseWarning: string | null;
+  targetSymbolCount: number;
+  fetchedSymbolCount: number;
+  failedSymbolCount: number;
+  insufficientHistoryCount: number;
+  staleSymbolCount: number;
+  invalidMetricsCount: number;
+  breadth: MarketMoversBreadth;
+  rows: MarketMoverSummaryRow[];
+  fetchFailureMessages: string[];
+}
+
+export interface MarketMoversProgressEvent {
+  requestId: string;
+  processedSymbolCount: number;
+  targetSymbolCount: number;
+  fetchedSymbolCount: number;
+  failedSymbolCount: number;
+  currentSymbol: string | null;
+  currentExchange: string | null;
+  cancelled: boolean;
+}
+
 export interface CancelDailyMarketSnapshotInput {
   requestId: string;
 }
@@ -4152,6 +4232,11 @@ export interface DesktopBridgeApi {
   cancelDailyMarketSnapshot(
     input: CancelDailyMarketSnapshotInput,
   ): Promise<CancelDailyMarketSnapshotResult>;
+  getMarketMoversSummary(input: MarketMoversSummaryInput): Promise<MarketMoversSummaryResult>;
+  cancelMarketMoversSummary(
+    input: CancelMarketMoversSummaryInput,
+  ): Promise<CancelMarketMoversSummaryResult>;
+  clearMarketMoversCache(): Promise<void>;
   listQuotes(input: { symbol: string; exchange: string; limit?: number }): Promise<QuoteRow[]>;
   listQuotesByDate(input: QuoteDateListInput): Promise<QuoteRow[]>;
   upsertQuote(input: QuoteInput): Promise<QuoteRow>;
@@ -4375,6 +4460,7 @@ export interface DesktopBridgeApi {
   onDailyMarketSnapshotProgress(
     callback: (event: DailyMarketSnapshotProgressEvent) => void,
   ): () => void;
+  onMarketMoversProgress(callback: (event: MarketMoversProgressEvent) => void): () => void;
   onIntradayImportProgress(
     callback: (event: IntradayCsvImportProgress) => void,
   ): () => void;

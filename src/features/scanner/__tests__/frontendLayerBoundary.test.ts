@@ -86,7 +86,7 @@ describe('P0-D2/P0-D3 frontend layer boundary inversions', () => {
       'src/components/ScannerWindow.tsx',
       'src/features/alerts/eodAlerts.ts',
       'src/features/alerts/indicatorAlertContracts.ts',
-      'src/features/marketMovers/marketMoversSnapshotService.ts',
+      'src/features/marketMovers/marketMoversSelector.ts',
     ];
     const movedModules = [
       'nativeScannerRun',

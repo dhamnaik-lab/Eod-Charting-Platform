@@ -195,25 +195,26 @@ pub struct AdjustedEodTarget {
 }
 
 #[derive(Debug, Clone, Default)]
-struct RawSqliteStats {
-    count: i64,
-    min_date: String,
-    max_date: String,
-    sum_open: f64,
-    sum_high: f64,
-    sum_low: f64,
-    sum_close: f64,
-    sum_volume: f64,
+pub(crate) struct RawSqliteStats {
+    pub(crate) count: i64,
+    pub(crate) min_date: String,
+    pub(crate) max_date: String,
+    pub(crate) sum_open: f64,
+    pub(crate) sum_high: f64,
+    pub(crate) sum_low: f64,
+    pub(crate) sum_close: f64,
+    pub(crate) sum_volume: f64,
 }
 
 #[derive(Debug, Clone)]
-struct SyncStateRow {
-    basis_key: String,
-    raw_fingerprint: String,
-    ca_fingerprint: String,
-    bar_count: i64,
-    file_size: u64,
-    synced_at_utc: String,
+pub(crate) struct SyncStateRow {
+    pub(crate) basis_key: String,
+    pub(crate) raw_fingerprint: String,
+    pub(crate) ca_fingerprint: String,
+    pub(crate) bar_count: i64,
+    pub(crate) file_size: u64,
+    #[allow(dead_code)]
+    pub(crate) synced_at_utc: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1605,11 +1606,11 @@ fn load_canonical_active_contexts(connection: &Connection) -> AppResult<ActiveIn
     Ok(ActiveInstruments { contexts, blocked })
 }
 
-fn key_for_exchange(exchange: &str) -> String {
+pub(crate) fn key_for_exchange(exchange: &str) -> String {
     exchange.trim().to_ascii_uppercase()
 }
 
-fn load_all_raw_sqlite_stats(
+pub(crate) fn load_all_raw_sqlite_stats(
     connection: &Connection,
 ) -> AppResult<HashMap<String, HashMap<String, RawSqliteStats>>> {
     let mut stmt = connection
@@ -1707,7 +1708,7 @@ fn compute_raw_fingerprint_single(
     compute_raw_fingerprint_with_stats(folder, storage_mode, context, Some(&member_stats))
 }
 
-fn compute_raw_fingerprint_with_stats(
+pub(super) fn compute_raw_fingerprint_with_stats(
     folder: &Path,
     storage_mode: PriceStorageMode,
     context: &ResolvedInstrumentContext,
@@ -1870,7 +1871,11 @@ fn ca_fingerprint(
     )
 }
 
-fn compute_ca_fingerprint_with_policy(
+pub(crate) fn with_routing_version(fingerprint: String, routing: Option<&str>) -> String {
+    resilience::with_routing(fingerprint, routing)
+}
+
+pub(super) fn compute_ca_fingerprint_with_policy(
     actions: &[CorporateActionRow],
     policy: &dyn AdjustedBasisPolicy,
 ) -> String {
@@ -1907,7 +1912,7 @@ fn compute_ca_fingerprint_with_policy(
     format!("{:x}", hasher.finalize())
 }
 
-fn regular_file_len(path: &Path) -> AppResult<Option<u64>> {
+pub(crate) fn regular_file_len(path: &Path) -> AppResult<Option<u64>> {
     Ok(regular_file_meta(path)?.map(|(len, _)| len))
 }
 
@@ -1971,7 +1976,7 @@ fn load_sync_state_row(
         .map_err(|error| error.to_string())
 }
 
-fn load_all_sync_state_rows(
+pub(crate) fn load_all_sync_state_rows(
     connection: &Connection,
 ) -> AppResult<HashMap<(String, String), SyncStateRow>> {
     let mut stmt = connection

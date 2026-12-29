@@ -1,3 +1,12 @@
+## Market Movers Rust engine + Phase 3 trader features — 29 December 2026 IST
+
+- **Completed:** Rust engine (`market_movers.rs`), disposable sidecar cache (`market_movers_cache.rs`), desktop bridge, instant-filter Zustand store (`marketMoversStore.ts`, `marketMoversSelector.ts`, `MarketMoversProgressBanner.tsx`), Phase 1 UI bug fixes, Phase 3 trader features (`MarketMoversBreadthBar.tsx`, `Turnover` tab & column, `MarketMoversContextMenu.tsx` with `Add to Watchlist` submenu, `Open as tab` via `openWatchlistAsTab`), tests, and project docs on branch `market_movers_rust_engine` (merged with `main @ 3bbd717b`). See [change record](docs/changes/2026-12-29_IST_MARKET_MOVERS_RUST_ENGINE.md).
+- **Running:** nothing.
+- **Next:**
+  1. Owner decision to push / open PR from `market_movers_rust_engine`.
+  2. Manual Windows portable rebuild in the main checkout and runtime verification (new IPC commands, sidecar cache hit/invalidation, `Add to Watchlist` submenu flip/clamp, `Open as tab`, 260–300px sidebar layout).
+  3. Optional follow-ups: 52W High/Low, historical "As of Date" picker, live broker tick overlay.
+
 ## Renko, live — 29 December 2026 IST
 
 - **Completed, not merged:** bricks from every price that are there at once and stay, on the branch `claude/live-renko` ([record](docs/changes/2026-12-29_IST_RENKO_LIVE.md)). Tested in the cloud, not seen in the application.

@@ -1,108 +1,191 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { MarketMoversSummaryResult } from '@/platform';
 import {
+  MarketMoversBasisToggle,
   MarketMoversFilterControls,
   buildMarketMoversExchangeOptions,
+  clampFloatingPosition,
   formatMarketMoversAllExchangesLabel,
   formatMarketMoversExchangeLabel,
   normalizeMarketMoversFilterDraft,
   resolveMarketMoversExchangeSelection,
+  type MarketMoversFilterDraft,
 } from '../MarketMoversFilterControls';
 import { MarketMoversFullView } from '../MarketMoversFullView';
 import { useMarketMoversStore } from '../marketMoversStore';
-import type { MarketMoversFilterSettings, MarketMoversSnapshot } from '../marketMoversTypes';
+import type { MarketMoversFilterSettings } from '../marketMoversTypes';
 
-// React SSR reads Zustand's server snapshot, which is captured at store creation.
-// For these static-markup branch assertions, read the fixture state explicitly.
 vi.mock('../useDailyMarketMovers', () => ({
   useDailyMarketMovers: () => useMarketMoversStore.getState(),
+  useMarketMoversProgress: () => useMarketMoversStore.getState().progress,
 }));
 
 const originalState = useMarketMoversStore.getState();
 afterEach(() => useMarketMoversStore.setState(originalState, true));
 
-const draft: MarketMoversFilterSettings = {
+const baseSettings: MarketMoversFilterSettings = {
   exchange: 'NSE',
-  universeId: 'all-equity',
+  universeScope: 'all-equity',
+  series: null,
   resultCount: 10,
   minPrice: 10,
+  maxPrice: null,
   minVolume: 10_000,
-  excludeCorporateActionWarnings: false,
+  minTurnover: 0,
+  hideExtremeMoves: false,
+  searchQuery: '',
 };
 
-describe('F-30 Market Movers controls parity', () => {
-  it('uses the same filter fields and actions for compact and expanded views', () => {
+const draft: MarketMoversFilterDraft = {
+  minPrice: '10',
+  maxPrice: '',
+  minVolume: '10000',
+  minTurnover: '0',
+  seriesText: '',
+  hideExtremeMoves: false,
+};
+
+describe('Market Movers controls parity & Phase 1 UX fixes', () => {
+  it('renders data-only filter fields including minTurnover and extreme-move guard', () => {
     const markup = renderToStaticMarkup(
       <MarketMoversFilterControls
-        draftSettings={draft}
-        onDraftSettingsChange={vi.fn()}
+        draft={draft}
+        onDraftChange={vi.fn()}
         onCancel={vi.fn()}
         onApply={vi.fn()}
       />,
     );
     expect(markup).toContain('Minimum close price');
+    expect(markup).toContain('Maximum close price');
     expect(markup).toContain('Minimum volume');
-    expect(markup).toContain('Exclude warned corporate actions');
+    expect(markup).toContain('Minimum turnover');
+    expect(markup).toContain('Hide extreme moves');
+    expect(markup).not.toContain('corporate actions');
     expect(markup).toContain('>Cancel</button>');
     expect(markup).toContain('>Apply</button>');
   });
 
-  it('normalizes minimum price, volume and corporate-action exclusions consistently', () => {
-    expect(normalizeMarketMoversFilterDraft({
-      ...draft,
-      minPrice: -25,
-      minVolume: 102.9,
-      excludeCorporateActionWarnings: true,
-    })).toEqual({
+  it('normalizes string-backed draft values cleanly without snapping blank fields unexpectedly', () => {
+    expect(
+      normalizeMarketMoversFilterDraft({
+        minPrice: '-25',
+        maxPrice: '500.5',
+        minVolume: '102.9',
+        minTurnover: '250000',
+        seriesText: ' eq, be , eq ',
+        hideExtremeMoves: true,
+      }),
+    ).toEqual({
       minPrice: 0,
+      maxPrice: 500.5,
       minVolume: 102,
-      excludeCorporateActionWarnings: true,
+      minTurnover: 250000,
+      series: ['EQ', 'BE'],
+      hideExtremeMoves: true,
     });
-    expect(normalizeMarketMoversFilterDraft({
-      ...draft,
-      minPrice: Number.NaN,
-      minVolume: -10,
-    })).toMatchObject({ minPrice: 0, minVolume: 0 });
+    expect(
+      normalizeMarketMoversFilterDraft({
+        minPrice: '',
+        maxPrice: '',
+        minVolume: '',
+        minTurnover: 'bad',
+        seriesText: '   ',
+        hideExtremeMoves: false,
+      }),
+    ).toEqual({
+      minPrice: 0,
+      maxPrice: null,
+      minVolume: 0,
+      minTurnover: 0,
+      series: null,
+      hideExtremeMoves: false,
+    });
   });
 
-  it('makes filters available before any manual scan in Full View', () => {
-    useMarketMoversStore.setState({ snapshot: null, status: 'idle' });
-    const markup = renderToStaticMarkup(<MarketMoversFullView />);
-    expect(markup).toContain('Market exchange');
-    expect(markup).toContain('All Exchanges');
-    expect(markup).not.toContain('NSE + BSE');
-    expect(markup).toContain('>Filters</button>');
-    expect(markup).toContain('Market Movers has not been scanned.');
-    expect(markup).toContain('Scan Market');
+  it('clamps floating popovers and context menus inside the viewport', () => {
+    expect(clampFloatingPosition(980, 780, 240, 300, 1000, 800)).toEqual({
+      left: 752,
+      top: 492,
+    });
+    expect(clampFloatingPosition(-20, -10, 240, 300, 1000, 800)).toEqual({
+      left: 8,
+      top: 8,
+    });
   });
 
-  it('retains exchange, volume surge, both price tables and filters with a cached snapshot', () => {
-    const snapshot = {
+  it('renders Adj / Raw basis toggle', () => {
+    const markup = renderToStaticMarkup(
+      <MarketMoversBasisToggle basis="adjusted" onChange={vi.fn()} />,
+    );
+    expect(markup).toContain('Adj');
+    expect(markup).toContain('Raw');
+    expect(markup).toContain('aria-pressed="true"');
+  });
+
+  it('renders both coverageWarning and incompleteUniverseWarning when both exist', () => {
+    const rawSummary: MarketMoversSummaryResult = {
+      requestId: 'r1',
+      cacheHit: false,
+      durationMs: 5,
+      databaseIdentity: 'db',
+      databaseRevision: 'rev',
+      basis: 'adjusted',
       asOfDate: '2026-11-16',
-      exchange: 'NSE',
-      databaseRevision: 'fixture-1',
-      gainers: [],
-      losers: [],
-      volumeSurge: [],
-      targetSymbolCount: 0,
-      fetchedSymbolCount: 0,
-      failedSymbolCount: 0,
-      qualifyingSymbolCount: 0,
-      excludedSymbolCount: 0,
-      coverageWarning: null,
-      incompleteUniverseWarning: null,
-      fetchFailureMessages: [],
-    } as unknown as MarketMoversSnapshot;
-    useMarketMoversStore.setState({ snapshot, status: 'ready' });
+      latestDatabaseDate: '2026-11-16',
+      commonDateSymbolCount: 1,
+      commonDateCoveragePercent: 40,
+      coverageWarning: 'Coverage is low (40%).',
+      incompleteUniverseWarning: '3 symbols failed to read.',
+      targetSymbolCount: 4,
+      fetchedSymbolCount: 1,
+      failedSymbolCount: 3,
+      insufficientHistoryCount: 0,
+      staleSymbolCount: 0,
+      invalidMetricsCount: 0,
+      breadth: { advances: 1, declines: 0, unchanged: 0 },
+      rows: [
+        {
+          symbol: 'BIGMOVE',
+          exchange: 'NASDAQ',
+          name: 'Big Move',
+          series: 'COMMON',
+          isIndex: false,
+          tradingDate: '2026-11-16',
+          close: 160,
+          previousClose: 100,
+          absoluteChange: 60,
+          changePercent: 60,
+          volume: 50_000,
+          turnover: 8_000_000,
+          averageVolume20: 20_000,
+          volumeRatio20: 2.5,
+          change5dPercent: null,
+          change20dPercent: null,
+          isBuiltDaily: false,
+        },
+      ],
+      fetchFailureMessages: ['NASDAQ:BAD: corrupt file'],
+    };
+    useMarketMoversStore.setState({
+      settings: { ...baseSettings, exchange: 'all' },
+      rawSummary,
+      status: 'ready',
+    });
     const markup = renderToStaticMarkup(<MarketMoversFullView />);
-    expect(markup).toContain('Market exchange');
-    expect(markup).toContain('Volume surge');
+    expect(markup).toContain('Coverage is low (40%).');
+    expect(markup).toContain('3 symbols failed to read.');
     expect(markup).toContain('TOP GAINERS');
     expect(markup).toContain('TOP LOSERS');
-    expect(markup).toContain('>Filters</button>');
+    expect(markup).toContain('Volume surge');
+    expect(markup).toContain('Most active (Turnover)');
+    expect(markup).toContain('>Turnover</th>');
+    expect(markup).toContain('Open as tab');
+    expect(markup).toContain('Market breadth:');
+    expect(markup).toContain('Extreme 1-day move');
   });
 
-  it('formats dynamic exchange labels without injecting ghost NSE/BSE or absent exchanges in Full View', () => {
+  it('formats dynamic exchange labels without injecting ghost NSE/BSE or clearing selection on empty list', () => {
     expect(formatMarketMoversAllExchangesLabel([])).toBe('All Exchanges');
     expect(formatMarketMoversAllExchangesLabel(['NSE', 'BSE'])).toBe('NSE + BSE');
     expect(formatMarketMoversAllExchangesLabel(['NASDAQ', 'NYSE'])).toBe('NASDAQ + NYSE');
@@ -115,16 +198,6 @@ describe('F-30 Market Movers controls parity', () => {
     expect(buildMarketMoversExchangeOptions([], 'NSE')).toEqual([]);
     expect(resolveMarketMoversExchangeSelection(['CRYPTO'], 'NSE')).toBe('all');
     expect(resolveMarketMoversExchangeSelection(['CRYPTO'], 'crypto')).toBe('CRYPTO');
-
-    useMarketMoversStore.setState({
-      settings: { ...draft, exchange: 'NSE' },
-      snapshot: null,
-      status: 'idle',
-    });
-    const markup = renderToStaticMarkup(<MarketMoversFullView />);
-    expect(markup).toContain('<option value="all" selected="">All Exchanges</option>');
-    expect(markup).not.toContain('<option value="NSE"');
-    expect(markup).not.toContain('<option value="BSE"');
-    expect(markup).not.toContain('NSE + BSE');
+    expect(resolveMarketMoversExchangeSelection([], 'NASDAQ')).toBe('NASDAQ');
   });
 });

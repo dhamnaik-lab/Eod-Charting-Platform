@@ -25,7 +25,7 @@ pub(super) fn load(_: &Connection, _exchange: &str, _symbol: &str) -> Option<Rea
 }
 
 #[cfg(not(feature = "plugin-india-ca"))]
-pub(super) fn apply(
+pub(crate) fn apply(
     _map: Option<&ReadTimeMap>,
     _date: &str,
     rows: Vec<PriceRow>,
@@ -54,10 +54,56 @@ pub(in crate::database) fn load(
         .filter(|map| map.valid_for(exchange, symbol))
 }
 
+#[derive(Default)]
+pub(crate) struct ReadTimeMappingsBundle {
+    pub routing_versions: HashMap<(String, String), String>,
+    #[cfg(feature = "plugin-india-ca")]
+    pub maps: HashMap<(String, String), ReadTimeMap>,
+}
+
+/// Bulk-load all reviewed read-time date mappings and their raw routing SHA-256
+/// hashes (matching `adjusted_eod::resilience::routing_version`).
+/// Missing table or unreadable JSON degrades gracefully without aborting.
+pub(crate) fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
+    use sha2::{Digest, Sha256};
+
+    const PREFIX: &str = "read_time_date_map_v1:";
+    let mut bundle = ReadTimeMappingsBundle::default();
+    let Ok(mut stmt) = connection
+        .prepare("SELECT key, value FROM settings WHERE key LIKE 'read_time_date_map_v1:%'")
+    else {
+        return bundle;
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    }) else {
+        return bundle;
+    };
+    for row in rows.flatten() {
+        let (full_key, raw) = row;
+        let Some(rest) = full_key.strip_prefix(PREFIX) else {
+            continue;
+        };
+        let Some((exchange, symbol)) = rest.split_once(':') else {
+            continue;
+        };
+        let version = format!("{:x}", Sha256::digest(raw.as_bytes()));
+        let map_key = (exchange.to_string(), symbol.to_string());
+        bundle.routing_versions.insert(map_key.clone(), version);
+        #[cfg(feature = "plugin-india-ca")]
+        if let Ok(map) = serde_json::from_str::<ReadTimeMap>(&raw) {
+            if map.valid_for(exchange, symbol) {
+                bundle.maps.insert(map_key, map);
+            }
+        }
+    }
+    bundle
+}
+
 /// Rows to merge for one date, or `None` when the date is quarantined or the
 /// mapped history has no bar for it.
 #[cfg(feature = "plugin-india-ca")]
-pub(super) fn apply(
+pub(crate) fn apply(
     map: Option<&ReadTimeMap>,
     date: &str,
     rows: Vec<PriceRow>,

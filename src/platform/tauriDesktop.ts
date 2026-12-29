@@ -70,6 +70,11 @@ import type {
   DnnResearchDatasetExportProgressEvent,
   CancelDailyMarketSnapshotInput,
   CancelDailyMarketSnapshotResult,
+  MarketMoversSummaryInput,
+  MarketMoversSummaryResult,
+  MarketMoversProgressEvent,
+  CancelMarketMoversSummaryInput,
+  CancelMarketMoversSummaryResult,
   InstrumentSummary,
   QuoteDeleteProgressEvent,
   Watchlist,
@@ -604,6 +609,15 @@ export function getTauriDesktopApi(): DesktopApi | null {
     },
     cancelDailyMarketSnapshot: async (input: CancelDailyMarketSnapshotInput) => {
       return tauriInvoke<CancelDailyMarketSnapshotResult>('cancel_daily_market_snapshot', { input });
+    },
+    getMarketMoversSummary: async (input: MarketMoversSummaryInput) => {
+      return tauriInvoke<MarketMoversSummaryResult>('get_market_movers_summary', { input });
+    },
+    cancelMarketMoversSummary: async (input: CancelMarketMoversSummaryInput) => {
+      return tauriInvoke<CancelMarketMoversSummaryResult>('cancel_market_movers_summary', { input });
+    },
+    clearMarketMoversCache: async () => {
+      await tauriInvoke<void>('clear_market_movers_cache');
     },
     listQuotes: async (input) => {
       return tauriInvoke('list_quotes', { input });
@@ -1280,6 +1294,38 @@ export function getTauriDesktopApi(): DesktopApi | null {
             'daily-market-snapshot:progress',
             (event) => {
               callback(parseEventPayload<DailyMarketSnapshotProgressEvent>(event));
+            },
+          ),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
+    },
+    onMarketMoversProgress: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<MarketMoversProgressEvent> | MarketMoversProgressEvent>(
+            'market-movers:progress',
+            (event) => {
+              callback(parseEventPayload<MarketMoversProgressEvent>(event));
             },
           ),
         )

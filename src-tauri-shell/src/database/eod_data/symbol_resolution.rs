@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::*;
 
-pub(super) fn provider_plugin(exchange: &str) -> Option<Arc<dyn EodBackendPlugin>> {
+pub(crate) fn provider_plugin(exchange: &str) -> Option<Arc<dyn EodBackendPlugin>> {
     crate::india_plugins::register_builtin_plugins();
     crate::plugin_host::global_registry().symbol_resolution_plugin(exchange)
 }
@@ -100,7 +100,7 @@ fn read_symbol(row: &rusqlite::Row<'_>) -> rusqlite::Result<String> {
     row.get(0)
 }
 
-pub(super) fn plugin_context(context: &ResolvedInstrumentContext) -> PluginSymbolContext {
+pub(crate) fn plugin_context(context: &ResolvedInstrumentContext) -> PluginSymbolContext {
     PluginSymbolContext {
         requested_symbol: context.requested_symbol.clone(),
         exchange: context.exchange.clone(),
@@ -192,7 +192,7 @@ pub(super) fn resolve_provider_alias(
     Ok(None)
 }
 
-pub(super) fn validate_merged_rows(
+pub(crate) fn validate_merged_rows(
     resolver: Option<&dyn SymbolResolutionProvider>,
     date: &str,
     rows: &[PriceRow],
@@ -206,7 +206,7 @@ pub(super) fn validate_merged_rows(
     Ok(())
 }
 
-pub(super) fn guard_previous_close(
+pub(crate) fn guard_previous_close(
     exchange: &str,
     symbol: &str,
     mut rows: Vec<PriceRow>,

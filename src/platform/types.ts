@@ -256,6 +256,14 @@ export type {
   DailyMarketSnapshotProgressEvent,
   CancelDailyMarketSnapshotInput,
   CancelDailyMarketSnapshotResult,
+  MarketMoversBasis,
+  MarketMoversSummaryInput,
+  MarketMoverSummaryRow,
+  MarketMoversBreadth,
+  MarketMoversSummaryResult,
+  MarketMoversProgressEvent,
+  CancelMarketMoversSummaryInput,
+  CancelMarketMoversSummaryResult,
   EodRow,
   InstrumentKey,
   InstrumentSummary,
@@ -519,6 +527,9 @@ export type DesktopApi = Pick<
   | 'getDailyMarketSnapshot'
   | 'getLatestCloses'
   | 'cancelDailyMarketSnapshot'
+  | 'getMarketMoversSummary'
+  | 'cancelMarketMoversSummary'
+  | 'clearMarketMoversCache'
   | 'listQuotes'
   | 'listQuotesByDate'
   | 'upsertQuote'
@@ -662,6 +673,7 @@ export type DesktopApi = Pick<
   | 'onDownloadProgress'
   | 'onDownloadResult'
   | 'onDailyMarketSnapshotProgress'
+  | 'onMarketMoversProgress'
   | 'onIntradayImportProgress'
   | 'onLiveFeedStatus'
   | 'onPastPrices'
