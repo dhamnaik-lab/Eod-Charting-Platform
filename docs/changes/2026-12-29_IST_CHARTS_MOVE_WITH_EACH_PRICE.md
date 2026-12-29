@@ -1,6 +1,6 @@
 # Charts that move with each price — 29 December 2026 IST
 
-The owner on 29 December: "I am not seeing realtime update", and "Yes, build it". Step 5 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). On the local branch `claude/past-1-second-data-071a4e`. **Not pushed.** The build of 29 December, 13:00, has it without the daily and longer charts.
+The owner on 29 December: "I am not seeing realtime update", and "Yes, build it". Step 5 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). On the local branch `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December from `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`.
 
 **What it was before.** Prices came and were saved without a hole, but a chart read them only after a save, once a minute. No update had changed that: it was built so.
 
