@@ -1,6 +1,6 @@
 //! The empty broker plugin to start from. The guide is `docs/ADD_A_BROKER.md`.
 //!
-//! Make your own copy with `scripts/New-EOD-BrokerPlugin.ps1`, and fill in the
+//! Make your own copy with `scripts/New-TickAnvil-BrokerPlugin.ps1`, and fill in the
 //! places marked `TODO`, from the top down. Everything else that a plugin has
 //! to do is in `crates/eod-broker-kit`.
 //!
@@ -59,6 +59,12 @@ impl Broker for MyBroker {
             // `true` once `symbol_list` is written, so that the user can search
             // in the broker's list. See `Broker::symbol_list` in the kit.
             gives_symbol_list: false,
+            // When live prices count, such as 09:15 to 15:45 as 555 and 945 for
+            // the exchange NSE. The app leaves out prices of other times.
+            // Empty: every price counts.
+            trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 
@@ -121,7 +127,11 @@ impl Broker for MyBroker {
         _to_us: i64,
     ) -> Result<Vec<BrokerBarV1>, String> {
         match size {
-            BrokerBarSizeV1::Minute | BrokerBarSizeV1::Day => Err(NOT_WRITTEN.to_string()),
+            // The app asks for 1-second bars only when `ready` says how many
+            // days there are: `second_days`.
+            BrokerBarSizeV1::Second | BrokerBarSizeV1::Minute | BrokerBarSizeV1::Day => {
+                Err(NOT_WRITTEN.to_string())
+            }
         }
     }
 }

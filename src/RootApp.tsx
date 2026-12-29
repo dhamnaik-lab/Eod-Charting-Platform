@@ -3,7 +3,7 @@ import { AppTitleBar } from '@/components/AppTitleBar';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { discoverAndLoadExternalPlugins } from '@/plugins/pluginLoader';
 import { pluginHost } from '@/plugins/registry';
-import { getDesktopApi, onPluginEvent, syncPluginMenus } from '@/platform';
+import { getDesktopApi, onPluginEvent, syncPluginMenus, type InstrumentKey } from '@/platform';
 import type { PluginEnabledMap } from '@/plugins/types';
 import { TileHeader } from '@/components/TileHeader';
 import { ChartGroupBar } from '@/components/ChartGroupBar';
@@ -39,7 +39,9 @@ import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
-import { followDataSource } from '@/features/dataSource/dataSourceStore';
+import { followDataSource, followLiveWatchlist } from '@/features/dataSource/dataSourceStore';
+import { followPastPrices } from '@/features/dataSource/pastPrices';
+import { followLiveCharts } from '@/features/intraday/liveCharts';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
 import { useUiStore } from '@/store/uiStore';
@@ -365,6 +367,35 @@ export default function RootApp() {
     if (!api) return;
     return followDataSource(api, {
       path: () => useChartStore.getState().snapshot?.activeDatabasePath ?? null,
+      subscribe: (changed) => useChartStore.subscribe(changed),
+    });
+  }, []);
+
+  // A symbol that is put into the live watchlist gets its prices without a new Connect.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    return followLiveWatchlist(api, {
+      watchlists: () => useChartStore.getState().snapshot?.watchlists ?? [],
+      subscribe: (changed) => useChartStore.subscribe(changed),
+    }, (problem) => useChartStore.getState().addToast(problem, 'error', 'Live prices'));
+  }, []);
+
+  // The charts on screen and the Watchlist panel move with each price of a feed.
+  useEffect(() => {
+    const api = getDesktopApi();
+    return api ? followLiveCharts(api, useChartStore.getState()) : undefined;
+  }, []);
+
+  // The past prices of a connected broker, also for a chart whose symbol is not in its watchlist.
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+    const symbolsOf = (tabs: readonly { instrument: InstrumentKey | null }[]) =>
+      tabs.flatMap((tab) => (tab.instrument ? [tab.instrument] : []));
+    return followPastPrices(api, {
+      onScreen: () => symbolsOf(chartsOnScreen(useChartStore.getState())),
+      all: () => symbolsOf(useChartStore.getState().chartTabs),
       subscribe: (changed) => useChartStore.subscribe(changed),
     });
   }, []);
@@ -705,7 +736,7 @@ export default function RootApp() {
       {initStatus !== 'ready' ? (
         <div style={initOverlayStyle}>
           <div style={initPanelStyle}>
-            <div style={initTitleStyle}>{initStatus === 'error' ? 'Startup Error' : 'Starting EOD Chart'}</div>
+            <div style={initTitleStyle}>{initStatus === 'error' ? 'Startup Error' : 'Starting TickAnvil'}</div>
             <div style={initBodyStyle}>
               {initStatus === 'error'
                 ? initError ?? 'The app could not finish loading.'

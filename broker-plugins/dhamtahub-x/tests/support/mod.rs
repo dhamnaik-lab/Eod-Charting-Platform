@@ -132,7 +132,7 @@ fn serve(
                 .broker
                 .map_or("null".to_string(), |name| format!("\"{name}\""));
             let body = format!(
-                r#"{{"app":"EOD Chart","version":"1.0","broker":{broker},"connected":{},"login_ends":null,"symbols_in_use":3,"symbols_allowed":{}}}"#,
+                r#"{{"app":"TickAnvil","version":"1.0","broker":{broker},"connected":{},"login_ends":null,"symbols_in_use":3,"symbols_allowed":{}}}"#,
                 play.connected, play.allowed
             );
             answer(&mut visitor, 200, &body);

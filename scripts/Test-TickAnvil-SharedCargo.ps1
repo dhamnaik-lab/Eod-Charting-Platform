@@ -11,7 +11,7 @@ if ($root -cne $authorizedRoot) {
     throw "Wrong workstream root: $root"
 }
 
-$sharedCargoScript = Join-Path $PSScriptRoot 'Invoke-EOD-SharedCargo.ps1'
+$sharedCargoScript = Join-Path $PSScriptRoot 'Invoke-TickAnvil-SharedCargo.ps1'
 $selfScript = $PSCommandPath
 $authorizedTarget = Join-Path $root 'target'
 $tmpRoot = Join-Path $root 'tmp'
@@ -101,7 +101,7 @@ function Get-SharedCargoHelperScriptBlock {
             $true
         )
         if ($null -eq $definition) {
-            throw "Expected helper function missing from Invoke-EOD-SharedCargo.ps1: $functionName"
+            throw "Expected helper function missing from Invoke-TickAnvil-SharedCargo.ps1: $functionName"
         }
         $definitions.Add($definition.Extent.Text)
     }
@@ -338,7 +338,7 @@ try {
 
     $helperScriptBlock = Get-SharedCargoHelperScriptBlock -Ast $sharedAstCheck.Ast
     if ($null -eq $helperScriptBlock) {
-        throw 'Failed to construct helper script block from Invoke-EOD-SharedCargo.ps1'
+        throw 'Failed to construct helper script block from Invoke-TickAnvil-SharedCargo.ps1'
     }
     . $helperScriptBlock
 
@@ -556,7 +556,7 @@ try {
         ($cleanPreview.Output -match 'STATUS: BUILD01_SHARED_CARGO_PREVIEW_PASS_NO_BUILD_NO_CHANGES') -and
         ($cleanPreview.Output -match '--offline --locked')
     Add-TestResult `
-        -Name 'Invoke-EOD-SharedCargo Preview passes cleanly without compilation' `
+        -Name 'Invoke-TickAnvil-SharedCargo Preview passes cleanly without compilation' `
         -Passed $cleanPreviewPassed `
         -Detail "exitCode=$($cleanPreview.ExitCode)"
 

@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::failed;
 
 /// A file of another form is made anew.
-const FORM: i32 = 1;
+const FORM: i32 = 2;
 const COLUMNS: &str = "code, name, description, kind, exchange, symbol, expiry, strike, \
                        lot_size, price_step, isin";
 const MOST_WORDS: usize = 8;
@@ -51,7 +51,7 @@ pub(crate) fn with_hyphens(symbol: &str) -> String {
     symbol.chars().map(hyphen).collect()
 }
 
-fn kind_text(kind: BrokerSymbolKindV1) -> &'static str {
+pub(crate) fn kind_text(kind: BrokerSymbolKindV1) -> &'static str {
     match kind {
         BrokerSymbolKindV1::Share => "share",
         BrokerSymbolKindV1::Index => "index",
@@ -112,7 +112,9 @@ impl SymbolList {
                    code TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT,
                    kind TEXT NOT NULL, exchange TEXT NOT NULL, symbol TEXT NOT NULL,
                    expiry TEXT, strike TEXT, lot_size INTEGER, price_step TEXT, isin TEXT,
-                   hyphens TEXT NOT NULL, words TEXT NOT NULL
+                   app_symbol TEXT NOT NULL, hyphens TEXT NOT NULL, words TEXT NOT NULL,
+                   -- Shares and indices, then futures, then options.
+                   place INTEGER NOT NULL
                  );",
             )?;
             transaction.execute(
@@ -121,11 +123,17 @@ impl SymbolList {
             )?;
             {
                 let mut insert = transaction.prepare(
-                    "INSERT INTO listed VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                    "INSERT INTO listed VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                 )?;
                 for one in symbols {
                     let about = one.description.as_deref().unwrap_or_default();
-                    let words = format!("{} {} {about}", one.symbol, one.name).to_uppercase();
+                    let app_symbol = one.app_symbol();
+                    let words = format!("{app_symbol} {} {about}", one.name).to_uppercase();
+                    let place = match one.kind {
+                        BrokerSymbolKindV1::Share | BrokerSymbolKindV1::Index => 0,
+                        BrokerSymbolKindV1::Future => 1,
+                        BrokerSymbolKindV1::Call | BrokerSymbolKindV1::Put => 2,
+                    };
                     insert.execute(params![
                         one.code,
                         one.name,
@@ -138,13 +146,15 @@ impl SymbolList {
                         one.lot_size.and_then(|size| i64::try_from(size).ok()),
                         one.price_step,
                         one.isin,
+                        app_symbol,
                         with_hyphens(&one.symbol),
                         words,
+                        place,
                     ])?;
                 }
             }
             transaction.execute_batch(
-                "CREATE INDEX listed_name ON listed (exchange, symbol);
+                "CREATE INDEX listed_name ON listed (app_symbol, exchange);
                  CREATE INDEX listed_isin ON listed (isin);
                  CREATE INDEX listed_hyphens ON listed (hyphens);",
             )?;
@@ -197,12 +207,10 @@ impl SymbolList {
         rows.collect::<Result<_, _>>().map_err(failed)
     }
 
-    /// A share or an index by its very name.
+    /// A symbol by its very name in the app. That of a contract has its last
+    /// day.
     pub fn by_name(&self, exchange: &str, symbol: &str) -> Result<Option<BrokerListedV1>, String> {
-        self.one(
-            "exchange = ?1 AND symbol = ?2 AND kind IN ('share', 'index')",
-            &[exchange, symbol],
-        )
+        self.one("exchange = ?1 AND app_symbol = ?2", &[exchange, symbol])
     }
 
     pub fn by_code(&self, code: &str) -> Result<Option<BrokerListedV1>, String> {
@@ -252,8 +260,9 @@ impl SymbolList {
         rows.collect::<Result<_, _>>().map_err(failed)
     }
 
-    /// The very symbol or name first, then those that begin with the text, the
-    /// shortest first.
+    /// The very symbol or name first, then those of the symbol that is the
+    /// first word, then those that begin with the text, the shortest first. A
+    /// symbol comes before its contracts, and these by their last day.
     pub fn search(&self, search: &Search) -> Result<Found, String> {
         let text = search.text.trim().to_uppercase();
         let mut values: Vec<String> = Vec::new();
@@ -279,12 +288,16 @@ impl SymbolList {
                 |row| row.get(0),
             )
             .map_err(failed)?;
+        let first = text.split_whitespace().next().unwrap_or_default();
+        values.push(first.to_string());
+        let first = values.len();
         values.push(text);
         let whole = values.len();
         let sql = format!(
             "SELECT {COLUMNS} FROM listed WHERE {conditions}
-             ORDER BY symbol = ?{whole} DESC, UPPER(name) = ?{whole} DESC, INSTR(symbol, ?{whole}) = 1 DESC,
-                      LENGTH(symbol), symbol, exchange DESC, expiry, strike, code
+             ORDER BY (app_symbol = ?{whole} OR UPPER(name) = ?{whole}) DESC, symbol = ?{first} DESC,
+                      INSTR(symbol, ?{whole}) = 1 DESC, LENGTH(symbol), symbol, place, exchange DESC,
+                      expiry, CAST(strike AS REAL), kind, code
              LIMIT {}",
             search.limit
         );

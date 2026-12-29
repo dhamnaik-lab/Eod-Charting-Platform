@@ -29,6 +29,8 @@ export interface OHLCBar {
   renkoSourceLow?: number;
   renkoSourceTimestamp?: number;
   renkoBrickOrdinal?: number;
+  /** The last bar while a feed runs and its time is not over: its close can still change. */
+  unfinished?: boolean;
   /**
    * IEOD-01 I6, intraday bars only: the number of the day the bar belongs to
    * (following "Daily bars use"), counted from 1 January 1970.
@@ -135,7 +137,11 @@ export type MultiCalendarChartTimeframe = `${number}${'D' | 'W' | 'M'}`;
 export type ChartTimeframe = CalendarChartTimeframe | IntradayChartTimeframe | MultiCalendarChartTimeframe;
 export type ChartType = 'candles' | 'line' | 'area' | 'bar' | 'baseline' | 'hlcArea' | 'heikinAshi' | 'renko';
 export type RenkoBoxSizeMode = 'traditional' | 'percent' | 'atr';
-export type RenkoPriceSource = 'close' | 'high_low';
+/**
+ * `every_price`: bricks from every trade on a chart in ticks, seconds or ranges, and from each finished close on
+ * any other. `bar_close`: from finished closes everywhere. It was saved as `close` when it was the default.
+ */
+export type RenkoPriceSource = 'every_price' | 'bar_close' | 'high_low';
 export type RenkoAnchorPolicy = 'first_close' | 'rounded_to_box';
 export type RenkoBrickDirection = 'up' | 'down';
 export type RenkoWickMode = 'reversal_attempt' | 'source_range';

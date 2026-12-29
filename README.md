@@ -1,4 +1,6 @@
-# EOD Charting Platform
+# TickAnvil
+
+Formerly **EOD Chart** (EOD Charting Platform). The folder, repository, application identifier, profile folder and file formats keep their old names.
 
 Local-first desktop charting and end-of-day market-data application focused on **NSE/BSE EOD**, with a shared Core and a standalone build (multi-exchange `.eod` storage, dynamic exchange discovery, charts, indicators, drawings, scanner, alerts, `host_api_v1` backend plugin registry, and `PluginHost` v2) alongside decoupled Indian exchange (NSE/BSE) Bhavcopy ingestion (`crates/eod-plugin-india-bhavcopy`) and Corporate Actions / Identity Recovery workflows. The active application uses a **React 18 / TypeScript / Vite renderer**, **Tauri 2 desktop shell**, and **Rust backend** (`src-tauri-shell/src/lib.rs` + `src/main.rs`). Sources: [package.json](package.json), [Tauri configuration](src-tauri-shell/tauri.conf.json), [Rust manifest](src-tauri-shell/Cargo.toml), [desktop entry](src-tauri-shell/src/main.rs).
 
@@ -9,7 +11,7 @@ Local-first desktop charting and end-of-day market-data application focused on *
 1. Check the operating rules in [AGENTS.md](AGENTS.md), then verify that the checkout is the intended active project root. A source-only snapshot does not itself provide a runnable Windows installation.
 2. Install the project-appropriate Node.js/npm, Rust toolchain, and Tauri/Windows build prerequisites. Install JavaScript dependencies using `npm ci` when dependency retrieval is permitted.
 3. From the root, `npm run dev` launches the configured Tauri development workflow. `npm run dev:renderer` starts only Vite and cannot substitute for the desktop backend. See [package.json](package.json) and [src/platform/desktop.ts](src/platform/desktop.ts).
-4. For focused verification after dependencies are available, use `npm run typecheck:renderer` or `npm test`, according to scope. Use `scripts/Invoke-EOD-SharedCargo.ps1` for Rust checks/tests (`BUILD-01`), `scripts/Invoke-EOD-CleanDebugCache.ps1` for opt-in `target\debug` cleanup between phases, and `scripts/validate-change.ps1 -Profile docs` for changed documents on Windows PowerShell/Git. Follow the shared Cargo and release-build restrictions in [AGENTS.md](AGENTS.md), rather than running indiscriminate full builds.
+4. For focused verification after dependencies are available, use `npm run typecheck:renderer` or `npm test`, according to scope. Use `scripts/Invoke-TickAnvil-SharedCargo.ps1` for Rust checks/tests (`BUILD-01`), `scripts/Invoke-TickAnvil-CleanDebugCache.ps1` for opt-in `target\debug` cleanup between phases, and `scripts/validate-change.ps1 -Profile docs` for changed documents on Windows PowerShell/Git. Follow the shared Cargo and release-build restrictions in [AGENTS.md](AGENTS.md), rather than running indiscriminate full builds.
 
 ## What the source contains
 

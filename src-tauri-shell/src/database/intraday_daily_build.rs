@@ -11,6 +11,8 @@
 //   `eod_adjusted/`, so a daily file the user imported is never touched.
 // - A symbol that has a file in `eod_data/` gets no built file, and a built
 //   file left from before is removed.
+// - Before the days from the bars come those that a broker gave, when there are
+//   any (`broker_daily.rs`). They have a folder of their own and are kept.
 // - A day is cut by "Daily bars use" of the Intraday settings, through
 //   `intraday_time::trading_day`. No market is named here.
 // - The row of the built file in `intraday_partition_state` records its origin:
@@ -25,14 +27,15 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+use super::broker_daily::read_broker_days;
 use super::intraday_bar_store::{
     bar_file_months, bar_partition_name, bar_partition_path, delete_partition_state,
     read_bar_partition, read_partition_header, read_sourced_partition_state,
     upsert_sourced_partition_state, SourcedPartitionState,
 };
 use super::intraday_format::{
-    crc32, BarRecord, IntradayStore, EXCHANGE_FIELD_SIZE, MICROS_PER_DAY, MICROS_PER_MINUTE,
-    SYMBOL_FIELD_SIZE,
+    crc32, days_from_civil, BarRecord, IntradayStore, EXCHANGE_FIELD_SIZE, MICROS_PER_DAY,
+    MICROS_PER_MINUTE, SYMBOL_FIELD_SIZE,
 };
 use super::intraday_store::{replace_file, write_synced_file, PartitionState, INTRADAY_ROOT_DIR};
 use super::intraday_time::{
@@ -251,6 +254,56 @@ impl DailyBarBuilder {
     }
 }
 
+/// Reads the bytes of an `EOD1` daily file that [`encode_daily_file`] made: its
+/// symbol, exchange, price scale and records.
+pub(super) fn decode_daily_file(
+    bytes: &[u8],
+) -> Result<(String, String, u32, Vec<DailyRecord>), String> {
+    let damaged = || "The daily file is damaged.".to_string();
+    let u32_at = |place: usize| -> Option<u32> {
+        let four = bytes.get(place..place + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(four))
+    };
+    let u64_at = |place: usize| -> Option<u64> {
+        let eight = bytes.get(place..place + 8)?.try_into().ok()?;
+        Some(u64::from_le_bytes(eight))
+    };
+    let text_at = |place: usize, size: usize| -> Option<String> {
+        let field = bytes.get(place..place + size)?;
+        let end = field.iter().position(|byte| *byte == 0).unwrap_or(size);
+        String::from_utf8(field[..end].to_vec()).ok()
+    };
+    let version = u32::from(EOD_VERSION) | (EOD_RECORD_SIZE as u32) << 16;
+    let count = u32_at(8).ok_or_else(damaged)? as usize;
+    let whole = count
+        .checked_mul(EOD_RECORD_SIZE)
+        .is_some_and(|size| bytes.len() == EOD_HEADER_SIZE + size);
+    if !bytes.starts_with(EOD_MAGIC) || u32_at(4) != Some(version) || !whole {
+        return Err(damaged());
+    }
+    let read = |place: usize| -> Option<DailyRecord> {
+        let number = |field: usize| u64_at(place + 8 + field * 8);
+        Some(DailyRecord {
+            date: u32_at(place)?,
+            open: number(0)? as i64,
+            high: number(1)? as i64,
+            low: number(2)? as i64,
+            close: number(3)? as i64,
+            prev_close: number(4)? as i64,
+            volume: number(5)?,
+            open_interest: number(6)?,
+        })
+    };
+    let records = (0..count)
+        .map(|record| read(EOD_HEADER_SIZE + record * EOD_RECORD_SIZE))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(damaged)?;
+    let names = text_at(16, SYMBOL_FIELD_SIZE).zip(text_at(48, EXCHANGE_FIELD_SIZE));
+    let (symbol, exchange) = names.ok_or_else(damaged)?;
+    let price_scale = u32_at(12).ok_or_else(damaged)?;
+    Ok((symbol, exchange, price_scale, records))
+}
+
 /// Builds the bytes of an `EOD1` daily file. Records must be in date order,
 /// one per date.
 pub fn encode_daily_file(
@@ -421,6 +474,42 @@ pub(crate) fn last_built_day_is_unfinished(
         .is_some_and(|stamp| stamp.stored_at_us < trading_end_us(settings, row.state.last_time_us))
 }
 
+/// When a day such as 20261229 starts on a clock, in UTC microseconds.
+pub(super) fn date_start_us(date: u32, utc_offset_minutes: i16) -> i64 {
+    let date = i64::from(date);
+    let days = days_from_civil(date / 10_000, date / 100 % 100, date % 100);
+    days * MICROS_PER_DAY - i64::from(utc_offset_minutes) * MICROS_PER_MINUTE
+}
+
+/// The days of a broker, and after its last one those from the bars: that is
+/// today, and what the broker did not have yet. `days` is not empty.
+fn days_after(
+    mut days: Vec<DailyRecord>,
+    built: Option<DailyBars>,
+    utc_offset_minutes: i16,
+) -> DailyBars {
+    let first = days.first().map_or(0, |day| day.date);
+    let last = days.last().map_or(0, |day| day.date);
+    let mut last_day_start_us = date_start_us(last, utc_offset_minutes);
+    if let Some(built) = built {
+        let newer = built.records.iter().filter(|day| day.date > last);
+        let before = days.len();
+        days.extend(newer);
+        if days.len() > before {
+            last_day_start_us = built.last_day_start_us;
+        }
+    }
+    let mut prev_close = 0;
+    for day in &mut days {
+        day.prev_close = std::mem::replace(&mut prev_close, day.close);
+    }
+    DailyBars {
+        records: days,
+        first_day_start_us: date_start_us(first, utc_offset_minutes),
+        last_day_start_us,
+    }
+}
+
 fn remove_file_if_present(path: &Path) -> Result<bool, String> {
     match fs::remove_file(path) {
         Ok(()) => Ok(true),
@@ -448,7 +537,12 @@ pub(crate) fn refresh_daily_file(
     // "Daily charts read: always bars built from intraday data" keeps the
     // built file beside the symbol's own daily file (design section 5.2).
     let always_built = clock.settings.daily_charts_read == DailyChartsRead::AlwaysIntraday;
-    if (own_daily_file && !always_built) || months.is_empty() {
+    let broker = if own_daily_file || always_built {
+        None
+    } else {
+        read_broker_days(database_folder, connection, exchange, symbol)?
+    };
+    if (own_daily_file && !always_built) || (months.is_empty() && broker.is_none()) {
         let removed = remove_file_if_present(&built_path)?;
         delete_partition_state(
             connection,
@@ -502,9 +596,23 @@ pub(crate) fn refresh_daily_file(
             header.records_crc32
         ));
     }
-    let Some((price_scale, size_scale)) = scales else {
+    if let Some(broker) = &broker {
+        fingerprint.push_str(&format!(
+            "broker:{}:{:08x};",
+            broker.records.len(),
+            broker.crc32
+        ));
+    }
+    // Bars and days of a broker have the same price scale: the store has one.
+    let broker_scales = broker.as_ref().map(|broker| (broker.price_scale, 1));
+    let Some((price_scale, size_scale)) = scales.or(broker_scales) else {
         return Err(format!("{symbol} on {exchange} has no bar file."));
     };
+    if broker_scales.is_some_and(|(broker_scale, _)| broker_scale != price_scale) {
+        return Err(format!(
+            "The bar files and the broker's daily bars of {symbol} on {exchange} do not use one price scale."
+        ));
+    }
 
     let stored = read_sourced_partition_state(
         connection,
@@ -545,6 +653,15 @@ pub(crate) fn refresh_daily_file(
     }
     // The last bar keeps its first stored time: a rebuild with another filter or
     // another day start brings no newer trade.
+    let broker_last = broker.as_ref().and_then(|broker| broker.records.last());
+    let after_broker = |bar_start_us: i64| {
+        broker_last.is_none_or(|day| {
+            let offset = clock.settings.market_utc_offset_minutes;
+            bar_start_us >= date_start_us(day.date, offset) + MICROS_PER_DAY
+        })
+    };
+    // A last day of the broker is finished, so it needs no stamp.
+    let last_bar = last_bar.filter(|(bar_start_us, _)| after_broker(*bar_start_us));
     if let Some((bar_start_us, month_start_us)) = last_bar {
         let path = bar_partition_path(database_folder, exchange, symbol, month_start_us)?;
         let stamp = stored_stamp
@@ -562,7 +679,14 @@ pub(crate) fn refresh_daily_file(
             ));
         }
     }
-    let Some(daily) = builder.finish()? else {
+    let daily = match broker {
+        Some(broker) => {
+            let offset = clock.settings.market_utc_offset_minutes;
+            Some(days_after(broker.records, builder.finish()?, offset))
+        }
+        None => builder.finish()?,
+    };
+    let Some(daily) = daily else {
         return Err(format!("{symbol} on {exchange} has no bar."));
     };
     let bytes = encode_daily_file(symbol, exchange, price_scale, &daily.records)?;

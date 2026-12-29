@@ -2,6 +2,8 @@
 
 The first plugin that talks to a broker directly. It follows its [plan](../plans/2026-12-28_IST_DEFINEDGE_PLUGIN_PLAN.md), which the owner approved on 28 December 2026.
 
+**Later the same day:** merged in [PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430), and the first [live test](2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) with a real login passed.
+
 **The application is not changed, and no rebuild is needed. The plugin was tried with a simulated Definedge only. No real login and no real price was used.**
 
 **A login here ends the API login of every other program of the same user,** such as DhamTaHub-X with AmiBroker. Definedge allows one.
@@ -67,6 +69,8 @@ Built, as approved: `release/broker-plugins/definedge` in the worktree `first-di
 7. Switch the network off for one minute. Expect a gap in the status, and then "Connected" again.
 8. Log in to Definedge in DhamTaHub-X. Expect that EOD Chart says that the login has ended. It may say so only at the next connection.
 9. The next morning: Connect says that the login has ended. **Log in…** with both fields empty asks only for the one-time password.
+
+**Answered on 28 December: the time of a bar is the start of its minute,** by 104 days of real bars. With plugin 0.5.0, daily bars are given, so the `FAIL` named above is gone ([record](2026-12-29_IST_BROKER_BACKFILL.md)). What stood here before:
 
 **Before step 6 of the design (missing bars) is built:** see whether the first 1-minute bar of a day has 09:15 and the last one 15:29. Definedge does not document whether it writes the start or the end of a minute. The checking tool cannot see it.
 

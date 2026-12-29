@@ -2,8 +2,8 @@
 
 use eod_plugin_sdk::broker::{BrokerListedV1, BrokerSymbolKindV1};
 use eod_symbols::links::{
-    add, added, codes, decide, isin_of, read_links, remove, state_of, undo, AppSymbol, Reason,
-    SymbolState,
+    add, added, codes, decide, expired_on, is_there, isin_of, kind_of, read_links, remove,
+    state_of, undo, AppSymbol, Reason, SymbolState,
 };
 use eod_symbols::{Search, SymbolList};
 use rusqlite::Connection;
@@ -35,6 +35,13 @@ fn symbols() -> Vec<BrokerListedV1> {
         expiry: Some("2026-12-29".to_string()),
         ..listed("NFO|1", "NFO", "NIFTY", "NIFTY29DEC26F", "")
     };
+    let option = |code: &str, kind, expiry: &str, strike: &str| BrokerListedV1 {
+        kind,
+        expiry: Some(expiry.to_string()),
+        strike: Some(strike.to_string()),
+        ..listed(code, "NFO", "NIFTY", &format!("NIFTY OPTION {code}"), "")
+    };
+    let (call, put) = (BrokerSymbolKindV1::Call, BrokerSymbolKindV1::Put);
     vec![
         listed("NSE|2885", "NSE", "RELIANCE", "RELIANCE-EQ", "INE002A01018"),
         listed("BSE|500325", "BSE", "RELIANCE", "RELIANCE", "INE002A01018"),
@@ -53,6 +60,10 @@ fn symbols() -> Vec<BrokerListedV1> {
         listed("NSE|26010", "NSE_INDEX", "INFRA", "Nifty Infra", ""),
         listed("BSE|5", "BSE", "BNKADD", "NIFTY BANK ETF", ""),
         future,
+        option("NFO|2", put, "2026-12-29", "10000.00"),
+        option("NFO|3", call, "2026-12-29", "9500.00"),
+        option("NFO|4", call, "2026-12-29", "10000.00"),
+        option("NFO|5", call, "2026-12-22", "10000.00"),
     ]
 }
 
@@ -137,15 +148,87 @@ fn a_list_is_searched_by_words_the_very_symbol_first() {
     let share = Some(BrokerSymbolKindV1::Share);
     assert_eq!(search("infra", share, None).0, ["NSE|9"]);
     assert_eq!(search("reliance", None, Some("BSE")).0, ["BSE|500325"]);
+    // BSE has the very word as its name too, and NSE comes first all the same.
+    assert_eq!(search("reliance", None, None).0, ["NSE|2885", "BSE|500325"]);
     assert_eq!(search("m&m", None, None).0, ["NSE|2031"]);
     // Signs that SQL knows are only signs here.
     assert_eq!(search("%", None, None).1, 0);
     assert_eq!(search("'", None, None).1, 0);
     let (some, all) = search("", None, None);
-    assert_eq!((some.len(), all), (3, 11));
+    assert_eq!((some.len(), all), (3, 15));
     assert_eq!(setup.list.exchanges().unwrap().len(), 4);
     let one = setup.list.by_code("NSE|2885").unwrap().unwrap();
     assert_eq!(one, symbols()[0]);
+}
+
+#[test]
+fn a_symbol_comes_before_its_contracts_and_these_by_day_and_strike() {
+    let setup = setup();
+    let search = |text: &str, kind| {
+        let (exchange, limit) = (None, 50);
+        let search = Search {
+            text,
+            kind,
+            exchange,
+            limit,
+        };
+        let found = setup.list.search(&search).unwrap().symbols;
+        let codes = found.into_iter().map(|one| one.code);
+        codes.collect::<Vec<_>>()
+    };
+    let nifty = search("nifty", None);
+    assert_eq!(nifty[0], "NSE|26000");
+    assert_eq!(nifty[1..6], ["NFO|1", "NFO|5", "NFO|3", "NFO|4", "NFO|2"]);
+    // Then those that only have the word in a name.
+    assert_eq!(nifty.len(), 9);
+    let call = Some(BrokerSymbolKindV1::Call);
+    assert_eq!(search("nifty 29dec 10000", call), ["NFO|4"]);
+    assert_eq!(search("nifty-29dec2026-10000-pe", None), ["NFO|2"]);
+    assert_eq!(search("nifty fut", None), ["NFO|1"]);
+}
+
+#[test]
+fn a_contract_is_known_by_its_name_until_it_ends() {
+    let setup = setup();
+    let all = symbols();
+    let (future, option) = (&all[10], &all[13]);
+    assert_eq!(add(&setup.database, future), Ok(true));
+    assert_eq!(add(&setup.database, option), Ok(true));
+    assert_eq!(add(&setup.database, option), Ok(false));
+    let name = AppSymbol::from(option);
+    assert_eq!(name, AppSymbol::new("NFO", "NIFTY-29DEC2026-10000-CE"));
+    assert!(is_there(&setup.database, &name).unwrap());
+    assert!(matches!(
+        setup.state("NFO", "NIFTY-29DEC2026-FUT"),
+        SymbolState::Known { .. }
+    ));
+    // The broker's program finds it by its name. A code could be another one's later.
+    let asked = [("NFO", "NIFTY-29DEC2026-10000-CE")];
+    assert_eq!(setup.codes(Some(&setup.list), &asked), [None]);
+
+    let row: (String, String, String, String) = setup
+        .database
+        .query_row(
+            "SELECT kind, underlying, expiry, strike FROM market_symbols WHERE symbol = ?1",
+            [&name.symbol],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    let wanted = ["call", "NIFTY", "2026-12-29", "10000.00"].map(String::from);
+    assert_eq!([row.0, row.1, row.2, row.3], wanted);
+
+    let ended = |today: &str| expired_on(&setup.database, &name, today).unwrap();
+    assert_eq!(ended("2026-12-29"), None);
+    assert_eq!(ended("2026-12-30").as_deref(), Some("2026-12-29"));
+    assert_eq!(add(&setup.database, &all[1]), Ok(true));
+    let share = AppSymbol::from(&all[1]);
+    assert_eq!(expired_on(&setup.database, &share, "2030-01-01"), Ok(None));
+
+    let kind = |symbol: &AppSymbol| kind_of(&setup.database, symbol).unwrap();
+    assert_eq!(kind(&name), Some(BrokerSymbolKindV1::Call));
+    assert_eq!(kind(&share), Some(BrokerSymbolKindV1::Share));
+    // One that came another way.
+    assert_eq!(kind(&AppSymbol::new("NSE", "NOTADDED")), None);
 }
 
 #[test]
@@ -278,7 +361,6 @@ fn a_symbol_is_added_once_and_never_among_the_daily_ones() {
     assert_eq!(add(&setup.database, &all[1]), Ok(true));
     assert_eq!(add(&setup.database, &all[1]), Ok(false));
     assert_eq!(add(&setup.database, &all[6]), Ok(true));
-    assert!(add(&setup.database, &all[10]).is_err());
     assert_eq!((count("instruments"), count("market_symbols")), (3, 2));
 
     let names = |text, exchange| -> Vec<String> {

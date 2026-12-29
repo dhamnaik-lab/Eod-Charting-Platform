@@ -9,6 +9,7 @@ import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import type { ChartTimeframe } from '@/engine/types';
 import {
   chartTimeframeAvailability,
+  finestStoredTimeFrameOf,
   type FinestStoredTimeFrame,
 } from '@/features/charts/chartTimeFrameMenu';
 import type { DesktopApi, InstrumentKey } from '@/platform';
@@ -17,7 +18,7 @@ import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 type CoverageApi = Pick<DesktopApi, 'getIntradayCoverage'>;
 
 /**
- * The finest intraday data stored for the symbol: `1t`, `1m`, or null when it has none.
+ * The finest intraday data stored for the symbol: `1t`, `1s`, `1m`, or null when it has none.
  * Undefined when it cannot be found out; then nothing is held back, as in the menu.
  */
 export async function readFinestStoredTimeFrame(
@@ -29,7 +30,7 @@ export async function readFinestStoredTimeFrame(
     const { finestTimeFrame } = await api.getIntradayCoverage({
       version: 1, symbol: instrument.symbol, exchange: instrument.exchange,
     });
-    return finestTimeFrame === '1t' || finestTimeFrame === '1m' ? finestTimeFrame : null;
+    return finestStoredTimeFrameOf(finestTimeFrame);
   } catch {
     return undefined;
   }

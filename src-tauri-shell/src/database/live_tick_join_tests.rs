@@ -252,6 +252,7 @@ fn a_log_joined_again_and_again_while_it_grows_gives_the_store_of_one_import() {
                 log.path(),
                 joined,
                 Some(length),
+                false,
             )
             .unwrap();
             joined = length;
@@ -259,14 +260,22 @@ fn a_log_joined_again_and_again_while_it_grows_gives_the_store_of_one_import() {
             stored += report.trades_stored;
         }
     }
-    let report = join_live_log(live.root(), &live.connection, log.path(), joined, None).unwrap();
+    let report = join_live_log(
+        live.root(),
+        &live.connection,
+        log.path(),
+        joined,
+        None,
+        false,
+    )
+    .unwrap();
     read += report.trades_read;
     stored += report.trades_stored;
     assert_eq!((read, stored), (6_000, 6_000));
     assert_same_store(&live, &imported(&feed, &trades));
 
     // Joined once more from its start, as after a kill: nothing changes.
-    let report = join_live_log(live.root(), &live.connection, log.path(), 0, None).unwrap();
+    let report = join_live_log(live.root(), &live.connection, log.path(), 0, None, false).unwrap();
     assert_eq!((report.trades_read, report.trades_stored), (6_000, 0));
     assert_eq!(report.day_files_written, 0);
 }
@@ -371,7 +380,7 @@ fn a_gap_is_open_until_a_backfill_fills_it() {
     // No feed ever ran in this database.
     assert!(!open(0, 1_000));
     let join = |log: &LiveLogWriter, from| {
-        join_live_log(live.root(), &live.connection, log.path(), from, None).unwrap()
+        join_live_log(live.root(), &live.connection, log.path(), from, None, false).unwrap()
     };
 
     log.trades(1, &[trade(0, lost, 100, 1)]).unwrap();

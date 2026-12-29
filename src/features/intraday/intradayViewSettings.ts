@@ -7,7 +7,8 @@
 // so they are held here once per open database and read without waiting.
 //
 // The chart clock (design D2) is a view setting of this app, not of a
-// database. It is kept in the app's own storage.
+// database. It is kept in the app's own storage. It is for local databases:
+// the charts of a database with a broker show the time zone of that database.
 
 import type { DesktopApi, IntradaySettingsResult } from '@/platform';
 import {
@@ -195,6 +196,22 @@ async function readIntradayViewSettings(api: Pick<DesktopApi, 'getIntradaySettin
 interface ClockStorage {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
+}
+
+let showDatabaseZone = false;
+
+/** Whether the charts show the time zone of the open database: with a broker, once a zone was chosen. */
+export function setChartsShowDatabaseZone(value: boolean): void {
+  if (value === showDatabaseZone) return;
+  showDatabaseZone = value;
+  notify();
+}
+
+/** The clock that the charts of the open database show. */
+export function chartClockInUse(storage?: ClockStorage | null): ChartClock {
+  return showDatabaseZone
+    ? { kind: 'offset', minutes: state.database.marketUtcOffsetMinutes }
+    : readChartClock(storage);
 }
 
 function browserStorage(): ClockStorage | null {

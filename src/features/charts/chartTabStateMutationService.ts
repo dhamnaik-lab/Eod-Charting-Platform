@@ -14,7 +14,7 @@ import {
 } from '@/features/charts/chartIndicatorPaneService';
 import { normalizeFutureMarginMode } from '@/features/charts/chartSheetWorkspaceService';
 import { applyCompareOverlaysTimeframe } from '@/features/charts/compareOverlayService';
-import { chartSourceBars } from '@/features/charts/chartIntradayBarsService';
+import { chartSourceBars, drawingBarsOf } from '@/features/charts/chartIntradayBarsService';
 import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import {
@@ -150,9 +150,11 @@ export function regroupWeekChartOnTab(tab: ChartTabState): ChartTabState {
 }
 
 export function applyTimeframeToTab(
-  tab: ChartTabState,
+  current: ChartTabState,
   timeframe: ChartTabState['timeframe'],
 ): ChartTabState {
+  // Bars that give no bricks are read again when the time frame comes back.
+  const tab = current.intraday?.displayError ? { ...current, intraday: null } : current;
   const displayBars = buildChartDisplayBars(
     chartSourceBars(tab, timeframe),
     timeframe,
@@ -175,11 +177,13 @@ export function applyTimeframeToTab(
   // IEOD-01 I7: an anchor goes to the bar of its trading day, by the Intraday
   // settings of the symbol's exchange name.
   const remapOptions = drawingRemapOptionsForExchange(tab.instrument?.exchange);
+  const from = drawingBarsOf(tab).bars;
   const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
-    ? remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, tab.displayBars, remapOptions)
-    : remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars, remapOptions);
+    ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, remapOptions)
+    : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, remapOptions);
   return {
     ...tab,
+    ...(tab.drawingsFrom ? { drawingsFrom: null } : {}),
     timeframe,
     displayBars,
     compareOverlays,
@@ -191,16 +195,36 @@ export function applyTimeframeToTab(
   };
 }
 
-/** The drawings of the tab, placed on the bars of the chart after a change to Renko, back, or of the box size. */
+/**
+ * The drawings of the tab, placed on the bars of the chart after a change to Renko, back, or of the box size. When the
+ * new bars are not read yet, each drawing gets the time it sits on now, and the bars it is on are remembered, so it
+ * finds its place when they arrive.
+ */
 function drawingsOnDisplayBars(
   tab: ChartTabState,
-  displayBars: readonly OHLCBar[],
-): Pick<ChartTabState, 'drawings' | 'drawingScopes'> {
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, tab.displayBars, displayBars, {
-    ...drawingRemapOptionsForExchange(tab.instrument?.exchange),
+  newBars: readonly OHLCBar[],
+): Pick<ChartTabState, 'drawings' | 'drawingScopes' | 'drawingsFrom'> {
+  const { instrument } = tab;
+  const from = drawingBarsOf(tab).bars;
+  const isWaiting = newBars.length === 0 && instrument !== null && isIntradayChartTimeframe(tab.timeframe);
+  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, from, isWaiting ? from : newBars, {
+    ...drawingRemapOptionsForExchange(instrument?.exchange),
     sameLoadedBars: true,
   });
-  return { drawings, drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings) };
+  return {
+    drawings,
+    drawingScopes: setScopedDrawings(tab.drawingScopes, instrument, drawings),
+    ...(isWaiting && from.length > 0
+      ? { drawingsFrom: { of: `${instrument.exchange}:${instrument.symbol}`, bars: from } }
+      : tab.drawingsFrom && !isWaiting ? { drawingsFrom: null } : {}),
+  };
+}
+
+/** The bars of the chart can be drawn again. */
+function withoutDisplayError(tab: ChartTabState): Pick<ChartTabState, 'intraday'> {
+  if (!tab.intraday?.displayError) return {};
+  const { displayError: _error, ...intraday } = tab.intraday;
+  return { intraday };
 }
 
 export function setTabChartType(
@@ -215,7 +239,7 @@ export function setTabChartType(
 
   try {
     displayBars = buildChartDisplayBars(
-      chartSourceBars(tab, tab.timeframe),
+      chartSourceBars({ ...tab, chartType }, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -242,7 +266,7 @@ export function setTabChartType(
     renkoSettings = DEFAULT_RENKO_SETTINGS;
     renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
     displayBars = buildChartDisplayBars(
-      chartSourceBars(tab, tab.timeframe),
+      chartSourceBars({ ...tab, chartType, renkoSettings }, tab.timeframe),
       tab.timeframe,
       chartType,
       renkoBrickSize,
@@ -276,6 +300,7 @@ export function setTabChartType(
   return {
     ...tab,
     ...(barsAreNew ? drawingsOnDisplayBars(tab, displayBars) : {}),
+    ...withoutDisplayError(tab),
     chartType,
     renkoBrickSize,
     renkoSettings,
@@ -308,7 +333,7 @@ export function setTabRenkoSettings(
   }, tab.renkoBrickSize);
   const renkoBrickSize = normalizeRenkoBrickSize(renkoSettings.boxSize);
   const displayBars = buildChartDisplayBars(
-    chartSourceBars(tab, tab.timeframe),
+    chartSourceBars({ ...tab, renkoSettings }, tab.timeframe),
     tab.timeframe,
     tab.chartType,
     renkoBrickSize,
@@ -332,6 +357,7 @@ export function setTabRenkoSettings(
   return {
     ...tab,
     ...(tab.chartType === 'renko' ? drawingsOnDisplayBars(tab, displayBars) : {}),
+    ...withoutDisplayError(tab),
     renkoBrickSize,
     renkoSettings,
     displayBars,

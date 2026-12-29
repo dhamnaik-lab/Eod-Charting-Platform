@@ -1,8 +1,11 @@
 // What the status bar says about the data source of the open database, and
-// about a feed that saves into another one. Pure rules, so tests need no window.
+// about a feed that saves into another one, and the hours for saving. Pure
+// rules, so tests need no window.
 
 import type { RunningFeed } from '@/features/intraday/liveFeedStore';
-import type { DataSourceOverview } from '@/platform';
+import { formatSessionMinute, MINUTES_PER_DAY } from '@/features/intraday/intradaySettings';
+import { utcOffsetLabel } from '@/features/intraday/intradaySettingsForm';
+import type { BrokerRow, DataSourceOverview, PastPricesStatus, TradingSession } from '@/platform';
 
 export type DataSourceTone = 'good' | 'warning' | 'bad' | 'quiet';
 
@@ -49,4 +52,81 @@ export function dataSourceStatus(
     explanation: `The data source of ${source.database?.name ?? 'this database'}. It gets live prices after Connect.`,
     running: false,
   };
+}
+
+/** How the past prices stand, for the line below the status. Empty when there is nothing to say. */
+export function pastPricesText(past: PastPricesStatus | null, databasePath: string | null): string {
+  if (!past || past.databasePath !== databasePath || past.symbolsTotal === 0) return '';
+  if (past.loading) return `Loading past data: ${past.symbolsDone} of ${past.symbolsTotal} symbols`;
+  if (past.problemCount === 0) return 'Past data is loaded.';
+  return `Past data: ${past.problemCount} ${past.problemCount === 1 ? 'problem' : 'problems'}. It is tried again at the next Connect.`;
+}
+
+export interface SavingHoursRow {
+  exchange: string;
+  /** What counts now. Null when every price of the day is saved, or the broker has more than one session. */
+  hours: TradingSession | null;
+  /** The user has typed them. */
+  own: boolean;
+  /** The hours of the broker, such as "09:15 to 15:45". Empty for none. */
+  ofBroker: string;
+  /** Those hours, when it is one session. Typing the same is no change of the user. */
+  brokerSession: TradingSession | null;
+}
+
+/** India has one offset all year, so it can be named. Others change with the summer. */
+export function timeZoneText(minutes: number): string {
+  return minutes === 330 ? `India (${utcOffsetLabel(minutes)})` : utcOffsetLabel(minutes);
+}
+
+export function sessionText({ startMinute, endMinute }: TradingSession): string {
+  return `${formatSessionMinute(startMinute)} to ${formatSessionMinute(endMinute)}`;
+}
+
+/** One line for each exchange of the live symbols, and for each that the user has typed hours for. */
+export function savingHoursRows(
+  exchanges: readonly string[],
+  savingHours: DataSourceOverview['savingHours'],
+  tradingHours: BrokerRow['tradingHours'],
+): SavingHoursRow[] {
+  return [...new Set([...exchanges, ...Object.keys(savingHours)])].sort().map((exchange) => {
+    const own = savingHours[exchange] ?? null;
+    const sessions = tradingHours.filter((one) => one.exchange === exchange);
+    const brokerSession = sessions.length === 1
+      ? { startMinute: sessions[0].startMinute, endMinute: sessions[0].endMinute }
+      : null;
+    return {
+      exchange,
+      hours: own ?? brokerSession,
+      own: own !== null,
+      ofBroker: sessions.map(sessionText).join(' and '),
+      brokerSession,
+    };
+  });
+}
+
+/** Reads a time as people type it: `9:15`, `09.15` or `0915`. Null for anything else. */
+export function typedMinute(text: string): number | null {
+  const match = /^([0-9]{1,2})[:.]?([0-9]{2})$/.exec(text.trim());
+  if (!match) return null;
+  const minute = Number(match[1]) * 60 + Number(match[2]);
+  return Number(match[2]) < 60 && minute < MINUTES_PER_DAY ? minute : null;
+}
+
+export type TypedHours =
+  | { kind: 'same' }
+  | { kind: 'save'; hours: TradingSession | null }
+  | { kind: 'wrong'; message: string };
+
+/** What the two typed times of a line mean. Both empty is back to the hours of the broker. */
+export function typedHours(row: SavingHoursRow, start: string, end: string): TypedHours {
+  if (!start.trim() && !end.trim()) return row.own ? { kind: 'save', hours: null } : { kind: 'same' };
+  const startMinute = typedMinute(start);
+  const endMinute = typedMinute(end);
+  if (startMinute === null || endMinute === null) return { kind: 'wrong', message: 'Type both times, such as 09:15.' };
+  if (startMinute === endMinute) return { kind: 'wrong', message: 'The two times must be different.' };
+  const is = (session: TradingSession | null) =>
+    session !== null && session.startMinute === startMinute && session.endMinute === endMinute;
+  if (is(row.hours)) return { kind: 'same' };
+  return { kind: 'save', hours: is(row.brokerSession) ? null : { startMinute, endMinute } };
 }

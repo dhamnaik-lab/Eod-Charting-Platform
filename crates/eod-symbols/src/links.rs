@@ -8,7 +8,8 @@
 //! - `broker_links` has what the user decided for one broker: this symbol is
 //!   that one of the list, or it is not.
 //!
-//! A symbol whose name is the very one of the list needs no link.
+//! A symbol whose name is the very one of the list needs no link. That is so
+//! for every contract: its name says which one it is.
 
 use std::collections::HashMap;
 
@@ -16,12 +17,19 @@ use eod_plugin_sdk::broker::{BrokerListedV1, BrokerSymbolKindV1};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use crate::list::kind_text;
 use crate::{failed, SymbolList};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AppSymbol {
     pub exchange: String,
     pub symbol: String,
+}
+
+impl From<&BrokerListedV1> for AppSymbol {
+    fn from(listed: &BrokerListedV1) -> Self {
+        Self::new(&listed.exchange, listed.app_symbol())
+    }
 }
 
 impl AppSymbol {
@@ -85,6 +93,11 @@ pub enum SymbolState {
     /// It was linked, and the list does not have that one any more.
     Gone {
         name: String,
+    },
+    /// A contract whose last day is over. Its prices stay.
+    Expired {
+        /// Such as `2026-12-29`.
+        on: String,
     },
     Unknown,
 }
@@ -181,7 +194,7 @@ pub fn decide(
                 symbol.exchange,
                 symbol.symbol,
                 listed.map(|one| &one.exchange),
-                listed.map(|one| &one.symbol),
+                listed.map(BrokerListedV1::app_symbol),
                 listed.map(|one| &one.name),
                 listed.map(|one| &one.code),
             ],
@@ -313,31 +326,70 @@ pub fn is_there(connection: &Connection, symbol: &AppSymbol) -> Result<bool, Str
     Ok(false)
 }
 
-/// Adds a share or an index of the list under its own name. False when the
-/// database has it already; then nothing is changed.
-pub fn add(connection: &Connection, listed: &BrokerListedV1) -> Result<bool, String> {
-    let symbol = AppSymbol::new(&listed.exchange, &listed.symbol);
-    if listed.kind.is_contract() {
-        return Err("Futures and options cannot be added yet.".to_string());
+/// The last day of a contract that was added here, when it is before `today`.
+/// Both are days such as `2026-12-29`.
+pub fn expired_on(
+    connection: &Connection,
+    symbol: &AppSymbol,
+    today: &str,
+) -> Result<Option<String>, String> {
+    if !has_table(connection, "market_symbols")? {
+        return Ok(None);
     }
+    connection
+        .query_row(
+            "SELECT expiry FROM market_symbols
+             WHERE exchange = ?1 AND symbol = ?2 AND expiry < ?3",
+            [symbol.exchange.as_str(), &symbol.symbol, today],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)
+}
+
+/// What a symbol is that was added here. `None` for one that came another way,
+/// such as a share with prices of its own.
+pub fn kind_of(
+    connection: &Connection,
+    symbol: &AppSymbol,
+) -> Result<Option<BrokerSymbolKindV1>, String> {
+    use BrokerSymbolKindV1::{Call, Future, Index, Put, Share};
+    if !has_table(connection, "market_symbols")? {
+        return Ok(None);
+    }
+    let text: Option<String> = connection
+        .query_row(
+            "SELECT kind FROM market_symbols WHERE exchange = ?1 AND symbol = ?2",
+            [&symbol.exchange, &symbol.symbol],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let kinds = [Share, Index, Future, Call, Put];
+    Ok(text.and_then(|text| kinds.into_iter().find(|kind| kind_text(*kind) == text)))
+}
+
+/// Adds a symbol of the list under its own name. False when the database has it
+/// already; then nothing is changed.
+pub fn add(connection: &Connection, listed: &BrokerListedV1) -> Result<bool, String> {
+    let symbol = AppSymbol::from(listed);
     if is_there(connection, &symbol)? {
         return Ok(false);
     }
     make_tables(connection)?;
-    let kind = match listed.kind {
-        BrokerSymbolKindV1::Index => "index",
-        _ => "share",
-    };
     connection
         .execute(
             "INSERT INTO market_symbols
-               (exchange, symbol, kind, name, lot_size, price_step, isin)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+               (exchange, symbol, kind, name, underlying, expiry, strike, lot_size, price_step, isin)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
-                listed.exchange,
-                listed.symbol,
-                kind,
+                symbol.exchange,
+                symbol.symbol,
+                kind_text(listed.kind),
                 listed.description.as_ref().unwrap_or(&listed.name),
+                listed.kind.is_contract().then_some(&listed.symbol),
+                listed.expiry,
+                listed.strike,
                 listed.lot_size.and_then(|size| i64::try_from(size).ok()),
                 listed.price_step,
                 listed.isin,

@@ -49,7 +49,7 @@ export function FAQDialog() {
       <div style={contentStyle} className="tab-strip-scroll">
         <Section title="Getting Started">
           <Item
-            question="What is EOD Chart?"
+            question="What is TickAnvil?"
             answer="A high-performance Technical Analysis platform for End-Of-Day (EOD) and intraday data, built with Tauri and React."
           />
           <Item
@@ -146,7 +146,11 @@ export function FAQDialog() {
           />
           <Item
             question="How do I get live prices from my broker?"
-            answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into."
+            answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into. Symbols that you add to the live watchlist later start by themselves: the prices pause for some seconds."
+          />
+          <Item
+            question="Which live prices are saved?"
+            answer="Those of today, Monday to Friday, within the trading hours of the exchange. Database Settings has these hours beside each exchange, filled in by the broker. Type other times there when the exchange changes its hours: they count from the next price on, and one click brings the hours of the broker back. The window also shows how many prices were left out. On a special trading day, choose Save today’s prices anyway. Imports and replays save every price."
           />
           <Item
             question="How do I replay a day?"

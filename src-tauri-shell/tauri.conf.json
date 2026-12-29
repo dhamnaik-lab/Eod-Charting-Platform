@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "EOD Chart",
+  "productName": "TickAnvil",
   "version": "0.1.0",
   "identifier": "com.eodchart.tauri.shell",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "EOD Chart",
+        "title": "TickAnvil",
         "width": 1440,
         "height": 900,
         "minWidth": 960,

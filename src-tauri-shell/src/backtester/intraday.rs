@@ -239,6 +239,7 @@ pub(crate) fn read_intraday_symbol_from_db(
                 to_us,
                 limit: MAX_INTRADAY_PAGE_BARS,
                 before: next_before.clone(),
+                renko: None,
             },
             &clock,
             filter,

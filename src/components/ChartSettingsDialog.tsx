@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useId, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { setUiPreferences, useUiPreference } from '@/features/app/uiPreferences';
+import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/chartTimeframeKind';
 import { setAllChartValueLabelVisibility } from '@/engine/valueLabelSettings';
 import {
   createChartSettingsDraft,
@@ -12,6 +13,7 @@ import type { InstrumentKey } from '@/platform';
 import type {
   ChartEventVisibility,
   ChartMarkerEventType,
+  ChartTimeframe,
   ChartType,
   ChartVisualSettings,
   ChartValueLabelSettings,
@@ -40,6 +42,8 @@ type SettingsSection = 'Symbol' | 'Axis value labels' | 'Scales and lines' | 'Ca
 
 export interface ChartSettingsDialogProps extends ChartSettingsDraft {
   chartType: ChartType;
+  /** The time frame of the chart, for what its Renko settings mean there. */
+  timeframe: ChartTimeframe;
   renkoSettings: RenkoSettings;
   priceAutoFit: boolean;
   allPanesAutoFit: boolean;
@@ -54,6 +58,7 @@ export interface ChartSettingsDialogProps extends ChartSettingsDraft {
 
 export function ChartSettingsDialog({
   chartType,
+  timeframe,
   renkoSettings,
   visualSettings,
   showVolume,
@@ -236,6 +241,7 @@ export function ChartSettingsDialog({
             {activeSection === 'Symbol' ? (
               <SymbolSettings
                 draftChartType={draftChartType}
+                timeframe={timeframe}
                 draftRenkoSettings={draftRenkoSettings}
                 draftValue={draftValue}
                 valueError={valueError}
@@ -354,8 +360,27 @@ function ChartSettingsFrame({
   );
 }
 
+/** What the source and the size of the bricks mean on the time frame of the chart. */
+export function renkoNotes(
+  { priceSource, boxSizeMode }: Pick<RenkoSettings, 'priceSource' | 'boxSizeMode'>,
+  timeframe: ChartTimeframe,
+): { source: string; size: string | null } {
+  const fromTrades = priceSource === 'every_price' && isTradeBuiltChartTimeframe(timeframe);
+  const source = fromTrades
+    ? 'A brick is there as soon as the price has reached it, and it stays.'
+    : 'A brick is finished when its bar is finished. Until then it is drawn in the colors of a projection.';
+  if (!isIntradayChartTimeframe(timeframe)) return { source, size: null };
+  const sizes: Record<RenkoSettings['boxSizeMode'], string> = {
+    traditional: 'Bricks are at multiples of their size and go on from day to day.',
+    percent: 'The size is that part of the close of the day before, and the same for the whole day.',
+    atr: `The size is the average range of the ${fromTrades ? '1-minute ' : ''}bars of the whole day before, and the same for the whole day. The length only counts on the first day of a symbol.`,
+  };
+  return { source, size: sizes[boxSizeMode] };
+}
+
 function SymbolSettings({
   draftChartType,
+  timeframe,
   draftRenkoSettings,
   draftValue,
   valueError,
@@ -367,6 +392,7 @@ function SymbolSettings({
   onSetChartVisualSettings,
 }: {
   draftChartType: ChartType;
+  timeframe: ChartTimeframe;
   draftRenkoSettings: RenkoSettings;
   draftValue: string;
   valueError: string | null;
@@ -377,6 +403,7 @@ function SymbolSettings({
   visualSettings: ChartVisualSettings;
   onSetChartVisualSettings: (settings: Partial<ChartVisualSettings>) => void;
 }) {
+  const notes = renkoNotes(draftRenkoSettings, timeframe);
   return (
     <>
       <div style={sectionEyebrowStyle}>Symbol</div>
@@ -405,10 +432,12 @@ function SymbolSettings({
               onChange={(event) => onUpdateRenkoSettings({ priceSource: event.target.value as RenkoSettings['priceSource'] })}
               style={fieldControlStyle}
             >
-              <option value="close">Close</option>
+              <option value="every_price">Every price</option>
+              <option value="bar_close">Close</option>
               <option value="high_low">OHLC</option>
             </select>
           </label>
+          <div style={alertHelpStyle}>{notes.source}</div>
           <label style={fieldRowStyle}>
             <span style={fieldNameStyle}>Box size assignment method</span>
             <select
@@ -432,17 +461,20 @@ function SymbolSettings({
             />
           </label>
           {valueError ? <div style={errorStyle}>{valueError}</div> : null}
-          <label style={fieldRowStyle}>
-            <span style={fieldNameStyle}>Anchor</span>
-            <select
-              value={draftRenkoSettings.anchorPolicy}
-              onChange={(event) => onUpdateRenkoSettings({ anchorPolicy: event.target.value as RenkoSettings['anchorPolicy'] })}
-              style={fieldControlStyle}
-            >
-              <option value="first_close">First close</option>
-              <option value="rounded_to_box">Rounded to box</option>
-            </select>
-          </label>
+          {notes.size !== null ? <div style={alertHelpStyle}>{notes.size}</div> : (
+            // The bricks of an intraday chart are always at multiples of their size.
+            <label style={fieldRowStyle}>
+              <span style={fieldNameStyle}>Anchor</span>
+              <select
+                value={draftRenkoSettings.anchorPolicy}
+                onChange={(event) => onUpdateRenkoSettings({ anchorPolicy: event.target.value as RenkoSettings['anchorPolicy'] })}
+                style={fieldControlStyle}
+              >
+                <option value="first_close">First close</option>
+                <option value="rounded_to_box">Rounded to box</option>
+              </select>
+            </label>
+          )}
           <ToggleRow
             label="Wicks"
             checked={draftRenkoSettings.showWicks}

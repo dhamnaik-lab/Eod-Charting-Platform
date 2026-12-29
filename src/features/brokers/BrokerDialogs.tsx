@@ -150,6 +150,8 @@ export interface BrokerLoginContentProps {
 export function BrokerLoginContent({ view, onAnswer, onClose }: BrokerLoginContentProps) {
   // Only until it is sent, and never outside this window.
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Before the first answer, a problem only says why a new login is needed. The user did nothing wrong.
+  const [answered, setAnswered] = useState(false);
   const { step, busy } = view;
   const fields: BrokerLoginField[] = step?.kind === 'form' || step?.kind === 'question' ? step.fields : [];
   const asks = step?.kind === 'form' || step?.kind === 'question';
@@ -157,6 +159,7 @@ export function BrokerLoginContent({ view, onAnswer, onClose }: BrokerLoginConte
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || !asks) return;
+    setAnswered(true);
     onAnswer(Object.fromEntries(fields.map((field) => [field.name, typed[field.name] ?? ''])));
     const secret = new Set(fields.filter((field) => field.secret).map((field) => field.name));
     setTyped(Object.fromEntries(Object.entries(typed).filter(([name]) => !secret.has(name))));
@@ -192,7 +195,11 @@ export function BrokerLoginContent({ view, onAnswer, onClose }: BrokerLoginConte
       ) : null}
       {step?.kind === 'done' ? <div role="status">{doneText(step)}</div> : null}
       {step?.kind === 'done' && step.problem ? <div style={errorStyle} role="alert">{step.problem}</div> : null}
-      {step?.kind === 'form' && step.problem && !busy ? <div style={errorStyle} role="alert">{step.problem}</div> : null}
+      {step?.kind === 'form' && step.problem && !busy ? (
+        answered
+          ? <div style={errorStyle} role="alert">{step.problem}</div>
+          : <div role="status">{step.problem}</div>
+      ) : null}
       {view.over ? <div style={errorStyle} role="alert">{view.over}</div> : null}
       {view.notes.map((note, place) => <div key={place} style={hintStyle}>The broker says: {note}</div>)}
       {busy && step?.kind !== 'browser' ? <div style={hintStyle} role="status">Waiting for the broker…</div> : null}

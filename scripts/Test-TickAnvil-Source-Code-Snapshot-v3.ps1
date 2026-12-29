@@ -8,7 +8,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$snapshotScript = Join-Path $PSScriptRoot 'Create-EOD-Source-Code-Snapshot-v3.ps1'
+$snapshotScript = Join-Path $PSScriptRoot 'Create-TickAnvil-Source-Code-Snapshot-v3.ps1'
 $testFixturePath = 'docs\changes\2026-10-30-bse-name-history\native-proof-1793303233854903400\official-name-history.json'
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) (
     'eod-snapshot-zip-only-tests-' + [Guid]::NewGuid().ToString('N')
@@ -51,7 +51,7 @@ function New-SnapshotFixture {
     $audit = Join-Path $base 'audit'
     $directories = @(
         '.cargo',
-        'src\features\identityRecovery\resources',
+        'src\plugins\india-ca\identityRecovery\resources',
         'src\node_modules',
         'public',
         'scripts',
@@ -97,8 +97,8 @@ function New-SnapshotFixture {
         'Identity-Recovery-Guide.md'
     )
     foreach ($fileName in $runtimeMarkdown) {
-        $runtimeSource = Join-Path $projectRoot ('src\features\identityRecovery\resources\' + $fileName)
-        $runtimeDestination = Join-Path $source ('src\features\identityRecovery\resources\' + $fileName)
+        $runtimeSource = Join-Path $projectRoot ('src\plugins\india-ca\identityRecovery\resources\' + $fileName)
+        $runtimeDestination = Join-Path $source ('src\plugins\india-ca\identityRecovery\resources\' + $fileName)
         Copy-Item -LiteralPath $runtimeSource -Destination $runtimeDestination
     }
 
@@ -110,7 +110,7 @@ function New-SnapshotFixture {
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'src\market.eod')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'src\node_modules\ignored.js')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'public\asset.txt')
-    Copy-Item -LiteralPath $snapshotScript -Destination (Join-Path $source 'scripts\Create-EOD-Source-Code-Snapshot-v3.ps1')
+    Copy-Item -LiteralPath $snapshotScript -Destination (Join-Path $source 'scripts\Create-TickAnvil-Source-Code-Snapshot-v3.ps1')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'tests\sample.ts')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $source 'docs\allowed.md')
     Copy-Item -LiteralPath $representativeSource -Destination (Join-Path $source 'docs\archive.zip')
@@ -189,12 +189,12 @@ function Get-ExpectedRelativePaths {
         'NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md',
         'package.json',
         '.cargo\config.toml',
-        'src\features\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
-        'src\features\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
-        'src\features\identityRecovery\resources\Identity-Recovery-Guide.md',
+        'src\plugins\india-ca\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
+        'src\plugins\india-ca\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
+        'src\plugins\india-ca\identityRecovery\resources\Identity-Recovery-Guide.md',
         'src\main.ts',
         'public\asset.txt',
-        'scripts\Create-EOD-Source-Code-Snapshot-v3.ps1',
+        'scripts\Create-TickAnvil-Source-Code-Snapshot-v3.ps1',
         'tests\sample.ts',
         'docs\allowed.md',
         $testFixturePath,
@@ -359,7 +359,7 @@ try {
 
         $runtimeEntries = @(
             $entryNames | Where-Object {
-                $_ -like "$archiveRoot/src/features/identityRecovery/resources/*.md"
+                $_ -like "$archiveRoot/src/plugins/india-ca/identityRecovery/resources/*.md"
             }
         )
         Add-TestResult -Name 'Runtime Markdown included' -Passed ($runtimeEntries.Count -eq 3) -Detail "entries=$($runtimeEntries.Count)"
@@ -449,7 +449,7 @@ try {
     $istZone = [System.TimeZoneInfo]::FindSystemTimeZoneById('India Standard Time')
     $istNow = [System.TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $istZone)
     for ($index = 0; $index -lt 180; $index += 1) {
-        $name = 'Eod Charting Platform Source Code ' +
+        $name = 'TickAnvil Source Code ' +
             $istNow.AddSeconds($index).ToString('yyyy-MM-dd_HHmmss') + '_IST.zip'
         $null = New-Item -ItemType File -Path (Join-Path $collision.Audit $name) -Force
     }
@@ -639,10 +639,48 @@ try {
         -Passed (Test-VerifierRejects -ZipPath $duplicateZip -ExpectedFiles $expectedObjects -ArchiveRoot $archiveRoot) `
         -Detail 'case-insensitive duplicate'
 
+    # A Git checkout: every tracked file is in the ZIP, whatever its folder is called.
+    $checkout = New-SnapshotFixture -Name 'git-checkout' -IncludeSdk $true
+    $added = @(
+        'crates\one\src\lib.rs',
+        'broker-plugins\two\README.md',
+        '.github\workflows\ci.yml',
+        'a-new-folder\main.rs',
+        'src\coverage\tests.rs'
+    )
+    foreach ($relativePath in $added) {
+        $path = Join-Path $checkout.Source $relativePath
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+        Set-Content -LiteralPath $path -Value "snapshot test: $relativePath"
+    }
+    Set-Content -LiteralPath (Join-Path $checkout.Source '.gitignore') -Value @('node_modules/', 'backups/', 'private/')
+    $null = & git -C $checkout.Source init --quiet
+    $null = & git -C $checkout.Source -c core.autocrlf=false add -A 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'The test could not make its Git checkout.' }
+    $trackedFiles = @(& git -C $checkout.Source ls-files | Where-Object { $_ -notmatch '\.(dll|eod|zip)$' })
+    $null = New-Item -ItemType Directory -Path (Join-Path $checkout.Source 'private') -Force
+    Set-Content -LiteralPath (Join-Path $checkout.Source 'private\key.txt') -Value 'ignored'
+    Set-Content -LiteralPath (Join-Path $checkout.Source 'src\not-added-yet.ts') -Value 'new'
+    $checkoutRun = Invoke-SnapshotProcess -Source $checkout.Source -Audit $checkout.Audit -SkipHashVerification $false
+    $checkoutZip = @(Get-ChildItem -LiteralPath $checkout.Audit -Filter '*.zip' -File -ErrorAction SilentlyContinue)
+    $checkoutEntries = @()
+    if ($checkoutZip.Count -eq 1) {
+        $checkoutArchive = [IO.Compression.ZipFile]::OpenRead($checkoutZip[0].FullName)
+        try { $checkoutEntries = @($checkoutArchive.Entries | ForEach-Object { $_.FullName -replace '^[^/]+/', '' }) }
+        finally { $checkoutArchive.Dispose() }
+    }
+    $notPacked = @($trackedFiles | Where-Object { $checkoutEntries -notcontains $_ })
+    Add-TestResult -Name 'Git checkout: no tracked file is left out' `
+        -Passed ($checkoutRun.ExitCode -eq 0 -and $trackedFiles.Count -gt 0 -and $notPacked.Count -eq 0) `
+        -Detail "tracked=$($trackedFiles.Count), left out=$($notPacked -join ',')"
+    Add-TestResult -Name 'Git checkout: new file in, ignored file out' `
+        -Passed ($checkoutEntries -contains 'src/not-added-yet.ts' -and $checkoutEntries -notcontains 'private/key.txt') `
+        -Detail "entries=$($checkoutEntries.Count)"
+
     $intermediateDirectories = @(
         Get-ChildItem -LiteralPath $scratchRoot -Recurse -Directory |
             Where-Object {
-                $_.Name -like 'Eod Charting Platform Source Code *' -and
+                $_.Name -like 'TickAnvil Source Code *' -and
                     $_.Parent.Name -eq 'audit'
             }
     )

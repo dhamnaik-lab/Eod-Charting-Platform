@@ -333,7 +333,7 @@ export const BacktesterResults = memo(function BacktesterResults({
                   {[
                     symbol.status === 'refused' ? 'Not tested.' : '',
                     symbol.message ?? '',
-                    symbol.builtBars ? 'Daily bars built from intraday data, not adjusted.' : '',
+                    symbol.builtBars ? 'Daily bars built from intraday data or given by the broker. The app does not adjust them.' : '',
                     symbol.stoppedTrading ? 'Stopped trading.' : '',
                     symbol.cut ? 'Has older bars than were read.' : '',
                   ].filter(Boolean).join(' ')}

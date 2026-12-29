@@ -1,9 +1,22 @@
 // The words of the Symbol Manager. Pure rules, so tests need no window.
 
-import type { BrokerListInfo, ManagedSymbol, ManagedSymbolState } from '@/platform';
+import type { BrokerListedSymbol, BrokerListInfo, ManagedSymbol, ManagedSymbolState } from '@/platform';
 
 export function symbolName(symbol: { exchange: string; symbol: string }): string {
   return `${symbol.exchange}:${symbol.symbol}`;
+}
+
+/** What stands beside a symbol of the broker's list: the company, or the broker's name and the lot of a contract. */
+export function aboutText(listed: BrokerListedSymbol): string {
+  if (!listed.expiry) return listed.description ?? listed.name;
+  return listed.lotSize ? `${listed.name} · lot ${listed.lotSize.toLocaleString('en-US')}` : listed.name;
+}
+
+/** A day such as `2026-12-29` as "29 December 2026", in every time zone. */
+function dayText(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
 }
 
 /** How a symbol of the database fits the broker's list, for the user. */
@@ -23,6 +36,8 @@ export function stateText(symbol: ManagedSymbol, broker: string): string {
       return `You said that ${broker} has another one. It gets no live prices.`;
     case 'gone':
       return `${state.name} is not in the list of ${broker} any more. It gets no live prices.`;
+    case 'expired':
+      return `Expired on ${dayText(state.on)}. Its prices stay, and it gets no new ones.`;
     case 'unknown':
       return `${broker} does not have it. It stays in the database and gets no live prices.`;
   }

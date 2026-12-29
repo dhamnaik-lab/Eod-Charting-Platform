@@ -74,8 +74,8 @@ async function ps(script, childPid, exportFile = '') {
   }
 }
 
-if (await ps("if (Get-Process 'EOD Chart','eod-charting-platform-shell' -ErrorAction SilentlyContinue) { 'RUNNING' }")) {
-  throw new Error('Close the existing EOD Chart shell before collecting a benchmark.');
+if (await ps("if (Get-Process 'TickAnvil','EOD Chart','eod-charting-platform-shell' -ErrorAction SilentlyContinue) { 'RUNNING' }")) {
+  throw new Error('Close the existing TickAnvil shell before collecting a benchmark.');
 }
 await mkdir(output);
 

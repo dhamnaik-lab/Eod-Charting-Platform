@@ -42,6 +42,10 @@ pub const BROKER_MAX_TEXT_CHARS: usize = 500;
 
 const MAX_NAME_CHARS: usize = 60;
 const MAX_LOGIN_FIELDS: usize = 12;
+const MAX_HOURS: usize = 100;
+const MAX_HISTORY: usize = 200;
+const MAX_DAYS_BACK: u32 = 100_000;
+const MINUTES_PER_DAY: u16 = 1_440;
 
 // ---------------------------------------------------------------------------
 // The manifest
@@ -273,6 +277,71 @@ pub enum BrokerVolumeV1 {
     DayTotal,
 }
 
+/// When an exchange trades, on the broker's clock ([`BrokerReadyV1::utc_offset_minutes`])
+/// and from Monday to Friday.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerHoursV1 {
+    /// By the app's own name, as in [`BrokerSymbolV1::exchange`].
+    pub exchange: String,
+    /// Minutes after midnight: 555 for 09:15.
+    pub start_minute: u16,
+    /// The first minute that no longer counts. Before the start, it is of the
+    /// next day.
+    pub end_minute: u16,
+}
+
+/// What a volume counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrokerVolumeUnitV1 {
+    /// Shares, or units of the goods of a contract.
+    Units,
+    Lots,
+    /// The broker does not document it, and nobody has compared it yet.
+    #[default]
+    NotKnown,
+}
+
+/// What a broker has of the past for the symbols of one exchange. What is not
+/// proven is not promised here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerHistoryV1 {
+    /// By the app's own name, as in [`BrokerSymbolV1::exchange`].
+    pub exchange: String,
+    /// Empty for every kind of this exchange.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<BrokerSymbolKindV1>,
+    /// How many days back its 1-minute bars go. Zero for none. When that is
+    /// not known for sure, a large number such as 36,500: the app asks further
+    /// and further back until two answers in a row are empty.
+    #[serde(default)]
+    pub minute_days: u32,
+    /// How many days back its 1-second bars go. Zero for none. The app asks for
+    /// [`BrokerBarSizeV1::Second`] only when this is more, so an older program
+    /// never gets a size that it does not know. A broker that has only ticks
+    /// makes the bars from them, in its program.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub second_days: u32,
+    /// How many days back its daily bars go. Zero for none.
+    #[serde(default)]
+    pub daily_days: u32,
+    /// Whether its daily bars are adjusted for splits and bonuses. Then older
+    /// ones change after a new one, and the app loads them again.
+    #[serde(default)]
+    pub daily_adjusted: bool,
+    /// Whether it still has the bars of a contract that has ended.
+    #[serde(default)]
+    pub expired_contracts: bool,
+    /// What the volume of a past bar counts. It is always that of this bar.
+    #[serde(default)]
+    pub volume: BrokerVolumeUnitV1,
+    /// What the live volume counts.
+    #[serde(default)]
+    pub live_volume: BrokerVolumeUnitV1,
+}
+
 /// What the program states about itself before anything else.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -298,6 +367,26 @@ pub struct BrokerReadyV1 {
     /// symbols by their names only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gives_symbol_list: bool,
+    /// When live prices count, with every session that a price may come from,
+    /// such as a closing auction. The app leaves out live prices of other
+    /// times, unless the user has set other hours. An exchange with a break has
+    /// two entries. One that is not named has no hours, and every price counts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trading_hours: Vec<BrokerHoursV1>,
+    /// What it has of the past, for each exchange, and for a kind of its own
+    /// where that differs: the first line that fits a symbol counts. A symbol
+    /// without a line has no past bars. A program that offers history and names
+    /// no line at all is asked for minutes only, until nothing older comes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<BrokerHistoryV1>,
+    /// How long the app waits after one answer with bars before it asks the
+    /// next question. Zero when the program does not say.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub history_pause_ms: u32,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl BrokerReadyV1 {
@@ -318,6 +407,26 @@ impl BrokerReadyV1 {
         }
         if self.utc_offset_minutes % 15 != 0 || self.utc_offset_minutes.abs() > 14 * 60 {
             return refuse("has a time zone that does not exist".to_string());
+        }
+        let good_hours = self.trading_hours.len() <= MAX_HOURS
+            && self.trading_hours.iter().all(|hours| {
+                is_plain_text(&hours.exchange, 16)
+                    && hours.start_minute < MINUTES_PER_DAY
+                    && hours.end_minute < MINUTES_PER_DAY
+                    && hours.start_minute != hours.end_minute
+            });
+        if !good_hours {
+            return refuse("has trading hours that do not exist".to_string());
+        }
+        let good_history = self.history.len() <= MAX_HISTORY
+            && self.history.iter().all(|one| {
+                is_plain_text(&one.exchange, 16)
+                    && one.minute_days <= MAX_DAYS_BACK
+                    && one.second_days <= MAX_DAYS_BACK
+                    && one.daily_days <= MAX_DAYS_BACK
+            });
+        if !good_history || self.history_pause_ms > 60_000 {
+            return refuse("says something about its history that cannot be".to_string());
         }
         Ok(())
     }
@@ -400,7 +509,7 @@ pub struct BrokerListedV1 {
     /// there by this very exchange and symbol.
     pub exchange: String,
     /// The exchange's own symbol, without a series. For a contract, that of
-    /// its underlying.
+    /// its underlying: [`Self::app_symbol`] makes its name.
     pub symbol: String,
     /// The last day of a contract, such as `2026-12-29`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -418,6 +527,40 @@ pub struct BrokerListedV1 {
 }
 
 impl BrokerListedV1 {
+    /// The name in the app, and in [`HostMessageV1::FindSymbols`]: the symbol
+    /// of a share or an index. A contract also has its last day, such as
+    /// `NIFTY-29DEC2026-FUT`, and an option its strike and side, such as
+    /// `NIFTY-29DEC2026-25000-CE`. No two contracts have the same.
+    pub fn app_symbol(&self) -> String {
+        const MONTHS: [&str; 12] = [
+            "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+        ];
+        let Some(expiry) = self.expiry.as_deref().filter(|expiry| is_date(expiry)) else {
+            return self.symbol.clone();
+        };
+        let month = expiry[5..7].parse().map_or(0, |month: usize| month - 1);
+        let name = format!(
+            "{}-{}{}{}",
+            self.symbol,
+            &expiry[8..],
+            MONTHS[month],
+            &expiry[..4]
+        );
+        let side = match self.kind {
+            BrokerSymbolKindV1::Call => "CE",
+            BrokerSymbolKindV1::Put => "PE",
+            _ => return format!("{name}-FUT"),
+        };
+        // `25000.00` and `25000` are one strike.
+        let strike = self.strike.as_deref().and_then(price_from_text);
+        let strike = strike.unwrap_or_default();
+        let whole = strike / LIVE_PRICE_SCALE;
+        let part = format!("{:08}", strike % LIVE_PRICE_SCALE);
+        let part = part.trim_end_matches('0');
+        let point = if part.is_empty() { "" } else { "." };
+        format!("{name}-{whole}{point}{part}-{side}")
+    }
+
     pub fn check(&self) -> Result<(), String> {
         let refuse = |problem: &str| Err(format!("The broker's list has a symbol {problem}."));
         let fits = |text: &str, most: usize| {
@@ -502,6 +645,10 @@ pub struct BrokerPriceV1 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BrokerBarSizeV1 {
+    /// Only when the program says how many days it has, in
+    /// [`BrokerHistoryV1::second_days`]. A second without a trade has no bar.
+    #[serde(rename = "1s")]
+    Second,
     #[serde(rename = "1m")]
     Minute,
     #[serde(rename = "1d")]
@@ -590,6 +737,8 @@ pub enum HostMessageV1 {
         #[serde(default)]
         address: Option<BrokerSecretV1>,
     },
+    /// Whether the broker has these very symbols. A contract is asked for by
+    /// its [`BrokerListedV1::app_symbol`].
     FindSymbols {
         request_id: u64,
         symbols: Vec<BrokerSymbolV1>,
@@ -966,6 +1115,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_contract_has_a_name_of_its_own() {
+        let name = |change| match listed(change).unwrap() {
+            BrokerMessageV1::SymbolList { symbols, .. } => symbols[0].app_symbol(),
+            other => panic!("{other:?}"),
+        };
+        let nifty = |kind: &str, strike: Option<&str>| {
+            let mut one = json!({"symbol": "NIFTY", "kind": kind, "expiry": "2026-12-29"});
+            if let Some(strike) = strike {
+                one["strike"] = strike.into();
+            }
+            name(one)
+        };
+        assert_eq!(name(json!({"symbol": "BAJAJ-AUTO"})), "BAJAJ-AUTO");
+        assert_eq!(nifty("future", None), "NIFTY-29DEC2026-FUT");
+        for strike in ["25000", "25000.00", "025000"] {
+            assert_eq!(nifty("call", Some(strike)), "NIFTY-29DEC2026-25000-CE");
+        }
+        assert_eq!(nifty("put", Some("102.50")), "NIFTY-29DEC2026-102.5-PE");
+        assert_eq!(nifty("put", Some("0.05")), "NIFTY-29DEC2026-0.05-PE");
+    }
+
     /// A program of today does not know the list, and an app of today does
     /// not know that a program could give one.
     #[test]
@@ -984,6 +1155,77 @@ mod tests {
             broker_line(&symbol).unwrap(),
             "{\"exchange\":\"NSE\",\"symbol\":\"BANKNIFTY\",\"code\":\"NSE|26009\"}\n"
         );
+    }
+
+    #[test]
+    fn trading_hours_are_an_addition_and_are_checked() {
+        let ready = |hours: serde_json::Value| {
+            let line = json!({
+                "type": "ready", "contractVersion": 1, "maxSymbols": 5, "heartbeatMs": 1,
+                "utcOffsetMinutes": 330, "timePrecisionUs": 1, "volume": "none",
+                "tradingHours": hours
+            });
+            match BrokerMessageV1::from_line(&line.to_string()).unwrap() {
+                BrokerMessageV1::Ready(ready) => ready,
+                _ => panic!("no answer"),
+            }
+        };
+        let good = json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 945}]);
+        let good = ready(good);
+        assert_eq!(good.trading_hours[0].end_minute, 945);
+        assert!(good.check().is_ok());
+        // A program that names none writes nothing new.
+        let none = ready(json!([]));
+        assert!(none.check().is_ok());
+        assert!(!broker_line(&none).unwrap().contains("tradingHours"));
+        for wrong in [
+            json!([{"exchange": "", "startMinute": 555, "endMinute": 945}]),
+            json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 555}]),
+            json!([{"exchange": "NSE", "startMinute": 555, "endMinute": 1440}]),
+        ] {
+            assert!(ready(wrong.clone()).check().is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_a_broker_has_of_the_past_is_an_addition_and_is_checked() {
+        let ready = |history: serde_json::Value, pause: u32| {
+            let line = json!({
+                "type": "ready", "contractVersion": 1, "maxSymbols": 5, "heartbeatMs": 1,
+                "utcOffsetMinutes": 330, "timePrecisionUs": 1, "volume": "none",
+                "history": history, "historyPauseMs": pause
+            });
+            match BrokerMessageV1::from_line(&line.to_string()).unwrap() {
+                BrokerMessageV1::Ready(ready) => ready,
+                _ => panic!("no answer"),
+            }
+        };
+        let good = ready(
+            json!([{"exchange": "MCX", "kinds": ["future"], "minuteDays": 149}]),
+            350,
+        );
+        assert!(good.check().is_ok());
+        // What is not said is not promised.
+        let one = &good.history[0];
+        assert!(one.daily_days == 0 && !one.expired_contracts && !one.daily_adjusted);
+        assert_eq!(one.second_days, 0);
+        // An app of before does not see that there is something new.
+        assert!(!broker_line(&good).unwrap().contains("secondDays"));
+        let seconds = ready(json!([{"exchange": "MCX", "secondDays": 7}]), 0);
+        assert!(seconds.check().is_ok());
+        assert_eq!(seconds.history[0].second_days, 7);
+        let size = serde_json::to_value(BrokerBarSizeV1::Second).unwrap();
+        assert_eq!(size, json!("1s"));
+        assert!(
+            ready(json!([{"exchange": "MCX", "secondDays": 1_000_000}]), 0)
+                .check()
+                .is_err()
+        );
+        assert_eq!(one.volume, BrokerVolumeUnitV1::NotKnown);
+        let none = ready(json!([]), 0);
+        assert!(!broker_line(&none).unwrap().contains("history"));
+        assert!(ready(json!([{"exchange": ""}]), 0).check().is_err());
+        assert!(ready(json!([]), 60_001).check().is_err());
     }
 
     #[test]

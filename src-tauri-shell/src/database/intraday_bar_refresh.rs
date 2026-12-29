@@ -5,7 +5,9 @@
 //
 // - A bar file of one symbol and one UTC month holds the bars built from that
 //   month's tick files and the imported bars of the minutes that have no bar
-//   built from ticks. Where both exist, the bar built from ticks is used.
+//   built from ticks. Where both exist, the bar built from ticks is used,
+//   except for a minute that the live feed saw only a part of
+//   (`intraday_partial_minutes`): there the imported bar is used.
 // - The bars built from ticks are built again when the month's tick files or
 //   the spike filter setting are no longer the ones the file was built with.
 //   Imported bars are kept as they are.
@@ -38,6 +40,7 @@ use super::intraday_format::{
     bar_partition_bounds_us, decode_bar_partition, encode_bar_partition, BarRecord, IntradayHeader,
     IntradayPartitionSpec, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED,
 };
+use super::intraday_partial_minutes::partial_minutes;
 use super::intraday_settings_store::stored_daily_bar_clock;
 use super::intraday_store::{
     clear_import_staging, ensure_partition_state_table, import_staging_directory,
@@ -164,7 +167,7 @@ impl<'a> BarStore<'a> {
     }
 
     /// A new file name in the staging folder. The folder is created.
-    fn staged_file(&self, extension: &str) -> Result<PathBuf, String> {
+    pub(super) fn staged_file(&self, extension: &str) -> Result<PathBuf, String> {
         fs::create_dir_all(&self.staging).map_err(|error| {
             format!(
                 "Cannot create the import staging folder {}: {error}",
@@ -313,6 +316,23 @@ impl<'a> BarStore<'a> {
                 built.extend(day.bars);
             }
             prepared.counts.bars_built = built.len() as u64;
+        }
+
+        // A bar from a part of the ticks gives way to an imported one.
+        let partial = if built.is_empty() {
+            BTreeSet::new()
+        } else {
+            partial_minutes(self.connection, exchange, symbol, start_us, end_us)?
+        };
+        if !partial.is_empty() {
+            let imported: BTreeSet<i64> = existing_bars
+                .iter()
+                .filter(|bar| bar.flags & BAR_FLAG_IMPORTED != 0)
+                .chain(incoming.iter().flat_map(|incoming| incoming.bars))
+                .map(|bar| bar.start_us)
+                .filter(|minute| partial.contains(minute))
+                .collect();
+            built.retain(|bar| !imported.contains(&bar.start_us));
         }
 
         // The imported bars: the stored ones, then the incoming ones.
@@ -566,7 +586,7 @@ pub(crate) fn refresh_symbol_locked(
     store.refresh_daily(exchange, symbol, clock, report)
 }
 
-fn with_refresh_lock<T>(
+pub(super) fn with_refresh_lock<T>(
     database_folder: &Path,
     connection: &Connection,
     work: impl FnOnce(&BarStore<'_>) -> Result<T, String>,

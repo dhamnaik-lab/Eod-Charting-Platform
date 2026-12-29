@@ -172,7 +172,7 @@ export interface EodDataResult {
   instrument: InstrumentSummary | null;
   bars: EodRow[];
   events: ChartEventMarker[];
-  /** Present when the bars are built from intraday data. They are not adjusted. */
+  /** Present when the bars are built from intraday data, or come from a broker. The app does not adjust them. */
   builtDaily?: BuiltDailyInfo;
   historyPage?: { version: 1; nextBefore: string | null };
 }
@@ -180,6 +180,15 @@ export interface EodDataResult {
 export interface BuiltDailyInfo {
   /** The last day, when it was imported before its trading was over. Scans leave it out. */
   unfinishedDate: string | null;
+  /** Whose days come before those from the intraday data. Missing for none. */
+  brokerDays?: BrokerDaysInfo;
+}
+
+/** The daily bars of a broker, of a symbol without a daily file of its own. */
+export interface BrokerDaysInfo {
+  brokerName: string;
+  /** Adjusted for splits and bonuses, by the broker. */
+  adjusted: boolean;
 }
 
 /** SCN-4: a scan target whose daily bars are built from its intraday data. */
@@ -205,6 +214,16 @@ export interface IntradayHistoryInput {
   limit: number;
   /** `nextBefore` of the page read before this one. Omit for the newest page. */
   before?: string;
+  /** Renko bricks from every price in place of the bars. Only for a tick, second or range time frame. */
+  renko?: IntradayRenkoInput;
+}
+
+/** How the size of the bricks of each trading day is found. */
+export interface IntradayRenkoInput {
+  /** `percent`: of the close of the day before. `atr`: the average range of the 1-minute bars of the day before. */
+  size: 'points' | 'percent' | 'atr';
+  /** The points or the percentage, with at most four decimals. */
+  value?: string;
 }
 
 export interface IntradayHistoryBar {
@@ -217,9 +236,13 @@ export interface IntradayHistoryBar {
   low: number;
   close: number;
   volume: number;
+  /** For a Renko brick: its number among the bricks of its trading day, from 0. */
   openInterest: number;
   tradeCount: number;
-  /** Bit 0: built from ticks. Bit 1: imported. Bit 3: the spike filter left a trade out of the prices. */
+  /**
+   * Bit 0: built from ticks. Bit 1: imported. Bit 3: the spike filter left a trade out of the prices.
+   * Bit 16: a Renko brick that the price has not finished yet.
+   */
   flags: number;
 }
 
@@ -246,6 +269,8 @@ export interface IntradayHistoryResult {
   recordsRead: number;
   /** Months this page looked at whose 1-minute bar file is missing or out of date. */
   barMonthsNotCurrent: number;
+  /** Only for Renko bricks. The box size of the newest day is null on a page behind another one. */
+  renko?: { boxSize: number | null };
   /**
    * `nextBefore` is null when the range holds no older bar. A page stopped by
    * `records` can hold no bar and still carry a continuation: read on.
@@ -266,8 +291,8 @@ export interface IntradayCoverage {
   version: 1;
   symbol: string;
   exchange: string;
-  /** 1t when the symbol has ticks, 1m when it has only 1-minute bars, null when it has neither. */
-  finestTimeFrame: '1t' | '1m' | null;
+  /** 1t when the symbol has ticks, else 1s with 1-second bars, 1m with only 1-minute bars, null with none of them. */
+  finestTimeFrame: '1t' | '1s' | '1m' | null;
   hasTicks: boolean;
   hasMinuteBars: boolean;
 }
@@ -476,6 +501,16 @@ export interface BrokerRow {
   watchlist: BrokerWatchlistChoice | null;
   /** How many symbols the broker allows. Known once its program has run. */
   maxSymbols: number | null;
+  /** The clock of the broker. Known once its program has run. */
+  utcOffsetMinutes: number | null;
+  /** When its exchanges trade, on that clock. */
+  tradingHours: ({ exchange: string } & TradingSession)[];
+}
+
+/** From a minute after midnight to the first one that no longer counts. An end before the start is on the next day. */
+export interface TradingSession {
+  startMinute: number;
+  endMinute: number;
 }
 
 /** A watchlist of the open database, by its number and its name. */
@@ -503,6 +538,18 @@ export interface DataSourceOverview {
   confirmed: boolean;
   /** The database that a running feed saves into. It can be another one. */
   feedDatabase: NamedDatabase | null;
+  /** The hours for saving that the user has typed, by exchange and on the clock of the broker. */
+  savingHours: Record<string, TradingSession>;
+  /** The time zone of the database, as minutes from UTC. Missing when none was ever chosen. */
+  timeZoneMinutes: number | null;
+}
+
+export interface SetSavingHoursInput {
+  /** The database that the user saw. Another one is not changed. */
+  databasePath: string;
+  exchange: string;
+  /** `null` for the hours of the broker. */
+  hours: TradingSession | null;
 }
 
 export interface SetDataSourceInput {
@@ -544,6 +591,8 @@ export type ManagedSymbolState =
   | { kind: 'question'; reason: 'sameIsin' | 'isAnIndex' | 'otherSigns'; offered: BrokerListedSymbol }
   | { kind: 'notTheSame' }
   | { kind: 'gone'; name: string }
+  /** A contract whose last day is over, such as `2026-12-29`. */
+  | { kind: 'expired'; on: string }
   | { kind: 'unknown' };
 
 export interface ManagedSymbol {
@@ -578,7 +627,8 @@ export interface SearchBrokerSymbolsInput {
 }
 
 export interface FoundBrokerSymbols {
-  symbols: (BrokerListedSymbol & { inDatabase: boolean })[];
+  /** `appSymbol` is its name in the app. That of a contract has its last day, such as `NIFTY-29DEC2026-FUT`. */
+  symbols: (BrokerListedSymbol & { inDatabase: boolean; appSymbol: string })[];
   total: number;
 }
 
@@ -607,6 +657,44 @@ export interface DecideBrokerSymbolInput {
   code: string | null;
 }
 
+export interface LiveChartBarsInput {
+  databasePath: string;
+  exchange: string;
+  symbol: string;
+  timeFrame: string;
+  renko?: IntradayRenkoInput;
+}
+
+export interface LiveDayBar {
+  /** YYYY-MM-DD. */
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  /** The daily chart shows a daily file of its own. When that has this day already, it counts. */
+  hasDailyFile: boolean;
+}
+
+/** What deleting a symbol from the open database would remove. */
+export interface SymbolDeletePreview {
+  exchange: string;
+  symbol: string;
+  intraday: IntradayStoredData;
+  watchlists: string[];
+  /** Why it cannot be deleted now. */
+  refused: string | null;
+}
+
+export interface DeleteSymbolInput {
+  databasePath: string;
+  exchange: string;
+  symbol: string;
+  /** What the user typed. */
+  confirmSymbol: string;
+}
+
 export interface LiveSymbolPrice {
   exchange: string;
   symbol: string;
@@ -616,7 +704,29 @@ export interface LiveSymbolPrice {
 
 export type BrokerFeedPhase = 'connecting' | 'connected' | 'waiting' | 'ended';
 
+/** When an exchange of a feed trades, from Monday to Friday on a clock of its own. An end before the start is on the next day. */
+export interface BrokerFeedHours {
+  exchange: string;
+  utcOffsetMinutes: number;
+  sessions: TradingSession[];
+  /** The user has typed them, and not the broker. */
+  own: boolean;
+}
+
 /** Broker section, step 4: how a broker's connection stands, beyond what the live feed itself tells. */
+/** How the loading of past prices from the connected broker stands. */
+export interface PastPricesStatus {
+  databasePath: string;
+  loading: boolean;
+  symbolsDone: number;
+  symbolsTotal: number;
+  /** The symbols whose stored bars were changed since the last report. */
+  changed: InstrumentKey[];
+  problemCount: number;
+  /** The first of them, each with its symbol. */
+  problems: string[];
+}
+
 export interface BrokerFeedStatus {
   broker: string;
   name: string;
@@ -636,6 +746,12 @@ export interface BrokerFeedStatus {
   /** Prices the broker's program left out because it could not keep up. */
   pricesLeftOut: number;
   pricesRefused: number;
+  /** The exchanges of the feed that have hours. Every price of another one counts. */
+  tradingHours: BrokerFeedHours[];
+  /** Prices that were left out, because they are not of today or outside the trading hours. */
+  pricesOutsideHours: number;
+  /** The user wants every price of today, as for a special session. */
+  savesAllToday: boolean;
   wrongLines: number;
   /** False when the broker sends no volume at all. */
   sendsVolume: boolean;
@@ -4010,6 +4126,10 @@ export interface DesktopBridgeApi {
   listBuiltDailySymbols(input: { targets: Array<{ exchange: string; symbol: string }> }): Promise<BuiltDailySymbol[]>;
   getEodData(input: EodDataInput): Promise<EodDataResult>;
   getIntradayHistory(input: IntradayHistoryInput): Promise<IntradayHistoryResult>;
+  /** The bar of today of a daily chart with every price of the running feed. Null when the feed has none for the symbol. */
+  getLiveDayBar(input: Omit<LiveChartBarsInput, 'timeFrame'>): Promise<LiveDayBar | null>;
+  /** The newest bars of a chart with every price of the running feed. Null when the feed has none for it. */
+  getLiveChartBars(input: LiveChartBarsInput): Promise<IntradayHistoryResult | null>;
   /** IEOD-01 I6: the finest intraday data stored for one symbol. Reads file names only. */
   getIntradayCoverage(input: IntradayCoverageInput): Promise<IntradayCoverage>;
   getIntradaySettings(input: IntradaySettingsInput): Promise<IntradaySettingsResult>;
@@ -4060,6 +4180,22 @@ export interface DesktopBridgeApi {
   setDataSource(input: SetDataSourceInput): Promise<DataSourceOverview>;
   /** Starts the program of the database's broker with the saved login and feeds its prices into this database. */
   connectDataSource(databasePath: string): Promise<LiveFeedOverview>;
+  /**
+   * Lets a connected broker go on with the symbols that its watchlist has now, or with changed links. The connection is
+   * made again, which takes some seconds. False when nothing had to be done.
+   */
+  renewLiveSymbols(databasePath: string, linksChanged: boolean): Promise<boolean>;
+  /**
+   * Loads the past prices of a symbol whose chart was opened, while the broker of the open database is connected.
+   * The live symbols are loaded without it. False when nothing new is asked for.
+   */
+  loadPastPrices(input: { databasePath: string; exchange: string; symbol: string }): Promise<boolean>;
+  /** Saves every price of today from now on, also outside the trading hours. */
+  saveAllPricesToday(databasePath: string): Promise<void>;
+  /** Keeps the hours for saving that the user has typed for an exchange. They count from the next price on. */
+  setSavingHours(input: SetSavingHoursInput): Promise<DataSourceOverview>;
+  /** Gives the open database another time zone. Resolves with why its built daily files could not follow now, if so. */
+  setDatabaseTimeZone(databasePath: string, utcOffsetMinutes: number): Promise<string | null>;
   /** What the Symbol Manager shows for the open database. Starts nothing. */
   getSymbolManager(): Promise<SymbolManagerOverview>;
   /** Asks the broker of the database for its whole list and keeps it outside the database. */
@@ -4068,6 +4204,10 @@ export interface DesktopBridgeApi {
   addBrokerSymbols(input: AddBrokerSymbolsInput): Promise<AddedBrokerSymbols>;
   /** Keeps what the user said about one symbol. */
   decideBrokerSymbol(input: DecideBrokerSymbolInput): Promise<SymbolManagerOverview>;
+  /** What a delete of the symbol would remove. Changes nothing. */
+  getSymbolDeletePreview(input: Omit<DeleteSymbolInput, 'confirmSymbol'>): Promise<SymbolDeletePreview>;
+  /** Deletes a symbol with its intraday prices from the open database. It cannot be undone. */
+  deleteDatabaseSymbol(input: DeleteSymbolInput): Promise<void>;
   /** The last prices of a feed that saves into the open database. */
   getLiveSymbolPrices(): Promise<LiveSymbolPrice[]>;
   /** Ends the connection for live prices. It resolves when the broker's program has ended. */
@@ -4326,6 +4466,8 @@ export interface DesktopBridgeApi {
   ): () => void;
   /** Phase 9: at most four times a second while a feed runs, and once at its end. */
   onLiveFeedStatus(callback: (status: LiveFeedStatus) => void): () => void;
+  /** About once a second while past prices are loaded, and once at the end. */
+  onPastPrices(callback: (status: PastPricesStatus) => void): () => void;
   onIntradayScanProgress(callback: (progress: IntradayScanProgress) => void): () => void;
   /** Scanner phase 10: after every pass of a live scan. No command returns the matches again. */
   onLiveScanUpdate(callback: (update: LiveScanUpdate) => void): () => void;

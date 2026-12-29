@@ -110,6 +110,43 @@ fn every_trade_of_a_feed_is_stored_as_an_import_of_them_would() {
     assert_same_store(&live, &imported(&info, &trades));
 }
 
+/// Prices of a market come without a pause. A save takes what was there when it
+/// began, and the next one is as far away as the limits say. On 28 December 2026
+/// it went on for minutes, and the pause after it was ten times as long.
+#[test]
+fn a_feed_that_never_pauses_is_saved_as_often_as_the_limits_say() {
+    let _scope = test_price_store_scope();
+    let info = feed(&[("X", "ABC")]);
+    let live = database();
+    let pause = Duration::from_millis(200);
+    let mut endless = scripted(&info, move |sink| {
+        let started = Instant::now();
+        let mut sent = 0;
+        while started.elapsed() < pause * 8 {
+            sink.trades(&[trade(0, OCT_1 + sent * SECOND / 100, 100, 1)])?;
+            sent += 1;
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    });
+    let limits = LiveFeedLimits {
+        join_every: pause,
+        ..quick()
+    };
+    let started = Instant::now();
+    let (result, status) = run(&live, &mut endless, &limits);
+    let most = started.elapsed().as_millis() / pause.as_millis() + 1;
+    result.unwrap();
+    assert!(
+        (2..=most).contains(&u128::from(status.saves)),
+        "it saved {} times, and at most {most} are right",
+        status.saves
+    );
+    // The last save has everything.
+    assert_eq!(status.trades_joined, status.trades_received);
+    assert_eq!(status.trades_stored, status.trades_received);
+}
+
 #[test]
 fn trades_sent_again_after_a_reconnect_are_stored_once() {
     let _scope = test_price_store_scope();

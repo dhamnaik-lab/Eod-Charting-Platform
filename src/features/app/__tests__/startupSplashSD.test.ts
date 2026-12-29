@@ -59,7 +59,7 @@ describe('slice D startup splash', () => {
     expect(rootStart).toBeGreaterThan(0);
     const rootContent = INDEX_HTML.slice(rootStart, moduleScript);
     expect(rootContent).toContain('data-boot-splash');
-    expect(rootContent).toContain('Starting EOD Chart');
+    expect(rootContent).toContain('Starting TickAnvil');
     expect(rootContent).toContain('role="status"');
     expect(INDEX_HTML.indexOf('<script src="/theme-boot.js"></script>')).toBeLessThan(INDEX_HTML.indexOf('<style>'));
   });

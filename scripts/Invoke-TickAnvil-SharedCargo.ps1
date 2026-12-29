@@ -9,7 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # BUILD-01: normal project checks/builds share one root target. After a successful Run, if target\debug
-# is over the size cap, this script calls Invoke-EOD-CleanDebugCache.ps1 -Scope LocalOnly. Preview deletes nothing.
+# is over the size cap, this script calls Invoke-TickAnvil-CleanDebugCache.ps1 -Scope LocalOnly. Preview deletes nothing.
 $debugCacheLimitBytes = 12GB
 $root = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
 $authorized = 'E:\TA Projects\EOD Charting Platform'
@@ -282,9 +282,9 @@ try {
     $debugBytes = Get-DebugCacheBytes -Path $debugDir
     Write-Host ('target\debug SIZE: {0:N1} GB (cap {1:N0} GB)' -f ($debugBytes / 1GB), ($debugCacheLimitBytes / 1GB))
     if (Test-IsDebugCacheCleanupDue -DebugBytes $debugBytes -LimitBytes $debugCacheLimitBytes -CargoArguments $CargoArguments) {
-        & (Join-Path $PSScriptRoot 'Invoke-EOD-CleanDebugCache.ps1') -Mode Run -Scope LocalOnly | Out-Host
+        & (Join-Path $PSScriptRoot 'Invoke-TickAnvil-CleanDebugCache.ps1') -Mode Run -Scope LocalOnly | Out-Host
         if ((Get-DebugCacheBytes -Path $debugDir) -gt $debugCacheLimitBytes) {
-            Write-Warning 'target\debug is still over the cap. Run Invoke-EOD-CleanDebugCache.ps1 -Mode Run -Scope FullDevProfile.'
+            Write-Warning 'target\debug is still over the cap. Run Invoke-TickAnvil-CleanDebugCache.ps1 -Mode Run -Scope FullDevProfile.'
         }
     }
 }

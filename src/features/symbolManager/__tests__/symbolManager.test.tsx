@@ -12,7 +12,7 @@ import type {
 import { useChartStore } from '@/store/chartStore';
 import { getUiStoreState } from '@/store/uiStore';
 import { showChangedSymbols, SymbolManagerContent, type SymbolManagerContentProps } from '../SymbolManagerDialog';
-import { addedText, isListOfToday, listText, stateText } from '../symbolManagerTexts';
+import { aboutText, addedText, isListOfToday, listText, stateText } from '../symbolManagerTexts';
 
 const NOW = new Date(2026, 11, 29, 10, 0, 0);
 const listed = (symbol: string, exchange = 'NSE', name = `${symbol}-EQ`): BrokerListedSymbol => ({
@@ -39,11 +39,15 @@ const OVERVIEW: SymbolManagerOverview = {
 };
 const FOUND: FoundBrokerSymbols = {
   symbols: [
-    { ...listed('RELIANCE'), description: 'RELIANCE INDUSTRIES LTD', inDatabase: false },
-    { ...listed('TCS'), inDatabase: true },
-    { ...listed('INFY'), inDatabase: true },
+    { ...listed('RELIANCE'), appSymbol: 'RELIANCE', description: 'RELIANCE INDUSTRIES LTD', inDatabase: false },
+    { ...listed('TCS'), appSymbol: 'TCS', inDatabase: true },
+    { ...listed('INFY'), appSymbol: 'INFY', inDatabase: true },
   ],
   total: 3,
+};
+const OPTION: FoundBrokerSymbols['symbols'][number] = {
+  code: 'NFO|41', name: 'NIFTY29DEC26C25000', kind: 'call', exchange: 'NFO', symbol: 'NIFTY', expiry: '2026-12-29',
+  strike: '25000.00', lotSize: 65, appSymbol: 'NIFTY-29DEC2026-25000-CE', inDatabase: true,
 };
 const WATCHLISTS: Watchlist[] = [
   { id: 3, name: 'My Live', items: [{ symbol: 'TCS', exchange: 'NSE' } as Watchlist['items'][number]] },
@@ -109,7 +113,7 @@ describe('the Symbol Manager', () => {
     expect(box(draw({ watchlistId: null }), 'Choose NSE:INFY')).toContain('disabled');
     expect(button(markup, 'Add selected')).toContain('disabled');
     expect(button(draw({ chosen: new Set(['NSE|RELIANCE']) }), 'Add 1 selected')).not.toContain('disabled');
-    expect(draw({ found: { symbols: [], total: 0 } })).toContain('Definedge has no share or index that fits.');
+    expect(draw({ found: { symbols: [], total: 0 } })).toContain('Definedge has no symbol that fits.');
     expect(draw({ found: { ...FOUND, total: 4000 } })).toContain('The first 3 of 4,000.');
   });
 
@@ -205,5 +209,26 @@ describe('faults of the first test in the application', () => {
     const linked = managed('NIFTY', { kind: 'linked', name: 'Nifty 50' });
     const button = /<button[^>]*>Undo link<\/button>/.exec(draw({ view: 'mine', overview: { ...OVERVIEW, symbols: [linked] } }))?.[0];
     expect(button).toContain('white-space:nowrap');
+  });
+});
+
+describe('futures and options', () => {
+  it('are shown and compared by their own name, and not by that of the underlying', () => {
+    const watchlist = (symbol: string): Watchlist[] => [
+      { id: 3, name: 'My Live', items: [{ symbol, exchange: 'NFO' } as Watchlist['items'][number]] },
+    ];
+    const found = { symbols: [OPTION], total: 1 };
+    const there = draw({ found, watchlists: watchlist('NIFTY-29DEC2026-25000-CE') });
+    expect(there).toContain('<strong>NIFTY-29DEC2026-25000-CE</strong>');
+    expect(there).toContain('NIFTY29DEC26C25000 · lot 65');
+    expect(there).toContain('in the watchlist');
+    expect(draw({ found, watchlists: watchlist('NIFTY') })).not.toContain('in the watchlist');
+    for (const type of ['Futures', 'Call options', 'Put options']) expect(there).toContain(`>${type}</option>`);
+    expect(aboutText(listed('TCS'))).toBe('TCS-EQ');
+  });
+
+  it('say when they have expired', () => {
+    const over = managed('NIFTY-29DEC2026-FUT', { kind: 'expired', on: '2026-12-29' }, { exchange: 'NFO', added: true });
+    expect(stateText(over, 'Definedge')).toBe('Expired on 29 December 2026. Its prices stay, and it gets no new ones.');
   });
 });

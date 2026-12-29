@@ -9,7 +9,7 @@
 //   moves it, or picks another symbol or time frame, it is left alone.
 
 import type { OHLCBar } from '@/engine/types';
-import { intradayBarsForChart, intradayChartKey } from '@/features/charts/chartIntradayBarsService';
+import { intradayBarsForChart, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
 import type { IntradayScanMatch } from '@/platform';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 
@@ -32,11 +32,11 @@ function tabOf(state: ChartStoreState, tabId: string): ChartTabState | null {
 }
 
 function keyOf(tab: ChartTabState): string | null {
-  return tab.instrument ? intradayChartKey(tab.instrument, tab.timeframe) : null;
+  return intradayKeyOfChart(tab);
 }
 
 function hasBars(tab: ChartTabState): boolean {
-  return intradayBarsForChart(tab.intraday, tab.instrument, tab.timeframe).length > 0;
+  return intradayBarsForChart(tab.intraday, tab.instrument, tab.timeframe, tab).length > 0;
 }
 
 /** The bar that starts at this time. A chart type that joins bars has the last one that began before it. */

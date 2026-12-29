@@ -269,6 +269,8 @@ fn a_long_history_comes_in_parts_without_a_hole() {
             .len(),
         2
     );
+    let seconds = broker.history("S0001", BrokerBarSizeV1::Second, to, to + MINUTE_US);
+    assert_eq!(seconds.len(), 60);
     assert!(broker
         .history("S0001", BrokerBarSizeV1::Minute, to, from)
         .is_empty());

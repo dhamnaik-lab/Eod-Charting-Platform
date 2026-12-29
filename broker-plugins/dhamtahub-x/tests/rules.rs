@@ -1,5 +1,5 @@
 //! The checking tool with this plugin: first without a login, and then with a
-//! simulated DhamTaHub-X. `scripts/Check-EOD-BrokerPlugin.ps1` does the same
+//! simulated DhamTaHub-X. `scripts/Check-TickAnvil-BrokerPlugin.ps1` does the same
 //! with the real one.
 
 // The other test uses more of it.

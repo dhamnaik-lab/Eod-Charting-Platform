@@ -90,6 +90,14 @@ describe('SCN-4 (N-05): the window names the daily bars it scanned', () => {
     expect(describeScanData([target], new Map(), [built('ABC', day(26))], day(20))).toMatchObject({ summary: '' });
   });
 
+  it('names the broker whose daily bars were scanned', () => {
+    const ofBroker = { ...built('ABC'), brokerDays: { brokerName: 'Definedge', adjusted: true } };
+    const { warnings } = describeScanData([target], new Map(), [ofBroker, built('DEF')]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('built from intraday data, not adjusted for splits or bonuses: XCH:DEF.');
+    expect(warnings[1]).toBe('Scanned on daily bars of Definedge, which adjusts them for splits and bonuses: XCH:ABC.');
+  });
+
   it('scans on when the list cannot be read', async () => {
     const api = { listBuiltDailySymbols: vi.fn(async () => { throw new Error('old backend'); }) };
     await expect(readBuiltDailySymbols(api, [target])).resolves.toEqual([]);

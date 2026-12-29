@@ -3628,7 +3628,7 @@ export function ScannerWindow() {
                     </span>
                     <span
                       style={filterSummaryStyle}
-                      title="Formula results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights). Daily bars built from intraday data are not adjusted."
+                      title="Formula results are computed on canonical adjusted prices (Split + Bonus + Demerger + Rights). Daily bars built from intraday data or given by a broker are not adjusted by the app."
                       data-testid="scanner-price-basis-label"
                     >
                       Adjusted prices

@@ -11,6 +11,8 @@
 // Two stores share one header layout:
 // - Ticks ("TKT1"): one file per symbol per UTC day, 32-byte trade records.
 // - 1-minute bars ("IBR1"): one file per symbol per UTC month, 64-byte records.
+// 1-second bars are in the form of the 1-minute bars, with another bar length and
+// one file per symbol per UTC day. Only a broker's past prices are stored so.
 //
 // All numbers are little-endian, as in `EOD1`.
 //
@@ -25,7 +27,7 @@
 // - 56..72: Exchange (16 bytes, null-padded)
 // - 72..80: Partition start (i64, UTC microseconds, inclusive)
 // - 80..88: Partition end (i64, UTC microseconds, exclusive)
-// - 88..92: Bar length in seconds (u32): 0 for ticks, 60 for 1-minute bars
+// - 88..92: Bar length in seconds (u32): 0 for ticks, 60 for 1-minute bars, 1 for 1-second bars
 // - 92..96: Record kind (u32): 1 = trade; 2 (quote) and 3 (depth) are reserved
 // - 96..100: CRC-32 of all record bytes (u32)
 // - 100..104: CRC-32 of header bytes 0..100 (u32), so the header is covered too
@@ -71,6 +73,8 @@ pub const INTRADAY_MAX_SCALE: u32 = 1_000_000_000;
 pub const RECORD_KIND_TRADE: u32 = 1;
 /// Bar length stored in a 1-minute bar partition.
 pub const BAR_LENGTH_SECONDS_1M: u32 = 60;
+/// The same of a 1-second bar partition.
+pub const BAR_LENGTH_SECONDS_1S: u32 = 1;
 
 pub const SYMBOL_FIELD_SIZE: usize = 32;
 pub const EXCHANGE_FIELD_SIZE: usize = 16;
@@ -102,20 +106,21 @@ const MAX_ABS_DAYS: i64 = 3_660_000;
 pub enum IntradayStore {
     Ticks,
     Bars1m,
+    Bars1s,
 }
 
 impl IntradayStore {
     pub fn magic(self) -> &'static [u8; 4] {
         match self {
             IntradayStore::Ticks => TICK_MAGIC,
-            IntradayStore::Bars1m => BAR_MAGIC,
+            IntradayStore::Bars1m | IntradayStore::Bars1s => BAR_MAGIC,
         }
     }
 
     pub fn record_size(self) -> usize {
         match self {
             IntradayStore::Ticks => TICK_RECORD_SIZE,
-            IntradayStore::Bars1m => BAR_RECORD_SIZE,
+            IntradayStore::Bars1m | IntradayStore::Bars1s => BAR_RECORD_SIZE,
         }
     }
 
@@ -123,6 +128,7 @@ impl IntradayStore {
         match self {
             IntradayStore::Ticks => 0,
             IntradayStore::Bars1m => BAR_LENGTH_SECONDS_1M,
+            IntradayStore::Bars1s => BAR_LENGTH_SECONDS_1S,
         }
     }
 
@@ -130,6 +136,7 @@ impl IntradayStore {
         match self {
             IntradayStore::Ticks => "tick",
             IntradayStore::Bars1m => "1-minute bar",
+            IntradayStore::Bars1s => "1-second bar",
         }
     }
 }
@@ -356,12 +363,14 @@ fn validate_spec(store: IntradayStore, spec: &IntradayPartitionSpec) -> Result<(
     validate_scale("price", spec.price_scale)?;
     validate_scale("size", spec.size_scale)?;
     let expected = match store {
-        IntradayStore::Ticks => tick_partition_bounds_us(spec.partition_start_us)?,
+        IntradayStore::Ticks | IntradayStore::Bars1s => {
+            tick_partition_bounds_us(spec.partition_start_us)?
+        }
         IntradayStore::Bars1m => bar_partition_bounds_us(spec.partition_start_us)?,
     };
     if (spec.partition_start_us, spec.partition_end_us) != expected {
         let unit = match store {
-            IntradayStore::Ticks => "UTC day",
+            IntradayStore::Ticks | IntradayStore::Bars1s => "UTC day",
             IntradayStore::Bars1m => "UTC calendar month",
         };
         return Err(format!(
@@ -441,7 +450,16 @@ fn validate_ticks(spec: &IntradayPartitionSpec, records: &[TickRecord]) -> Resul
     Ok(())
 }
 
-fn validate_bars(spec: &IntradayPartitionSpec, records: &[BarRecord]) -> Result<(), String> {
+fn validate_bars(
+    store: IntradayStore,
+    spec: &IntradayPartitionSpec,
+    records: &[BarRecord],
+) -> Result<(), String> {
+    let length_us = i64::from(store.bar_length_seconds()) * MICROS_PER_SECOND;
+    let unit = match store {
+        IntradayStore::Bars1s => "second",
+        _ => "minute",
+    };
     let mut previous_start: Option<i64> = None;
     for (index, record) in records.iter().enumerate() {
         if record.start_us < spec.partition_start_us || record.start_us >= spec.partition_end_us {
@@ -450,15 +468,15 @@ fn validate_bars(spec: &IntradayPartitionSpec, records: &[BarRecord]) -> Result<
                 record.start_us
             ));
         }
-        if record.start_us.rem_euclid(MICROS_PER_MINUTE) != 0 {
+        if record.start_us.rem_euclid(length_us) != 0 {
             return Err(format!(
-                "Bar {index} at {} does not start on a whole minute.",
+                "Bar {index} at {} does not start on a whole {unit}.",
                 record.start_us
             ));
         }
         if previous_start.is_some_and(|prior| record.start_us <= prior) {
             return Err(format!(
-                "Bar {index} is out of time order or repeats a minute."
+                "Bar {index} is out of time order or repeats a {unit}."
             ));
         }
         if record.open <= 0 || record.high <= 0 || record.low <= 0 || record.close <= 0 {
@@ -622,6 +640,9 @@ pub fn decode_intraday_header(bytes: &[u8]) -> Result<IntradayHeader, String> {
     }
     let store = match &bytes[0..4] {
         magic if magic == TICK_MAGIC => IntradayStore::Ticks,
+        magic if magic == BAR_MAGIC && read_u32(bytes, 88) == BAR_LENGTH_SECONDS_1S => {
+            IntradayStore::Bars1s
+        }
         magic if magic == BAR_MAGIC => IntradayStore::Bars1m,
         _ => return Err("Invalid intraday magic: expected TKT1 or IBR1.".to_string()),
     };
@@ -725,21 +746,35 @@ pub fn encode_bar_partition(
     spec: &IntradayPartitionSpec,
     records: &[BarRecord],
 ) -> Result<Vec<u8>, String> {
-    validate_spec(IntradayStore::Bars1m, spec)?;
+    encode_bars(IntradayStore::Bars1m, spec, records)
+}
+
+/// The same for 1-second bars, one per second, inside the partition's UTC day.
+pub fn encode_second_partition(
+    spec: &IntradayPartitionSpec,
+    records: &[BarRecord],
+) -> Result<Vec<u8>, String> {
+    encode_bars(IntradayStore::Bars1s, spec, records)
+}
+
+fn encode_bars(
+    store: IntradayStore,
+    spec: &IntradayPartitionSpec,
+    records: &[BarRecord],
+) -> Result<Vec<u8>, String> {
+    validate_spec(store, spec)?;
     if records.is_empty() {
-        return Err("A 1-minute bar partition needs at least one record.".to_string());
+        return Err(format!(
+            "A {} partition needs at least one record.",
+            store.label()
+        ));
     }
-    validate_bars(spec, records)?;
+    validate_bars(store, spec, records)?;
     let mut record_bytes = Vec::with_capacity(records.len() * BAR_RECORD_SIZE);
     for record in records {
         record_bytes.extend_from_slice(&encode_bar_record(record));
     }
-    Ok(encode_partition(
-        IntradayStore::Bars1m,
-        spec,
-        records.len(),
-        record_bytes,
-    ))
+    Ok(encode_partition(store, spec, records.len(), record_bytes))
 }
 
 /// Validates the header, the file length and the CRC-32, and returns the header
@@ -798,14 +833,26 @@ pub fn decode_tick_partition(bytes: &[u8]) -> Result<(IntradayHeader, Vec<TickRe
 
 /// Reads one whole 1-minute bar partition file and refuses it unless every check passes.
 pub fn decode_bar_partition(bytes: &[u8]) -> Result<(IntradayHeader, Vec<BarRecord>), String> {
-    let (header, record_bytes) = decode_partition(IntradayStore::Bars1m, bytes)?;
+    decode_bars(IntradayStore::Bars1m, bytes)
+}
+
+/// The same for 1-second bars.
+pub fn decode_second_partition(bytes: &[u8]) -> Result<(IntradayHeader, Vec<BarRecord>), String> {
+    decode_bars(IntradayStore::Bars1s, bytes)
+}
+
+fn decode_bars(
+    store: IntradayStore,
+    bytes: &[u8],
+) -> Result<(IntradayHeader, Vec<BarRecord>), String> {
+    let (header, record_bytes) = decode_partition(store, bytes)?;
     let mut records = Vec::with_capacity(record_bytes.len() / BAR_RECORD_SIZE);
     for chunk in record_bytes.chunks_exact(BAR_RECORD_SIZE) {
         let mut raw = [0u8; BAR_RECORD_SIZE];
         raw.copy_from_slice(chunk);
         records.push(decode_bar_record(&raw));
     }
-    validate_bars(&header.spec, &records)?;
+    validate_bars(store, &header.spec, &records)?;
     Ok((header, records))
 }
 

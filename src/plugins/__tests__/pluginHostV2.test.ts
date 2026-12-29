@@ -49,7 +49,7 @@ const SAMPLE_RENKO_SETTINGS: RenkoSettings = {
   boxSize: 1,
   percent: 1,
   atrPeriod: 14,
-  priceSource: 'close',
+  priceSource: 'bar_close',
   anchorPolicy: 'first_close',
   showWicks: false,
   wickMode: 'source_range',

@@ -108,7 +108,9 @@ fn it_says_when_something_else_is_on_the_port() {
         for mut visitor in door.incoming().flatten() {
             let _ = visitor.write_all(b"HTTP/1.1 404 Not Found\r\n\r\n<html></html>");
             let _ = visitor.shutdown(std::net::Shutdown::Write);
-            stay(&mut visitor);
+            // To the end of the request. A connection that is closed with a part
+            // of it unread is reset, and then the answer can be lost on its way.
+            let _ = std::io::copy(&mut visitor, &mut std::io::sink());
         }
     });
     let mut plugin = Plugin::start();

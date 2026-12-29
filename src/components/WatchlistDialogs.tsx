@@ -102,7 +102,7 @@ export function WatchlistConfirmDialog({
   );
 }
 
-const backdropStyle: CSSProperties = {
+export const backdropStyle: CSSProperties = {
   position: 'fixed',
   inset: 0,
   display: 'flex',
@@ -112,7 +112,7 @@ const backdropStyle: CSSProperties = {
   zIndex: 1300,
 };
 
-const dialogStyle: CSSProperties = {
+export const dialogStyle: CSSProperties = {
   width: 360,
   maxWidth: 'calc(100vw - 32px)',
   display: 'flex',
@@ -125,19 +125,19 @@ const dialogStyle: CSSProperties = {
   boxShadow: 'var(--shadow-lg)',
 };
 
-const titleStyle: CSSProperties = {
+export const titleStyle: CSSProperties = {
   color: 'var(--text)',
   fontSize: 16,
   fontWeight: 700,
 };
 
-const bodyStyle: CSSProperties = {
+export const bodyStyle: CSSProperties = {
   color: 'var(--text-dim)',
   fontSize: 12,
   lineHeight: 1.5,
 };
 
-const labelStyle: CSSProperties = {
+export const labelStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 8,
@@ -145,7 +145,7 @@ const labelStyle: CSSProperties = {
   fontSize: 12,
 };
 
-const inputStyle: CSSProperties = {
+export const inputStyle: CSSProperties = {
   width: '100%',
   height: 36,
   border: '1px solid var(--border)',
@@ -155,7 +155,7 @@ const inputStyle: CSSProperties = {
   padding: '0 12px',
 };
 
-const actionsStyle: CSSProperties = {
+export const actionsStyle: CSSProperties = {
   display: 'flex',
   justifyContent: 'flex-end',
   gap: 10,
@@ -168,7 +168,7 @@ const baseButtonStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
-const secondaryButtonStyle: CSSProperties = {
+export const secondaryButtonStyle: CSSProperties = {
   ...baseButtonStyle,
   border: '1px solid var(--border)',
   background: 'var(--control-bg)',
@@ -182,7 +182,7 @@ const primaryButtonStyle: CSSProperties = {
   color: 'var(--text)',
 };
 
-const dangerButtonStyle: CSSProperties = {
+export const dangerButtonStyle: CSSProperties = {
   ...baseButtonStyle,
   border: '1px solid var(--red)',
   background: 'var(--control-bg)',

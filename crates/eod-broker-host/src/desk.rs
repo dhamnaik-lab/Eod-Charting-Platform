@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eod_plugin_sdk::broker::{
-    is_broker_id, shown_text, BrokerListedV1, BrokerLoginFieldV1, BrokerManifestV1,
+    is_broker_id, shown_text, BrokerHoursV1, BrokerListedV1, BrokerLoginFieldV1, BrokerManifestV1,
     BrokerMessageV1, BrokerOfferV1, BrokerSecretV1, BrokerSymbolKindV1, BrokerValuesV1,
     HostMessageV1,
 };
@@ -26,9 +26,11 @@ use serde::Serialize;
 
 use crate::browser::{login_page_host, BrowserReturn};
 use crate::feed::{
-    BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire, FeedTimes,
+    no_list, BrokerFeed, BrokerFeedHandle, BrokerFeedParts, BrokerFeedStatus, BrokerWire,
+    FeedTimes, MAX_LISTED,
 };
 use crate::hidden::Hidden;
+use crate::hours::{now_us, TradingSession};
 use crate::live::{BrokerWatchlist, LiveChoices};
 use crate::logins::{BrokerLoginKept, LoginStore};
 use crate::package::BrokerPackage;
@@ -42,8 +44,6 @@ const NOT_INSTALLED: &str = "This broker is not installed.";
 const MAX_NOTES: usize = 5;
 /// How much longer than a program's own end a switch waits for its feed.
 const FEED_END_EXTRA: Duration = Duration::from_secs(2);
-/// More symbols than any broker has.
-const MAX_LISTED: usize = 1_000_000;
 /// More than can wait for the app at a time.
 const MAX_WAITING: usize = 1_000;
 
@@ -94,6 +94,10 @@ pub struct BrokerRow {
     pub watchlist: Option<BrokerWatchlist>,
     /// How many symbols the broker allows. Known once its program has run.
     pub max_symbols: Option<u32>,
+    /// The clock of the broker. Known once its program has run.
+    pub utc_offset_minutes: Option<i16>,
+    /// When its exchanges trade, on that clock.
+    pub trading_hours: Vec<BrokerHoursV1>,
 }
 
 /// A picked folder, for the user to approve.
@@ -243,6 +247,8 @@ impl BrokerDesk {
                 login: self.logins.kept(&broker.id),
                 watchlist: choice.watchlist,
                 max_symbols: choice.max_symbols,
+                utc_offset_minutes: choice.utc_offset_minutes,
+                trading_hours: choice.trading_hours,
                 broker,
             }
         };
@@ -409,6 +415,17 @@ impl BrokerDesk {
         })
     }
 
+    /// How many symbols a broker allows. Known once its program has run.
+    pub fn max_symbols_of(&self, id: &str) -> Option<u32> {
+        self.live.read().brokers.remove(id)?.max_symbols
+    }
+
+    /// The clock of a broker, as minutes from UTC. Known once its program has
+    /// run.
+    pub fn utc_offset_of(&self, id: &str) -> Option<i16> {
+        self.live.read().brokers.remove(id)?.utc_offset_minutes
+    }
+
     /// The watchlist that was picked for this broker.
     pub fn watchlist_of(&self, id: &str) -> Option<BrokerWatchlist> {
         self.live.read().brokers.remove(id)?.watchlist
@@ -419,7 +436,8 @@ impl BrokerDesk {
     /// until that feed has ended.
     ///
     /// `codes` has the broker's own code of each symbol that the user has
-    /// linked to the broker's list, and may be empty.
+    /// linked to the broker's list, and may be empty. `own_hours` has the
+    /// trading hours that the user has typed, by exchange.
     ///
     /// Nothing is tried twice here. An error names what the user can do.
     pub fn connect(
@@ -427,6 +445,7 @@ impl BrokerDesk {
         id: &str,
         symbols: Vec<LiveSymbolV1>,
         codes: Vec<Option<String>>,
+        own_hours: BTreeMap<String, TradingSession>,
     ) -> Result<BrokerFeed, String> {
         let installed = self.store.get(id)?.ok_or(NOT_INSTALLED)?;
         let name = name_of(&installed);
@@ -470,17 +489,46 @@ impl BrokerDesk {
             start: Box::new(move |given_up| {
                 let approved = store.open(&broker)?;
                 let process = BrokerProcess::start_unless(&approved, times, given_up)?;
-                live.learn(&broker, process.ready().max_symbols);
+                live.learn(&broker, process.ready());
                 Ok(Box::new(process) as Box<dyn BrokerWire>)
             }),
             keep: Box::new(move |saved| logins.write(&kept_for, saved)),
             times: self.times.feed,
+            own_hours,
+            clock: now_us,
         };
         BrokerFeed::connect(parts, &handle)
     }
 
-    /// Asks the broker for everything of these kinds. Its program is started
-    /// for it and ended again, and no login is sent.
+    /// The user has changed the trading hours while a broker is connected.
+    pub fn set_own_hours(&self, own_hours: BTreeMap<String, TradingSession>) {
+        if let Some(feed) = hold(&self.feed).as_ref() {
+            feed.set_own_hours(own_hours);
+        }
+    }
+
+    /// Saves every price of today from now on, as for a special session.
+    pub fn save_all_today(&self) -> Result<(), String> {
+        match hold(&self.feed).as_ref().filter(|feed| !feed.has_ended()) {
+            Some(feed) => {
+                feed.save_all_today(now_us());
+                Ok(())
+            }
+            None => Err("No broker is connected. Choose Connect first.".to_string()),
+        }
+    }
+
+    /// Whether the last connection saves every price of today, also after it
+    /// has ended.
+    pub fn saves_all_today(&self) -> bool {
+        hold(&self.feed)
+            .as_ref()
+            .is_some_and(|feed| feed.status().saves_all_today)
+    }
+
+    /// Asks the broker for everything of these kinds. While it is connected, its
+    /// program that runs is asked, and the prices go on. Otherwise its program
+    /// is started for it and ended again, and no login is sent.
     pub fn symbol_list(
         &self,
         id: &str,
@@ -490,18 +538,15 @@ impl BrokerDesk {
         let name = name_of(&installed);
         // One program of a broker at a time.
         if self.is_connected(id) {
-            return Err(format!(
-                "{name} is connected. Its list of symbols can be loaded after Disconnect."
-            ));
+            let feed = hold(&self.feed).clone().ok_or(NOT_INSTALLED)?;
+            return feed.symbol_list(kinds, self.times.answer);
         }
         let process = BrokerProcess::start(&self.store.open(id)?, self.times.broker)?;
-        self.live.learn(id, process.ready().max_symbols);
+        self.live.learn(id, process.ready());
         let list = if process.ready().gives_symbol_list {
             self.read_list(&process, &name, kinds)
         } else {
-            Err(format!(
-                "This version of {name} gives no list of symbols. Add a newer one in Settings > Brokers."
-            ))
+            Err(no_list(&name))
         };
         process.stop();
         list
@@ -572,10 +617,17 @@ impl BrokerDesk {
         }
     }
 
-    fn is_connected(&self, id: &str) -> bool {
+    /// Whether this broker gives live prices now, or tries to.
+    pub fn is_connected(&self, id: &str) -> bool {
         hold(&self.feed)
             .as_ref()
             .is_some_and(|feed| !feed.has_ended() && feed.status().broker == id)
+    }
+
+    /// The connection of this broker, to ask it for bars of the past.
+    pub fn connected_feed(&self, id: &str) -> Option<BrokerFeedHandle> {
+        let feed = hold(&self.feed).clone();
+        feed.filter(|feed| !feed.has_ended() && feed.status().broker == id)
     }
 
     /// A login and a connection cannot run together.
@@ -603,9 +655,12 @@ impl BrokerDesk {
             let had_saved = !talk.saved.is_empty();
             match self.log_in(&login, talk, BTreeMap::new())? {
                 BrokerLoginStep::Form { problem, .. } if had_saved => {
-                    let problem = problem.unwrap_or_default();
-                    let problem = format!("The saved login was not accepted. {problem}");
-                    Ok(talk.form(Some(problem.trim().to_string())))
+                    let problem = problem.filter(|text| !text.trim().is_empty());
+                    let why = problem.as_deref().unwrap_or("The saved login has ended.");
+                    let why = why.trim();
+                    Ok(talk.form(Some(format!(
+                        "{why} Where a field says so, leave it empty: the saved value is used."
+                    ))))
                 }
                 step => Ok(step),
             }
@@ -741,7 +796,7 @@ impl BrokerDesk {
                 return Err(problem);
             }
         };
-        self.live.learn(&login.broker, process.ready().max_symbols);
+        self.live.learn(&login.broker, process.ready());
         let (saved, unread) = match self.logins.read(&login.broker) {
             Ok(saved) => (saved, None),
             Err(problem) => (BTreeMap::new(), Some(problem)),

@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use eod_plugin_sdk::broker::shown_text;
+use eod_plugin_sdk::broker::{shown_text, BrokerHoursV1, BrokerReadyV1};
 use serde::{Deserialize, Serialize};
 
 use crate::files::patiently;
@@ -34,6 +34,10 @@ pub(crate) struct LiveChoice {
     pub(crate) watchlist: Option<BrokerWatchlist>,
     /// What the broker's program said the last time it ran.
     pub(crate) max_symbols: Option<u32>,
+    /// The clock of the broker. Missing before its program has run.
+    pub(crate) utc_offset_minutes: Option<i16>,
+    /// On that clock.
+    pub(crate) trading_hours: Vec<BrokerHoursV1>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -89,24 +93,22 @@ impl LiveChoices {
         write().map_err(failed)
     }
 
-    /// Remembers how many symbols a broker allows. A failure costs only the
-    /// number on the page.
-    pub(crate) fn learn(&self, id: &str, max_symbols: u32) {
-        if self
-            .read()
-            .brokers
-            .get(id)
-            .and_then(|choice| choice.max_symbols)
-            == Some(max_symbols)
+    /// Remembers how many symbols a broker allows, its clock and its trading
+    /// hours, so that they can be shown before the next connection. A failure
+    /// costs only that.
+    pub(crate) fn learn(&self, id: &str, ready: &BrokerReadyV1) {
+        let known = self.read().brokers.remove(id).unwrap_or_default();
+        if known.max_symbols == Some(ready.max_symbols)
+            && known.utc_offset_minutes == Some(ready.utc_offset_minutes)
+            && known.trading_hours == ready.trading_hours
         {
             return;
         }
         let _ = self.change(|content| {
-            content
-                .brokers
-                .entry(id.to_string())
-                .or_default()
-                .max_symbols = Some(max_symbols);
+            let choice = content.brokers.entry(id.to_string()).or_default();
+            choice.max_symbols = Some(ready.max_symbols);
+            choice.utc_offset_minutes = Some(ready.utc_offset_minutes);
+            choice.trading_hours.clone_from(&ready.trading_hours);
         });
     }
 }
@@ -119,5 +121,34 @@ impl BrokerWatchlist {
             return Err("Pick a watchlist.".to_string());
         }
         Ok(Self { id: self.id, name })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_program_said_is_known_before_it_runs_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let old = r#"{"version": 1, "liveBroker": "a", "brokers": {"a": {"maxSymbols": 500}}}"#;
+        fs::write(folder.path().join("live.json"), old).unwrap();
+        let choices = LiveChoices::new(folder.path());
+        let known = || choices.read().brokers.remove("a").unwrap();
+        assert_eq!(known().max_symbols, Some(500));
+        assert_eq!(known().utc_offset_minutes, None);
+
+        let ready = r#"{"contractVersion": 1, "maxSymbols": 500, "heartbeatMs": 1000,
+            "utcOffsetMinutes": 330, "timePrecisionUs": 1, "volume": "none",
+            "tradingHours": [{"exchange": "NSE", "startMinute": 555, "endMinute": 945}]}"#;
+        let mut ready: BrokerReadyV1 = serde_json::from_str(ready).unwrap();
+        choices.learn("a", &ready);
+        assert_eq!(known().utc_offset_minutes, Some(330));
+        assert_eq!(known().trading_hours, ready.trading_hours);
+        // A new version of the program has other hours.
+        ready.trading_hours[0].end_minute = 960;
+        choices.learn("a", &ready);
+        assert_eq!(known().trading_hours[0].end_minute, 960);
+        assert_eq!(choices.read().live_broker.as_deref(), Some("a"));
     }
 }

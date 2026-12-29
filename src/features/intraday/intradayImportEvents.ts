@@ -11,6 +11,11 @@ export interface IntradayImportEvent {
    * every stored bar can be another, so charts read theirs from the start.
    */
   newestTicksOnly: boolean;
+  /**
+   * The broker gave past prices of these symbols, as `EXCHANGE:SYMBOL`. Charts
+   * of others stay as they are. Missing when any symbol can have changed.
+   */
+  symbols?: ReadonlySet<string>;
 }
 
 type IntradayImportListener = (event: IntradayImportEvent) => void;

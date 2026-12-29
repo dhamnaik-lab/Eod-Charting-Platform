@@ -24,6 +24,7 @@ import {
 } from '@/features/charts/chartInstrumentCompareController';
 import { onIntradayImported } from '@/features/intraday/intradayImportEvents';
 import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
+import { finestStoredTimeFrameOf } from '@/features/charts/chartTimeFrameMenu';
 import { createFallbackNotice, createTimeframeGate, dailyFallbackMessage } from '@/features/charts/timeframeGate';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
@@ -34,7 +35,7 @@ import {
   onBuiltDailyFilesChanged,
   onIntradayViewSettingsChanged,
   pcUtcOffsetMinutesNow,
-  readChartClock,
+  chartClockInUse,
   resetIntradayViewSettings,
   weekStartsFingerprint,
   whenIntradayViewSettingsRead,
@@ -262,7 +263,11 @@ function stringifyWorkspaceForSave(
   });
 }
 
+// Prices come faster than the workspace is saved. They are no change of it, and would put the save off for ever.
+let applyingLiveBars = false;
+
 function scheduleWorkspaceAutosave() {
+  if (applyingLiveBars) return;
   if (chartSnapshotHydrationController?.isRestoringWorkspace()) {
     return;
   }
@@ -421,7 +426,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     whenViewReady: whenIntradayViewSettingsRead,
     getView: (exchange) => createIntradayChartView(
       intradaySettingsForExchange(exchange),
-      readChartClock(),
+      chartClockInUse(),
       pcUtcOffsetMinutesNow(),
     ),
     // UX-26: a chart never stays on a time frame its symbol has no data for. This happens when
@@ -434,12 +439,20 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       const group = findChartGroup(get().chartGroups, tabId);
       const message = fallbackNotice(
         group && group.chartIds.length > 1 ? group.id : null,
-        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, stored === '1t' || stored === '1m' ? stored : null),
+        dailyFallbackMessage(tab.instrument.symbol, tab.timeframe, finestStoredTimeFrameOf(stored)),
       );
       set((state) => ({ ...updateActiveTab(state, (current) => applyTimeframeToTab(current, 'D'), tabId) }));
       if (message) get().addToast(message, 'info', 'Time frame');
     },
     getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
+    whileLive: (apply) => {
+      applyingLiveBars = true;
+      try {
+        apply();
+      } finally {
+        applyingLiveBars = false;
+      }
+    },
   });
 
   const chartSearch = createChartSearchController({
@@ -756,6 +769,8 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   reloadIntradayCharts: chartIntraday.reloadIntradayCharts,
   refreshIntradayCharts: chartIntraday.refreshIntradayCharts,
   refreshMarkedIntradayChart: chartIntraday.refreshMarkedIntradayChart,
+  followLiveCharts: chartIntraday.followLiveCharts,
+  endLiveCharts: chartIntraday.endLiveCharts,
   setChartType: (chartType) => {
     try {
       set((state) => ({
@@ -1099,11 +1114,11 @@ useChartStore.subscribe((state, previousState) => {
 
 // IEOD-01 I6: after an intraday import, open intraday charts read their bars
 // again, and the symbol list and the daily charts pick up what is new.
-onIntradayImported(({ newestTicksOnly }) => {
+onIntradayImported(({ newestTicksOnly, symbols }) => {
   const state = useChartStore.getState();
   // UX-02: a feed that saved its newest ticks does not move a chart.
   if (newestTicksOnly) state.refreshIntradayCharts();
-  else state.reloadIntradayCharts();
+  else state.reloadIntradayCharts(symbols);
   // A symbol without a daily file of its own has its daily bars built from the import.
   reloadDailyChartData();
   // The side panel's symbol list was read before the import: a new symbol, or

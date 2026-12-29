@@ -1448,7 +1448,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu
         .text(MENU_OPEN_FAQ, "FAQ")
         .text(MENU_OPEN_KEYBOARD_SHORTCUTS, "Keyboard Shortcuts")
         .separator()
-        .text(MENU_ABOUT, "About EOD Chart")
+        .text(MENU_ABOUT, "About TickAnvil")
         .build()?;
 
     let mut menu_builder = MenuBuilder::new(app)
@@ -1917,6 +1917,8 @@ fn main() {
             get_eod_data_binary,
             get_eod_data_raw,
             get_intraday_history_raw,
+            get_live_chart_bars_raw,
+            get_live_day_bar,
             get_intraday_coverage,
             preview_intraday_csv,
             import_intraday_csv,
@@ -1953,11 +1955,18 @@ fn main() {
             get_data_source,
             set_data_source,
             connect_data_source,
+            renew_live_symbols,
+            load_past_prices,
+            save_all_prices_today,
+            set_saving_hours,
+            set_database_time_zone,
             get_symbol_manager,
             load_broker_symbols,
             search_broker_symbols,
             add_broker_symbols,
             decide_broker_symbol,
+            get_symbol_delete_preview,
+            delete_database_symbol,
             get_live_symbol_prices,
             get_daily_market_snapshot,
             get_latest_closes,
@@ -2030,7 +2039,7 @@ fn main() {
     if let Err(error) = result {
         let message = format_startup_error(&error.to_string());
         let _ = rfd::MessageDialog::new()
-            .set_title("EOD Chart startup error")
+            .set_title("TickAnvil startup error")
             .set_description(&message)
             .set_level(rfd::MessageLevel::Error)
             .show();

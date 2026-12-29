@@ -100,6 +100,7 @@ impl TestDatabase {
                 to_us: 4_000_000_000_000_000,
                 limit: 4_096,
                 before: None,
+                renko: None,
             },
             &DailyBarClock::neutral(0),
             read_spike_filter(&self.connection).unwrap(),

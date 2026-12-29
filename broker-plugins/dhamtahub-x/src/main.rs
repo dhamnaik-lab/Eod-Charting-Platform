@@ -117,13 +117,16 @@ impl Broker for DhamTaHubX {
                     secret: false,
                 },
             ],
-            login_help: "In DhamTaHub-X, open Settings, Other Apps, and switch on \"Let other apps connect\". Type the name EOD Chart, choose Add app, then Copy key. The key is shown only then. It gives prices only, and no trades.".to_string(),
+            login_help: "In DhamTaHub-X, open Settings, Other Apps, and switch on \"Let other apps connect\". Type the name TickAnvil, choose Add app, then Copy key. The key is shown only then. It gives prices only, and no trades.".to_string(),
             max_symbols: MOST_SYMBOLS,
             heartbeat_ms: 10_000,
             utc_offset_minutes: 330,
             time_precision_us: SECOND_US as u32,
             volume: BrokerVolumeV1::DayTotal,
             gives_symbol_list: false,
+            trading_hours: Vec::new(),
+            history: Vec::new(),
+            history_pause_ms: 0,
         }
     }
 
@@ -231,6 +234,10 @@ impl Broker for DhamTaHubX {
             "/v1/history?symbol={}&interval={}&from={}&to={}",
             in_address(name),
             match size {
+                // `ready` names none, so the app does not ask.
+                BrokerBarSizeV1::Second => {
+                    return Err("DhamTaHub-X has no 1-second bars.".to_string());
+                }
                 BrokerBarSizeV1::Minute => "1m",
                 BrokerBarSizeV1::Day => "1d",
             },

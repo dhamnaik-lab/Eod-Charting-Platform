@@ -1,8 +1,8 @@
 [package]
 name = "eod-plugin-india-bhavcopy"
 version = "0.1.0"
-description = "India Bhavcopy, NSE/BSE PreImportHook, and exchange helper plugin for the EOD Charting Platform"
-authors = ["EOD Charting Platform"]
+description = "India Bhavcopy, NSE/BSE PreImportHook, and exchange helper plugin for TickAnvil"
+authors = ["TickAnvil"]
 edition = "2021"
 
 [dependencies]

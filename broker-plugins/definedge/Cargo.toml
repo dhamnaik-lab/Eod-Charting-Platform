@@ -1,7 +1,7 @@
 [package]
 name = "eod-broker-definedge"
-version = "0.2.0"
-description = "Symbols, live prices and history from Definedge Securities, for the EOD Charting Platform"
+version = "0.6.0"
+description = "Symbols, live prices and history from Definedge Securities, for TickAnvil"
 edition = "2021"
 default-run = "eod-broker-definedge"
 

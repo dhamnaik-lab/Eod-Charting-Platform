@@ -3,7 +3,7 @@
 Makes a new broker plugin from broker-plugins/starter, in broker-plugins/<id>. It builds nothing
 and never overwrites a folder. The guide is docs/ADD_A_BROKER.md.
 
-  ./scripts/New-EOD-BrokerPlugin.ps1 -Id newbroker -Name 'New Broker' -Publisher 'Your name'
+  ./scripts/New-TickAnvil-BrokerPlugin.ps1 -Id newbroker -Name 'New Broker' -Publisher 'Your name'
 #>
 [CmdletBinding()]
 param(

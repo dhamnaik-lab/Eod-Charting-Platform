@@ -4,7 +4,7 @@ import {
   toBar,
 } from '@/features/charts/chartDataUtils';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
-import { intradayBarsForChart } from '@/features/charts/chartIntradayBarsService';
+import { intradayBarsForChart, withLiveDay } from '@/features/charts/chartIntradayBarsService';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
 import { beginChartDataRead, chartReadKey, invalidateChartRequests } from '@/features/charts/chartLoadGuard';
@@ -269,7 +269,7 @@ function showsIntradayBarsOf(tab: ChartTabState, ...instruments: InstrumentKey[]
   return shown !== null
     && instruments.every((item) => item.symbol === shown.symbol && item.exchange === shown.exchange)
     && isIntradayChartTimeframe(tab.timeframe)
-    && intradayBarsForChart(tab.intraday, shown, tab.timeframe).length > 0;
+    && intradayBarsForChart(tab.intraday, shown, tab.timeframe, tab).length > 0;
 }
 
 export function applyEodResultToTab(
@@ -295,6 +295,7 @@ export function applyEodResultToTab(
       events: result.events.map(toChartEvent),
       compareOverlays: filterCompareOverlaysForBaseInstrument(tab.compareOverlays, resolvedInstrument),
       loadedAdjusted: result.adjusted,
+      brokerDays: result.builtDaily?.brokerDays ?? null,
       loadedDividendAdjusted: result.includeDividendAdjustments,
       loadedRightsAdjusted: result.includeRightsAdjustments,
     };
@@ -304,8 +305,9 @@ export function applyEodResultToTab(
   // is kept as it is for the day and longer time frames.
   const displayBars = buildChartDisplayBars(
     isIntradayChartTimeframe(tab.timeframe)
-      ? intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe)
-      : rawBars,
+      // Bars that give no bricks stay as they are, and the chart says why.
+      ? (tab.intraday?.displayError ? [] : intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe, tab))
+      : withLiveDay(rawBars, tab.liveDay, resolvedInstrument),
     tab.timeframe,
     tab.chartType,
     tab.renkoBrickSize,
@@ -360,6 +362,7 @@ export function applyEodResultToTab(
     visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
     hoverBar: null,
     loadedAdjusted: result.adjusted,
+      brokerDays: result.builtDaily?.brokerDays ?? null,
     loadedDividendAdjusted: result.includeDividendAdjustments,
     loadedRightsAdjusted: result.includeRightsAdjustments,
   };
@@ -486,6 +489,7 @@ export function buildInstrumentLoadStartTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };
@@ -517,6 +521,7 @@ export function buildInstrumentLoadFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };
@@ -544,6 +549,7 @@ export function buildHydrationFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
   };

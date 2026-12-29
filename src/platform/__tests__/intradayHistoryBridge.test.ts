@@ -144,6 +144,15 @@ describe('IEOD-01 I5 intraday history response', () => {
     expect(result.recordsRead).toBe(54);
   });
 
+  it('reads Renko bricks with their numbers and the box size of the newest day', () => {
+    const bricks = rows.map((row, index) => ({ ...row, openInterest: BigInt(index + 7), flags: index === 0 ? 1 : 65_537 }));
+    const result = decodeIntradayHistory(page(bricks, { renko: { boxSize: 2_500_000_000 } }).buffer);
+    expect(result.renko).toEqual({ boxSize: 25 });
+    expect(result.bars.map((bar) => [bar.openInterest, bar.volume, bar.flags])).toEqual([[7, 1.5, 1], [8, 0.25, 65_537]]);
+    expect(decodeIntradayHistory(page(bricks, { renko: { boxSize: null } }).buffer).renko).toEqual({ boxSize: null });
+    expect('renko' in decodeIntradayHistory(page().buffer)).toBe(false);
+  });
+
   it('reads a page with no bar, with and without a continuation', () => {
     const waiting = decodeIntradayHistory(page([], {
       historyPage: { version: 1, nextBefore: '1:1s:0a1b2c3d:1790812800000000:0', stoppedBy: 'records' },
@@ -202,6 +211,8 @@ describe('IEOD-01 I5 intraday history response', () => {
     ['a full page with no continuation', { historyPage: { version: 1, nextBefore: null, stoppedBy: 'bars' } }],
     ['an ended range with a continuation', { historyPage: { version: 1, nextBefore: 'x', stoppedBy: 'end' } }],
     ['bars without scales', { priceScale: null, sizeScale: null }],
+    ['a box size of zero', { renko: { boxSize: 0 } }],
+    ['no box size', { renko: {} }],
   ])('refuses metadata with %s', (_name, changes) => {
     expect(() => decodeIntradayHistory(page(rows, changes).buffer)).toThrow(/metadata|scales/);
   });
@@ -232,6 +243,28 @@ describe('IEOD-01 I5 intraday history bridge', () => {
     version: 1, symbol: 'ABC', exchange: 'XCH', timeFrame: '3t',
     fromUs: 1_790_812_800_000_000, toUs: 1_790_899_200_000_000, limit: 4096,
   };
+
+  it('asks for Renko bricks only when a chart shows them', async () => {
+    mock.invoke.mockResolvedValue(page().buffer);
+    const bridge = await api();
+    await bridge.getIntradayHistory({ ...input, renko: { size: 'points', value: '25' } });
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_intraday_history_raw', { input: { ...input, renko: { size: 'points', value: '25' } } });
+    await bridge.getIntradayHistory(input);
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_intraday_history_raw', { input });
+  });
+
+  it('reads the newest bars of a running feed as such a page, or none', async () => {
+    const input = { databasePath: 'E:\\Live', exchange: 'NSE', symbol: 'TCS', timeFrame: '5s' };
+    mock.invoke.mockResolvedValue(new ArrayBuffer(0));
+    expect(await (await api()).getLiveChartBars(input)).toBeNull();
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_live_chart_bars_raw', { input });
+    mock.invoke.mockResolvedValue(page().buffer);
+    expect((await (await api()).getLiveChartBars(input))?.bars).toBeDefined();
+    const { timeFrame: _none, ...day } = input;
+    mock.invoke.mockResolvedValue(null);
+    expect(await (await api()).getLiveDayBar(day)).toBeNull();
+    expect(mock.invoke).toHaveBeenLastCalledWith('get_live_day_bar', { input: day });
+  });
 
   it('sends one read command with the fields of the contract and nothing else', async () => {
     mock.invoke.mockResolvedValue(page().buffer);
