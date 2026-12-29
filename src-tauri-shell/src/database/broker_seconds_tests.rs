@@ -45,7 +45,7 @@ fn whole_minutes(minutes: &[i64]) -> Vec<BrokerBarV1> {
         .collect()
 }
 
-fn store_kept(target: &TestDatabase, bars: &[BrokerBarV1], keep_from_us: i64) -> bool {
+fn store(target: &TestDatabase, bars: &[BrokerBarV1]) -> bool {
     let owner = DaysOwner {
         broker: "played".to_string(),
         name: "Played broker".to_string(),
@@ -57,11 +57,7 @@ fn store_kept(target: &TestDatabase, bars: &[BrokerBarV1], keep_from_us: i64) ->
     };
     let bars = bars_to_store(bars, SECOND, None, true);
     let (root, connection) = (target.root(), &target.connection);
-    store_broker_seconds(root, connection, &owner, ABC, &bars, asked, keep_from_us).unwrap()
-}
-
-fn store(target: &TestDatabase, bars: &[BrokerBarV1]) -> bool {
-    store_kept(target, bars, OCT_1)
+    store_broker_seconds(root, connection, &owner, ABC, &bars, asked).unwrap()
 }
 
 /// The ticks of one connection as (minute, second, volume), all at 60.
@@ -264,19 +260,30 @@ fn an_index_has_no_volume() {
 }
 
 #[test]
-fn only_old_seconds_go_and_never_ticks() {
+fn old_seconds_stay_when_newer_ones_come() {
     let _scope = test_price_store_scope();
     let target = database();
     live(&target, &[(10, 20, 0), (11, 5, 2)]);
     store(&target, &whole_minutes(&[1]));
-    let day = OCT_1 / MICROS_PER_DAY;
-    let days = |target: &TestDatabase| second_file_days(target.root(), ABC.0, ABC.1).unwrap();
-    // Kept from noon on: a part of the day still counts.
-    let later = past(86_400 * 3, ["50"; 4], Some(1));
-    store_kept(&target, &[later], OCT_1 + MICROS_PER_DAY / 2);
-    assert_eq!(days(&target), BTreeSet::from([day, day + 3]));
-    store_kept(&target, &whole_minutes(&[1]), OCT_1 + MICROS_PER_DAY);
-    assert_eq!(days(&target), BTreeSet::from([day + 3]));
+    let first = stored(&target);
+    assert_eq!(first.len(), 1);
+    // Years later, and then with an answer that has no bar.
+    let years = 3 * 365;
+    assert!(store(&target, &[past(86_400 * years, ["50"; 4], Some(1))]));
+    assert!(!store(&target, &[]));
+    let all = stored(&target);
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0], first[0]);
+    assert_eq!(all[1].0, first[0].0 + years);
+    let rows: i64 = target
+        .connection
+        .query_row(
+            "SELECT count(*) FROM intraday_partition_state WHERE store = ?1",
+            [PARTITION_STORE_SECONDS],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(rows, 2);
     assert_eq!(
         tick_file_days(target.root(), ABC.0, ABC.1).unwrap().len(),
         1
