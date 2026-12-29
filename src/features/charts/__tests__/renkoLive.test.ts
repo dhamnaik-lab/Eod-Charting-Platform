@@ -6,8 +6,10 @@ import type { ChartDrawing, OHLCBar, RenkoSettings } from '@/engine/types';
 import {
   applyLiveDayToTab,
   createChartIntradayController,
+  intradayChartNotice,
   intradayKeyOfChart,
   needsIntradayLoad,
+  wantsOlderIntradayBars,
 } from '@/features/charts/chartIntradayBarsService';
 import { applyTimeframeToTab, setTabChartType, setTabRenkoSettings } from '@/features/charts/chartTabStateMutationService';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
@@ -16,6 +18,7 @@ import {
   DEFAULT_RENKO_SETTINGS,
   normalizeRenkoSettings,
   RENKO_ATR_LIMIT_MESSAGE,
+  renkoNeedsOlderBars,
 } from '@/features/charts/chartTypeTransformService';
 import type { DesktopApi, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryResult } from '@/platform';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
@@ -148,6 +151,24 @@ describe('Renko from the bars of an intraday chart', () => {
     expect(shown).toBeGreaterThan(20_000);
   });
 
+  it('has a size on charts with few bars in a day, and after a day without a move', () => {
+    // 7 bars an hour on NSE, and an ATR of 14.
+    const hours = minuteBars(5, 60, 7);
+    const bricks = bricksOf(hours, { boxSizeMode: 'atr' });
+    expect(bricks.length).toBeGreaterThan(100);
+    expect(bricks[0].timestamp).toBeLessThan(FIRST_DAY + 2 * DAY);
+    const bars = minuteBars(5, 5, 100);
+    const quiet = bars.map((bar, index) => {
+      if (Math.floor(index / 100) !== 2) return bar;
+      return { ...bar, open: 24_000, high: 24_000, low: 24_000, close: 24_000 };
+    });
+    const sizeOn = (all: OHLCBar[], day: number) => bricksOf(all, { boxSizeMode: 'atr' })
+      .find((brick) => brick.timestamp >= FIRST_DAY + day * DAY)?.renkoBoxSize;
+    expect(sizeOn(quiet, 3)).toBe(sizeOn(quiet, 2));
+    expect(sizeOn(quiet, 3)).toBe(sizeOn(bars, 2));
+    expect(sizeOn(quiet, 4)).not.toBe(sizeOn(quiet, 3));
+  });
+
   it('changes no finished brick when bars arrive, and draws those of an open bar as unfinished', () => {
     const bars = minuteBars(7, 2, 200);
     const settings: Partial<RenkoSettings> = { boxSizeMode: 'traditional', boxSize: 5 };
@@ -202,12 +223,16 @@ function brick(day: number, number: number, [start, end]: [number, number], [ope
 }
 
 function chartOf(tab: Partial<ChartTabState>) {
-  const store = { stored: [] as IntradayHistoryBar[], live: [] as IntradayHistoryBar[], isBricks: true };
-  const answer = (bars: IntradayHistoryBar[]) => ({
-    version: 1, bars: [...bars], finestTimeFrame: '1t', historyPage: { version: 1, nextBefore: null },
+  const store = {
+    stored: [] as IntradayHistoryBar[], live: [] as IntradayHistoryBar[], isBricks: true,
+    nextBefore: null as string | null, older: async (): Promise<IntradayHistoryBar[]> => [],
+  };
+  const answer = (bars: IntradayHistoryBar[], nextBefore: string | null = null) => ({
+    version: 1, bars: [...bars], finestTimeFrame: '1t', historyPage: { version: 1, nextBefore },
     ...(store.isBricks ? { renko: { boxSize: 10 } } : {}),
   }) as unknown as IntradayHistoryResult;
-  const getIntradayHistory = vi.fn(async (_input: IntradayHistoryInput) => answer(store.stored));
+  const getIntradayHistory = vi.fn(async (input: IntradayHistoryInput) => (
+    input.before === undefined ? answer(store.stored, store.nextBefore) : answer(await store.older())));
   const getLiveChartBars = vi.fn(async (_input: Parameters<DesktopApi['getLiveChartBars']>[0]) => answer(store.live));
   let state = {
     chartTabs: [{ ...createBlankChartTab(1), id: 'tab-1', ...tab }],
@@ -336,6 +361,57 @@ describe('Renko from every price', () => {
     expect(intradayKeyOfChart(applyTimeframeToTab(renko, '1m'))).toBe('IDX|BANK|1m');
   });
 
+  it('keeps the end of a drawing ahead of the last bar, there and back', async () => {
+    const chart = chartOf({ ...EVERY_PRICE, chartType: 'candles' });
+    chart.store.isBricks = false;
+    const candles = [0, 5, 10].map((second, index) => brick(0, 0, [second, second + 5], [100 + index, 101 + index]));
+    await chart.load(candles);
+    const drawing = {
+      id: 'line', kind: 'trendline', startIndex: 0, endIndex: 12, startPrice: 100, endPrice: 113,
+      startTimestamp: FIRST_DAY, endTimestamp: FIRST_DAY + 10_000, intradayAnchors: true,
+    } as unknown as ChartDrawing;
+    chart.set({ ...chart.tab(), drawings: [drawing] });
+    const end = () => (chart.tab().drawings[0] as unknown as { endIndex: number }).endIndex;
+    chart.set(setTabChartType(chart.tab(), 'renko'));
+    // The type of the chart can change again before its bars are there.
+    chart.set(setTabRenkoSettings(chart.tab(), { boxSize: 20 }));
+    chart.store.isBricks = true;
+    await chart.load([brick(0, 0, [0, 4], [100, 120]), brick(0, 1, [4, 9], [120, 140])]);
+    expect([chart.tab().displayBars.length, end()]).toEqual([2, 11]);
+    chart.set(setTabChartType(chart.tab(), 'candles'));
+    chart.store.isBricks = false;
+    await chart.load(candles);
+    expect([chart.tab().displayBars.length, end()]).toEqual([3, 12]);
+    expect(chart.tab().drawingsFrom ?? null).toBeNull();
+  });
+
+  it('does not ask again and again for an older page that cannot be read', async () => {
+    const chart = chartOf(EVERY_PRICE);
+    chart.store.nextBefore = 'older';
+    chart.store.older = async () => { throw new Error('too many trades'); };
+    await chart.load([brick(1, 0, [0, 4], [100, 110])]);
+    expect(wantsOlderIntradayBars(chart.tab())).toBe(true);
+    await chart.controller.loadOlderIntradayBars('tab-1');
+    expect(chart.bricks()).toEqual([[100, 110, true]]);
+    expect(wantsOlderIntradayBars(chart.tab())).toBe(false);
+    const { viewport } = chart.tab();
+    chart.set({ ...chart.tab(), viewport: { startIndex: viewport.startIndex - 1, endIndex: viewport.endIndex - 1 } });
+    expect(wantsOlderIntradayBars(chart.tab())).toBe(true);
+    chart.store.older = async () => [brick(0, 0, [0, 4], [90, 100])];
+    await chart.controller.loadOlderIntradayBars('tab-1');
+    expect(chart.bricks()).toEqual([[90, 100, true], [100, 110, true]]);
+  });
+
+  it('says so when no brick is finished yet', async () => {
+    const chart = chartOf({ ...EVERY_PRICE, renkoSettings: settingsOf({}) });
+    await chart.load([brick(0, 0, [0, 4], [100, 103], true)]);
+    expect(chart.bricks()).toEqual([]);
+    expect(intradayChartNotice(chart.tab())).toContain('has not finished a Renko brick');
+    await chart.price([brick(0, 0, [0, 5], [100, 110])]);
+    expect(chart.bricks()).toEqual([[100, 110, true]]);
+    expect(intradayChartNotice(chart.tab())).toBeNull();
+  });
+
   it('shows wicks and the unfinished brick as the chart is set', async () => {
     const chart = chartOf(EVERY_PRICE);
     const deep = { ...brick(0, 1, [4, 9], [110, 120]), low: 99, high: 120 };
@@ -372,6 +448,61 @@ describe('Renko from closes while a feed runs', () => {
     chart.controller.endLiveCharts();
     expect(chart.bricks().at(-1)).toEqual([120, 130, true]);
     expect(chart.tab().intraday?.bars.some((bar) => bar.unfinished)).toBe(false);
+  });
+
+  it('keeps the bars when no bricks can be made of them, and says why', async () => {
+    const chart = chartOf({ ...tab, renkoSettings: settingsOf({ boxSizeMode: 'atr' }) });
+    chart.store.isBricks = false;
+    await chart.load([minute(-3, 100), minute(-2, 110)]);
+    expect(chart.bricks()).toEqual([]);
+    expect(intradayChartNotice(chart.tab())).toBe(RENKO_ATR_LIMIT_MESSAGE);
+    expect(wantsOlderIntradayBars(chart.tab())).toBe(false);
+    // Another chart type or size draws them, without another read.
+    const candles = setTabChartType(chart.tab(), 'candles');
+    expect(candles.displayBars).toHaveLength(2);
+    expect(intradayChartNotice(candles)).toBeNull();
+    const points = setTabRenkoSettings(chart.tab(), { boxSizeMode: 'traditional', boxSize: 5 });
+    expect(points.displayBars).toHaveLength(2);
+    // Another time frame and back: they are read again.
+    expect(needsIntradayLoad(applyTimeframeToTab(applyTimeframeToTab(chart.tab(), 'D'), '1m'))).toBe(true);
+    // The bricks come with the bars that were missing.
+    const more = Array.from({ length: 16 }, (_, index) => minute(index - 18, 100 + index * 3));
+    chart.store.stored = more;
+    await chart.price([minute(-2, 110)]);
+    chart.controller.refreshIntradayCharts();
+    await chart.settle();
+    expect(chart.bricks().length).toBeGreaterThan(3);
+    expect(intradayChartNotice(chart.tab())).toBeNull();
+  });
+
+  it('reads older days until the size of the bricks is certain', () => {
+    const bars = minuteBars(4, 3, 200);
+    const wants = (from: number, settings: Partial<RenkoSettings>, hasOlder = true) => {
+      const loaded = bars.slice(from);
+      if (hasOlder) loaded[0] = { ...loaded[0], olderBarsNotLoaded: true };
+      return renkoNeedsOlderBars(loaded, settingsOf(settings));
+    };
+    const [points, percent, atr] = (['traditional', 'percent', 'atr'] as const).map((boxSizeMode) => ({ boxSizeMode }));
+    expect([wants(450, points!), wants(450, percent!), wants(450, atr!)]).toEqual([false, true, true]);
+    expect([wants(350, percent!), wants(350, atr!), wants(150, atr!)]).toEqual([false, true, false]);
+    expect(wants(450, atr!, false)).toBe(false);
+  });
+
+  it('finishes the last minute with the save that comes after the feed', async () => {
+    const chart = chartOf(tab);
+    chart.store.isBricks = false;
+    await chart.load([minute(-3, 100), minute(-2, 110)]);
+    await chart.price([minute(-2, 110), minute(0, 120)]);
+    expect(chart.bricks().at(-1)).toEqual([110, 120, false]);
+    // While the feed runs, stored bars are no more finished than live ones.
+    chart.store.stored = [minute(-3, 100), minute(-2, 110), minute(0, 121)];
+    chart.controller.refreshIntradayCharts();
+    await chart.settle();
+    expect(chart.bricks().at(-1)).toEqual([110, 120, false]);
+    chart.controller.endLiveCharts();
+    chart.controller.refreshIntradayCharts();
+    await chart.settle();
+    expect(chart.bricks().at(-1)).toEqual([110, 120, true]);
   });
 
   it('takes the last bar of a replay for unfinished, whatever the clock says', async () => {

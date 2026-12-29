@@ -117,7 +117,8 @@ impl Reader<'_> {
 }
 
 fn four_digits(value: f64) -> f64 {
-    format!("{value:.3e}").parse().unwrap()
+    // A half goes up, as in the app.
+    format!("{:.3e}", value * (1.0 + 1e-12)).parse().unwrap()
 }
 
 /// The bricks of each trading day that these trades make.
@@ -161,11 +162,12 @@ fn expected(trades: &Trades, clock: &str, size: &str) -> Vec<PlainDay> {
                     four_digits(close as f64 / 100.0 * percent / 100.0)
                 }
                 RenkoSizeMode::Atr => {
-                    let mean = match before {
-                        Some(before) => mean_range(before, usize::MAX),
-                        None => mean_range(trades, 14),
-                    };
-                    four_digits(mean / 100.0)
+                    // A day without a move says nothing.
+                    let earlier = days[..index].iter().rev();
+                    let mean = earlier
+                        .map(|day| mean_range(day, usize::MAX))
+                        .find(|mean| *mean > 0.0);
+                    four_digits(mean.unwrap_or_else(|| mean_range(trades, 14)) / 100.0)
                 }
             };
             let in_units = trades
@@ -295,6 +297,12 @@ fn a_wrong_price_makes_no_brick() {
     let reader = database.reader("xch", "abc");
     let page = reader.bricks(("1t", "points 0.5"), (FROM, TO), 4_096, None);
     let page = page.unwrap();
+    // As the chart reads it.
+    let json = serde_json::to_value(&page.metadata).unwrap();
+    assert_eq!(json["renko"]["boxSize"], PRICE / 2);
+    assert_eq!(json["priceScale"], PRICE);
+    let candles = serde_json::to_value(reader.whole("1t").metadata).unwrap();
+    assert!(candles.get("renko").is_none());
     let high = page.bars.iter().map(|bar| bar.high).max().unwrap();
     // 150 and 200 are left out. 110 stays.
     assert_eq!(high, 1_105 * PRICE / 10);
@@ -302,6 +310,52 @@ fn a_wrong_price_makes_no_brick() {
     // What was traded at them counts, as in each other chart.
     let volume: u64 = page.bars.iter().map(|bar| bar.volume).sum();
     assert_eq!(volume, 12_500);
+}
+
+#[test]
+fn a_day_without_a_move_does_not_set_the_atr_size() {
+    let _scope = test_price_store_scope();
+    let mut trades = trades_of_days(400);
+    let (first, second) = (OCT_1 + DAY, OCT_1 + 2 * DAY);
+    for trade in &mut trades {
+        if (first..second).contains(&trade.0) {
+            trade.1 = 5_900_000;
+        }
+    }
+    let database = stored(&trades);
+    let reader = reader_of(&database, "utc");
+    let days = expected(&trades, "utc", "atr");
+    assert!(days[1].0.len() < 50 && days[2].0.len() < 5_000);
+    let (bricks, _) = reader.all_bricks(("1t", "atr"), (FROM, TO), 4_096);
+    assert_eq!(bricks, rows(&days));
+    // A symbol that begins with minutes without a move goes by those after them.
+    let still = trades[400..].to_vec();
+    let database = stored(&still);
+    let page = reader_of(&database, "utc").bricks(("1t", "atr"), (FROM, TO), 4_096, None);
+    assert!(page.unwrap().metadata.renko.unwrap().box_size > Some(5 * CENT));
+}
+
+#[test]
+fn the_newest_price_waits_when_it_is_far_away() {
+    let _scope = test_price_store_scope();
+    let trade = |second: i64, cents: i64| (OCT_1 + second * SECOND, cents, 1);
+    let calm = [trade(1, 10_000), trade(2, 10_100), trade(3, 10_120)];
+    let read = |more: &[(i64, i64, u64)]| {
+        let database = stored(&[&calm[..], more].concat());
+        let mut reader = reader_of(&database, "utc");
+        reader.filter = SpikeFilter::default();
+        let page = reader.bricks(("1t", "points 1"), (FROM, TO), 100, None);
+        let bars = page.unwrap().bars;
+        (bars.len() - 1, bars.last().unwrap().close / CENT)
+    };
+    assert_eq!(read(&[]), (1, 10_120));
+    // 3% away, and nothing came after it.
+    assert_eq!(read(&[trade(4, 10_430)]), (1, 10_120));
+    // It was wrong.
+    assert_eq!(read(&[trade(4, 10_430), trade(5, 10_130)]), (1, 10_130));
+    // It was right.
+    let stays: Vec<_> = (4..10).map(|second| trade(second, 10_430)).collect();
+    assert_eq!(read(&stays), (4, 10_430));
 }
 
 #[test]

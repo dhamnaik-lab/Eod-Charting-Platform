@@ -8,6 +8,7 @@ use crate::database::intraday_history::{
 use crate::database::intraday_range::write_price_step;
 use crate::database::intraday_renko::tests::{plain_bricks, walk};
 use crate::database::intraday_renko::{Brick, RenkoSizeMode};
+use crate::database::intraday_time::SessionHours;
 use crate::database::live_feed_session::{run_live_feed, LiveFeedLimits};
 use crate::database::live_tick_join::tests::{
     database, feed, many_trades, open, trade, TestDatabase, OCT_1, SECOND,
@@ -379,6 +380,57 @@ fn a_wrong_price_waits_and_a_jump_that_stays_makes_its_bricks() {
         assert_eq!(after(&[10_553, 10_554]), (1, 10_060, 4));
         assert_eq!(after(&[10_555]).0, 11);
         assert_eq!(after(&[10_600]), (12, 10_600, 11));
+    });
+}
+
+#[test]
+fn bricks_wait_for_the_first_price_that_the_chart_shows() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    with_feed(&live, Duration::from_secs(60), |session, send| {
+        let connection = open(live.root());
+        let mut charts = LiveCharts::default();
+        let mut clock = DailyBarClock::neutral(0);
+        clock.settings.filtering = SessionFilter::DaySessionOnly;
+        clock.settings.day_session = SessionHours {
+            start_minute: 9 * 60 + 15,
+            end_minute: 15 * 60 + 30,
+        };
+        let open_us = OCT_1 + (9 * 60 + 15) * 60 * SECOND;
+        let mut read = |text: &str| {
+            let (chart, renko) = ((ABC.0, ABC.1, frame(text)), renko_of(text));
+            let (root, filter) = (live.root(), SpikeFilter::Off);
+            let page = charts.read(
+                session,
+                root,
+                &connection,
+                chart,
+                renko.as_ref(),
+                clock,
+                filter,
+            );
+            page.unwrap().unwrap().bars
+        };
+        // Before the session. No tick is shown, and no size is known for the ATR.
+        send(&[trade(0, open_us - 5 * SECOND, 10_000, 1)]);
+        let texts = ["5s points 0.5", "1t points 0.5", "1s atr"];
+        for text in texts {
+            assert!(read(text).is_empty(), "{text}");
+        }
+        send(&[
+            trade(0, open_us, 10_010, 1),
+            trade(0, open_us + SECOND, 10_060, 1),
+        ]);
+        std::thread::sleep(READ_AGAIN);
+        for (text, bricks) in texts.into_iter().zip([1, 1, 0]) {
+            let bars = read(text);
+            let made = bars
+                .iter()
+                .filter(|bar| bar.flags & BRICK_FLAG_UNFINISHED == 0);
+            assert_eq!(made.count(), bricks, "{text}");
+        }
+        send(&[trade(0, open_us + 2 * SECOND, 10_110, 1)]);
+        assert_eq!(read(texts[0]).len(), 3);
     });
 }
 

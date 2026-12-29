@@ -40,6 +40,9 @@ use super::live_ticks_recent::{LivePlace, LiveTicks};
 use super::storage_paths;
 
 const READ_AGAIN: Duration = Duration::from_secs(1);
+/// Bricks that cannot be read now, such as those of a day with too many ticks, are
+/// not tried again with each price.
+const TRY_LATER: Duration = Duration::from_secs(5);
 const TRIES: usize = 3;
 const TRY_AGAIN: Duration = Duration::from_millis(20);
 /// Of charts that were on screen since the start of the feed.
@@ -69,6 +72,8 @@ pub struct LiveCharts {
     series: HashMap<ChartName, Series>,
     /// Today of a symbol, as one bar from its start to its end, with its date.
     days: HashMap<(String, String), (Series, u32)>,
+    /// Why the bricks of a chart could not be read, and when.
+    failed: HashMap<ChartName, (Instant, String)>,
 }
 
 /// The bar of today of a daily chart, with every price of the feed.
@@ -122,12 +127,19 @@ impl LiveCharts {
         );
         if let Some(series) = self.series.get_mut(&name) {
             if series.clock == clock && series.filter == filter {
-                if is_counted && series.read_at.elapsed() < READ_AGAIN {
+                // Bricks that have nothing to go on with yet wait for a first price.
+                let only_read = is_counted || (renko.is_some() && series.bricks.is_none());
+                if only_read && series.read_at.elapsed() < READ_AGAIN {
                     return Ok(Some(series.page.clone()));
                 }
-                if !is_counted && series.goes_on(session, index, time_frame)? {
+                if !only_read && series.goes_on(session, index, time_frame)? {
                     return Ok(Some(series.page.clone()));
                 }
+            }
+        }
+        if let Some((at, error)) = self.failed.get(&name) {
+            if at.elapsed() < TRY_LATER {
+                return Err(error.clone());
             }
         }
         let from_us = |first_us: i64| {
@@ -163,9 +175,20 @@ impl LiveCharts {
             before: None,
             renko: renko.cloned(),
         };
-        let (page, bricks) = read_page(database_folder, connection, &input, &clock, filter, &live)?;
+        let read = read_page(database_folder, connection, &input, &clock, filter, &live);
+        let (page, bricks) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                if renko.is_some() {
+                    self.failed.insert(name, (Instant::now(), error.clone()));
+                }
+                return Err(error);
+            }
+        };
+        self.failed.remove(&name);
         if self.series.len() >= MOST_CHARTS {
             self.series.clear();
+            self.failed.clear();
         }
         self.series.insert(
             name,

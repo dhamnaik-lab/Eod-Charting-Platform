@@ -310,31 +310,94 @@ function renkoPlacesAfter(price: number, boxSize: number): RenkoPlace[] {
   return places;
 }
 
-/** Four digits, as the backend gives a size that is worked out. */
-function shortBoxSize(size: number, errorMessage: string): number {
-  if (!Number.isFinite(size) || size <= 0) throw new RangeError(errorMessage);
-  return Math.max(MIN_RENKO_BRICK_SIZE, Number(size.toPrecision(4)));
-}
-
-/** The mean range of the bars of one trading day. The gap before the day is no range of it. */
-function meanTrueRange(bars: readonly OHLCBar[]): number {
+/** The sum of the true ranges of bars. The gap before a day is no range of it. */
+function sumOfRanges(bars: readonly OHLCBar[]): number {
   let sum = 0;
   bars.forEach((bar, index) => {
-    const before = index > 0 ? bars[index - 1].close : bar.high;
+    const before = index > 0 && bars[index - 1].dayKey === bar.dayKey ? bars[index - 1].close : bar.close;
     sum += Math.max(bar.high, before) - Math.min(bar.low, before);
   });
-  return sum / bars.length;
+  return sum;
 }
 
-/** The box size of one trading day, from the day before it. The first day of all goes by its own first bars. */
-function renkoBoxSizeOfDay(day: readonly OHLCBar[], before: readonly OHLCBar[] | undefined, settings: RenkoSettings): number {
-  if (settings.boxSizeMode === 'traditional') return settings.boxSize;
-  if (settings.boxSizeMode === 'percent') {
-    const close = before ? before[before.length - 1].close : day[0].close;
-    return shortBoxSize(close * (settings.percent / 100), RENKO_BRICK_LIMIT_MESSAGE);
+/** The mean range of the first bars of a symbol, for its first day: the length of the ATR, or as many as have a range. */
+function firstMeanRange(bars: readonly OHLCBar[], length: number): number | null {
+  for (let count = length; count <= bars.length; count += length) {
+    const sum = sumOfRanges(bars.slice(0, count));
+    if (sum > 0) return sum / count;
   }
-  if (!before && day.length < settings.atrPeriod) throw new RangeError(RENKO_ATR_LIMIT_MESSAGE);
-  return shortBoxSize(meanTrueRange(before ?? day.slice(0, settings.atrPeriod)), RENKO_ATR_LIMIT_MESSAGE);
+  return null;
+}
+
+interface RenkoDay {
+  bars: OHLCBar[];
+  boxSize: number;
+}
+
+/** How many of the first loaded days have no certain size while older bars are not loaded. */
+function daysWithoutSize({ boxSizeMode }: RenkoSettings): number {
+  // The day before the first loaded one is not known, and the first one may be loaded in part.
+  return { traditional: 0, percent: 1, atr: 2 }[boxSizeMode];
+}
+
+/**
+ * The trading days with the box size of each, from the day before it: the part of its last close, or its mean range.
+ * A day without any move says nothing, so the one before it counts. Days whose size is not known are left out.
+ */
+function renkoDays(bars: OHLCBar[], settings: RenkoSettings, hasOlder: boolean): RenkoDay[] {
+  const days: OHLCBar[][] = [];
+  bars.forEach((bar) => {
+    const day = days[days.length - 1];
+    if (day && day[0].dayKey === bar.dayKey) day.push(bar);
+    else days.push([bar]);
+  });
+  if (settings.boxSizeMode === 'traditional') return days.map((day) => ({ bars: day, boxSize: settings.boxSize }));
+
+  const isAtr = settings.boxSizeMode === 'atr';
+  const finished = bars[bars.length - 1]?.unfinished ? bars.slice(0, -1) : bars;
+  // Without enough days for a certain size, the first loaded bars must do until older ones are loaded.
+  const isCertain = hasOlder && days.length > daysWithoutSize(settings);
+  const sized: RenkoDay[] = [];
+  let before: number | null = null;
+  days.forEach((day, index) => {
+    if (index > 0) {
+      const last = days[index - 1];
+      const isWhole = !isCertain || index > 1;
+      const value = isAtr ? sumOfRanges(last) / last.length : last[last.length - 1].close;
+      if (value > 0 && (isWhole || !isAtr)) before = value;
+    }
+    const value = before ?? (isCertain ? null : isAtr ? firstMeanRange(finished, settings.atrPeriod) : day[0].close);
+    if (value === null) return;
+    const boxSize = isAtr ? value : value * (settings.percent / 100);
+    sized.push({ bars: day, boxSize: Math.max(MIN_RENKO_BRICK_SIZE, Number(boxSize.toPrecision(4))) });
+  });
+  if (sized.length > 0 || days.length === 0) return sized;
+  if (isCertain) return renkoDays(bars, settings, false);
+  throw new RangeError(RENKO_ATR_LIMIT_MESSAGE);
+}
+
+/**
+ * True when the size of the bricks can still change with older bars: a chart that makes them from its own bars has too
+ * few days for the percentage of a close or the ATR.
+ */
+export function renkoNeedsOlderBars(bars: readonly OHLCBar[], settings: RenkoSettings): boolean {
+  const first = bars[0];
+  if (!first?.olderBarsNotLoaded || isRenkoBarSeries(bars)) return false;
+  let days = 1;
+  let from = 0;
+  while (days <= daysWithoutSize(settings)) {
+    // The first bar of the next day. The bars are in the order of time.
+    let [low, high] = [from, bars.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((bars[middle].dayKey ?? 0) > (bars[from].dayKey ?? 0)) high = middle;
+      else low = middle + 1;
+    }
+    if (low >= bars.length) return true;
+    from = low;
+    days += 1;
+  }
+  return false;
 }
 
 /**
@@ -348,25 +411,14 @@ function renkoBoxSizeOfDay(day: readonly OHLCBar[], before: readonly OHLCBar[] |
 function buildIntradayRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCBar[] {
   const last = bars[bars.length - 1];
   const isOpen = last?.unfinished === true;
-  const finished = isOpen ? bars.slice(0, -1) : bars;
-  const days: OHLCBar[][] = [];
-  finished.forEach((bar) => {
-    const day = days[days.length - 1];
-    if (day && day[0].dayKey === bar.dayKey) day.push(bar);
-    else days.push([bar]);
-  });
-  const newestDay = days[days.length - 1];
-  if (!last || !newestDay) return [];
-
+  if (!last || (isOpen && bars.length === 1)) return [];
   const hasOlder = bars[0].olderBarsNotLoaded === true;
-  // The day before the first loaded one is not known, and the first one may be loaded in part.
-  const unknownDays = hasOlder ? { traditional: 0, percent: 1, atr: 2 }[settings.boxSizeMode] : 0;
-  const firstDay = Math.min(unknownDays, days.length - 1);
+  const days = renkoDays(bars, settings, hasOlder);
 
   const bricks: OHLCBar[] = [];
   let shownFrom = 0;
-  let boxSize = renkoBoxSizeOfDay(days[firstDay], days[firstDay - 1], settings);
-  const firstBar = days[firstDay][0];
+  let { boxSize } = days[0];
+  const firstBar = days[0].bars[0];
   const place: RenkoPlace = { level: nearestRenkoLevel(firstBar.close, boxSize), direction: null };
   let otherPlaces = hasOlder
     ? (settings.priceSource === 'high_low' ? [firstBar.high, firstBar.low] : [firstBar.close])
@@ -402,15 +454,19 @@ function buildIntradayRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCB
     }
     return { count, sourceAnchorClose, priorBrickDirection };
   };
-  const startDay = (nextSize: number) => {
-    if (nextSize === boxSize) return;
-    [place, ...otherPlaces].forEach((one) => { one.level = nearestRenkoLevel(one.level * boxSize, nextSize); });
-    boxSize = nextSize;
-  };
 
-  for (let index = firstDay; index < days.length; index += 1) {
-    if (index > firstDay) startDay(renkoBoxSizeOfDay(days[index], days[index - 1], settings));
-    for (const bar of days[index]) {
+  let ofLast: ReturnType<typeof addBricks> | null = null;
+  for (const day of days) {
+    if (day.boxSize !== boxSize) {
+      const [from, to] = [boxSize, day.boxSize];
+      [place, ...otherPlaces].forEach((one) => { one.level = nearestRenkoLevel(one.level * from, to); });
+      boxSize = to;
+    }
+    for (const bar of day.bars) {
+      if (bar === last && isOpen) {
+        ofLast = addBricks(bar, false);
+        break;
+      }
       if (bar === firstBar) continue;
       if (otherPlaces.length > 0) otherPlaces.forEach((one) => moveRenkoPlace(one, priceOf(bar, one), boxSize));
       addBricks(bar, true);
@@ -422,10 +478,6 @@ function buildIntradayRenkoBars(bars: OHLCBar[], settings: RenkoSettings): OHLCB
     }
   }
 
-  if (isOpen && last.dayKey !== newestDay[0].dayKey) {
-    startDay(renkoBoxSizeOfDay([last], newestDay, settings));
-  }
-  const ofLast = isOpen ? addBricks(last, false) : null;
   if (settings.includeIncompleteBrick) {
     const open = place.level * boxSize;
     if (Math.abs(last.close - open) > boxSize * RENKO_TOLERANCE) {

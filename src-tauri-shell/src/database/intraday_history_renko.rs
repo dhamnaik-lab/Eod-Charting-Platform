@@ -35,7 +35,8 @@ use super::{
 /// Only bricks as large as the moves of weeks need more, and then they begin at
 /// the first price of the oldest one of these days.
 const MOST_DAYS_BEFORE: usize = 10;
-/// How many days without a 1-minute bar can lie between two trading days.
+/// How many days without a 1-minute bar, or for an ATR without a move, can lie
+/// between two trading days.
 const MOST_DAYS_WITHOUT_BARS: usize = 31;
 /// The first day of a symbol has no day before it. Its ATR size comes from so
 /// many of its own first 1-minute bars.
@@ -332,9 +333,12 @@ impl<'a> Days<'_, 'a> {
             let bars = self
                 .read(|store| store.load_minute_day(&before))?
                 .unwrap_or_default();
-            if !bars.is_empty() {
-                let bars = bars.iter().map(|bar| (bar.high, bar.low, bar.close));
-                return Ok(DayBefore::of(bars, price_scale(self.store)));
+            let bars = bars.iter().map(|bar| (bar.high, bar.low, bar.close));
+            // A day without any move says nothing about the size of a move.
+            let day = DayBefore::of(bars, price_scale(self.store))
+                .filter(|day| self.size != BrickSize::Atr || day.ranges > 0);
+            if day.is_some() {
+                return Ok(day);
             }
             bound_us = before.start_us;
         }
@@ -342,11 +346,14 @@ impl<'a> Days<'_, 'a> {
             let bars = self
                 .read(|store| store.load_minute_day(day))?
                 .unwrap_or_default();
-            // The last one may still be growing.
-            let first = bars.get(..FIRST_BARS).filter(|_| bars.len() > FIRST_BARS);
-            return Ok(first.and_then(|bars| {
-                let bars = bars.iter().map(|bar| (bar.high, bar.low, bar.close));
-                DayBefore::of(bars, price_scale(self.store))
+            // Its first bars, or more when they do not move. The last bar of all may
+            // still be growing.
+            let scale = price_scale(self.store);
+            let mut counts = (FIRST_BARS..bars.len()).step_by(FIRST_BARS);
+            return Ok(counts.find_map(|count| {
+                let bars = bars[..count].iter();
+                DayBefore::of(bars.map(|bar| (bar.high, bar.low, bar.close)), scale)
+                    .filter(|day| day.ranges > 0)
             }));
         }
         let first = pieces.iter().find_map(|piece| match piece {
@@ -458,7 +465,7 @@ pub(super) fn read_bricks(
         }
         let Some(size) = day.size else {
             // The first day of a symbol, and too short for a size.
-            return if is_first {
+            return if is_first && days.store.live.is_none() {
                 Err(NO_SIZE_YET.to_string())
             } else {
                 stop(IntradayHistoryStop::End, go_on)

@@ -800,8 +800,8 @@ struct Store<'a> {
     second_files: Vec<SecondFile>,
     /// The ticks of a running feed that may not be in the files yet.
     live: Option<&'a LiveTicks>,
-    /// Only for Renko bricks of a running feed: the spike filter after the
-    /// newest tick. Ticks that wait in it are in no brick yet.
+    /// Only for Renko bricks: the spike filter after the newest tick. Ticks that
+    /// wait in it are in no brick yet.
     gate: Option<SpikeGate>,
     has_state_table: bool,
     bar_months_not_current: BTreeSet<i64>,
@@ -894,20 +894,21 @@ impl<'a> Store<'a> {
         if *self.scales.get_or_insert(scales) != scales {
             return Err("The live ticks have other decimals than the stored ones.".to_string());
         }
-        let mut ticks = live.joined_with(stored, start_us, end_us);
-        if let Some(gate) = self
-            .gate
-            .as_mut()
-            .filter(|_| !live.has_any(end_us, i64::MAX))
-        {
-            // The newest prices: one that may be wrong waits for the next ones.
+        Ok(live.joined_with(stored, start_us, end_us))
+    }
+
+    /// A brick that is there never goes away. So the newest price waits when it is
+    /// far from the one before it, until the next ones show whether it is wrong.
+    fn hold_back(&mut self, day_number: i64, mut ticks: Vec<TickRecord>) -> Vec<TickRecord> {
+        let is_newest = self.tick_days.last() == Some(&day_number);
+        if let Some(gate) = self.gate.as_mut().filter(|_| is_newest) {
             *gate = SpikeGate::new(self.filter);
             for tick in &ticks {
                 gate.push(*tick, &mut |_, _| {});
             }
             ticks.truncate(ticks.len() - gate.waiting());
         }
-        Ok(ticks)
+        ticks
     }
 
     /// The 1-minute bars of a month, where the minutes that the feed still
@@ -1105,6 +1106,7 @@ impl<'a> Store<'a> {
             self.note_scales(&header)?;
             self.records_read += header.record_count;
             let records = self.with_live(day_number, records)?;
+            let records = self.hold_back(day_number, records);
             // The filter runs over the whole UTC day, as it does when the
             // 1-minute bars are built, so both mark the same trades.
             let left_out = spike_marks(&records, self.filter);
@@ -1116,6 +1118,7 @@ impl<'a> Store<'a> {
         }
         for day_number in only_live {
             let records = self.with_live(day_number, Vec::new())?;
+            let records = self.hold_back(day_number, records);
             let left_out = spike_marks(&records, self.filter);
             self.tick_files.push(TickFile {
                 day_number,
@@ -1555,8 +1558,8 @@ fn read_page(
     )?;
     if let Some(live) = live {
         store.take_in(live)?;
-        store.gate = request.renko.map(|_| SpikeGate::new(filter));
     }
+    store.gate = request.renko.map(|_| SpikeGate::new(filter));
     let mut page = PageBuilder::new(input.limit);
     let mut bricks = None;
     let (stopped_by, resume) = match request.renko {

@@ -305,7 +305,8 @@ export function applyEodResultToTab(
   // is kept as it is for the day and longer time frames.
   const displayBars = buildChartDisplayBars(
     isIntradayChartTimeframe(tab.timeframe)
-      ? intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe, tab)
+      // Bars that give no bricks stay as they are, and the chart says why.
+      ? (tab.intraday?.displayError ? [] : intradayBarsForChart(tab.intraday, resolvedInstrument, tab.timeframe, tab))
       : withLiveDay(rawBars, tab.liveDay, resolvedInstrument),
     tab.timeframe,
     tab.chartType,
