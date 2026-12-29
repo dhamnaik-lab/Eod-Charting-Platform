@@ -1,10 +1,11 @@
-## START HERE: push and merge of the broker work — 29 December 2026 IST
+## START HERE: the broker work is in `main` — 29 December 2026 IST
 
-- **All of it is on one local branch, `claude/past-1-second-data-071a4e`** (worktree `live-feed-replay-review-b3e485`). It contains #431, #432, #433, the symbols while connected and #434, and after them: past seconds, delete by right-click, two texts, charts that move with each price. Everything is committed, **nothing of the later part is pushed.** `claude/broker-backfill` has one commit more, only a document (`a83f5ab6`).
-- **The owner's build of 29 December has all of it:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
-- **Not known yet:** the owner's look at the live charts (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes).
-- **Next:** (1) take `a83f5ab6` in, push the branch and open one pull request to `main`; (2) wait for green checks, there the shell's own tests run for the first time; (3) **merge only on the owner's word**; (4) close what is left of #431 to #434.
-- **Then, only on the owner's word,** remove the worktrees `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, after a look for uncommitted files. Their `backups/` and `release/` go with them; plugin 0.6.0 is installed in the app already. The about 45 worktrees of other tools are not part of it.
+- **Merged:** [#435](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/435) (`d927fa13`), with all checks green; #431 to #434 show as merged with it. Where a section below says "not pushed", "local branch" or "draft", that is history.
+- **One test was corrected for GitHub:** the live day bar is compared in the feed's time zone, not the computer's (`dd0a2130`, only `live_chart_bars_tests.rs`).
+- **The owner's build of 29 December has the app code:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
+- **Worktrees removed on the owner's word:** `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, **with their `backups/` and `release/`**. Backup paths below that name them no longer exist. An empty folder of the third may be left.
+- **Not known yet:** the owner's look at the live charts on a trading day (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes) and at the delete by right-click.
+- **Next, each with the owner's yes:** step 2 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) ("Store prices as": 1-second bars instead of ticks), then step 6 (Renko, live).
 
 ## Charts that move with each price — 29 December 2026 IST
 
