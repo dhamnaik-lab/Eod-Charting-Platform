@@ -392,7 +392,7 @@ if (Test-Path -LiteralPath $AuditRootPath -PathType Leaf) {
 $istZone = [System.TimeZoneInfo]::FindSystemTimeZoneById('India Standard Time')
 $istNow = [System.TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $istZone)
 $timestamp = $istNow.ToString('yyyy-MM-dd_HHmmss')
-$archiveBaseName = "Eod Charting Platform Source Code ${timestamp}_IST"
+$archiveBaseName = "TickAnvil Source Code ${timestamp}_IST"
 $Destination = Join-Path $AuditRootPath ($archiveBaseName + '.zip')
 $TemporaryZipPath = Join-Path $AuditRootPath ($archiveBaseName + ".$PID.$([Guid]::NewGuid().ToString('N')).partial")
 if (Test-IsPathWithinOrEqual -CandidatePath $Destination -RootPath $Source) {
@@ -421,9 +421,9 @@ $DocumentationDirectory = 'docs'
 $RequiredTestFixture = 'docs\changes\2026-10-30-bse-name-history\native-proof-1793303233854903400\official-name-history.json'
 $RequiredSourceFiles = @('.cargo\config.toml', $RequiredTestFixture)
 $RequiredRuntimeMarkdownResources = @(
-    'src\features\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
-    'src\features\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
-    'src\features\identityRecovery\resources\Identity-Recovery-Guide.md'
+    'src\plugins\india-ca\identityRecovery\resources\Official-Source-Recovery-Brief-For-Any-AI.md',
+    'src\plugins\india-ca\identityRecovery\resources\Identity-Investigation-Brief-For-Any-AI.md',
+    'src\plugins\india-ca\identityRecovery\resources\Identity-Recovery-Guide.md'
 )
 $RootFilePatterns = @(
     'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock',
@@ -543,7 +543,7 @@ if ($null -eq $SourceBytes) {
 }
 
 Write-Host ''
-Write-Host 'EOD SOURCE SNAPSHOT PLAN' -ForegroundColor Cyan
+Write-Host 'TICKANVIL SOURCE SNAPSHOT PLAN' -ForegroundColor Cyan
 Write-Host "Source           : $Source"
 Write-Host "Output           : $Destination"
 Write-Host "Source files     : $($ExpectedSourceFiles.Count)"
@@ -622,7 +622,7 @@ try {
     $TemporaryZipOwned = $false
 
     Write-Host ''
-    Write-Host 'EOD SOURCE SNAPSHOT' -ForegroundColor Cyan
+    Write-Host 'TICKANVIL SOURCE SNAPSHOT' -ForegroundColor Cyan
     Write-Host ''
     Write-Host "Source           : $Source"
     Write-Host "Output           : $Destination"
