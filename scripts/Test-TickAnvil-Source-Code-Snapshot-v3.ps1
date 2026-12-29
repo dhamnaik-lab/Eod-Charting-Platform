@@ -639,6 +639,44 @@ try {
         -Passed (Test-VerifierRejects -ZipPath $duplicateZip -ExpectedFiles $expectedObjects -ArchiveRoot $archiveRoot) `
         -Detail 'case-insensitive duplicate'
 
+    # A Git checkout: every tracked file is in the ZIP, whatever its folder is called.
+    $checkout = New-SnapshotFixture -Name 'git-checkout' -IncludeSdk $true
+    $added = @(
+        'crates\one\src\lib.rs',
+        'broker-plugins\two\README.md',
+        '.github\workflows\ci.yml',
+        'a-new-folder\main.rs',
+        'src\coverage\tests.rs'
+    )
+    foreach ($relativePath in $added) {
+        $path = Join-Path $checkout.Source $relativePath
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+        Set-Content -LiteralPath $path -Value "snapshot test: $relativePath"
+    }
+    Set-Content -LiteralPath (Join-Path $checkout.Source '.gitignore') -Value @('node_modules/', 'backups/', 'private/')
+    $null = & git -C $checkout.Source init --quiet
+    $null = & git -C $checkout.Source -c core.autocrlf=false add -A 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'The test could not make its Git checkout.' }
+    $trackedFiles = @(& git -C $checkout.Source ls-files | Where-Object { $_ -notmatch '\.(dll|eod|zip)$' })
+    $null = New-Item -ItemType Directory -Path (Join-Path $checkout.Source 'private') -Force
+    Set-Content -LiteralPath (Join-Path $checkout.Source 'private\key.txt') -Value 'ignored'
+    Set-Content -LiteralPath (Join-Path $checkout.Source 'src\not-added-yet.ts') -Value 'new'
+    $checkoutRun = Invoke-SnapshotProcess -Source $checkout.Source -Audit $checkout.Audit -SkipHashVerification $false
+    $checkoutZip = @(Get-ChildItem -LiteralPath $checkout.Audit -Filter '*.zip' -File -ErrorAction SilentlyContinue)
+    $checkoutEntries = @()
+    if ($checkoutZip.Count -eq 1) {
+        $checkoutArchive = [IO.Compression.ZipFile]::OpenRead($checkoutZip[0].FullName)
+        try { $checkoutEntries = @($checkoutArchive.Entries | ForEach-Object { $_.FullName -replace '^[^/]+/', '' }) }
+        finally { $checkoutArchive.Dispose() }
+    }
+    $notPacked = @($trackedFiles | Where-Object { $checkoutEntries -notcontains $_ })
+    Add-TestResult -Name 'Git checkout: no tracked file is left out' `
+        -Passed ($checkoutRun.ExitCode -eq 0 -and $trackedFiles.Count -gt 0 -and $notPacked.Count -eq 0) `
+        -Detail "tracked=$($trackedFiles.Count), left out=$($notPacked -join ',')"
+    Add-TestResult -Name 'Git checkout: new file in, ignored file out' `
+        -Passed ($checkoutEntries -contains 'src/not-added-yet.ts' -and $checkoutEntries -notcontains 'private/key.txt') `
+        -Detail "entries=$($checkoutEntries.Count)"
+
     $intermediateDirectories = @(
         Get-ChildItem -LiteralPath $scratchRoot -Recurse -Directory |
             Where-Object {

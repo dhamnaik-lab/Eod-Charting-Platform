@@ -1,9 +1,17 @@
+## START HERE: the source snapshot has all the source — 29 December 2026 IST
+
+- **Cause:** the script took a fixed list of folders, without `crates`, `broker-plugins` and `.github`, and skipped every folder named `coverage`. 146 tracked files were missing.
+- **Done, on `claude/snapshot-complete`:** in a Git checkout the list is what Git knows (tracked files, and new ones that are not ignored), with `docs` as before. Without Git, the folders, now with those three.
+- **Checks:** PASS: the snapshot test 28/28, two of them new, and a real ZIP of the main folder: every tracked file but one archive under `docs`. Not tried: a build from an unpacked ZIP.
+- **Backup:** `backups/pre_opencode_changes_20261229_233949_snapshot-complete` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word.
+
 ## START HERE: the version notes in About — 29 December 2026 IST
 
 - **Resume point:** branch `claude/about-notes`. A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
 - **Checks:** PASS: renderer typecheck and the tests of `src/components` and `src/features/app`. Not looked at in a built app.
 - **Backup:** `backups/pre_opencode_changes_20261229_231526_about-notes` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word; it shows after the owner's next portable build.
+- **Remaining:** merged ([PR #448](https://github.com/dhamnaik-lab/TickAnvil/pull/448)). It shows after the owner's next portable build.
 
 ## START HERE: the target folder no longer grows with plugin and crate builds — 29 December 2026 IST
 

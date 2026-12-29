@@ -97,6 +97,46 @@ function Get-FilteredFiles {
     }
 }
 
+# Every file Git knows in a checkout: the tracked ones, and new ones that are not
+# ignored. A list of folders goes stale when a folder is added.
+function Get-GitSourceFiles {
+    param(
+        [Parameter(Mandatory)][string]$SourceRoot,
+        [Parameter(Mandatory)][string[]]$ExcludedFilePatterns,
+        [Parameter(Mandatory)]$ExcludedDirectoryNames,
+        [switch]$SkipDocumentation
+    )
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $tracked = (& git -C $SourceRoot ls-files -z --cached) -join ''
+        if ($LASTEXITCODE -ne 0) { throw "Git could not list the files of: $SourceRoot" }
+        $new = (& git -C $SourceRoot ls-files -z --others --exclude-standard) -join ''
+        if ($LASTEXITCODE -ne 0) { throw "Git could not list the new files of: $SourceRoot" }
+    }
+    finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
+    foreach ($list in @(@{ Text = $tracked; Tracked = $true }, @{ Text = $new; Tracked = $false })) {
+        foreach ($relative in $list.Text.Split([char[]]@([char]0), [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            $segments = @($relative.Split('/'))
+            if ($SkipDocumentation -and $segments[0] -eq 'docs') { continue }
+            # A tracked file is source wherever it is; a new one is not in an output folder.
+            if (-not $list.Tracked -and $segments.Count -gt 1 -and
+                @($segments[0..($segments.Count - 2)] | Where-Object { $ExcludedDirectoryNames.Contains($_) }).Count -gt 0) {
+                continue
+            }
+            if (Test-ExcludedFileName -Name $segments[-1] -Patterns $ExcludedFilePatterns) { continue }
+            $fullPath = Join-Path $SourceRoot $relative.Replace('/', '\')
+            # A deletion that is not committed yet is still in Git's list.
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }
+            $item = Get-Item -LiteralPath $fullPath -Force
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $item
+        }
+    }
+}
+
 function Add-ExpectedFile {
     param(
         [Parameter(Mandatory)]$ExpectedByRelativePath,
@@ -404,7 +444,7 @@ if (Test-IsPathWithinOrEqual -CandidatePath $TemporaryZipPath -RootPath $Source)
 
 $CandidateSourceDirectories = @(
     '.cargo', 'src', 'src-tauri-shell', 'public', 'scripts', 'tests', 'test', 'e2e',
-    'tools', 'resources', 'config', 'fixtures', 'patches', 'types'
+    'tools', 'resources', 'config', 'fixtures', 'patches', 'types', 'crates', 'broker-plugins', '.github'
 )
 $OptionalSdkDirectory = 'packages\eod-plugin-sdk'
 $RequiredDocumentationFiles = @(
@@ -436,7 +476,7 @@ $RootFilePatterns = @(
 $ExcludedDirectories = @(
     'node_modules', 'target', 'dist', 'build', 'out', 'release', 'releases', 'debug', 'portable',
     'portable-output', 'installer', 'installers', 'artifacts', 'coverage', '.git', '.cache', '.turbo',
-    '.vite', '.parcel-cache', 'cache', 'temp', 'tmp', 'logs', 'backups'
+    '.vite', '.parcel-cache', 'cache', 'temp', 'tmp', 'logs', 'backups', '__pycache__'
 )
 $ExcludedFiles = @(
     '*.exe', '*.msi', '*.msix', '*.appx', '*.appxbundle', '*.dll', '*.pdb', '*.obj', '*.o',
@@ -506,9 +546,20 @@ $RootFiles = @(
 ) | Sort-Object FullName -Unique
 
 $ExpectedByRelativePath = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($relativeDirectory in $SelectedDirectories) {
-    foreach ($file in (Get-FilteredFiles -Path (Join-Path $Source $relativeDirectory) -ExcludedFilePatterns $ExcludedFiles -ExcludedDirectoryNames $ExcludedDirectoryNames)) {
+$UsesGitList = Test-Path -LiteralPath (Join-Path $Source '.git')
+if ($UsesGitList) {
+    # Markdown is source too, except in a source audit.
+    $gitExclusions = $DocumentationExcludedFiles
+    if ($SourceAudit) { $gitExclusions = $ExcludedFiles }
+    foreach ($file in (Get-GitSourceFiles -SourceRoot $Source -ExcludedFilePatterns $gitExclusions -ExcludedDirectoryNames $ExcludedDirectoryNames -SkipDocumentation:$SourceAudit)) {
         Add-ExpectedFile -ExpectedByRelativePath $ExpectedByRelativePath -SourceRoot $Source -File $file
+    }
+}
+else {
+    foreach ($relativeDirectory in $SelectedDirectories) {
+        foreach ($file in (Get-FilteredFiles -Path (Join-Path $Source $relativeDirectory) -ExcludedFilePatterns $ExcludedFiles -ExcludedDirectoryNames $ExcludedDirectoryNames)) {
+            Add-ExpectedFile -ExpectedByRelativePath $ExpectedByRelativePath -SourceRoot $Source -File $file
+        }
     }
 }
 if ($SourceAudit) {
@@ -547,6 +598,12 @@ Write-Host 'TICKANVIL SOURCE SNAPSHOT PLAN' -ForegroundColor Cyan
 Write-Host "Source           : $Source"
 Write-Host "Output           : $Destination"
 Write-Host "Source files     : $($ExpectedSourceFiles.Count)"
+if ($UsesGitList) {
+    Write-Host 'Source list      : Git (tracked and new files)'
+}
+else {
+    Write-Host 'Source list      : known folders (not a Git checkout)'
+}
 Write-Host ("Source size      : {0:N2} MB" -f ($SourceBytes / 1MB))
 if ($SourceAudit) {
     Write-Host 'Documentation    : AGENTS.md only (runtime resources and test fixture included)'
