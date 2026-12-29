@@ -12,9 +12,14 @@ The owner on 29 December: "We need right click option for delete symbol. In side
   - when another database was opened meanwhile, or while another import saves.
 - Drawings and alerts of the symbol are not touched.
 
+## Two texts for a broker, corrected at the same time
+
+- **The login window on a new day** said in red "The saved login was not accepted". Now it says, not in red, why a new login is needed, and that a field can stay empty where it says so. A problem after "Log in" is red as before.
+- **"No volume: this broker sends none"** was shown when a connection ended before the broker had said anything. Now it is shown only for a connection that was made.
+
 ## Files
 
-`src-tauri-shell/src/database/symbol_delete.rs` (the rules) and `symbol_delete_command.rs`, `broker_backfill.rs` (says when nothing is stored any more), `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`. `eod_data` and `eod_adjusted` are never written.
+`src-tauri-shell/src/database/symbol_delete.rs` (the rules) and `symbol_delete_command.rs`, `broker_backfill.rs` (says when nothing is stored any more), `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`. For the texts: `crates/eod-broker-host/src/desk.rs`, `src/features/brokers/BrokerDialogs.tsx` and `brokerTexts.ts`. `eod_data` and `eod_adjusted` are never written.
 
 When it is interrupted, the prices are gone and the symbol is still there. Deleting it again finishes the work.
 
@@ -24,6 +29,7 @@ When it is interrupted, the prices are gone and the symbol is still there. Delet
 | --- | --- |
 | The rules: only this symbol goes, a wrong word, a connected broker, a busy store, a symbol with daily data | PASS, 4 new tests |
 | The window: what it says, and when its button works | PASS, 4 new tests |
+| The two texts: broker host and the page of the brokers | PASS |
 | Whole renderer suite and the type check | PASS, 5,157 tests |
 | `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
 

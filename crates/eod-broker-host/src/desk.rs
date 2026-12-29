@@ -655,9 +655,12 @@ impl BrokerDesk {
             let had_saved = !talk.saved.is_empty();
             match self.log_in(&login, talk, BTreeMap::new())? {
                 BrokerLoginStep::Form { problem, .. } if had_saved => {
-                    let problem = problem.unwrap_or_default();
-                    let problem = format!("The saved login was not accepted. {problem}");
-                    Ok(talk.form(Some(problem.trim().to_string())))
+                    let problem = problem.filter(|text| !text.trim().is_empty());
+                    let why = problem.as_deref().unwrap_or("The saved login has ended.");
+                    let why = why.trim();
+                    Ok(talk.form(Some(format!(
+                        "{why} Where a field says so, leave it empty: the saved value is used."
+                    ))))
                 }
                 step => Ok(step),
             }

@@ -117,7 +117,10 @@ export function brokerStatusLines(feed: BrokerFeedStatus, live: LiveFeedStatus |
     lines.push(`${count(feed.unknownCount, 'symbol is', 'symbols are')} not known to this broker and ${feed.unknownCount === 1 ? 'gets' : 'get'} no prices.`);
   }
   if (!feed.sendsVolume) {
-    lines.push('No volume: this broker sends none, so the rules for volume spike and VWAP cannot work.');
+    // Before the first connection, the broker has not said it yet.
+    if (feed.phase === 'connected' || feed.phase === 'waiting') {
+      lines.push('No volume: this broker sends none, so the rules for volume spike and VWAP cannot work.');
+    }
   } else if (feed.symbolsWithoutVolume > 0) {
     lines.push(`No volume for ${count(feed.symbolsWithoutVolume, 'symbol', 'symbols')}, such as an index.`);
   }

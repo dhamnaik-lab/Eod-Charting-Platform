@@ -4,7 +4,7 @@
 - **Affected:** new `symbol_delete.rs` and `symbol_delete_command.rs` of the shell, `broker_backfill.rs`, `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261229_111825_delete-symbol` and `..._111933_delete-symbol-dialogs` in the worktree `live-feed-replay-review-b3e485`.
 - **Remaining:** a new portable build, a look in the application, and the owner's yes for the push.
-- **Noticed, not done:** the status says "this broker sends none" about volume when a connection ends before it began; the login window shows "not accepted" on a new day, when only the one-time password is needed.
+- **Also corrected:** the login window on a new day, and the line "this broker sends none" about volume. Backup `..._121627_login-texts`.
 
 ## Past seconds from the broker — 29 December 2026 IST
 

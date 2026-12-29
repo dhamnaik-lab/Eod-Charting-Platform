@@ -146,7 +146,9 @@ describe('the login window', () => {
     expect(markup).toMatch(/User name<\/span><input type="text"[^>]*autoComplete="off"/i);
     expect(markup).toMatch(/PIN<\/span><input type="password"/);
     expect(markup).toContain('Any PIN.');
-    expect(markup).toContain('role="alert">Wrong PIN.</div>');
+    // Before the user has typed anything, it is no error of theirs.
+    expect(markup).toContain('role="status">Wrong PIN.</div>');
+    expect(markup).not.toContain('role="alert"');
     expect(button(markup, 'Log in')).toContain('type="submit"');
   });
 
@@ -203,6 +205,9 @@ describe('the status of a connected broker', () => {
       'Sample broker said: These prices are made up.',
     ]);
     expect(first({ sendsVolume: false }).join(' ')).toContain('No volume: this broker sends none');
+    for (const phase of ['connecting', 'ended'] as const) {
+      expect(first({ sendsVolume: false, phase }).join(' ')).not.toContain('No volume');
+    }
   });
 
   it('names what was left out', () => {
