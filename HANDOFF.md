@@ -1,3 +1,10 @@
+## START HERE: the target folder no longer grows with plugin and crate builds — 29 December 2026 IST
+
+- **Cause:** the space-saving dev settings stood only in `src-tauri-shell/Cargo.toml`. `crates/` and `broker-plugins/` wrote incremental caches and full debug data into the same `target`.
+- **Done:** `target\debug` of the main folder cleaned with `Invoke-TickAnvil-CleanDebugCache.ps1 -Scope LocalOnly`: 20.2 GB to 10.8 GB. `.cargo/config.toml` now has the three settings; `AGENTS.md`, BUILD-01, says so.
+- **Checks:** PASS: with a two-crate trial outside the project, the settings give no incremental folder, no debug data for a path library and line tables for the crate under test; without them, full debug data and 3 incremental folders. The crates and plugins themselves were not rebuilt.
+- **Backup:** `backups/pre_opencode_changes_20261229_230848_target-growth` in the worktree `new-session-f4aa29`.
+
 ## START HERE: the owner's checks of the TickAnvil build — 29 December 2026 IST
 
 - **Build:** `20261229.222128`, in `release/tauri-portable-win/TickAnvil Portable` (`TickAnvil.exe` and `README.txt`). It has the code of #437 to #443.
