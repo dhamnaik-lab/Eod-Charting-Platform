@@ -144,6 +144,8 @@ Every other price is left out and counted. The rule is for live feeds only. An i
 
 ## 6. Renko, live
 
+**Written on 29 December,** with four changes to this section that the owner approved: a wrong price waits, the ATR comes from the whole day before, bricks come from every tick in Rust, and an unfinished brick of a minute stays pale. [Record](../changes/2026-12-29_IST_RENKO_LIVE.md). What follows is the plan as it was.
+
 **What is wrong today,** from the code:
 
 1. Bricks are made from the close of each bar. Moves inside the bar are lost: with 1-second closes, 13 of 28 comparisons with real ticks differed.
@@ -185,7 +187,7 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 | 1 | Trading hours | `broker.rs` in the SDK (an extra field, the contract stays version 1), the Definedge plugin 0.3.0, `live_feed_session.rs`, `data_source.rs`, `DatabaseSettingsDialog.tsx` | No price after 15:45, and how many were left out |
 | 2 | **Cancelled on 29 December, but for rule 7 of section 4 (a faster save).** What is kept, with 1-second bars. Two pull requests | `intraday_format.rs`, `intraday_bar_refresh.rs`, `intraday_history.rs`, a new file for making days smaller, `intraday_maintenance.rs`, `DatabaseSettingsDialog.tsx` | "Store prices as" |
 | 3 | Charts that move | `live_feed_session.rs`, `live_feed_command.rs`, `ChartEngine.ts`, `chartIntradayBarsService.ts`, `ChartCanvas.tsx` | A living chart |
-| 4 | Renko, live | `chartTypeTransformService.ts`, chart settings | Bricks at once, and none that change |
+| 4 | Renko, live. **[Written](../changes/2026-12-29_IST_RENKO_LIVE.md), not merged** | `chartTypeTransformService.ts`, chart settings | Bricks at once, and none that change |
 | 5 | Many symbols, if the measurement of step 2 shows the need | `live_feed_session.rs`, `live_tick_join.rs` | A save of 500 symbols well under a minute |
 
 **After it: the backfill,** with a plan of its own. This plan prepares it: the hours say which bars belong to a day, 1-second bars of a broker have a place, and ticks of the last two sessions are made smaller like live ones. Definedge has [about 150 days of 1-minute bars and the last 2 sessions of ticks](https://www.definedgesecurities.com/api-docs/).

@@ -1,3 +1,13 @@
+## START HERE: Renko, live — 29 December 2026 IST
+
+- **Resume point:** the branch `claude/live-renko`, on `main @ 74d078a4`. Written and tested in the cloud, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_RENKO_LIVE.md).
+- **What it does:** with the new source "Every price", which is the default, a brick is there at once and stays. The bricks come from every tick, in Rust. A brick of an unfinished minute is pale until the minute is over. One size a day, and older days change no brick.
+- **Affected:** `src-tauri-shell/src/database`: `intraday_renko.rs`, `intraday_history_renko.rs`, `intraday_history.rs`, `live_chart_bars.rs`, `intraday_bar_build.rs`; `src/features/charts`: `chartTypeTransformService.ts`, `chartIntradayBarsService.ts`, `chartTabStateMutationService.ts`; the chart settings, and the tests of all.
+- **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
+- **Checks:** PASS: all Rust tests of the application on Linux (2,229; one more, `resolves_standard_archive_paths`, needs Windows); all renderer tests (5,196); the type check; `rustfmt --edition 2021 --check`; a month of real Bitcoin ticks beside a separate program.
+- **Remaining:** merge on the owner's word; then, on the owner's word, one portable build; then a look on a trading day at the five points at the end of the record. The build of today, `20261229.222128`, does not have it.
+- **To show the owner:** a turn is one brick here and two in AmiBroker. A chart with the old source "Close" shows "Every price" now.
+
 ## START HERE: the version notes in About — 29 December 2026 IST
 
 - **Resume point:** branch `claude/about-notes`. A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
@@ -85,7 +95,7 @@
 - **The owner's build of 29 December has the app code:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
 - **Worktrees removed on the owner's word:** `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, **with their `backups/` and `release/`**. Backup paths below that name them no longer exist. An empty folder of the third may be left.
 - **Not known yet:** the owner's look at the live charts on a trading day (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes) and at the delete by right-click.
-- **Next, with the owner's yes:** Renko, live, of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). Its step 2 ("Store prices as") is cancelled, see the top.
+- **Next:** Renko, live, is written, see the top. It is step 4 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). Its step 2 ("Store prices as") is cancelled, see the top.
 
 ## Charts that move with each price — 29 December 2026 IST
 
