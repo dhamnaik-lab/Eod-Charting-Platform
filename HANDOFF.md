@@ -1,3 +1,10 @@
+## START HERE: the version notes in About — 29 December 2026 IST
+
+- **Resume point:** branch `claude/about-notes`. A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
+- **Checks:** PASS: renderer typecheck and the tests of `src/components` and `src/features/app`. Not looked at in a built app.
+- **Backup:** `backups/pre_opencode_changes_20261229_231526_about-notes` in the worktree `new-session-f4aa29`.
+- **Remaining:** merge on the owner's word; it shows after the owner's next portable build.
+
 ## START HERE: the target folder no longer grows with plugin and crate builds — 29 December 2026 IST
 
 - **Cause:** the space-saving dev settings stood only in `src-tauri-shell/Cargo.toml`. `crates/` and `broker-plugins/` wrote incremental caches and full debug data into the same `target`.
