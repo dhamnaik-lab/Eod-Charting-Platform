@@ -13,6 +13,7 @@ import {
   type MarketMoversFilterDraft,
 } from '../MarketMoversFilterControls';
 import { MarketMoversFullView } from '../MarketMoversFullView';
+import { MarketMoversPanel } from '../MarketMoversPanel';
 import { useMarketMoversStore } from '../marketMoversStore';
 import type { MarketMoversFilterSettings } from '../marketMoversTypes';
 
@@ -162,6 +163,10 @@ describe('Market Movers controls parity & Phase 1 UX fixes', () => {
           volumeRatio20: 2.5,
           change5dPercent: null,
           change20dPercent: null,
+          high52w: 165,
+          low52w: 90,
+          is52wHigh: true,
+          is52wLow: false,
           isBuiltDaily: false,
         },
       ],
@@ -179,10 +184,20 @@ describe('Market Movers controls parity & Phase 1 UX fixes', () => {
     expect(markup).toContain('TOP LOSERS');
     expect(markup).toContain('Volume surge');
     expect(markup).toContain('Most active (Turnover)');
+    expect(markup).toContain('52W High / Low');
     expect(markup).toContain('>Turnover</th>');
     expect(markup).toContain('Open as tab');
     expect(markup).toContain('Market breadth:');
     expect(markup).toContain('Extreme 1-day move');
+
+    const panelMarkup = renderToStaticMarkup(<MarketMoversPanel />);
+    expect(panelMarkup).toContain('Gainers');
+    expect(panelMarkup).toContain('Losers');
+    expect(panelMarkup).toContain('Volume');
+    expect(panelMarkup).toContain('Turnover');
+    expect(panelMarkup).toContain('52W High');
+    expect(panelMarkup).toContain('52W Low');
+    expect(panelMarkup).toContain('grid-template-columns:repeat(3, minmax(0, 1fr))');
   });
 
   it('formats dynamic exchange labels without injecting ghost NSE/BSE or clearing selection on empty list', () => {

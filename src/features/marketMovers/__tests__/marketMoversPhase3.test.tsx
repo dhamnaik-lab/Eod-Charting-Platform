@@ -27,6 +27,10 @@ function makeRecord(overrides: Partial<NormalizedMoverRecord> = {}): NormalizedM
     volumeRatio20: 2.0,
     change5dPercent: 5.0,
     change20dPercent: 8.0,
+    high52w: null,
+    low52w: null,
+    is52wHigh: false,
+    is52wLow: false,
     isExtremeMove: false,
     ...overrides,
   };
@@ -139,5 +143,52 @@ describe('Market Movers Phase 3 trader features', () => {
     expect(call.title).toBe('Most Active (NASDAQ)');
     expect(call.charts).toHaveLength(MAX_CHARTS_IN_TAB);
     expect(addToast).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders MarketMoverRow 52W High and 52W Low metrics with subtle H/L sub-lines', () => {
+    const noop = vi.fn();
+    const highMarkup = renderToStaticMarkup(
+      <MarketMoverRow
+        record={makeRecord({
+          exchange: 'NSE',
+          changePercent: 3.5,
+          high52w: 1425.5,
+          is52wHigh: true,
+        })}
+        index={0}
+        selected={false}
+        metric="high52w"
+        onSelect={noop}
+        onOpenActive={noop}
+        onOpenNewTab={noop}
+      />,
+    );
+    expect(highMarkup).toContain('+3.50%');
+    expect(highMarkup).toContain('H ₹1425.50');
+
+    const lowMarkup = renderToStaticMarkup(
+      <MarketMoverRow
+        record={makeRecord({
+          symbol: 'AAPL',
+          exchange: 'NASDAQ',
+          changePercent: -4.2,
+          low52w: 180.25,
+          is52wLow: true,
+        })}
+        index={0}
+        selected={false}
+        metric="low52w"
+        onSelect={noop}
+        onOpenActive={noop}
+        onOpenNewTab={noop}
+      />,
+    );
+    expect(lowMarkup).toContain('-4.20%');
+    expect(lowMarkup).toContain('L $180.25');
+  });
+
+  it('builds dynamic tab titles for 52W Highs and 52W Lows', () => {
+    expect(buildMoversTabTitle('high52w', 'NSE')).toBe('52W Highs (NSE)');
+    expect(buildMoversTabTitle('low52w', 'NASDAQ')).toBe('52W Lows (NASDAQ)');
   });
 });

@@ -7,7 +7,13 @@ import type {
 
 export type { MarketMoversBasis, MarketMoversBreadth, MarketMoversSummaryResult };
 
-export type MarketMoversTab = 'gainers' | 'losers' | 'volume' | 'turnover';
+export type MarketMoversTab =
+  | 'gainers'
+  | 'losers'
+  | 'volume'
+  | 'turnover'
+  | 'high52w'
+  | 'low52w';
 export type MarketMoversUniverseScope = 'all-equity' | 'indices' | `watchlist:${string}`;
 
 export const EXTREME_MOVE_THRESHOLD_PERCENT = 50;
@@ -32,6 +38,10 @@ export interface NormalizedMoverRecord {
   volumeRatio20: number | null;
   change5dPercent: number | null;
   change20dPercent: number | null;
+  high52w: number | null;
+  low52w: number | null;
+  is52wHigh: boolean;
+  is52wLow: boolean;
   isExtremeMove: boolean;
 }
 
@@ -40,6 +50,8 @@ export interface MarketMoversView {
   losers: NormalizedMoverRecord[];
   volumeSurge: NormalizedMoverRecord[];
   mostActive: NormalizedMoverRecord[];
+  highs52w: NormalizedMoverRecord[];
+  lows52w: NormalizedMoverRecord[];
   breadth: MarketMoversBreadth;
   qualifyingSymbolCount: number;
   excludedSymbolCount: number;

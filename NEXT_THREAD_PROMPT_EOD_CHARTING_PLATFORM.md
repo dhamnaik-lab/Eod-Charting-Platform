@@ -1,3 +1,12 @@
+## Market Movers 52-Week High / Low — 30 December 2026 IST
+
+- **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record on uncommitted branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
+- **Running:** nothing.
+- **Next:**
+  1. Owner decision to commit / push / open PR from `feat/market-movers-52w-high-low`.
+  2. Manual Windows portable rebuild and runtime acceptance (52W tabs/Full View + PR #451 checks).
+  3. Optional follow-ups: historical "As of Date" picker, live broker tick overlay.
+
 ## Market Movers Rust engine + Phase 3 trader features — 29 December 2026 IST
 
 - **Completed:** Rust engine (`market_movers.rs`), disposable sidecar cache (`market_movers_cache.rs`), desktop bridge, instant-filter Zustand store (`marketMoversStore.ts`, `marketMoversSelector.ts`, `MarketMoversProgressBanner.tsx`), Phase 1 UI bug fixes, Phase 3 trader features (`MarketMoversBreadthBar.tsx`, `Turnover` tab & column, `MarketMoversContextMenu.tsx` with `Add to Watchlist` submenu, `Open as tab` via `openWatchlistAsTab`), tests, and project docs on branch `market_movers_rust_engine` (merged with `main @ 3bbd717b`). See [change record](docs/changes/2026-12-29_IST_MARKET_MOVERS_RUST_ENGINE.md).

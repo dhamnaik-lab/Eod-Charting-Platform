@@ -24,6 +24,10 @@ function makeRow(overrides: Partial<MarketMoverSummaryRow> & { symbol: string; e
     volumeRatio20: 2.5,
     change5dPercent: 4,
     change20dPercent: 10,
+    high52w: null,
+    low52w: null,
+    is52wHigh: false,
+    is52wLow: false,
     isBuiltDaily: false,
     ...overrides,
   };
@@ -172,9 +176,70 @@ describe('marketMoversSelector', () => {
     expect(buildMoversTabTitle('losers', 'all')).toBe('Top Losers');
     expect(buildMoversTabTitle('volume', 'NASDAQ')).toBe('Volume Surge (NASDAQ)');
     expect(buildMoversTabTitle('turnover', 'all')).toBe('Most Active');
+    expect(buildMoversTabTitle('high52w', 'NSE')).toBe('52W Highs (NSE)');
+    expect(buildMoversTabTitle('low52w', 'all')).toBe('52W Lows');
 
     expect(getOpenAsTabTooltip(0, 9)).toBe('No qualifying symbols to open.');
     expect(getOpenAsTabTooltip(5, 9)).toBe('Opens these symbols as charts of one new tab');
     expect(getOpenAsTabTooltip(12, 9)).toBe('Opens the first 9 symbols as charts of one new tab');
+  });
+
+  it('filters exact 52W High / Low hits and sorts by % change descending / ascending', () => {
+    const summary = makeSummary([
+      makeRow({
+        symbol: 'HI_FAST',
+        exchange: 'NASDAQ',
+        series: 'COMMON',
+        changePercent: 9,
+        high52w: 210,
+        low52w: 110,
+        is52wHigh: true,
+        is52wLow: false,
+      }),
+      makeRow({
+        symbol: 'HI_SLOW',
+        exchange: 'NASDAQ',
+        series: 'COMMON',
+        changePercent: 2,
+        high52w: 150,
+        low52w: 90,
+        is52wHigh: true,
+        is52wLow: false,
+      }),
+      makeRow({
+        symbol: 'LO_DEEP',
+        exchange: 'NASDAQ',
+        series: 'COMMON',
+        changePercent: -8,
+        high52w: 180,
+        low52w: 75,
+        is52wHigh: false,
+        is52wLow: true,
+      }),
+      makeRow({
+        symbol: 'LO_MILD',
+        exchange: 'NASDAQ',
+        series: 'COMMON',
+        changePercent: -2,
+        high52w: 120,
+        low52w: 60,
+        is52wHigh: false,
+        is52wLow: true,
+      }),
+      makeRow({
+        symbol: 'IPO_SHORT',
+        exchange: 'NASDAQ',
+        series: 'COMMON',
+        changePercent: 25,
+        high52w: null,
+        low52w: null,
+        is52wHigh: false,
+        is52wLow: false,
+      }),
+    ]);
+
+    const view = selectMarketMoversView(summary, baseFilters);
+    expect(view.highs52w.map((r) => r.symbol)).toEqual(['HI_FAST', 'HI_SLOW']);
+    expect(view.lows52w.map((r) => r.symbol)).toEqual(['LO_DEEP', 'LO_MILD']);
   });
 });
