@@ -1,3 +1,11 @@
+## START HERE: the owner's checks of the TickAnvil build — 29 December 2026 IST
+
+- **Build:** `20261229.222128`, in `release/tauri-portable-win/TickAnvil Portable` (`TickAnvil.exe` and `README.txt`). It has the code of #437 to #443.
+- **Seen by the owner:** the new icon, the title bar mark and About; About shows only Log and Executable, data mode `system`; the database and chart tabs; Definedge connects with the saved login; live 5s Renko, 1m, 5m and 1h charts of GOLDM; delete by right-click, with imported symbols.
+- **Not seen:** a live daily chart, and the speed of live charts with several indicators.
+- **Remaining:** those two looks. Later, on their own: the project folder rename; the version notes in About are still those of June.
+- **Backup:** `backups/pre_opencode_changes_20261229_224727_handoff-checks` in the worktree `new-session-f4aa29`.
+
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
 
 - **Resume point:** nothing is running. Merged on `main @ ab31e14e` ([PR #443](https://github.com/dhamnaik-lab/TickAnvil/pull/443)), built (`20261229.222128`) and tested in the application on a copy. [Record](docs/changes/2026-12-29_IST_CA_CAPTURE_DAY_IN_INDIA.md).
@@ -9,19 +17,19 @@
 
 ## START HERE: the TickAnvil mark in the app — 29 December 2026 IST
 
-- **Resume point:** branch `claude/brand-mark`. The app icon is the owner's new framed picture (`src-tauri-shell/icons`), also shown in About (`src/assets/tickanvil-icon.png`) with "Advanced charting & technical analysis". `BrandMark.tsx` is a simple mark for the title bar.
+- **Resume point:** merged into `main` ([PR #441](https://github.com/dhamnaik-lab/TickAnvil/pull/441)), built and seen by the owner. The app icon is the owner's new framed picture (`src-tauri-shell/icons`), also shown in About (`src/assets/tickanvil-icon.png`) with "Advanced charting & technical analysis". `BrandMark.tsx` is a simple mark for the title bar.
 - **Backup:** `backups/pre_opencode_changes_20261229_181330_brand-mark` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word; one portable build (also shows the slim folder of #439); a look at title bar and About. The big Start menu tile is not done.
-- **With this:** #442 (past 1-second bars are kept for ever) is now merged into `main`, so the same portable build has it.
+- **Remaining:** nothing. The big Start menu tile was not done.
+- **With this:** #442 (past 1-second bars are kept for ever) is in the same build.
 
 ## START HERE: price data is never deleted by the app — 29 December 2026 IST
 
 - **Decided by the owner:** "I do not want to delete any data." Ticks and bars have no age limit. The rule is in `AGENTS.md`.
-- **Resume point:** on the branch `claude/canonical-intraday-symbols-f73679`, in the worktree `sweet-torvalds-ea95a4`. In a pull request, **not merged, not built.** The past 1-second bars of a broker are no longer removed after 30 days ([record](docs/changes/2026-12-29_IST_PAST_SECONDS.md), last section).
+- **Resume point:** merged into `main` ([PR #442](https://github.com/dhamnaik-lab/TickAnvil/pull/442)) and in the owner's build `20261229.222128`. The past 1-second bars of a broker are no longer removed after 30 days ([record](docs/changes/2026-12-29_IST_PAST_SECONDS.md), last section).
 - **Affected:** `broker_seconds.rs`, `broker_backfill.rs`, their tests, and the documents.
 - **Backup:** `backups/pre_opencode_changes_20261229_185407_keep-all-seconds` in that worktree.
 - **Checks:** PASS: the broker storage tests (29) and the other tests of the intraday store (224), one of them with bars of a year ago that stay when new ones are loaded; `rustfmt --edition 2021 --check` on the four Rust files. As before, they ran in a small program outside the project, without `symbols_and_months_are_found_from_the_folders`, which this Windows refuses. **Not run:** `cargo check` of the whole shell, and the application.
-- **Remaining:** merge on the owner's word, then the owner's portable build, **before late January 2027:** the present build would then remove the first bars.
+- **Remaining:** nothing for this. The build that would have removed the first bars in late January 2027 is replaced.
 - **Cancelled:** "Store prices as", step 2 of the live prices plan, because it would have deleted ticks. Only its faster save is still open.
 - **Open for the owner:** a change of the broker replaces the daily bars of the one before.
 
