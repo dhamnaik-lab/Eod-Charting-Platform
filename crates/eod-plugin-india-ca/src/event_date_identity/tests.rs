@@ -849,6 +849,43 @@ fn ambiguous_rename_chain_fails_closed() {
 }
 
 #[test]
+fn circular_rename_chain_fails_closed() {
+    let on = "2026-12-18";
+    for names in [&["LOOP", "OTHER"][..], &["LOOP", "OTHER", "THIRD"][..]] {
+        let links = (0..names.len())
+            .map(|n| {
+                link(
+                    &format!("loop-{n}"),
+                    Authority::OfficialExchange,
+                    Dimension::Symbol,
+                    names[n],
+                    names[(n + 1) % names.len()],
+                    &format!("202{n}-01-01"),
+                )
+            })
+            .collect();
+        // Even a dated official record cannot settle a name that came back.
+        let result = run(
+            claim("NSE", None, Some("LOOP"), Some("INE123K01012"), on),
+            vec![official(
+                "notice",
+                "NSE",
+                None,
+                "LOOP",
+                Some("INE123K01012"),
+                Some(on),
+                Some("2026-12-19"),
+            )],
+            links,
+        );
+        assert_eq!(result.status, Status::Conflicting);
+        assert!(result
+            .secondary_blockers
+            .contains(&"TRANSITION_CHAIN_AMBIGUOUS".to_string()));
+    }
+}
+
+#[test]
 fn numeric_code_records_are_not_rivals_to_the_named_symbol() {
     // The shape of most BSE securities: a named row with the code, and a
     // legacy row whose "symbol" is the code itself.
