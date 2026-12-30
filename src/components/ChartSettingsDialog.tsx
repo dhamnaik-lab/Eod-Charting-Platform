@@ -690,6 +690,7 @@ function CanvasSettings({
   onSetChartVisualSettings: (settings: Partial<ChartVisualSettings>) => void;
 }) {
   const crosshairDataPanel = useUiPreference('crosshairDataPanel');
+  const barCompression = useUiPreference('barCompression');
   return (
     <>
       <div style={sectionEyebrowStyle}>Canvas overlays</div>
@@ -740,6 +741,13 @@ function CanvasSettings({
         label="Watermark color"
         value={visualSettings.watermarkColor}
         onChange={(watermarkColor) => onSetChartVisualSettings({ watermarkColor })}
+      />
+
+      <div style={sectionEyebrowStyle}>Performance (all charts)</div>
+      <ToggleRow
+        label="Bar compression (merge bars narrower than one pixel)"
+        checked={barCompression}
+        onChange={(enabled) => setUiPreferences({ barCompression: enabled })}
       />
     </>
   );

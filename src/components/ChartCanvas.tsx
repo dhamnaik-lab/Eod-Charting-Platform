@@ -226,6 +226,7 @@ export function ChartCanvas({
   const latestBarsRef = useRef<OHLCBar[]>(bars);
   const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
   const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
+  const barCompression = useUiPreference('barCompression');
   const bhavcopyActive = usePluginActive('india-bhavcopy');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
   const inlineTextInputRef = useRef<HTMLInputElement | null>(null);
@@ -1576,6 +1577,7 @@ export function ChartCanvas({
     showLeftAxis,
     futureMarginMode,
     magnetEnabled,
+    barCompression,
   });
 
   useEffect(() => {

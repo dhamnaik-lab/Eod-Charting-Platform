@@ -22,14 +22,14 @@ describe('sparse chart presentation', () => {
     expect(scaleY.toPixel(bar.open)).toBeLessThan(400);
     const ctx = {
       beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(),
-      fillRect: vi.fn(), roundRect: vi.fn(), fill: vi.fn(),
+      fillRect: vi.fn(), rect: vi.fn(), roundRect: vi.fn(), fill: vi.fn(),
     };
     const canvas = ctx as unknown as CanvasRenderingContext2D;
     const scaleX = buildScaleX(viewport, 1700);
     const theme = {} as ChartTheme;
     drawCandles(canvas, [bar], viewport, scaleX, scaleY, theme);
     drawVolume(canvas, [bar], viewport, scaleX, 80, 600, theme);
-    const rectangles = [...ctx.fillRect.mock.calls, ...ctx.roundRect.mock.calls];
+    const rectangles = [...ctx.fillRect.mock.calls, ...ctx.rect.mock.calls, ...ctx.roundRect.mock.calls];
     expect(rectangles).toHaveLength(2);
     for (const rectangle of rectangles) expect(rectangle[2]).toBeLessThanOrEqual(16);
   });
