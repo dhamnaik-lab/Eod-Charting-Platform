@@ -1,23 +1,23 @@
 ## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
 
-- **Completed, in a pull request:** every chart shows the sheet "1" from the start, "+" adds "2", the last sheet cannot be deleted, and Delete of the sheet shown shows the sheet next to it. On `claude/charts-open-on-sheet-1` ([record](docs/changes/2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md)), on top of [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459). Tested with the unit tests, not seen in the application. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged, built and seen in the application:** every chart shows the sheet "1" from the start, "+" adds "2", the last sheet cannot be deleted, and Delete of the sheet shown shows the sheet next to it. Merged in [PR #460](https://github.com/dhamnaik-lab/TickAnvil/pull/460) (`main @ 1061c45c`), after [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459); it was the branch `claude/charts-open-on-sheet-1` ([record](docs/changes/2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md)). The owner built the portable application from `main @ 1061c45c` (EXE SHA-256 `4FA83F3B6B3598A8A5ACD9B1815605911800921457D137C8C9EE836031F3B2A8`). Seen working in it on 30 December, about 16:47 to 17:08 IST: the eight checks of the record all PASS. See the top of [HANDOFF.md](HANDOFF.md).
 - **Decided by the owner, 30 December 2026:** a chart opens on a default sheet "1". Do not ask again.
 - **Running:** nothing.
-- **Next:**
-  1. Merge decision by the owner: #459 first, then this one.
-  2. Portable rebuild by the owner from `claude/charts-open-on-sheet-1`, which holds both changes; then the eight checks at the end of the record.
-  3. The open findings of the audit, each on the owner's word, in this order: H3 with M1, M2 and M7 (the same file); M3 (the loading flag); M4 to M6 (`ChartTabs.tsx`); R1 (Rust, named layouts); R2 (save when the window closes).
-- **No longer open:** what Delete of the active sheet does. The section below still names it as open; this change answers it.
+- **Next:** the open findings of the audit, each only on the owner's word, in this order:
+  1. H3 with M1, M2 and M7 (the same file).
+  2. M3 (the loading flag).
+  3. M4 to M6 (`ChartTabs.tsx`).
+  4. R1 (Rust, named layouts).
+  5. R2 (save when the window closes).
+- **Not tried in the application:** a chart from an older save that has sheets and none active; Delete when the sheet shown next has another time frame or chart type; an alert on a drawing of a deleted sheet. Also not among the results recorded: a drawing kept for a second symbol, check 3 of the record of #459.
+- **No longer open:** what Delete of the active sheet does. This change answers it.
 
 ## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
 
-- **Completed, not committed:** the correction of H2 and of the first half of H1, with tests, on `claude/new-session-80bd28` ([record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md)). Tested with the unit tests, not seen in the application. Before it, the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md), with the Rust storage of settings and named layouts. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged, built and seen in the application:** the correction of H2 and of the first half of H1, with tests. Merged in [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459) (`main @ 5d027d69`); it was the branch `claude/new-session-80bd28` ([record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md)). Seen in the application on 30 December together with #460, in the owner's build of `main @ 1061c45c`; see the section above. Before it, the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md), with the Rust storage of settings and named layouts. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:**
-  1. Commit and merge decision by the owner. `main @ a9830f3d` is merged into the branch, and the top of `HANDOFF.md` and of this file is joined.
-  2. Portable rebuild by the owner, then the six checks at the end of the record.
-  3. The open findings of the audit, each on the owner's word, in this order: H3 with M1, M2 and M7 (the same file); M3 (the loading flag); M4 to M6 (`ChartTabs.tsx`); R1 (Rust, named layouts); R2 (save when the window closes).
-- **Open for the owner:** what Delete of the active sheet does. Now the chart keeps showing what the sheet held, and the next click on a sheet or on "+" discards it. Proposed: Delete shows the sheet next to it. Do not start it without a yes.
+- **Next:** nothing here. The open findings of the audit are in the section above, with their order.
+- **Answered by #460:** what Delete of the active sheet does. When this was written the chart kept showing what the sheet held, and the next click on a sheet or on "+" discarded it. Now Delete shows the sheet next to it. Nothing is open for the owner here.
 
 ## Live Renko does not stand still after past prices — 30 December 2026 IST
 
