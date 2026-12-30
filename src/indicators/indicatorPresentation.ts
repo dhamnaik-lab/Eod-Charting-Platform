@@ -142,6 +142,11 @@ export function isIndicatorShownOnTimeframe(indicator: OverlayIndicator, timefra
   return group === null || groups[group] !== false;
 }
 
+/** True when the chart draws it: neither hidden by the user nor left out on this time frame. */
+export function isIndicatorOnChart(indicator: OverlayIndicator, timeframe: string | undefined): boolean {
+  return indicator.visible !== false && isIndicatorShownOnTimeframe(indicator, timeframe);
+}
+
 /** The legend title with the parts that are switched on: `RSI(14)`, `RSI`, `14`, or nothing. */
 export function indicatorLegendTitle(indicator: OverlayIndicator, title = getCompactIndicatorDisplayLabel(indicator)): string {
   const showName = indicator.presentation?.legendName !== false;

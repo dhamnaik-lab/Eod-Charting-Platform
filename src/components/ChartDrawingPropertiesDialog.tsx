@@ -14,7 +14,27 @@ import {
   type DrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
 import { adaptTemplatePresentation, presentationToSave } from '@/features/drawings/drawingPropertiesForm';
-import { ColorToolbox } from './common/ColorToolbox';
+import {
+  COMPACT_SETTINGS_WIDTH,
+  ColorSwatch,
+  CompactSelect,
+  compactButtonStyle,
+  compactFooterStyle,
+  compactInputStyle,
+  compactLineStyle,
+  compactPanelStyle,
+  compactPrimaryButtonStyle,
+  compactScrollStyle,
+  compactSelectStyle,
+  LineStyleSelect,
+  LineWidthSelect,
+  OpacityInput,
+  SettingsNote,
+  SettingsRow,
+  SettingsTabs,
+  TickName,
+  ToggleChips,
+} from './common/CompactSettings';
 
 export interface DrawingPropertiesState {
   drawingId: string;
@@ -67,7 +87,6 @@ export interface ChartDrawingPropertiesDialogProps {
   onClose: () => void;
   onDelete: (drawingId: string) => void;
   onSave: () => void;
-  actionButtonStyle: CSSProperties;
   /** PW2: rendered inside its FloatingWindow (`DrawingPropertiesWindow`): no backdrop, own drag/resize or focus trap. */
   embedded?: boolean;
 }
@@ -79,7 +98,6 @@ export function ChartDrawingPropertiesDialog({
   onClose,
   onDelete,
   onSave,
-  actionButtonStyle,
   embedded = false,
 }: ChartDrawingPropertiesDialogProps) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -111,10 +129,6 @@ export function ChartDrawingPropertiesDialog({
   }, [drawingId, templateKind]);
 
   const handleApplyTemplate = (templateId: string) => {
-    if (templateId === '__new__') {
-      setIsSavingTemplate(true);
-      return;
-    }
     setSelectedTemplateId(templateId);
     const target = templates.find((t) => t.id === templateId);
     if (target && selectedDrawing) {
@@ -167,10 +181,10 @@ export function ChartDrawingPropertiesDialog({
     if (!panel || !backdrop) return;
 
     const clampBounds = (next: DialogBounds): DialogBounds => {
-      const maxWidth = Math.max(560, backdrop.clientWidth - 16);
-      const maxHeight = Math.max(420, backdrop.clientHeight - 16);
-      const width = Math.min(Math.max(next.width, 560), maxWidth);
-      const height = Math.min(Math.max(next.height, 420), maxHeight);
+      const maxWidth = Math.max(340, backdrop.clientWidth - 16);
+      const maxHeight = Math.max(200, backdrop.clientHeight - 16);
+      const width = Math.min(Math.max(next.width, 340), maxWidth);
+      const height = Math.min(Math.max(next.height, 200), maxHeight);
       const x = Math.min(Math.max(next.x, 8), Math.max(8, backdrop.clientWidth - width - 8));
       const y = Math.min(Math.max(next.y, 8), Math.max(8, backdrop.clientHeight - height - 8));
       return { x, y, width, height };
@@ -229,8 +243,6 @@ export function ChartDrawingPropertiesDialog({
   const selectedDrawingPaneId =
     selectedDrawing && selectedDrawing.kind !== 'vline' ? selectedDrawing.paneId ?? 'price' : 'price';
   const valueLabel = selectedDrawingPaneId === 'price' ? 'Price' : 'Value';
-  const startValueLabel = selectedDrawingPaneId === 'price' ? 'Point 1 Price' : 'Point 1 Value';
-  const endValueLabel = selectedDrawingPaneId === 'price' ? 'Point 2 Price' : 'Point 2 Value';
   const advancedStyleSchema =
     selectedDrawing && isAdvancedDrawingStyleKind(selectedDrawing.kind) ? getDrawingStyleSchemaForDrawing(selectedDrawing) : null;
 
@@ -327,557 +339,313 @@ export function ChartDrawingPropertiesDialog({
     window.addEventListener('pointerup', onUp);
   };
 
+  const update = (patch: Partial<DrawingPropertiesState>) =>
+    setDrawingProperties((state) => (state ? { ...state, ...patch } : state));
+
   const renderAdvancedStyle = () => {
     if (!advancedStyleSchema) return null;
     return (
-      <div style={advancedStyleSectionStyle}>
-        <div style={advancedStyleHeaderStyle}>
-          <strong>Component styles</strong>
-          <span style={compactHintStyle}>Each line color is always editable.</span>
-        </div>
-        <label style={advancedCommonColorStyle}>
-          <span>Handle / construction color</span>
-          <PropertyColorPicker
-            color={drawingProperties.color}
-            onChange={(color) => setDrawingProperties((state) => (state ? { ...state, color } : state))}
-            ariaLabel="Choose handle and construction color"
-            popupAlign="right"
-            actionButtonStyle={actionButtonStyle}
-          />
-        </label>
-        <div style={advancedLineHeaderStyle}>
-          <span>Show</span>
-          <span>Line</span>
-          <span>Color</span>
-          <span>Width</span>
-          <span>Style</span>
-          <span>Opacity</span>
-        </div>
+      <>
         {advancedStyleSchema.lines.map((slotDefinition) => {
           const line = drawingProperties.presentation.lines?.[slotDefinition.id] ?? {};
-          const lineColor = line.color ?? slotDefinition.defaultColor ?? drawingProperties.color;
           return (
-            <div key={slotDefinition.id} style={advancedLineRowStyle}>
-              <input
-                type="checkbox"
+            <div key={slotDefinition.id} style={compactLineStyle}>
+              <TickName
                 checked={line.visible !== false}
-                onChange={(event) => updateLinePresentation(slotDefinition.id, { visible: event.target.checked })}
-                aria-label={`Show ${slotDefinition.label}`}
+                label={slotDefinition.label}
+                onChange={(visible) => updateLinePresentation(slotDefinition.id, { visible })}
               />
-              <span style={advancedSlotLabelStyle}>{slotDefinition.label}</span>
-              <PropertyColorPicker
-                color={lineColor}
+              <ColorSwatch
+                value={line.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
                 onChange={(color) => updateLinePresentation(slotDefinition.id, { color })}
-                ariaLabel={`Choose ${slotDefinition.label} color`}
-                actionButtonStyle={actionButtonStyle}
+                label={`Choose ${slotDefinition.label} color`}
               />
-              <input
-                type="number"
-                min="1"
-                max="6"
-                step="0.2"
+              <LineWidthSelect
                 value={line.lineWidth ?? Number(drawingProperties.lineWidth)}
-                onChange={(event) => {
-                  const lineWidth = Number(event.target.value);
-                  if (Number.isFinite(lineWidth) && lineWidth > 0) updateLinePresentation(slotDefinition.id, { lineWidth });
-                }}
-                style={advancedCompactInputStyle}
-                aria-label={`${slotDefinition.label} width`}
+                widths={DRAWING_LINE_WIDTHS}
+                onChange={(lineWidth) => updateLinePresentation(slotDefinition.id, { lineWidth })}
+                label={`${slotDefinition.label} width`}
               />
-              <select
+              <LineStyleSelect
                 value={line.lineStyle ?? drawingProperties.lineStyle}
-                onChange={(event) => updateLinePresentation(slotDefinition.id, { lineStyle: event.target.value as DrawingLineStyle })}
-                style={advancedCompactInputStyle}
-                aria-label={`${slotDefinition.label} style`}
-              >
-                <option value="solid">Solid</option>
-                <option value="dashed">Dashed</option>
-                <option value="dotted">Dotted</option>
-              </select>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="5"
-                value={Math.round((line.opacity ?? 1) * 100)}
-                onChange={(event) => {
-                  const opacityPct = Number(event.target.value);
-                  if (Number.isFinite(opacityPct)) {
-                    updateLinePresentation(slotDefinition.id, { opacity: Math.max(0, Math.min(opacityPct, 100)) / 100 });
-                  }
-                }}
-                style={advancedCompactInputStyle}
-                aria-label={`${slotDefinition.label} opacity percent`}
+                onChange={(lineStyle) => updateLinePresentation(slotDefinition.id, { lineStyle })}
+                label={`${slotDefinition.label} style`}
+              />
+              <OpacityInput
+                short
+                value={line.opacity ?? 1}
+                onChange={(opacity) => updateLinePresentation(slotDefinition.id, { opacity })}
+                label={`${slotDefinition.label} opacity percent`}
               />
             </div>
           );
         })}
-        {advancedStyleSchema.fills.length > 0 ? (
-          <>
-            <div style={advancedFillHeaderStyle}>Background / zones</div>
-            {advancedStyleSchema.fills.map((slotDefinition) => {
-              const fillState = drawingProperties.presentation.fills?.[slotDefinition.id] ?? {};
-              const fillColor = fillState.color ?? slotDefinition.defaultColor ?? drawingProperties.color;
-              return (
-                <div key={slotDefinition.id} style={advancedFillRowStyle}>
-                  <input
-                    type="checkbox"
-                    checked={fillState.visible !== false}
-                    onChange={(event) => updateFillPresentation(slotDefinition.id, { visible: event.target.checked })}
-                    aria-label={`Show ${slotDefinition.label}`}
-                  />
-                  <span style={advancedSlotLabelStyle}>{slotDefinition.label}</span>
-                  {slotDefinition.usesLineColors ? (
-                    <span style={levelColorsBadgeStyle}>Level colors</span>
-                  ) : (
-                    <PropertyColorPicker
-                      color={fillColor}
-                      onChange={(color) => updateFillPresentation(slotDefinition.id, { color })}
-                      ariaLabel={`Choose ${slotDefinition.label} color`}
-                      actionButtonStyle={actionButtonStyle}
-                    />
-                  )}
-                  <span style={advancedFillOpacityLabelStyle}>Opacity</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={Math.round((fillState.opacity ?? slotDefinition.defaultOpacity ?? 0.08) * 100)}
-                    onChange={(event) => {
-                      const opacityPct = Number(event.target.value);
-                      if (Number.isFinite(opacityPct)) {
-                        updateFillPresentation(slotDefinition.id, { opacity: Math.max(0, Math.min(opacityPct, 100)) / 100 });
-                      }
-                    }}
-                    style={advancedCompactInputStyle}
-                    aria-label={`${slotDefinition.label} opacity percent`}
-                  />
-                </div>
-              );
-            })}
-          </>
-        ) : null}
-      </div>
+        {advancedStyleSchema.fills.map((slotDefinition) => {
+          const fillState = drawingProperties.presentation.fills?.[slotDefinition.id] ?? {};
+          return (
+            <div key={slotDefinition.id} style={compactLineStyle}>
+              <TickName
+                checked={fillState.visible !== false}
+                label={slotDefinition.label}
+                onChange={(visible) => updateFillPresentation(slotDefinition.id, { visible })}
+              />
+              {slotDefinition.usesLineColors ? (
+                <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Level colors</span>
+              ) : (
+                <ColorSwatch
+                  value={fillState.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
+                  onChange={(color) => updateFillPresentation(slotDefinition.id, { color })}
+                  label={`Choose ${slotDefinition.label} color`}
+                />
+              )}
+              <OpacityInput
+                value={fillState.opacity ?? slotDefinition.defaultOpacity ?? 0.08}
+                onChange={(opacity) => updateFillPresentation(slotDefinition.id, { opacity })}
+                label={`${slotDefinition.label} opacity percent`}
+              />
+            </div>
+          );
+        })}
+        <SettingsRow label="Handles" title="Handle / construction color">
+          <ColorSwatch
+            value={drawingProperties.color}
+            onChange={(color) => update({ color })}
+            label="Choose handle and construction color"
+          />
+        </SettingsRow>
+      </>
     );
   };
 
+  const levelFormatRow = (
+    value: 'coefficient' | 'percent',
+    onChange: (value: 'coefficient' | 'percent') => void,
+  ) => (
+    <SettingsRow label="Level format">
+      <CompactSelect value={value} onChange={onChange} options={LEVEL_FORMAT_OPTIONS} label="Level format" width={100} />
+    </SettingsRow>
+  );
+
   const renderStyleTab = () => (
-    <div style={tabSectionStyle}>
+    <>
       {advancedStyleSchema ? renderAdvancedStyle() : (
-        <div style={twoColumnFormStyle}>
-          <label style={propertyFieldStyle}>
-            <span>Color</span>
-            <PropertyColorPicker
-              color={drawingProperties.color}
-              onChange={(color) => setDrawingProperties((state) => (state ? { ...state, color } : state))}
-              ariaLabel="Choose drawing color"
-              actionButtonStyle={actionButtonStyle}
-            />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>Line Style</span>
-            <select
-              value={drawingProperties.lineStyle}
-              onChange={(event) => setDrawingProperties((state) => state ? { ...state, lineStyle: event.target.value as DrawingLineStyle } : state)}
-              style={propertyInputStyle}
-            >
-              <option value="solid">Solid</option>
-              <option value="dashed">Dashed</option>
-              <option value="dotted">Dotted</option>
-            </select>
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>Line Width</span>
-            <input
-              type="number"
-              min="1"
-              max="6"
-              step="0.2"
-              value={drawingProperties.lineWidth}
-              onChange={(event) => setDrawingProperties((state) => state ? { ...state, lineWidth: event.target.value } : state)}
-              style={propertyInputStyle}
-            />
-          </label>
-        </div>
+        <SettingsRow label="Line">
+          <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose drawing color" />
+          <LineWidthSelect
+            value={Number(drawingProperties.lineWidth)}
+            widths={DRAWING_LINE_WIDTHS}
+            onChange={(lineWidth) => update({ lineWidth: String(lineWidth) })}
+            label="Line width"
+          />
+          <LineStyleSelect value={drawingProperties.lineStyle} onChange={(lineStyle) => update({ lineStyle })} label="Line style" />
+        </SettingsRow>
       )}
 
       {isFibArcsDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Fib Speed Resistance Arcs</strong>
-          <div style={compactOptionsGridStyle}>
-            <label style={checkboxFieldStyle}>
-              <input
-                type="checkbox"
-                checked={drawingProperties.fibArcFullCircles}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibArcFullCircles: event.target.checked } : state)}
-              />
-              <span>Full Circles</span>
-            </label>
-            <label style={propertyFieldStyle}>
-              <span>Level format</span>
-              <select
-                value={drawingProperties.fibArcCoefficientFormat}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibArcCoefficientFormat: event.target.value as 'coefficient' | 'percent' } : state)}
-                style={propertyInputStyle}
-              >
-                <option value="coefficient">Coefficient</option>
-                <option value="percent">Percent</option>
-              </select>
-            </label>
-          </div>
-        </div>
+        <>
+          <SettingsRow label="Arcs">
+            <TickName grow={false} label="Full circles" checked={drawingProperties.fibArcFullCircles} onChange={(fibArcFullCircles) => update({ fibArcFullCircles })} />
+          </SettingsRow>
+          {levelFormatRow(drawingProperties.fibArcCoefficientFormat, (fibArcCoefficientFormat) => update({ fibArcCoefficientFormat }))}
+        </>
       ) : null}
-
       {isFibSpiralDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Fib Spiral</strong>
-          <label style={checkboxFieldStyle}>
-            <input
-              type="checkbox"
-              checked={drawingProperties.fibSpiralCounterclockwise}
-              onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibSpiralCounterclockwise: event.target.checked } : state)}
-            />
-            <span>Counterclockwise</span>
-          </label>
-        </div>
+        <SettingsRow label="Direction">
+          <TickName grow={false} label="Counterclockwise" checked={drawingProperties.fibSpiralCounterclockwise} onChange={(fibSpiralCounterclockwise) => update({ fibSpiralCounterclockwise })} />
+        </SettingsRow>
       ) : null}
-
-      {isFibWedgeDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Fib Wedge</strong>
-          <div style={compactOptionsGridStyle}>
-            <label style={propertyFieldStyle}>
-              <span>Level format</span>
-              <select
-                value={drawingProperties.fibWedgeCoefficientFormat}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibWedgeCoefficientFormat: event.target.value as 'coefficient' | 'percent' } : state)}
-                style={propertyInputStyle}
-              >
-                <option value="coefficient">Coefficient</option>
-                <option value="percent">Percent</option>
-              </select>
-            </label>
-          </div>
-        </div>
-      ) : null}
-
+      {isFibWedgeDrawing
+        ? levelFormatRow(drawingProperties.fibWedgeCoefficientFormat, (fibWedgeCoefficientFormat) => update({ fibWedgeCoefficientFormat }))
+        : null}
       {isFibFanDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Fib Speed Resistance Fan</strong>
-          <div style={compactOptionsGridStyle}>
-            <label style={checkboxFieldStyle}>
-              <input
-                type="checkbox"
-                checked={drawingProperties.fibFanReverse}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibFanReverse: event.target.checked } : state)}
-              />
-              <span>Reverse</span>
-            </label>
-            <label style={checkboxFieldStyle}>
-              <input
-                type="checkbox"
-                checked={drawingProperties.fibFanShowGrid}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibFanShowGrid: event.target.checked } : state)}
-              />
-              <span>Grid</span>
-            </label>
-            <label style={checkboxFieldStyle}>
-              <input
-                type="checkbox"
-                checked={drawingProperties.fibFanShowBackground}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibFanShowBackground: event.target.checked } : state)}
-              />
-              <span>Background</span>
-            </label>
-            <label style={propertyFieldStyle}>
-              <span>Level format</span>
-              <select
-                value={drawingProperties.fibFanCoefficientFormat}
-                onChange={(event) => setDrawingProperties((state) => state ? { ...state, fibFanCoefficientFormat: event.target.value as 'coefficient' | 'percent' } : state)}
-                style={propertyInputStyle}
-              >
-                <option value="coefficient">Coefficient</option>
-                <option value="percent">Percent</option>
-              </select>
-            </label>
-          </div>
-        </div>
+        <>
+          <SettingsRow label="Fan">
+            <TickName grow={false} label="Reverse" checked={drawingProperties.fibFanReverse} onChange={(fibFanReverse) => update({ fibFanReverse })} />
+            <TickName grow={false} label="Grid" checked={drawingProperties.fibFanShowGrid} onChange={(fibFanShowGrid) => update({ fibFanShowGrid })} />
+            <TickName grow={false} label="Background" checked={drawingProperties.fibFanShowBackground} onChange={(fibFanShowBackground) => update({ fibFanShowBackground })} />
+          </SettingsRow>
+          {levelFormatRow(drawingProperties.fibFanCoefficientFormat, (fibFanCoefficientFormat) => update({ fibFanCoefficientFormat }))}
+        </>
       ) : null}
 
-      <div style={compactOptionsGridStyle}>
-        <label style={checkboxFieldStyle}>
-          <input
-            type="checkbox"
-            checked={drawingProperties.locked}
-            onChange={(event) => setDrawingProperties((state) => state ? { ...state, locked: event.target.checked } : state)}
+      {supportsExtension ? (
+        <SettingsRow label="Extend">
+          <CompactSelect
+            value={extensionMode}
+            onChange={(mode) => update({
+              extendLeft: mode === 'left' || mode === 'both',
+              extendRight: mode === 'right' || mode === 'both',
+            })}
+            options={EXTENSION_OPTIONS}
+            label="Extend"
+            width={100}
           />
-          <span>Lock position</span>
-        </label>
-        {supportsExtension ? (
-          <label style={propertyFieldStyle}>
-            <span>Extend</span>
-            <select
-              value={extensionMode}
-              onChange={(event) => {
-                const mode = event.target.value;
-                setDrawingProperties((state) => state ? {
-                  ...state,
-                  extendLeft: mode === 'left' || mode === 'both',
-                  extendRight: mode === 'right' || mode === 'both',
-                } : state);
-              }}
-              style={propertyInputStyle}
-            >
-              <option value="none">Don't extend</option>
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-              <option value="both">Both</option>
-            </select>
-          </label>
-        ) : null}
-      </div>
+        </SettingsRow>
+      ) : null}
 
-      {supportsLabelVisibility || advancedStyleSchema?.supportsLabelStyle ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Labels</strong>
-          <div style={compactOptionsGridStyle}>
-            {supportsLabelVisibility ? (
-              <label style={checkboxFieldStyle}>
-                <input
-                  type="checkbox"
-                  checked={drawingProperties.showLabel}
-                  onChange={(event) => setDrawingProperties((state) => state ? { ...state, showLabel: event.target.checked } : state)}
-                />
-                <span>Show labels</span>
-              </label>
-            ) : null}
-            {isFibArcsDrawing ? (
-              <div style={fibArcLabelSidesStyle}>
-                {(['left', 'right', 'top', 'bottom'] as const).map((side) => (
-                  <label key={side} style={checkboxFieldStyle}>
-                    <input
-                      type="checkbox"
-                      checked={drawingProperties.fibArcLabelSides[side]}
-                      onChange={(event) => setDrawingProperties((state) => state ? {
-                        ...state,
-                        fibArcLabelSides: { ...state.fibArcLabelSides, [side]: event.target.checked },
-                      } : state)}
-                    />
-                    <span>{side[0].toUpperCase() + side.slice(1)}</span>
-                  </label>
-                ))}
-              </div>
-            ) : null}
-            {supportsLabelPosition ? (
-              <label style={propertyFieldStyle}>
-                <span>Position</span>
-                <select
-                  value={drawingProperties.labelPosition}
-                  onChange={(event) => setDrawingProperties((state) => state ? { ...state, labelPosition: event.target.value as DrawingLabelPosition } : state)}
-                  style={propertyInputStyle}
-                >
-                  <option value="left">Left</option>
-                  <option value="right">Right</option>
-                </select>
-              </label>
-            ) : null}
-            {advancedStyleSchema?.supportsLabelStyle ? (
-              <label style={propertyFieldStyle}>
-                <span>Font Size</span>
-                <input
-                  type="number"
-                  min="10"
-                  max="16"
-                  step="1"
-                  value={drawingProperties.presentation.labels?.fontSize ?? 11}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (Number.isFinite(value)) updateLabelPresentation({ fontSize: Math.max(10, Math.min(16, value)) });
-                  }}
-                  style={propertyInputStyle}
-                />
-              </label>
-            ) : null}
-          </div>
-        </div>
+      {supportsLabelVisibility || supportsLabelPosition || advancedStyleSchema?.supportsLabelStyle ? (
+        <SettingsRow label="Labels">
+          {supportsLabelVisibility ? (
+            <TickName grow={false} label="Show" title="Show labels" checked={drawingProperties.showLabel} onChange={(showLabel) => update({ showLabel })} />
+          ) : null}
+          {supportsLabelPosition ? (
+            <CompactSelect value={drawingProperties.labelPosition} onChange={(labelPosition) => update({ labelPosition })} options={LABEL_POSITION_OPTIONS} label="Label position" width={64} />
+          ) : null}
+          {advancedStyleSchema?.supportsLabelStyle ? (
+            <CompactSelect
+              value={String(drawingProperties.presentation.labels?.fontSize ?? 11)}
+              onChange={(fontSize) => updateLabelPresentation({ fontSize: Number(fontSize) })}
+              options={sizeOptions(10, 16, drawingProperties.presentation.labels?.fontSize ?? 11)}
+              label="Label font size"
+              width={62}
+            />
+          ) : null}
+        </SettingsRow>
+      ) : null}
+      {isFibArcsDrawing ? (
+        <SettingsRow label="Label sides">
+          {(['left', 'right', 'top', 'bottom'] as const).map((side) => (
+            <TickName
+              key={side}
+              grow={false}
+              label={side[0].toUpperCase() + side.slice(1)}
+              checked={drawingProperties.fibArcLabelSides[side]}
+              onChange={(shown) => setDrawingProperties((state) => state ? {
+                ...state,
+                fibArcLabelSides: { ...state.fibArcLabelSides, [side]: shown },
+              } : state)}
+            />
+          ))}
+        </SettingsRow>
       ) : null}
 
       {selectedTextDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Text</strong>
-          <div style={twoColumnFormStyle}>
-            <label style={propertyFieldStyle}>
-              <span>Text</span>
-              <input type="text" value={drawingProperties.text} onChange={(event) => setDrawingProperties((state) => state ? { ...state, text: event.target.value } : state)} style={propertyInputStyle} />
-            </label>
-            <label style={propertyFieldStyle}>
-              <span>Font Size</span>
-              <input type="number" min="10" max="28" step="1" value={drawingProperties.fontSize} onChange={(event) => setDrawingProperties((state) => state ? { ...state, fontSize: event.target.value } : state)} style={propertyInputStyle} />
-            </label>
-            <label style={propertyFieldStyle}>
-              <span>Font</span>
-              <select value={drawingProperties.fontFamily} onChange={(event) => setDrawingProperties((state) => state ? { ...state, fontFamily: event.target.value as DrawingPropertiesState['fontFamily'] } : state)} style={propertyInputStyle}>
-                <option value="sans">Sans-serif</option>
-                <option value="serif">Serif</option>
-                <option value="mono">Monospace</option>
-              </select>
-            </label>
-            <label style={propertyFieldStyle}>
-              <span>Alignment</span>
-              <select value={drawingProperties.textAlign} onChange={(event) => setDrawingProperties((state) => state ? { ...state, textAlign: event.target.value as DrawingPropertiesState['textAlign'] } : state)} style={propertyInputStyle}>
-                <option value="left">Left</option>
-                <option value="center">Center</option>
-                <option value="right">Right</option>
-              </select>
-            </label>
-            <label style={checkboxFieldStyle}>
-              <input type="checkbox" checked={drawingProperties.bold} onChange={(event) => setDrawingProperties((state) => state ? { ...state, bold: event.target.checked } : state)} />
-              <span>Bold</span>
-            </label>
-            <label style={checkboxFieldStyle}>
-              <input type="checkbox" checked={drawingProperties.italic} onChange={(event) => setDrawingProperties((state) => state ? { ...state, italic: event.target.checked } : state)} />
-              <span>Italic</span>
-            </label>
-          </div>
-        </div>
+        <>
+          <SettingsRow label="Text">
+            <input type="text" aria-label="Text" value={drawingProperties.text} onChange={(event) => update({ text: event.target.value })} style={{ ...propertyInputStyle, flex: 1 }} />
+          </SettingsRow>
+          <SettingsRow label="Font">
+            <CompactSelect value={drawingProperties.fontFamily} onChange={(fontFamily) => update({ fontFamily })} options={FONT_OPTIONS} label="Font" width={96} />
+            <CompactSelect value={drawingProperties.fontSize} onChange={(fontSize) => update({ fontSize })} options={sizeOptions(10, 28, Number(drawingProperties.fontSize))} label="Font size" width={62} />
+          </SettingsRow>
+          <SettingsRow label="Format">
+            <CompactSelect value={drawingProperties.textAlign} onChange={(textAlign) => update({ textAlign })} options={TEXT_ALIGN_OPTIONS} label="Alignment" width={76} />
+            <TickName grow={false} label="Bold" checked={drawingProperties.bold} onChange={(bold) => update({ bold })} />
+            <TickName grow={false} label="Italic" checked={drawingProperties.italic} onChange={(italic) => update({ italic })} />
+          </SettingsRow>
+        </>
       ) : null}
-    </div>
+      <div style={compactLineStyle}>
+        <TickName label="Lock position" checked={drawingProperties.locked} onChange={(locked) => update({ locked })} />
+      </div>
+    </>
   );
 
   // The lock keeps the place of a drawing, not its style. Taking the tick off here unlocks these fields too.
   const placeIsLocked = selectedDrawing?.locked === true && drawingProperties.locked;
   const lockedHint = placeIsLocked ? (
-    <div style={propertiesHintStyle}>This drawing is locked. Untick Lock position on the Style tab to move it.</div>
+    <SettingsNote>This drawing is locked. Untick Lock position on the Style tab to move it.</SettingsNote>
   ) : null;
+
+  const coordinateInput = (label: string, value: string, onChange: (value: string) => void, step: '1' | '0.01') => (
+    <input
+      type="number"
+      step={step}
+      value={value}
+      aria-label={label}
+      title={label}
+      onChange={(event) => onChange(event.target.value)}
+      style={step === '1' ? barInputStyle : priceInputStyle}
+    />
+  );
+
+  /** One point in one line: its bar, then its price. */
+  const pointRow = (
+    label: string,
+    bar: { value: string; onChange: (value: string) => void },
+    price: { value: string; onChange: (value: string) => void },
+  ) => (
+    <SettingsRow key={label} label={label}>
+      <span style={coordinateLabelStyle}>Bar</span>
+      {coordinateInput(`${label} bar`, bar.value, bar.onChange, '1')}
+      <span style={coordinateLabelStyle}>{valueLabel}</span>
+      {coordinateInput(`${label} ${valueLabel.toLowerCase()}`, price.value, price.onChange, '0.01')}
+    </SettingsRow>
+  );
+
+  const setAnchor = (index: number, patch: Partial<{ barIndex: string; price: string }>) =>
+    setDrawingProperties((state) => state ? {
+      ...state,
+      anchorCoordinates: state.anchorCoordinates.map((item, rowIndex) => (rowIndex === index ? { ...item, ...patch } : item)),
+    } : state);
 
   const renderCoordinatesTab = () => (
     <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
       {lockedHint}
       {selectedDrawing?.kind === 'hline' ? (
-        <label style={propertyFieldStyle}>
-          <span>{valueLabel}</span>
-          <input type="number" step="0.01" value={drawingProperties.price} onChange={(event) => setDrawingProperties((state) => state ? { ...state, price: event.target.value } : state)} style={propertyInputStyle} />
-        </label>
+        <SettingsRow label={valueLabel}>
+          {coordinateInput(valueLabel, drawingProperties.price, (price) => update({ price }), '0.01')}
+        </SettingsRow>
       ) : null}
       {selectedDrawing?.kind === 'vline' ? (
-        <label style={propertyFieldStyle}>
-          <span>Bar Index</span>
-          <input type="number" step="1" value={drawingProperties.barIndex} onChange={(event) => setDrawingProperties((state) => state ? { ...state, barIndex: event.target.value } : state)} style={propertyInputStyle} />
-        </label>
+        <SettingsRow label="Bar">
+          {coordinateInput('Bar', drawingProperties.barIndex, (barIndex) => update({ barIndex }), '1')}
+        </SettingsRow>
       ) : null}
-      {selectedPointDrawing && selectedDrawing?.kind !== 'vline' ? (
-        <div style={twoColumnFormStyle}>
-          <label style={propertyFieldStyle}>
-            <span>Bar Index</span>
-            <input type="number" step="1" value={drawingProperties.barIndex} onChange={(event) => setDrawingProperties((state) => state ? { ...state, barIndex: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>{valueLabel}</span>
-            <input type="number" step="0.01" value={drawingProperties.price} onChange={(event) => setDrawingProperties((state) => state ? { ...state, price: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-        </div>
+      {selectedPointDrawing && selectedDrawing?.kind !== 'vline' ? pointRow(
+        'Point',
+        { value: drawingProperties.barIndex, onChange: (barIndex) => update({ barIndex }) },
+        { value: drawingProperties.price, onChange: (price) => update({ price }) },
       ) : null}
       {selectedAnchoredDrawing ? (
-        <div style={coordinateGridStyle}>
-          <label style={propertyFieldStyle}>
-            <span>Point 1 Bar Index</span>
-            <input type="number" step="1" value={drawingProperties.startIndex} onChange={(event) => setDrawingProperties((state) => state ? { ...state, startIndex: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>{startValueLabel}</span>
-            <input type="number" step="0.01" value={drawingProperties.startPrice} onChange={(event) => setDrawingProperties((state) => state ? { ...state, startPrice: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>Point 2 Bar Index</span>
-            <input type="number" step="1" value={drawingProperties.endIndex} onChange={(event) => setDrawingProperties((state) => state ? { ...state, endIndex: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>{endValueLabel}</span>
-            <input type="number" step="0.01" value={drawingProperties.endPrice} onChange={(event) => setDrawingProperties((state) => state ? { ...state, endPrice: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
+        <>
+          {pointRow(
+            'Point 1',
+            { value: drawingProperties.startIndex, onChange: (startIndex) => update({ startIndex }) },
+            { value: drawingProperties.startPrice, onChange: (startPrice) => update({ startPrice }) },
+          )}
+          {pointRow(
+            'Point 2',
+            { value: drawingProperties.endIndex, onChange: (endIndex) => update({ endIndex }) },
+            { value: drawingProperties.endPrice, onChange: (endPrice) => update({ endPrice }) },
+          )}
           {selectedDrawing?.kind === 'channel' ? (
-            <label style={propertyFieldStyle}>
-              <span>Channel Offset</span>
-              <input type="number" step="0.01" value={drawingProperties.offset} onChange={(event) => setDrawingProperties((state) => state ? { ...state, offset: event.target.value } : state)} style={propertyInputStyle} />
-            </label>
+            <SettingsRow label="Channel offset">
+              {coordinateInput('Channel offset', drawingProperties.offset, (offset) => update({ offset }), '0.01')}
+            </SettingsRow>
           ) : null}
-        </div>
+        </>
       ) : null}
       {selectedMultiAnchorDrawing && !isPositionDrawing ? (
-        <div style={subSectionStyle}>
-          <strong style={subSectionTitleStyle}>Anchor points</strong>
-          <div style={multiAnchorCoordinateGridStyle}>
-            {drawingProperties.anchorCoordinates.map((anchor, index) => (
-              <div key={`anchor-${index}`} style={multiAnchorCoordinateRowStyle}>
-                <span style={multiAnchorPointLabelStyle}>Point {index + 1}</span>
-                <label style={propertyFieldStyle}>
-                  <span>Bar Index</span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={anchor.barIndex}
-                    onChange={(event) => setDrawingProperties((state) => {
-                      if (!state) return state;
-                      const anchorCoordinates = state.anchorCoordinates.map((item, rowIndex) =>
-                        rowIndex === index ? { ...item, barIndex: event.target.value } : item,
-                      );
-                      return { ...state, anchorCoordinates };
-                    })}
-                    style={propertyInputStyle}
-                  />
-                </label>
-                <label style={propertyFieldStyle}>
-                  <span>{valueLabel}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={anchor.price}
-                    onChange={(event) => setDrawingProperties((state) => {
-                      if (!state) return state;
-                      const anchorCoordinates = state.anchorCoordinates.map((item, rowIndex) =>
-                        rowIndex === index ? { ...item, price: event.target.value } : item,
-                      );
-                      return { ...state, anchorCoordinates };
-                    })}
-                    style={propertyInputStyle}
-                  />
-                </label>
-              </div>
-            ))}
-          </div>
-          <div style={propertiesHintStyle}>Only the points you change here are moved.</div>
-        </div>
+        <>
+          {drawingProperties.anchorCoordinates.map((anchor, index) => pointRow(
+            `Point ${index + 1}`,
+            { value: anchor.barIndex, onChange: (barIndex) => setAnchor(index, { barIndex }) },
+            { value: anchor.price, onChange: (price) => setAnchor(index, { price }) },
+          ))}
+          <SettingsNote>Only the points you change here are moved.</SettingsNote>
+        </>
       ) : null}
       {!selectedAnchoredDrawing && !selectedPointDrawing && !selectedMultiAnchorDrawing && selectedDrawing?.kind !== 'hline' && selectedDrawing?.kind !== 'vline' ? (
-        <div style={propertiesHintStyle}>This drawing has no editable coordinate fields.</div>
+        <SettingsNote>This drawing has no point that can be typed.</SettingsNote>
       ) : null}
     </fieldset>
   );
 
   const renderVisibilityTab = () => (
-    <div style={tabSectionStyle}>
-      <label style={checkboxFieldStyle}>
-        <input type="checkbox" checked={drawingProperties.visibility.visible !== false} onChange={(event) => updateVisibility({ visible: event.target.checked })} />
-        <span>Visible</span>
-      </label>
-      <div style={subSectionStyle}>
-        <strong style={subSectionTitleStyle}>Show on timeframes</strong>
-        <div style={timeframeGridStyle}>
-          {(['D', 'W', 'M', 'Q', 'Y'] as UnifiedSettingsTimeframe[]).map((timeframe) => (
-            <label key={timeframe} style={timeframeButtonStyle}>
-              <input
-                type="checkbox"
-                checked={drawingProperties.visibility.timeframes?.[timeframe] !== false}
-                onChange={(event) => updateTimeframeVisibility(timeframe, event.target.checked)}
-              />
-              <span>{timeframe}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-      <div style={propertiesHintStyle}>Hidden drawings are also excluded from hit-testing on the disabled timeframe.</div>
-    </div>
+    <>
+      <SettingsRow label="On the chart">
+        <TickName grow={false} label="Visible" checked={drawingProperties.visibility.visible !== false} onChange={(visible) => updateVisibility({ visible })} />
+      </SettingsRow>
+      <SettingsRow label="Time frames" alignTop>
+        <ToggleChips
+          items={DRAWING_TIMEFRAME_CHIPS}
+          label="Time frames that show this drawing"
+          isOn={(timeframe) => drawingProperties.visibility.timeframes?.[timeframe] !== false}
+          onToggle={updateTimeframeVisibility}
+        />
+      </SettingsRow>
+    </>
   );
 
   const renderInputsTab = () => {
@@ -885,29 +653,31 @@ export function ChartDrawingPropertiesDialog({
     return (
       <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
         {lockedHint}
-        <div style={coordinateGridStyle}>
-          <label style={propertyFieldStyle}>
-            <span>Entry Price</span>
-            <input type="number" step="0.01" value={drawingProperties.positionEntry} onChange={(event) => setDrawingProperties((state) => state ? { ...state, positionEntry: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>Profit / Target Level</span>
-            <input type="number" step="0.01" value={drawingProperties.positionTarget} onChange={(event) => setDrawingProperties((state) => state ? { ...state, positionTarget: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-          <label style={propertyFieldStyle}>
-            <span>Stop Level</span>
-            <input type="number" step="0.01" value={drawingProperties.positionStop} onChange={(event) => setDrawingProperties((state) => state ? { ...state, positionStop: event.target.value } : state)} style={propertyInputStyle} />
-          </label>
-        </div>
-        <div style={positionRuleCardStyle}>
-          <strong>{selectedDrawing?.kind === 'longPosition' ? 'LONG' : 'SHORT'} orientation</strong>
-          <span>{selectedDrawing?.kind === 'longPosition' ? 'Target > Entry > Stop' : 'Stop > Entry > Target'}</span>
-          <span style={compactHintStyle}>If a value is entered on the wrong side of Entry, Save mirrors its distance to the correct side.</span>
-        </div>
-        <div style={propertiesHintStyle}>Chart-planning only. No broker order, account sizing, or execution authority is added here.</div>
+        <SettingsRow label="Entry">
+          {coordinateInput('Entry price', drawingProperties.positionEntry, (positionEntry) => update({ positionEntry }), '0.01')}
+        </SettingsRow>
+        <SettingsRow label="Target">
+          {coordinateInput('Target price', drawingProperties.positionTarget, (positionTarget) => update({ positionTarget }), '0.01')}
+        </SettingsRow>
+        <SettingsRow label="Stop">
+          {coordinateInput('Stop price', drawingProperties.positionStop, (positionStop) => update({ positionStop }), '0.01')}
+        </SettingsRow>
+        <SettingsNote>
+          {selectedDrawing?.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}
+          {' '}A price on the wrong side of the entry is put at the same distance on the right side.
+        </SettingsNote>
+        <SettingsNote>For planning on the chart only. No order is sent.</SettingsNote>
       </fieldset>
     );
   };
+
+  const templateAction = (action: string) => {
+    if (action === 'save') setIsSavingTemplate(true);
+    else if (action.startsWith('use:')) handleApplyTemplate(action.slice(4));
+    else if (action.startsWith('default:')) handleToggleDefaultTemplate(action.slice(8));
+    else if (action.startsWith('delete:')) handleDeleteTemplate(action.slice(7));
+  };
+  const usedTemplate = templates.find((template) => template.id === selectedTemplateId);
 
   return (
     <DrawingPropertiesFrame
@@ -917,212 +687,134 @@ export function ChartDrawingPropertiesDialog({
       bounds={dialogBounds}
       onClose={onClose}
     >
-        {embedded ? (
-          <div style={embeddedTitleStyle}>
-            <strong>{propertiesTitle}</strong>
-          </div>
-        ) : (
+        {embedded ? null : (
           <div style={propertiesHeaderStyle} onPointerDown={beginHeaderDrag}>
             <strong>{propertiesTitle}</strong>
             <button type="button" style={propertiesCloseButtonStyle} onClick={onClose} aria-label="Close drawing properties">×</button>
           </div>
         )}
-        <div style={propertiesTabsStyle}>
-          {settingsTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              style={tab.id === activeTab ? propertiesTabActiveStyle : propertiesTabStyle}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <div style={propertiesBodyStyle}>
+        <SettingsTabs tabs={settingsTabs} active={activeTab} onChange={setActiveTab} label="Drawing properties" />
+        <div style={{ ...compactPanelStyle, ...compactScrollStyle }}>
           {activeTab === 'inputs' ? renderInputsTab() : null}
           {activeTab === 'style' ? renderStyleTab() : null}
           {activeTab === 'coordinates' ? renderCoordinatesTab() : null}
           {activeTab === 'visibility' ? renderVisibilityTab() : null}
         </div>
-        <div style={propertiesFooterStyle}>
-          {/* Templates controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 600 }}>Template:</span>
-            {isSavingTemplate ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <input
-                  type="text"
-                  placeholder="Template name..."
-                  value={templateNameInput}
-                  onChange={(e) => setTemplateNameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveTemplate();
-                    if (e.key === 'Escape') setIsSavingTemplate(false);
-                  }}
-                  autoFocus
-                  style={{
-                    height: 24,
-                    fontSize: 11,
-                    background: 'var(--control-bg)',
-                    color: 'var(--text)',
-                    border: '1px solid var(--accent)',
-                    borderRadius: 3,
-                    padding: '0 6px',
-                    width: 130,
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveTemplate}
-                  disabled={!templateNameInput.trim()}
-                  style={{
-                    ...actionButtonStyle,
-                    height: 24,
-                    minWidth: 44,
-                    padding: '0 6px',
-                    fontSize: 10,
-                    borderColor: 'var(--accent)',
-                  }}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsSavingTemplate(false)}
-                  style={{
-                    ...actionButtonStyle,
-                    height: 24,
-                    minWidth: 44,
-                    padding: '0 6px',
-                    fontSize: 10,
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <select
-                  value={selectedTemplateId}
-                  onChange={(e) => handleApplyTemplate(e.target.value)}
-                  style={{
-                    height: 24,
-                    fontSize: 11,
-                    background: 'var(--control-bg)',
-                    color: 'var(--text)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 3,
-                    padding: '0 4px',
-                    maxWidth: 150,
-                  }}
-                >
-                  <option value="">(Custom / None)</option>
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} {t.isDefault ? '★' : ''}
-                    </option>
-                  ))}
-                  <option value="__new__">+ Save New Template...</option>
-                </select>
-                {selectedTemplateId && selectedTemplateId !== '__new__' ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleDefaultTemplate(selectedTemplateId)}
-                      title={
-                        templates.find((t) => t.id === selectedTemplateId)?.isDefault
-                          ? 'Default Template'
-                          : 'Set as Default Template'
-                      }
-                      style={{
-                        height: 24,
-                        padding: '0 6px',
-                        background: 'transparent',
-                        border: '1px solid var(--border)',
-                        borderRadius: 3,
-                        color: templates.find((t) => t.id === selectedTemplateId)?.isDefault
-                          ? '#f59e0b'
-                          : 'var(--text-dim)',
-                        fontSize: 10,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {templates.find((t) => t.id === selectedTemplateId)?.isDefault ? '★ Default' : '☆ Make Default'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTemplate(selectedTemplateId)}
-                      title="Delete this template"
-                      style={{
-                        height: 24,
-                        padding: '0 5px',
-                        background: 'transparent',
-                        border: '1px solid var(--border)',
-                        borderRadius: 3,
-                        color: 'var(--text-dim)',
-                        fontSize: 11,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      🗑
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsSavingTemplate(true)}
-                    title="Save current visual style as a reusable template"
-                    style={{
-                      height: 24,
-                      padding: '0 6px',
-                      background: 'transparent',
-                      border: '1px solid var(--border)',
-                      borderRadius: 3,
-                      color: 'var(--text-dim)',
-                      fontSize: 10,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Save As...
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Action buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {isSavingTemplate ? (
+          <form
+            style={compactFooterStyle}
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleSaveTemplate();
+            }}
+          >
+            <input
+              autoFocus
+              type="text"
+              value={templateNameInput}
+              maxLength={40}
+              placeholder="Name of the template"
+              aria-label="Name of the template"
+              onChange={(event) => setTemplateNameInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                // Escape leaves the name, not the window.
+                event.preventDefault();
+                event.stopPropagation();
+                setIsSavingTemplate(false);
+              }}
+              style={{ ...propertyInputStyle, flex: 1 }}
+            />
+            <button type="button" style={compactButtonStyle} onClick={() => setIsSavingTemplate(false)}>Back</button>
+            <button type="submit" style={compactPrimaryButtonStyle} disabled={!templateNameInput.trim()}>Keep</button>
+          </form>
+        ) : (
+          <div style={compactFooterStyle}>
+            <select
+              value=""
+              aria-label="Templates"
+              title={usedTemplate ? `Templates. Now: ${usedTemplate.name}` : 'Templates'}
+              onChange={(event) => templateAction(event.target.value)}
+              style={{ ...compactSelectStyle, width: 88 }}
+            >
+              <option value="" disabled hidden>Templates</option>
+              <option value="save">Save as template…</option>
+              {templates.length > 0 ? (
+                <>
+                  <optgroup label="Use a template">
+                    {templates.map((t) => <option key={t.id} value={`use:${t.id}`}>{t.name}</option>)}
+                  </optgroup>
+                  <optgroup label="Default for new drawings">
+                    {templates.map((t) => <option key={t.id} value={`default:${t.id}`}>{t.isDefault ? `${t.name} (now the default)` : t.name}</option>)}
+                  </optgroup>
+                  <optgroup label="Delete a template">
+                    {templates.map((t) => <option key={t.id} value={`delete:${t.id}`}>{t.name}</option>)}
+                  </optgroup>
+                </>
+              ) : null}
+            </select>
             <button
               type="button"
               disabled={Boolean(selectedDrawing?.locked)}
-              title={selectedDrawing?.locked ? 'Unlock the drawing before deleting it.' : undefined}
-              style={{
-                ...actionButtonStyle,
-                minWidth: 72,
-                opacity: selectedDrawing?.locked ? 0.45 : 1,
-                cursor: selectedDrawing?.locked ? 'not-allowed' : 'pointer',
-              }}
+              title={selectedDrawing?.locked ? 'Unlock the drawing before deleting it.' : 'Delete this drawing'}
+              style={{ ...compactButtonStyle, opacity: selectedDrawing?.locked ? 0.45 : 1 }}
               onClick={() => {
                 if (!selectedDrawing?.locked) onDelete(drawingProperties.drawingId);
               }}
             >
               Delete
             </button>
-            <button type="button" style={{ ...actionButtonStyle, minWidth: 72 }} onClick={onClose}>
+            <span style={{ flex: 1 }} />
+            <button type="button" style={compactButtonStyle} onClick={onClose} title="Close and put the drawing back">
               Cancel
             </button>
-            <button
-              type="button"
-              style={{ ...actionButtonStyle, minWidth: 72, borderColor: 'var(--accent)', color: 'var(--text)' }}
-              onClick={onSave}
-            >
-              Save
+            <button type="button" style={compactPrimaryButtonStyle} onClick={onSave}>
+              OK
             </button>
           </div>
-        </div>
+        )}
     </DrawingPropertiesFrame>
   );
+}
+
+const DRAWING_LINE_WIDTHS = [1, 1.5, 2, 3, 4, 5, 6];
+
+const LEVEL_FORMAT_OPTIONS = [
+  { value: 'coefficient' as const, label: 'Coefficient' },
+  { value: 'percent' as const, label: 'Percent' },
+];
+
+const EXTENSION_OPTIONS = [
+  { value: 'none' as const, label: "Don't extend" },
+  { value: 'left' as const, label: 'Left' },
+  { value: 'right' as const, label: 'Right' },
+  { value: 'both' as const, label: 'Both' },
+];
+
+const LABEL_POSITION_OPTIONS = [
+  { value: 'left' as const, label: 'Left' },
+  { value: 'right' as const, label: 'Right' },
+];
+
+const FONT_OPTIONS = [
+  { value: 'sans' as const, label: 'Sans-serif' },
+  { value: 'serif' as const, label: 'Serif' },
+  { value: 'mono' as const, label: 'Monospace' },
+];
+
+const TEXT_ALIGN_OPTIONS = [
+  { value: 'left' as const, label: 'Left' },
+  { value: 'center' as const, label: 'Center' },
+  { value: 'right' as const, label: 'Right' },
+];
+
+const DRAWING_TIMEFRAME_CHIPS = (['D', 'W', 'M', 'Q', 'Y'] as UnifiedSettingsTimeframe[]).map((id) => ({ id, label: id }));
+
+/** Whole sizes from the least to the most, and the present one if it is another. */
+function sizeOptions(least: number, most: number, present: number): Array<{ value: string; label: string }> {
+  const sizes = Array.from({ length: most - least + 1 }, (_, index) => least + index);
+  if (Number.isFinite(present) && !sizes.includes(present)) sizes.push(present);
+  return sizes.sort((a, b) => a - b).map((size) => ({ value: String(size), label: `${size} px` }));
 }
 
 /**
@@ -1175,22 +867,22 @@ export interface DialogBounds {
   height: number;
 }
 
-const DRAWING_PROPERTIES_BOUNDS_KEY = 'eod.chart.drawing-properties.bounds.v1';
+const DRAWING_PROPERTIES_BOUNDS_KEY = 'eod.chart.drawing-properties.bounds.v2';
 
 export function readDrawingPropertiesDialogBounds(): DialogBounds {
-  if (typeof window === 'undefined') return { x: -1, y: -1, width: 720, height: 620 };
+  if (typeof window === 'undefined') return { x: -1, y: -1, width: COMPACT_SETTINGS_WIDTH, height: 300 };
   try {
     const raw = window.localStorage.getItem(DRAWING_PROPERTIES_BOUNDS_KEY);
-    if (!raw) return { x: -1, y: -1, width: 720, height: 620 };
+    if (!raw) return { x: -1, y: -1, width: COMPACT_SETTINGS_WIDTH, height: 300 };
     const parsed = JSON.parse(raw) as Partial<DialogBounds>;
     return {
       x: Number.isFinite(parsed.x) ? Number(parsed.x) : -1,
       y: Number.isFinite(parsed.y) ? Number(parsed.y) : -1,
-      width: Number.isFinite(parsed.width) ? Number(parsed.width) : 720,
-      height: Number.isFinite(parsed.height) ? Number(parsed.height) : 620,
+      width: Number.isFinite(parsed.width) ? Number(parsed.width) : COMPACT_SETTINGS_WIDTH,
+      height: Number.isFinite(parsed.height) ? Number(parsed.height) : 300,
     };
   } catch {
-    return { x: -1, y: -1, width: 720, height: 620 };
+    return { x: -1, y: -1, width: COMPACT_SETTINGS_WIDTH, height: 300 };
   }
 }
 
@@ -1203,192 +895,29 @@ export function persistDrawingPropertiesDialogBounds(bounds: DialogBounds): void
   }
 }
 
-function PropertyColorPicker({
-  color,
-  onChange,
-  ariaLabel,
-  disabled = false,
-  popupAlign = 'left',
-}: {
-  color: string;
-  onChange: (color: string) => void;
-  ariaLabel: string;
-  disabled?: boolean;
-  popupAlign?: 'left' | 'right';
-  actionButtonStyle?: CSSProperties;
-}) {
-  return (
-    <ColorToolbox
-      value={color}
-      onChange={onChange}
-      disabled={disabled}
-      align={popupAlign}
-      ariaLabel={ariaLabel}
-    />
-  );
-}
+const propertyInputStyle: CSSProperties = { ...compactInputStyle, flex: 'none' };
+const barInputStyle: CSSProperties = { ...propertyInputStyle, width: 62 };
+const priceInputStyle: CSSProperties = { ...propertyInputStyle, width: 88 };
+const coordinateLabelStyle: CSSProperties = { color: 'var(--text-dim)' };
 
-function toHexColor(value: string): string {
-  const trimmed = value.trim();
-  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    if (hex.length === 3) {
-      return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`.toLowerCase();
-    }
-    return `#${hex}`.toLowerCase();
-  }
-
-  const rgbMatch = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i.exec(trimmed);
-  if (rgbMatch) {
-    return rgbToHex({
-      red: clampByte(rgbMatch[1]),
-      green: clampByte(rgbMatch[2]),
-      blue: clampByte(rgbMatch[3]),
-    });
-  }
-
-  return '#ffffff';
-}
-
-function hexToRgb(value: string): { red: number; green: number; blue: number } {
-  const hex = toHexColor(value).slice(1);
-  return {
-    red: Number.parseInt(hex.slice(0, 2), 16),
-    green: Number.parseInt(hex.slice(2, 4), 16),
-    blue: Number.parseInt(hex.slice(4, 6), 16),
-  };
-}
-
-function rgbToHex({ red, green, blue }: { red: number; green: number; blue: number }): string {
-  return `#${toHexByte(red)}${toHexByte(green)}${toHexByte(blue)}`;
-}
-
-function toHexByte(value: number): string {
-  return clampByte(value).toString(16).padStart(2, '0');
-}
-
-function clampByte(value: number | string): number {
-  return Math.max(0, Math.min(255, Number(value) || 0));
-}
-
-const advancedStyleSectionStyle: CSSProperties = {
+/** A fieldset switches all its fields off together; it looks like the other tabs. */
+const placeFieldsetStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 8,
-  padding: 10,
-  border: '1px solid var(--border)',
-  borderRadius: 6,
-  background: 'var(--control-bg)',
-};
-
-const advancedStyleHeaderStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  color: 'var(--text)',
-  fontSize: 12,
-};
-
-const advancedCommonColorStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-// The colour button (swatch, hex text and arrow) must fit its column, or it covers the next field.
-const COLOR_BUTTON_COLUMN = '130px';
-// Show, Line, Color, Width, Style, Opacity. The last three give way in the narrowest window (560px).
-const ADVANCED_LINE_COLUMNS =
-  `34px minmax(84px, 1fr) ${COLOR_BUTTON_COLUMN} minmax(58px, 70px) minmax(84px, 100px) minmax(60px, 74px)`;
-
-const advancedLineHeaderStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: ADVANCED_LINE_COLUMNS,
-  alignItems: 'center',
-  gap: 8,
-  paddingTop: 4,
-  color: 'var(--text-dim)',
-  fontSize: 10,
-  fontWeight: 700,
-  textTransform: 'uppercase',
-};
-
-const advancedLineRowStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: ADVANCED_LINE_COLUMNS,
-  alignItems: 'center',
-  gap: 8,
-};
-
-const advancedFillHeaderStyle: CSSProperties = {
-  marginTop: 4,
-  paddingTop: 8,
-  borderTop: '1px solid var(--border)',
-  color: 'var(--text)',
-  fontSize: 11,
-  fontWeight: 700,
-};
-
-const advancedFillRowStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: `34px minmax(100px, 1fr) ${COLOR_BUTTON_COLUMN} 54px 74px`,
-  alignItems: 'center',
-  gap: 8,
-};
-
-const advancedFillOpacityLabelStyle: CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 10,
-};
-
-const advancedSlotLabelStyle: CSSProperties = {
-  color: 'var(--text)',
-  fontSize: 11,
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-};
-
-const advancedCompactInputStyle: CSSProperties = {
-  height: 28,
+  gap: 4,
   minWidth: 0,
-  width: '100%',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg2)',
-  color: 'var(--text)',
-  padding: '0 6px',
-  fontSize: 11,
+  margin: 0,
+  padding: 0,
+  border: 0,
 };
 
-const checkboxFieldStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  color: 'var(--text)',
-  fontSize: 12,
-};
-
-// PW2: fills the FloatingWindow body.
+// PW2: inside the FloatingWindow, which is as tall as this panel.
 const embeddedPanelStyle: CSSProperties = {
-  height: '100%',
   minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
-  background: 'var(--bg2)',
+  background: 'var(--bg)',
   overflow: 'hidden',
-};
-
-const embeddedTitleStyle: CSSProperties = {
-  padding: '6px 12px',
-  fontSize: 12,
-  color: 'var(--text)',
-  borderBottom: '1px solid var(--border)',
 };
 
 const propertiesBackdropStyle: CSSProperties = {
@@ -1403,8 +932,8 @@ const propertiesPanelStyle: CSSProperties = {
   position: 'absolute',
   display: 'flex',
   flexDirection: 'column',
-  minWidth: 560,
-  minHeight: 420,
+  minWidth: 340,
+  minHeight: 200,
   maxWidth: 'calc(100% - 16px)',
   maxHeight: 'calc(100% - 16px)',
   border: '1px solid var(--border2)',
@@ -1443,209 +972,3 @@ const propertiesCloseButtonStyle: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
 };
-
-const propertiesTabsStyle: CSSProperties = {
-  display: 'flex',
-  flexShrink: 0,
-  alignItems: 'flex-end',
-  gap: 2,
-  padding: '0 10px',
-  borderBottom: '1px solid var(--border)',
-  background: 'var(--bg1)',
-};
-
-const propertiesTabStyle: CSSProperties = {
-  minWidth: 92,
-  height: 34,
-  padding: '0 12px',
-  border: 'none',
-  borderBottom: '2px solid transparent',
-  background: 'transparent',
-  color: 'var(--text-dim)',
-  cursor: 'pointer',
-  fontSize: 11,
-  fontWeight: 600,
-};
-
-const propertiesTabActiveStyle: CSSProperties = {
-  ...propertiesTabStyle,
-  borderBottomColor: 'var(--accent)',
-  color: 'var(--text)',
-  background: 'var(--control-bg)',
-};
-
-const propertiesBodyStyle: CSSProperties = {
-  display: 'flex',
-  flex: 1,
-  minHeight: 0,
-  flexDirection: 'column',
-  gap: 10,
-  padding: 12,
-  overflow: 'auto',
-};
-
-const tabSectionStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-};
-
-/** A fieldset switches all its fields off together; it looks like the other tabs. */
-const placeFieldsetStyle: CSSProperties = {
-  ...tabSectionStyle,
-  minWidth: 0,
-  margin: 0,
-  padding: 0,
-  border: 0,
-};
-
-const twoColumnFormStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-  gap: 10,
-};
-
-const compactOptionsGridStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-  gap: 8,
-};
-
-const fibArcLabelSidesStyle: CSSProperties = {
-  gridColumn: '1 / -1',
-  display: 'grid',
-  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-  gap: 8,
-};
-
-const compactHintStyle: CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 10,
-  fontWeight: 400,
-};
-
-const levelColorsBadgeStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  minHeight: 26,
-  padding: '0 7px',
-  border: '1px solid var(--border)',
-  borderRadius: 4,
-  color: 'var(--text-dim)',
-  background: 'var(--control-bg)',
-  fontSize: 10,
-};
-
-const subSectionStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-  paddingTop: 8,
-  borderTop: '1px solid var(--border)',
-};
-
-const subSectionTitleStyle: CSSProperties = {
-  color: 'var(--text)',
-  fontSize: 11,
-};
-
-const coordinateGridStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-  gap: 10,
-};
-
-const multiAnchorCoordinateGridStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-};
-
-const multiAnchorCoordinateRowStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: '76px minmax(0, 1fr) minmax(0, 1fr)',
-  gap: 10,
-  alignItems: 'end',
-  padding: 8,
-  border: '1px solid var(--border)',
-  borderRadius: 5,
-  background: 'var(--control-bg)',
-};
-
-const multiAnchorPointLabelStyle: CSSProperties = {
-  alignSelf: 'center',
-  color: 'var(--text)',
-  fontSize: 11,
-  fontWeight: 700,
-};
-
-const timeframeGridStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(5, minmax(62px, 1fr))',
-  gap: 8,
-};
-
-const timeframeButtonStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 6,
-  minHeight: 34,
-  border: '1px solid var(--border2)',
-  borderRadius: 5,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  fontSize: 11,
-};
-
-const positionRuleCardStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-  padding: 10,
-  border: '1px solid var(--border2)',
-  borderRadius: 6,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  fontSize: 11,
-};
-
-const propertyFieldStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-const propertyInputStyle: CSSProperties = {
-  height: 30,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  padding: '0 8px',
-};
-
-const colorPickerWrapStyle: CSSProperties = {
-  position: 'relative',
-  width: 'fit-content',
-};
-
-const propertiesHintStyle: CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-const propertiesFooterStyle: CSSProperties = {
-  display: 'flex',
-  flexShrink: 0,
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  gap: 8,
-  padding: '10px 12px',
-  borderTop: '1px solid var(--border)',
-  background: 'var(--bg2)',
-};
-

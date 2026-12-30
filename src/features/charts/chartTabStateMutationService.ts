@@ -35,6 +35,8 @@ import {
   createIndicatorFromKind,
   type IndicatorCatalogId,
 } from '@/indicators/catalog';
+import { withIndicatorDefault } from '@/indicators/indicatorTemplates';
+import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import {
   createCustomFormulaIndicator,
   type CustomFormulaIndicatorInput,
@@ -658,7 +660,7 @@ export function addTabIndicator(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromKind(kind),
+    withIndicatorDefault(createIndicatorFromKind(kind)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -669,7 +671,7 @@ export function addTabIndicatorCatalog(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromCatalogId(catalogId),
+    withIndicatorDefault(createIndicatorFromCatalogId(catalogId)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -726,7 +728,8 @@ export function moveTabIndicatorPane(
   indicatorId: string,
   direction: 'up' | 'down',
 ): ChartTabState {
-  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction);
+  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction,
+    (indicator) => isIndicatorOnChart(indicator, tab.timeframe));
   if (nextIndicators === tab.indicators) {
     return tab;
   }

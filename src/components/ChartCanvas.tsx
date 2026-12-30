@@ -5,6 +5,7 @@ import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
 import {
   applyDrawingPropertiesToDrawing,
+  withoutPreviewEdits,
   createDrawingPropertiesState,
   isDrawingPropertiesOfChart,
   mergeDrawingPropertiesEdits,
@@ -116,6 +117,8 @@ import { type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
 import { DrawingPropertiesWindow, drawingPropertiesWindowId } from './DrawingPropertiesWindow';
 import { raiseOpenWindow } from '@/store/windowStore';
 import { indicatorSettingsWindowId } from './IndicatorSettingsWindow';
+import { chartTabTimeframeLabel } from '@/features/charts/chartTimeFrameMenu';
+import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import { customFormulaWindowId } from './CustomFormulaWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
@@ -332,6 +335,8 @@ export function ChartCanvas({
   const [drawingContextMenu, setDrawingContextMenu] = useState<DrawingContextMenuState | null>(null);
   const [chartContextMenu, setChartContextMenu] = useState<ChartContextMenuState | null>(null);
   const [drawingProperties, setDrawingProperties] = useState<DrawingPropertiesState | null>(null);
+  // The values as they were when the window opened, or when its drawing last changed: Save compares with them.
+  const openedDrawingPropertiesRef = useRef<DrawingPropertiesState | null>(null);
   const [inlineTextEditor, setInlineTextEditor] = useState<InlineTextEditorState | null>(null);
   const [chartSettingsOpen, setChartSettingsOpen] = useState(false);
   const [volumeProfileEnabled, setVolumeProfileEnabled] = useState(false);
@@ -399,9 +404,22 @@ export function ChartCanvas({
     () => getChartTheme(currentTheme, customChartColors ?? undefined),
     [currentTheme, customChartColors],
   );
+  // While an indicator's settings are open the chart draws them as they stand. They are saved with OK.
+  const [indicatorPreview, setIndicatorPreview] = useState<{ tabKey: string | null; indicator: OverlayIndicator } | null>(null);
+  const chartOverlays = useMemo(
+    () => (indicatorPreview && indicatorPreview.tabKey === (tabId ?? null)
+      ? overlays.map((indicator) => (indicator.id === indicatorPreview.indicator.id ? indicatorPreview.indicator : indicator))
+      : overlays),
+    [indicatorPreview, overlays, tabId],
+  );
+  // The same panes as the chart draws, so that their controls stand on them.
   const paneIndicators = useMemo(
-    () => overlays.filter((indicator) => indicator.placement === 'pane'),
-    [overlays],
+    () => chartOverlays.filter((indicator) => indicator.placement === 'pane' && isIndicatorOnChart(indicator, timeframe)),
+    [chartOverlays, timeframe],
+  );
+  const hiddenPaneIndicators = useMemo(
+    () => chartOverlays.filter((indicator) => indicator.placement === 'pane' && !isIndicatorOnChart(indicator, timeframe)),
+    [chartOverlays, timeframe],
   );
   const scannerSourceTab = chartTab;
   const scannerDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
@@ -728,17 +746,28 @@ export function ChartCanvas({
     },
     [autoDrawPreviewForTab, addDrawings, tabId, clearAutoDrawPreview, addToast],
   );
+  // While Drawing Properties is open the chart draws the drawing as the window shows it. It is saved with OK.
+  const drawingPreview = useMemo(() => {
+    const opened = openedDrawingPropertiesRef.current;
+    if (!drawingProperties || !opened || opened.drawingId !== drawingProperties.drawingId) return null;
+    const stored = drawings.find((drawing) => drawing.id === drawingProperties.drawingId);
+    if (!stored || JSON.stringify(opened) === JSON.stringify(drawingProperties)) return null;
+    const result = applyDrawingPropertiesToDrawing(stored, opened, drawingProperties, bars);
+    return 'error' in result ? null : { stored, shown: result.drawing };
+  }, [bars, drawingProperties, drawings]);
+  const drawingPreviewRef = useRef(drawingPreview);
+  drawingPreviewRef.current = drawingPreview;
   const renderDrawings = useMemo(
     () => [
       // First, so that a drawing of the user that lies on a mark can still be clicked.
       ...backtestMarkDrawings,
-      ...drawings,
+      ...(drawingPreview ? drawings.map((drawing) => (drawing.id === drawingPreview.shown.id ? drawingPreview.shown : drawing)) : drawings),
       ...scannerOverlayDrawings,
       ...scannerPatternMapGeometryDrawings,
       ...scannerPatternMapMarkerDrawings,
       ...autoDrawPreviewDrawings,
     ],
-    [backtestMarkDrawings, drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
+    [backtestMarkDrawings, drawingPreview, drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
   );
   const contextMenuDrawingItems = useMemo(
     () =>
@@ -788,6 +817,18 @@ export function ChartCanvas({
     [paneSettingsTarget, paneSettingsIndicators],
   );
   const paneSettingsTabId = paneSettingsTarget?.tabKey ?? tabId ?? null;
+  const paneSettingsCloseRequestRef = useRef<((afterClose?: () => void) => void) | null>(null);
+  const [paneSettingsOpenAt, setPaneSettingsOpenAt] = useState<{ x: number; y: number } | null>(null);
+  const paneSettingsTab = paneSettingsOnShownTab ? chartTab : paneSettingsOwnerTab;
+  const paneSettingsLabels = paneSettingsTab?.valueLabelSettings ?? DEFAULT_CHART_VALUE_LABEL_SETTINGS;
+  /** The top left of this chart, under its title lines: over the oldest candles, not the newest. */
+  const settingsWindowPlace = (): { x: number; y: number } | null => {
+    const chart = containerRef.current?.getBoundingClientRect();
+    return chart ? {
+      x: Math.max(0, Math.round(chart.left + (showLeftAxis ? SHARED_AXIS_WIDTH : 0) + 12)),
+      y: Math.max(0, Math.round(chart.top + 72)),
+    } : null;
+  };
   const openIndicatorSettings = (indicatorId: string) => {
     const indicator = overlays.find((o) => o.id === indicatorId);
     // Review item 4: choosing an open (or minimized) settings window again brings it back.
@@ -802,7 +843,17 @@ export function ChartCanvas({
     ) {
       return;
     }
-    setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
+    const open = () => {
+      setPaneSettingsOpenAt(settingsWindowPlace());
+      setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
+    };
+    // One settings window at a time: the open one asks first when it holds unsaved changes.
+    if (paneSettingsTarget && paneSettingsIndicator && paneSettingsIndicator.kind !== 'CUSTOM' && paneSettingsCloseRequestRef.current) {
+      raiseOpenWindow(indicatorSettingsWindowId(paneSettingsTarget.indicatorId, paneSettingsTarget.tabKey));
+      paneSettingsCloseRequestRef.current(open);
+      return;
+    }
+    open();
   };
   const closeIndicatorSettings = () => setPaneSettingsTarget(null);
   // The open settings hold the values from before an Undo or Redo; saving them would undo it again.
@@ -1231,7 +1282,11 @@ export function ChartCanvas({
         }
       }
       if (event.type === 'drawingUpdate' && event.drawing) {
-        updateDrawing(event.drawing, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
+        const preview = drawingPreviewRef.current;
+        const moved = preview?.stored.id === event.drawing.id
+          ? withoutPreviewEdits(preview.stored, preview.shown, event.drawing)
+          : event.drawing;
+        updateDrawing(moved, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
       }
       if (event.type === 'drawingSelect') {
         // A mark of a backtest is only there to look at.
@@ -1312,8 +1367,8 @@ export function ChartCanvas({
   }, [renderDrawings]);
 
   useEffect(() => {
-    engineRef.current?.setOverlays(overlays);
-  }, [overlays]);
+    engineRef.current?.setOverlays(chartOverlays);
+  }, [chartOverlays]);
 
   useEffect(() => {
     engineRef.current?.setEvents(visibleEvents);
@@ -1592,8 +1647,6 @@ export function ChartCanvas({
     return () => window.removeEventListener('mousedown', handlePointerDown);
   }, [chartContextMenu]);
 
-  // The values as they were when the window opened, or when its drawing last changed: Save compares with them.
-  const openedDrawingPropertiesRef = useRef<DrawingPropertiesState | null>(null);
   useEffect(() => {
     const openedDrawing = ownsDrawingProperties
       ? drawings.find((item) => item.id === drawingPropertiesDrawingId)
@@ -2051,7 +2104,7 @@ export function ChartCanvas({
           bars={bars}
           viewport={viewport}
           compareOverlays={compareOverlays}
-          overlays={overlays}
+          overlays={chartOverlays}
           paneScaleOverrides={paneScaleOverrides}
           layout={layout}
           hoverBarIndex={legendBarIndex}
@@ -2071,9 +2124,10 @@ export function ChartCanvas({
           <CrosshairDataPanel
             ref={crosshairDataPanelRef}
             bars={bars}
-            overlays={overlays}
+            overlays={chartOverlays}
             axisWidth={layout.axisWidth}
             leftAxisWidth={layout.leftAxisWidth}
+            timeframe={timeframe}
             intraday={isIntradayChartTimeframe(timeframe)}
           />
         ) : null}
@@ -2255,6 +2309,7 @@ export function ChartCanvas({
         ) : null}
         <ChartPaneControlsOverlay
           paneIndicators={paneIndicators}
+          hiddenPaneIndicators={hiddenPaneIndicators}
           allIndicators={overlays}
           sourceBars={bars}
           layout={layout}
@@ -2290,6 +2345,16 @@ export function ChartCanvas({
           }}
           onToggleIndicatorVisibility={toggleIndicatorVisibility}
           onClosePaneSettings={closeIndicatorSettings}
+          onPreviewSettingsIndicator={(indicator) =>
+            setIndicatorPreview(indicator ? { tabKey: paneSettingsTarget?.tabKey ?? null, indicator } : null)}
+          paneSettingsCloseRequestRef={paneSettingsCloseRequestRef}
+          paneSettingsScaleValuesShown={paneSettingsIndicator?.placement === 'pane'
+            ? paneSettingsLabels.showIndicatorPaneValues
+            : paneSettingsLabels.showOverlayIndicatorValues}
+          paneSettingsSubtitle={paneSettingsTab?.instrument
+            ? [paneSettingsTab.instrument.symbol, chartTabTimeframeLabel(paneSettingsTab)].filter(Boolean).join(', ')
+            : undefined}
+          paneSettingsOpenAt={paneSettingsOpenAt}
         />
         {resizeGhostY !== null ? (
           <div
@@ -2352,7 +2417,8 @@ export function ChartCanvas({
               closeDrawingProperties();
             }}
             onSave={applyDrawingProperties}
-            actionButtonStyle={chartControlButtonStyle}
+            subtitle={instrument ? [instrument.symbol, chartTab ? chartTabTimeframeLabel(chartTab) : null].filter(Boolean).join(', ') : undefined}
+            openAt={settingsWindowPlace()}
           />
         ) : null}
       </div>

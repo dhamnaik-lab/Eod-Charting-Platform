@@ -25,7 +25,6 @@ function openProperties(kind: ChartDrawing['kind']): string {
       onClose={() => undefined}
       onDelete={() => undefined}
       onSave={() => undefined}
-      actionButtonStyle={{}}
     />,
   );
 }

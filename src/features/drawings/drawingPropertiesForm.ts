@@ -128,6 +128,27 @@ function mergeEdits(opened: unknown, edited: unknown, latest: unknown): unknown 
   return isSame(edited, opened) ? latest : edited;
 }
 
+/**
+ * What a drag changes, without the edits that Drawing Properties only shows. While the window is
+ * open the chart draws `previewed`, the stored drawing with the open edits, so a drag gives those
+ * edits back as well. They are saved with OK, not with a drag.
+ */
+export function withoutPreviewEdits<T>(stored: T, previewed: T, moved: T): T {
+  if (isPlainObject(stored) && isPlainObject(previewed) && isPlainObject(moved)) {
+    const kept: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(moved), ...Object.keys(stored)])) {
+      const value = withoutPreviewEdits<unknown>(stored[key], previewed[key], moved[key]);
+      if (value !== undefined || (key in stored && key in moved)) kept[key] = value;
+    }
+    return kept as T;
+  }
+  if (Array.isArray(stored) && Array.isArray(previewed) && Array.isArray(moved)
+    && stored.length === moved.length && previewed.length === moved.length) {
+    return moved.map((item, index) => withoutPreviewEdits(stored[index], previewed[index], item)) as T;
+  }
+  return !isSame(stored, previewed) && isSame(moved, previewed) ? stored : moved;
+}
+
 const barNumbersOf = ({ barIndex, startIndex, endIndex, anchorCoordinates }: DrawingPropertiesState) =>
   ({ barIndex, startIndex, endIndex, anchors: anchorCoordinates.map((anchor) => anchor.barIndex) });
 

@@ -93,6 +93,8 @@ describe('the rows of the settings window and what is drawn', () => {
       used.add(row!.id);
       const palette = new Set(row!.colors.map((color) => color.value));
       expect(palette.has(line.color), `${kind} ${line.key} color`).toBe(true);
+      expect([row!.lineWidth, row!.lineStyle ?? 'solid', row!.plotStyle ?? 'line'], `${kind} ${line.key} look`)
+        .toEqual([line.lineWidth, line.lineStyle ?? 'solid', line.plotStyle ?? 'line']);
       for (const color of new Set(line.colorValues ?? [])) if (color) expect(palette.has(color), `${kind} ${line.key} ${color}`).toBe(true);
     }
     if (raw.histogram) {

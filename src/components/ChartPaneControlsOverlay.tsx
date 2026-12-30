@@ -11,10 +11,13 @@ import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsu
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { CustomFormulaWindow } from './CustomFormulaWindow';
-import { IndicatorSettingsWindow } from './IndicatorSettingsWindow';
+import { IndicatorSettingsWindow, type IndicatorSettingsWindowProps } from './IndicatorSettingsWindow';
 
 interface ChartPaneControlsOverlayProps {
+  /** The panes on the chart, in the same order as `layout.paneTops`. */
   paneIndicators: OverlayIndicator[];
+  /** Panes that the chart does not draw now. Each keeps a small line to show it again. */
+  hiddenPaneIndicators?: OverlayIndicator[];
   allIndicators?: OverlayIndicator[];
   sourceBars?: OHLCBar[];
   layout: {
@@ -53,10 +56,16 @@ interface ChartPaneControlsOverlayProps {
   onRemoveIndicator: (indicatorId: string) => void;
   onToggleIndicatorVisibility: (indicatorId: string, visible: boolean) => void;
   onClosePaneSettings: () => void;
+  onPreviewSettingsIndicator?: IndicatorSettingsWindowProps['onPreview'];
+  paneSettingsCloseRequestRef?: IndicatorSettingsWindowProps['closeRequestRef'];
+  paneSettingsScaleValuesShown?: boolean;
+  paneSettingsSubtitle?: string;
+  paneSettingsOpenAt?: IndicatorSettingsWindowProps['openAt'];
 }
 
 export function ChartPaneControlsOverlay({
   paneIndicators,
+  hiddenPaneIndicators = [],
   allIndicators = paneIndicators,
   sourceBars = [],
   layout,
@@ -82,6 +91,11 @@ export function ChartPaneControlsOverlay({
   onRemoveIndicator,
   onToggleIndicatorVisibility,
   onClosePaneSettings,
+  onPreviewSettingsIndicator,
+  paneSettingsCloseRequestRef,
+  paneSettingsScaleValuesShown,
+  paneSettingsSubtitle,
+  paneSettingsOpenAt,
 }: ChartPaneControlsOverlayProps) {
   const paneSettingsDialog =
     paneSettingsIndicator?.kind === 'CUSTOM' ? (
@@ -109,6 +123,11 @@ export function ChartPaneControlsOverlay({
         onSave={onSaveIndicator}
         onRemove={onRemoveSettingsIndicator ?? onRemoveIndicator}
         onClose={onClosePaneSettings}
+        onPreview={onPreviewSettingsIndicator}
+        closeRequestRef={paneSettingsCloseRequestRef}
+        scaleValuesShown={paneSettingsScaleValuesShown}
+        subtitle={paneSettingsSubtitle}
+        openAt={paneSettingsOpenAt}
       />
     ) : null;
 
@@ -300,6 +319,62 @@ export function ChartPaneControlsOverlay({
           </Fragment>
         );
       })}
+      {hiddenPaneIndicators.length > 0 ? (
+        <div
+          className="hidden-pane-controls"
+          style={{
+            ...hiddenPaneListStyle,
+            right: layout.axisWidth + 4,
+            bottom: `calc(100% - ${Math.round(layout.priceHeight + layout.volumeHeight - 6)}px)`,
+          }}
+          onMouseDown={stopPaneControlPointer}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={stopPaneControlPointer}
+          onWheel={stopPortalBubble}
+        >
+          {hiddenPaneIndicators.map((indicator) => {
+            const indicatorLabel = getCompactIndicatorDisplayLabel(indicator);
+            const hiddenHere = indicator.visible !== false;
+            return (
+              <div key={indicator.id} style={hiddenPaneLineStyle}>
+                <span title={hiddenHere ? `${indicatorLabel} is hidden on this time frame. Its settings change that.` : `${indicatorLabel} is hidden`}>
+                  {indicatorLabel}{hiddenHere ? ' (not on this time frame)' : ''}
+                </span>
+                {hiddenHere ? null : (
+                  <button
+                    type="button"
+                    style={paneActionButtonStyle}
+                    aria-label={`Show ${indicatorLabel}`}
+                    title={`Show ${indicatorLabel}`}
+                    onClick={() => onToggleIndicatorVisibility(indicator.id, true)}
+                  >
+                    <PaneEyeOffIcon />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  style={paneActionButtonStyle}
+                  aria-label={`${indicatorLabel} settings`}
+                  title={`${indicatorLabel} settings`}
+                  onClick={() => onOpenPaneSettings(indicator.id)}
+                >
+                  <PaneSettingsIcon />
+                </button>
+                <button
+                  type="button"
+                  data-tone="danger"
+                  style={{ ...paneActionButtonStyle, color: 'var(--red-text)' }}
+                  aria-label={`Remove ${indicatorLabel}`}
+                  title={`Remove ${indicatorLabel}`}
+                  onClick={() => onRemoveIndicator(indicator.id)}
+                >
+                  <PaneRemoveIcon />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       {paneSettingsDialog
         ? (typeof document !== 'undefined' && document.body
             ? createPortal(
@@ -460,6 +535,28 @@ const paneResizeGripStyle: CSSProperties = {
   height: 2,
   borderRadius: 999,
   background: 'var(--border2)',
+};
+
+const hiddenPaneListStyle: CSSProperties = {
+  position: 'absolute',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-end',
+  gap: 2,
+  zIndex: 6,
+  pointerEvents: 'auto',
+};
+
+const hiddenPaneLineStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  padding: '1px 2px 1px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--border2)',
+  background: 'var(--bg2)',
+  color: 'var(--text-dim)',
+  fontSize: 11,
 };
 
 const paneActionButtonStyle: CSSProperties = {

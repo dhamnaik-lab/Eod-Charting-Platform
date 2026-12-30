@@ -1,5 +1,4 @@
-import type { IndicatorPlotSettings, OverlayIndicator } from '@/engine/types';
-import type { DrawingLineStyle } from '@/engine/types';
+import type { DrawingLineStyle, IndicatorPlotSettings, OverlayIndicator, PlotStyle } from '@/engine/types';
 
 /**
  * What each indicator draws, one row per line, column set, fill, dot set or mark set.
@@ -35,13 +34,15 @@ export interface IndicatorPlotRow {
   colors: IndicatorPlotRowColor[];
   lineWidth?: number;
   lineStyle?: DrawingLineStyle;
+  /** How the values are drawn when no plot type was chosen. Omitted means a line. */
+  plotStyle?: PlotStyle;
   /** Not drawn until it is ticked. */
   hidden?: boolean;
   /** The color field also colors other rows, so a change here is kept with the plot. */
   shared?: boolean;
 }
 
-type RowExtras = Partial<Pick<IndicatorPlotRow, 'type' | 'key' | 'lineStyle' | 'lineWidth' | 'hidden' | 'shared'>>;
+type RowExtras = Partial<Pick<IndicatorPlotRow, 'type' | 'key' | 'lineStyle' | 'lineWidth' | 'plotStyle' | 'hidden' | 'shared'>>;
 
 function lineRow(
   id: string,
@@ -343,8 +344,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     lineRow('sup_trend', 'Support', '#089981', 'supportColor', 1.8),
   ],
   FRACTALS: [
-    lineRow('up_fractal', 'Up', '#089981', 'upColor', 2),
-    lineRow('down_fractal', 'Down', '#F23645', 'downColor', 2),
+    lineRow('up_fractal', 'Up', '#089981', 'upColor', 2, { plotStyle: 'circles' }),
+    lineRow('down_fractal', 'Down', '#F23645', 'downColor', 2, { plotStyle: 'circles' }),
   ],
   TREND_STRENGTH: [lineRow('trend_strength', 'Strength', '#7E57C2', 'color', 1.8)],
   RCI_RIBBON: [
@@ -390,7 +391,7 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     statesRow('sqz_state', 'line', 'Squeeze', [
       { id: 'on', label: 'Squeeze on', value: '#FF9800' },
       { id: 'off', label: 'Squeeze off', value: '#787B86' },
-    ], { lineWidth: 1.2 }),
+    ], { lineWidth: 1.2, plotStyle: 'circles' }),
     statesRow('sqz_hist', 'histogram', 'Columns', [
       { id: 'up', label: 'Up', value: '#00E676' },
       { id: 'upWeak', label: 'Up, weaker', value: '#26A69A' },
@@ -511,6 +512,8 @@ export interface IndicatorLevelDefault {
   id: string;
   label: string;
   value: number;
+  /** The indicator's own input that holds this level's value. */
+  key?: string;
 }
 
 /** The levels an indicator draws by itself, in the order its builder gives them. */
@@ -540,9 +543,16 @@ export function indicatorLevelDefaults(indicator: OverlayIndicator): IndicatorLe
   if (indicator.placement !== 'pane') return [];
   const named = NAMED_LEVELS[indicator.kind];
   if (named) return named;
-  const values = indicator.kind === 'WAVETREND'
-    ? [indicator.obLevel1 ?? 60, 53, 0, -53, indicator.osLevel1 ?? -60]
-    : INDICATOR_LEVEL_VALUES[indicator.kind] ?? [];
+  if (indicator.kind === 'WAVETREND') {
+    return [
+      { id: indicatorLevelId(0), label: 'Overbought', value: indicator.obLevel1 ?? 60, key: 'obLevel1' },
+      { id: indicatorLevelId(1), label: '', value: 53 },
+      { id: indicatorLevelId(2), label: '', value: 0 },
+      { id: indicatorLevelId(3), label: '', value: -53 },
+      { id: indicatorLevelId(4), label: 'Oversold', value: indicator.osLevel1 ?? -60, key: 'osLevel1' },
+    ];
+  }
+  const values = INDICATOR_LEVEL_VALUES[indicator.kind] ?? [];
   return values.map((value, index) => ({ id: indicatorLevelId(index), label: '', value }));
 }
 
