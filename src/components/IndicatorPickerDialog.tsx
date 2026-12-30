@@ -687,6 +687,8 @@ function describeDefaults(item: IndicatorCatalogItem): string {
     case 'ICT_MMBM':
     case 'ICT_MMSM':
       return `Swings (${indicator.leftLen}/${indicator.rightLen}), HTF ${indicator.htfMult}x.`;
+    case 'ICT_SMT_DIVERGENCE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), ${indicator.compareSymbol?.trim() ? `peer ${indicator.compareSymbol.trim()}` : 'first compare symbol'}.`;
     case 'MARKET_CIPHER_B':
       return `WaveTrend (${indicator.wtChannelLen}/${indicator.wtAvgLen}), MFI (${indicator.rsiMFIPeriod}).`;
     case 'RANGE_FILTER_DW':

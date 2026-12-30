@@ -306,13 +306,15 @@ type IndicatorValueKey<K extends IndicatorKind, V> = {
 type ValidSchemaField<K extends IndicatorKind, F> =
   F extends { kind: 'number'; key: infer Key }
     ? Key extends IndicatorValueKey<K, number> ? F : never
-    : F extends { kind: 'color'; key: infer Key }
+    : F extends { kind: 'text'; key: infer Key }
       ? Key extends IndicatorValueKey<K, string> ? F : never
-      : F extends { kind: 'source'; key: 'source' }
-        ? 'source' extends keyof IndicatorVariant<K> ? F : never
-        : F extends { kind: 'patterns' }
-          ? K extends 'PATTERN' ? F : never
-          : never;
+      : F extends { kind: 'color'; key: infer Key }
+        ? Key extends IndicatorValueKey<K, string> ? F : never
+        : F extends { kind: 'source'; key: 'source' }
+          ? 'source' extends keyof IndicatorVariant<K> ? F : never
+          : F extends { kind: 'patterns' }
+            ? K extends 'PATTERN' ? F : never
+            : never;
 
 type ValidSchemaFieldList<K extends IndicatorKind, Fields> =
   Fields extends readonly (infer F)[]
@@ -329,6 +331,7 @@ type CheckedIndicatorSchema<K extends IndicatorKind, Schema> =
 // This function returns the original registry unchanged at runtime.
 type ValidIndicatorFieldForKind<K extends IndicatorKind> =
   | (IndicatorFieldDefinition & { kind: 'number'; key: IndicatorValueKey<K, number> })
+  | (IndicatorFieldDefinition & { kind: 'text'; key: IndicatorValueKey<K, string> })
   | (IndicatorFieldDefinition & { kind: 'color'; key: IndicatorValueKey<K, string> })
   | ('source' extends keyof IndicatorVariant<K>
       ? IndicatorFieldDefinition & { kind: 'source'; key: 'source' }
@@ -396,10 +399,11 @@ interface IndicatorFieldDefinition {
   id: string;
   label: string;
   key?: string;
-  kind: 'number' | 'source' | 'color' | 'patterns';
+  kind: 'number' | 'text' | 'source' | 'color' | 'patterns';
   step?: string;
   min?: number;
   max?: number;
+  placeholder?: string;
   toInputValue?: (value: string) => string;
   fromInputValue?: (value: string) => string;
 }
@@ -452,6 +456,16 @@ const numberField = <Key extends string>(
   step,
   min,
   max,
+});
+
+const textField = <Key extends string>(
+  key: Key, label: string, placeholder?: string,
+): IndicatorFieldDefinition & { key: Key; kind: 'text' } => ({
+  id: key,
+  key,
+  label,
+  kind: 'text',
+  placeholder,
 });
 
 const sourceField = (): IndicatorFieldDefinition & { key: 'source'; kind: 'source' } => ({
@@ -1348,6 +1362,17 @@ const INDICATOR_SETTINGS_SCHEMAS = defineIndicatorSettingsSchemas({
     ],
     style: [colorField('bearColor', 'MMSM Color')],
   },
+  ICT_SMT_DIVERGENCE: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      textField('compareSymbol', 'Compare Symbol (optional)', 'First attached compare symbol'),
+    ],
+    style: [
+      colorField('bullColor', 'Bullish SMT Color'),
+      colorField('bearColor', 'Bearish SMT Color'),
+    ],
+  },
   MARKET_CIPHER_B: {
     inputs: [
       numberField('wtChannelLen', 'Channel Length', '1', 1),
@@ -1593,6 +1618,18 @@ function renderSchemaField(
             onNumericInputChange({ ...field, key: fieldKey }, value);
           }
         }}
+      />
+    );
+  }
+
+  if (field.kind === 'text') {
+    return (
+      <TextField
+        key={field.id}
+        label={field.label}
+        value={String(readIndicatorValue(draft, fieldKey) ?? '')}
+        placeholder={field.placeholder}
+        onChange={(value) => setIndicatorValue(setDraft, fieldKey, value)}
       />
     );
   }
@@ -2036,6 +2073,31 @@ function NumberField({
         style={inputStyle}
       />
       {error ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{error}</span> : null}
+    </label>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label style={fieldStyle}>
+      <span>{label}</span>
+      <input
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        style={inputStyle}
+      />
     </label>
   );
 }

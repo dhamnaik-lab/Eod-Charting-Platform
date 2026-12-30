@@ -129,6 +129,7 @@ export function getIndicatorSubcategory(
     case 'ICT_UNICORN':
     case 'ICT_MMBM':
     case 'ICT_MMSM':
+    case 'ICT_SMT_DIVERGENCE':
       return 'smart_money_patterns';
 
     // 5. Price & Bar Transforms (overlay)
@@ -1785,6 +1786,16 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     indicator: { kind: 'ICT_MMSM', placement: 'overlay', leftLen: 5, rightLen: 2, htfMult: 4, bearColor: '#ef5350' },
   },
   {
+    id: 'ict_smt_divergence',
+    kind: 'ICT_SMT_DIVERGENCE',
+    label: 'ICT SMT Divergence',
+    shortLabel: 'ICT SMT',
+    description: 'Causal Smart Money Technique divergence against an attached compare symbol (strict timestamp alignment, zero forward-fill).',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_SMT_DIVERGENCE', placement: 'overlay', leftLen: 5, rightLen: 2, compareSymbol: '', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
     id: 'market_cipher_b',
     kind: 'MARKET_CIPHER_B',
     label: 'Market Cipher B',
@@ -2167,6 +2178,11 @@ export function getIndicatorDisplayLabel(indicator: ChartIndicator): string {
     case 'ICT_MMSM':
       label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.htfMult)}x)`;
       break;
+    case 'ICT_SMT_DIVERGENCE': {
+      const peer = indicator.compareSymbol?.trim();
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}${peer ? `, ${peer}` : ''})`;
+      break;
+    }
     case 'MARKET_CIPHER_B':
       label = `${base} (${formatIndicatorNumber(indicator.wtChannelLen)}, ${formatIndicatorNumber(indicator.wtAvgLen)}, ${formatIndicatorNumber(indicator.rsiMFIPeriod)})`;
       break;

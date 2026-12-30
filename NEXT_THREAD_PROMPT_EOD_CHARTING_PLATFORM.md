@@ -1,16 +1,17 @@
-## ICT Indicators & Backtester Strategies (Phases ICT-0A, ICT-0B, ICT-1, ICT-2, ICT-3) — 30 December 2026 IST
+## ICT Indicators & Backtester Strategies (Phases ICT-0A, ICT-0B, ICT-1, ICT-2, ICT-3, ICT-4) — 30 December 2026 IST
 
 - **Completed:**
   - **ICT-0A (`feat/ict-0a-starter-templates @ c61046a4`):** 4 zero-engine-change ICT Backtester starter templates (record `docs/changes/2026-12-30_IST_ICT_0A_STARTER_TEMPLATES.md` lives on that branch).
   - **ICT-0B (`feat/ict-0b-zone-renderer-core @ e11ef94f`):** `RenderableZone`, viewport-culled pre-candle `drawOverlayZones`, canonical TS/Rust causal core (`ict/core.ts`, `ast/ict_core.rs`) ([ICT-0B record](docs/changes/2026-12-30_IST_ICT_0B_ZONE_RENDERER_AND_CORE.md)).
   - **ICT-1 (`feat/ict-1-structure-liquidity-macro @ 084f92ac`):** 13 causal `ICT_*` overlays + 18 Backtester-only `ict_*` AST functions + Rust mirror ([ICT-1 record](docs/changes/2026-12-30_IST_ICT_1_STRUCTURE_LIQUIDITY_MACRO.md)).
   - **ICT-2 (`feat/ict-2-pd-arrays-blocks @ 5e4488fb`):** 9 causal `ICT_*` PD Array overlays + `ICT_FVG` CE midline + 12 Backtester-only `ict_*` AST functions + Rust mirror ([ICT-2 record](docs/changes/2026-12-30_IST_ICT_2_PD_ARRAYS_BLOCKS.md)).
-  - **ICT-3 (uncommitted on `feat/ict-3-flagship-models`):** 7 causal flagship execution-model overlays (`ICT_MODEL_2022`, `ICT_TURTLE_SOUP`, `ICT_POWER_OF_THREE`, `ICT_OTE`, `ICT_UNICORN`, `ICT_MMBM`, `ICT_MMSM`), 7 Backtester-only `ict_*` AST functions + Rust mirror + `phase3Cases` daily & 5m `<= 1e-9` parity (37/37 ICT functions refused by Scanner), and 7 curated starter templates preserving the F6 daily NSE cash-short guardrail on `ict-mmsm` ([ICT-3 record](docs/changes/2026-12-30_IST_ICT_3_FLAGSHIP_MODELS.md)).
+  - **ICT-3 (`feat/ict-3-flagship-models @ 09b2bff3`):** 7 causal flagship execution-model overlays (`ICT_MODEL_2022`, `ICT_TURTLE_SOUP`, `ICT_POWER_OF_THREE`, `ICT_OTE`, `ICT_UNICORN`, `ICT_MMBM`, `ICT_MMSM`), 7 Backtester-only `ict_*` AST functions + Rust mirror + `phase3Cases` daily & 5m `<= 1e-9` parity, and 7 starter templates preserving F6 daily NSE cash-short guardrail on `ict-mmsm` ([ICT-3 record](docs/changes/2026-12-30_IST_ICT_3_FLAGSHIP_MODELS.md)).
+  - **ICT-4 (uncommitted on `feat/ict-4-smt-divergence`):** Multi-symbol `ICT_SMT_DIVERGENCE` overlay (`compareSeriesMap`, strict timestamp/date alignment, zero forward-fill, full-series peer cache hash, `'unavailable'` diagnostic on missing/intraday peer), `ict_smt_div(L, R)` Backtester-only AST function + Rust mirror (`phase4Cases` daily & 5m `<= 1e-9` parity with missing peer bars; 38/38 ICT functions refused by Scanner), and optional `BacktestRequestV1.secondarySymbol` (`version: 1`, F6 guardrail preserved) ([ICT-4 record](docs/changes/2026-12-30_IST_ICT_4_SMT_DIVERGENCE.md)).
 - **Running:** nothing.
 - **Next:**
-  1. Review/commit `feat/ict-3-flagship-models`.
-  2. **Phase ICT-4** (Multi-symbol SMT Divergence: `ICT_SMT_DIVERGENCE`, `ict_smt_div(L, R)` via `compareSeriesMap` and Backtester `secondarySymbol`).
-  3. Concept #1 (`Intro`) docs/glossary, merge of stacked ICT branches together, and manual Windows portable rebuild / runtime acceptance.
+  1. Review/commit `feat/ict-4-smt-divergence`.
+  2. Optional Concept #1 (`Intro`) docs/glossary.
+  3. Merge stacked ICT branches (`feat/ict-0a-starter-templates` .. `feat/ict-4-smt-divergence`) together, then manual Windows portable rebuild and runtime acceptance.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 

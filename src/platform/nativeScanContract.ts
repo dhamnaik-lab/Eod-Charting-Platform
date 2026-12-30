@@ -481,6 +481,12 @@ export type NativeChartIndicatorExprV1 =
     leftLen: number;
     rightLen: number;
     htfMult: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_smt_div';
+    leftLen: number;
+    rightLen: number;
   };
 
 export type NativeExprV1 =

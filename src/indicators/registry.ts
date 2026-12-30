@@ -193,6 +193,8 @@ import { buildICT_POWER_OF_THREE } from './ict/models/power-of-three';
 import { buildICT_OTE } from './ict/models/ote';
 import { buildICT_UNICORN } from './ict/models/unicorn';
 import { buildICT_MMBM, buildICT_MMSM } from './ict/models/mmxm';
+// Causal ICT Indicators (Phase ICT-4: Multi-Symbol SMT Divergence)
+import { buildICT_SMT_DIVERGENCE } from './ict/smt-divergence';
 
 export const INDICATOR_REGISTRY: {
   [K in ChartIndicator['kind']]: IndicatorBuilder<Extract<ChartIndicator, { kind: K }>>;
@@ -345,6 +347,7 @@ export const INDICATOR_REGISTRY: {
   ICT_UNICORN: buildICT_UNICORN,
   ICT_MMBM: buildICT_MMBM,
   ICT_MMSM: buildICT_MMSM,
+  ICT_SMT_DIVERGENCE: buildICT_SMT_DIVERGENCE,
 };
 
 interface IndicatorCacheBucket {
@@ -448,11 +451,34 @@ export function getChainedIndicatorCacheKey(
   return selfSig + '::src:' + getChainedIndicatorCacheKey(upstream, byId, visited);
 }
 
+function getCompareSeriesMapSignature(compareSeriesMap?: Map<string, OHLCBar[]>): string {
+  if (!compareSeriesMap || compareSeriesMap.size === 0) return 'none';
+  const keys = Array.from(compareSeriesMap.keys()).sort();
+  return keys
+    .map((key) => {
+      const peerBars = compareSeriesMap.get(key);
+      if (!peerBars || peerBars.length === 0) return `${key}:0`;
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < peerBars.length; i += 1) {
+        const b = peerBars[i];
+        h = mixNumberHash(h, b.timestamp);
+        h = mixNumberHash(h, b.high);
+        h = mixNumberHash(h, b.low);
+        h = mixNumberHash(h, b.close);
+      }
+      const first = peerBars[0];
+      const last = peerBars[peerBars.length - 1];
+      return `${key}:${peerBars.length}:${first.date}:${last.date}:${h.toString(16)}`;
+    })
+    .join('|');
+}
+
 export function getIndicatorCacheBucket(
   bars: OHLCBar[],
   indicators: OverlayIndicator[],
+  compareSeriesMap?: Map<string, OHLCBar[]>,
 ): IndicatorCacheBucket {
-  const dataSignature = getBarsMutationSignature(bars);
+  const dataSignature = `${getBarsMutationSignature(bars)}::cmp:${getCompareSeriesMapSignature(compareSeriesMap)}`;
   const indicatorSetSignature = getIndicatorSetSignature(indicators);
   const existing = indicatorCache.get(bars);
 
@@ -530,13 +556,14 @@ function describeIndicatorFailure(cause: unknown): string {
 export function buildRenderableIndicators(
   bars: OHLCBar[],
   indicators: OverlayIndicator[],
+  compareSeriesMap?: Map<string, OHLCBar[]>,
 ): RenderableIndicatorBundle {
   const visibleIndicators = indicators.filter((i) => i.visible !== false);
   if (!visibleIndicators.length) {
     return { overlays: [], panes: [] };
   }
 
-  const cacheBucket = getIndicatorCacheBucket(bars, indicators);
+  const cacheBucket = getIndicatorCacheBucket(bars, indicators, compareSeriesMap);
   const byId = new Map<string, OverlayIndicator>(indicators.map((ind) => [ind.id, ind]));
   const duplicateIds = new Set<string>();
   const seenIds = new Set<string>();
@@ -555,8 +582,9 @@ export function buildRenderableIndicators(
         lows: bars.map((b) => b.low),
         closes: bars.map((b) => b.close),
         volumes: bars.map((b) => b.volume),
+        compareSeriesMap,
       }
-    : { highs: [], lows: [], closes: [], volumes: [] };
+    : { highs: [], lows: [], closes: [], volumes: [], compareSeriesMap };
 
   type Renderable = RenderableOverlay | RenderablePane;
   const computed = new Map<OverlayIndicator, Renderable | null>();
@@ -658,11 +686,22 @@ export function buildRenderableIndicators(
       }
 
       if (!renderable && !diagnosticByIndicator.has(indicator) && bars.length) {
-        report(
-          indicator,
-          failure === undefined ? 'unavailable' : 'error',
-          failure === undefined ? 'No output for current bars or settings' : describeIndicatorFailure(failure),
-        );
+        if (indicator.kind === 'ICT_SMT_DIVERGENCE' && failure === undefined) {
+          const requested = indicator.compareSymbol?.trim();
+          report(
+            indicator,
+            'unavailable',
+            requested
+              ? `Compare symbol "${requested}" is not attached or has no matching timeframe bars.`
+              : 'Attach a compare symbol with matching timeframe bars to compute ICT SMT Divergence.',
+          );
+        } else {
+          report(
+            indicator,
+            failure === undefined ? 'unavailable' : 'error',
+            failure === undefined ? 'No output for current bars or settings' : describeIndicatorFailure(failure),
+          );
+        }
       }
     } catch (error) {
       report(indicator, 'error', describeIndicatorFailure(error));

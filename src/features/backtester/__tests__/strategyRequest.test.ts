@@ -414,4 +414,31 @@ describe('V5 starter templates, formula chips, regime and price filters', () => 
     expect(restored.strategy.entry).toEqual({ kind: 'signalRule', ruleId: '', rule: null });
     expect(restored.warnings.filter((w) => w.includes('entry formula'))).toHaveLength(1);
   });
+
+  it('emits secondarySymbol, refuses partial peer input, compiles ict_smt_div, and preserves F6 daily short refusal', () => {
+    const smtFormula = { kind: 'formula' as const, formula: 'SMT = ict_smt_div(5, 2) == 1', condition: 'SMT' };
+    expect(BACKTEST_FORMULA_FUNCTIONS).toContain('ict_smt_div');
+    expect(BACKTEST_FORMULA_CHIPS.some((c) => c.label === 'ict_smt_div')).toBe(true);
+
+    const built = buildBacktestRequest(
+      strategy({ entry: smtFormula }),
+      { ...run, secondaryExchange: ' nse ', secondarySymbol: ' banknifty ' },
+    );
+    expect(built.refusals).toEqual([]);
+    expect(built.request?.secondarySymbol).toEqual({ exchange: 'NSE', symbol: 'BANKNIFTY' });
+
+    const partial = buildBacktestRequest(
+      strategy({ entry: smtFormula }),
+      { ...run, secondaryExchange: 'NSE', secondarySymbol: '' },
+    );
+    expect(partial.request).toBeNull();
+    expect(partial.refusals.map((r) => r.field)).toEqual(['secondarySymbol']);
+
+    const shortDaily = buildBacktestRequest(
+      { ...newStrategy('smt-short'), side: 'short', shortEntry: { kind: 'formula', formula: 'SMT = ict_smt_div(5, 2) == -1', condition: 'SMT' } },
+      { ...run, secondaryExchange: 'NSE', secondarySymbol: 'BANKNIFTY' },
+    );
+    expect(shortDaily.request).toBeNull();
+    expect(shortDaily.refusals.map((r) => r.field)).toContain('rules.allowDailyCashShort');
+  });
 });

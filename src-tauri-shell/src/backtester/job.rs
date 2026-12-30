@@ -18,10 +18,11 @@ use super::contract::{
     ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, CONTRACT_VERSION, INTRADAY_PRICE_LABEL,
 };
 use super::figures::{Tally, MIN_TRADES_FOR_RATES};
+use super::flags::eval_bar;
 use super::intraday::split_by_price_changes;
 use super::run::{
-    figures_to_v1, read_full_history, run_symbol_with_regime, what_is_wrong, BacktestSource,
-    CostTotals, RegimeSchedule, SymbolRun, MAX_FULL_HISTORY_BARS,
+    figures_to_v1, read_full_history, run_symbol_with_context, what_is_wrong, BacktestSource,
+    CostTotals, RegimeSchedule, SecondaryBars, SymbolRun, MAX_FULL_HISTORY_BARS,
 };
 use crate::native_scanner::ast::{evaluate_expression, EvalBar, EvalValue, ExprV1, PriceBasisV1};
 use crate::native_scanner::job::{
@@ -962,6 +963,88 @@ fn load_regime_schedule<S: BacktestSource + ?Sized>(
     }
 }
 
+/// Loads the optional secondary peer symbol once for the entire run (Phase ICT-4).
+/// Missing dates/timestamps remain absent so downstream alignment fails closed.
+fn load_secondary_bars<S: BacktestSource + ?Sized>(
+    source: &S,
+    request: &AdmittedRequest,
+    target: &ScanTarget,
+    cancel: &AtomicBool,
+) -> Result<Option<SecondaryBars>, String> {
+    if let Some(intraday) = &request.intraday {
+        let Some(data) = source
+            .intraday_bars(
+                target,
+                &intraday.time_frame,
+                request.to_date,
+                intraday.square_off_minute,
+                cancel,
+            )
+            .map_err(|(_status, message)| {
+                format!(
+                    "Secondary symbol {}:{} cannot be read: {message}",
+                    target.exchange, target.symbol
+                )
+            })?
+        else {
+            return Ok(None);
+        };
+        if data.bars.is_empty() {
+            return Err(format!(
+                "Secondary symbol {}:{} has no intraday bars.",
+                target.exchange, target.symbol
+            ));
+        }
+        if let Some(reason) = data.bars.iter().find_map(|b| what_is_wrong(&b.bar)) {
+            return Err(format!(
+                "Secondary symbol {}:{} cannot be used: {reason}",
+                target.exchange, target.symbol
+            ));
+        }
+        let mut map = BTreeMap::new();
+        for bar in &data.bars {
+            map.insert(bar.start_us, eval_bar(&bar.bar));
+        }
+        Ok(Some(SecondaryBars::Intraday(map)))
+    } else {
+        let Some(bars) = read_full_history(
+            source,
+            target,
+            PriceBasisV1::Adjusted,
+            request.to_date,
+            MAX_FULL_HISTORY_BARS,
+            None,
+            cancel,
+        )
+        .map_err(|message| {
+            format!(
+                "Secondary symbol {}:{} cannot be read: {message}",
+                target.exchange, target.symbol
+            )
+        })?
+        else {
+            return Ok(None);
+        };
+        if bars.is_empty() {
+            return Err(format!(
+                "Secondary symbol {}:{} has no bars.",
+                target.exchange, target.symbol
+            ));
+        }
+        if let Some(reason) = bars.iter().find_map(what_is_wrong) {
+            return Err(format!(
+                "Secondary symbol {}:{} cannot be used: {reason}",
+                target.exchange, target.symbol
+            ));
+        }
+        let mut map = BTreeMap::new();
+        for bar in &bars {
+            map.insert(bar.date, eval_bar(bar));
+        }
+        Ok(Some(SecondaryBars::Daily(map)))
+    }
+}
+
 fn refused_symbol_run(request: &AdmittedRequest, target: &ScanTarget, message: &str) -> SymbolRun {
     let price_label = if request.intraday.is_some() {
         INTRADAY_PRICE_LABEL
@@ -1044,10 +1127,42 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
         request.regime.is_some() && regime_schedule.is_none() && completed == total && total > 0;
     let regime_cancelled = request.regime.is_some() && regime_schedule.is_none() && !regime_failed;
 
-    if !regime_failed && !regime_cancelled {
+    let secondary_bars: Option<Arc<SecondaryBars>> = if !regime_failed && !regime_cancelled {
+        match &request.secondary_symbol {
+            Some(target) => match load_secondary_bars(source, request, target, cancel) {
+                Ok(Some(peer)) => Some(Arc::new(peer)),
+                Ok(None) => None,
+                Err(message) => {
+                    for (index, tgt) in request.targets.iter().enumerate() {
+                        collector.take(index, refused_symbol_run(request, tgt, &message));
+                        completed += 1;
+                        on_step(Step::Done(completed));
+                    }
+                    None
+                }
+            },
+            None => None,
+        }
+    } else {
+        None
+    };
+    let secondary_failed = !regime_failed
+        && !regime_cancelled
+        && request.secondary_symbol.is_some()
+        && secondary_bars.is_none()
+        && completed == total
+        && total > 0;
+    let secondary_cancelled = !regime_failed
+        && !regime_cancelled
+        && request.secondary_symbol.is_some()
+        && secondary_bars.is_none()
+        && !secondary_failed;
+
+    if !regime_failed && !regime_cancelled && !secondary_failed && !secondary_cancelled {
         let next = AtomicUsize::new(0);
         let (send, results) = mpsc::channel::<(usize, SymbolRun)>();
         let regime_ref = regime_schedule.as_deref();
+        let secondary_ref = secondary_bars.as_deref();
         std::thread::scope(|scope| {
             for _ in 0..workers {
                 let (send, next) = (send.clone(), &next);
@@ -1059,9 +1174,14 @@ pub fn run_symbols<S: BacktestSource + ?Sized>(
                             break;
                         };
                         // It answers with nothing when the run was cancelled.
-                        let Some(run) =
-                            run_symbol_with_regime(source, request, target, regime_ref, cancel)
-                        else {
+                        let Some(run) = run_symbol_with_context(
+                            source,
+                            request,
+                            target,
+                            regime_ref,
+                            secondary_ref,
+                            cancel,
+                        ) else {
                             break;
                         };
                         if send.send((index, run)).is_err() {

@@ -7,10 +7,10 @@ use super::contract::{
     INTRADAY_PRICE_LABEL,
 };
 use super::figures::{ClosedTrade, Counts, Tally};
-use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
+use super::flags::{flags_for_with_secondary, wilder_atr_for_bars, FlagContext};
 use super::run::{
     exit_kind_from_v1, figures_to_v1, price_passes_filter, what_is_wrong, BacktestSource,
-    CostTotals, RegimeSchedule, SymbolFacts, SymbolRun,
+    CostTotals, RegimeSchedule, SecondaryBars, SymbolFacts, SymbolRun,
 };
 use super::simulator::{
     gain_between_for_side, gain_breakdown_for_side, simulate_unless, ExitReason, PositionSide,
@@ -387,6 +387,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
     intraday: &AdmittedIntraday,
     target: &ScanTarget,
     regime: Option<&RegimeSchedule>,
+    secondary: Option<&SecondaryBars>,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
     let mut result = SymbolResultV1 {
@@ -422,6 +423,7 @@ pub(super) fn run_intraday_symbol<S: BacktestSource + ?Sized>(
         intraday,
         target,
         regime,
+        secondary,
         cancel,
         &mut result,
     ) {
@@ -462,6 +464,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
     intraday: &AdmittedIntraday,
     target: &ScanTarget,
     regime: Option<&RegimeSchedule>,
+    secondary: Option<&SecondaryBars>,
     cancel: &AtomicBool,
     result: &mut SymbolResultV1,
 ) -> Result<Option<(Tally, Vec<TradeV1>, CostTotals)>, (SymbolStatusV1, String)> {
@@ -525,6 +528,7 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
             return Ok(None);
         }
         let seg_native: Vec<NativeBar> = segment.iter().map(|b| b.bar.clone()).collect();
+        let aligned_secondary = secondary.map(|peer| peer.align_intraday(segment));
         let first_entry_in_seg = request
             .from_date
             .map_or(0, |from| segment.partition_point(|b| b.trading_day < from));
@@ -534,10 +538,11 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
             first_entry_index: first_entry_in_seg,
             cancel,
         };
-        let Some(flags) = flags_for(
+        let Some(flags) = flags_for_with_secondary(
             &request.entry,
             request.exit.as_ref(),
             &seg_native,
+            aligned_secondary.as_deref(),
             &flag_context,
         )
         .map_err(refused)?
@@ -546,10 +551,11 @@ fn test_intraday_symbol<S: BacktestSource + ?Sized>(
         };
         let short_flags = match &request.short_entry {
             Some(short_entry) => {
-                let Some(sf) = flags_for(
+                let Some(sf) = flags_for_with_secondary(
                     short_entry,
                     request.short_exit.as_ref(),
                     &seg_native,
+                    aligned_secondary.as_deref(),
                     &flag_context,
                 )
                 .map_err(refused)?

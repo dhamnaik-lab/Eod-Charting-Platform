@@ -11,9 +11,9 @@ use crate::database::intraday_scan::MAX_INTRADAY_SCAN_MINUTES;
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::database::intraday_time::{BarSource, TimeFrame, MINUTES_PER_DAY};
 use crate::native_scanner::ast::{
-    contains_pattern, evaluate_expression, parse_backtester_expression_request,
-    parse_native_numeric_history_request, ChartIndicatorV1, EvalValue, ExprV1, IndicatorNameV1,
-    ValidationIssue, MAX_EXPLICIT_TARGETS,
+    contains_pattern, contains_smt_divergence, evaluate_expression_with_secondary,
+    parse_backtester_expression_request, parse_native_numeric_history_request, ChartIndicatorV1,
+    EvalValue, ExprV1, IndicatorNameV1, ValidationIssue, MAX_EXPLICIT_TARGETS,
 };
 use crate::native_scanner::candlestick_patterns::{candlestick_meta, is_candlestick_pattern_id};
 use crate::native_scanner::patterns::NATIVE_PATTERN_IDS;
@@ -82,6 +82,7 @@ pub struct AdmittedRequest {
     pub include_dividends: bool,
     pub min_average_turnover: Option<f64>,
     pub regime: Option<AdmittedRegime>,
+    pub secondary_symbol: Option<ScanTarget>,
     pub min_close_price: Option<f64>,
     pub max_close_price: Option<f64>,
     pub intraday: Option<AdmittedIntraday>,
@@ -213,6 +214,42 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
     let rules = admit_rules(&request.rules, &mut refusals);
     let (min_average_turnover, regime, min_close_price, max_close_price) =
         admit_filters(&request.run_id, request.filters.as_ref(), &mut refusals);
+    let secondary_symbol = request.secondary_symbol.as_ref().and_then(|target| {
+        admit_target_field(
+            &request.run_id,
+            target,
+            "secondarySymbol",
+            "Choose a valid secondary peer symbol.",
+            &mut refusals,
+        )
+    });
+    if let Some(reg) = &regime {
+        if contains_smt_divergence(&reg.expression) {
+            refusals.add(
+                "filters.regime.expression",
+                "smt-not-allowed-in-regime",
+                "ict_smt_div cannot be used inside a market regime formula.",
+            );
+        }
+    }
+    let uses_smt = [
+        entry.as_ref(),
+        exit.as_ref().and_then(Option::as_ref),
+        short_entry.as_ref(),
+        short_exit.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(
+        |source| matches!(source, SignalSource::Expression(expr) if contains_smt_divergence(expr)),
+    );
+    if uses_smt && secondary_symbol.is_none() && request.secondary_symbol.is_none() {
+        refusals.add(
+            "secondarySymbol",
+            "missing-secondary-symbol",
+            "Choose a secondary symbol when a strategy formula uses ict_smt_div.",
+        );
+    }
     let intraday = admit_intraday(
         request,
         entry.as_ref(),
@@ -258,6 +295,7 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
                 include_dividends: request.rules.include_dividends.unwrap_or(false),
                 min_average_turnover,
                 regime,
+                secondary_symbol,
                 min_close_price,
                 max_close_price,
                 intraday,
@@ -483,6 +521,46 @@ fn admit_universe(
     })
 }
 
+fn admit_target_field(
+    run_id: &str,
+    target: &super::contract::TargetV1,
+    field: &str,
+    fallback_message: &str,
+    refusals: &mut Refusals,
+) -> Option<ScanTarget> {
+    let any_rule = json!({ "kind": "number", "value": 1 });
+    let scan = scan_request(run_id, json!([target]), &any_rule);
+    match parse_native_numeric_history_request(&scan) {
+        Ok(mut parsed) => {
+            let (exchange, symbol) = parsed.universe.targets.remove(0);
+            Some(ScanTarget { exchange, symbol })
+        }
+        Err(issues) => {
+            let target_issues: Vec<_> = issues
+                .into_iter()
+                .filter(|issue| issue.path.starts_with("request.universe.targets"))
+                .collect();
+            if target_issues.is_empty() {
+                refusals.add(field, "invalid-target", fallback_message);
+            } else {
+                for issue in target_issues {
+                    let mapped_field = if issue.path.starts_with("request.universe.targets[0]") {
+                        issue.path.replacen("request.universe.targets[0]", field, 1)
+                    } else {
+                        issue.path.replacen("request.universe.targets", field, 1)
+                    };
+                    refusals.add(
+                        mapped_field,
+                        &issue.code,
+                        issue.message.replace("request.universe.targets[0]", field),
+                    );
+                }
+            }
+            None
+        }
+    }
+}
+
 fn admit_filters(
     run_id: &str,
     filters: Option<&EntryFiltersV1>,
@@ -542,52 +620,13 @@ fn admit_filters(
         }
     }
     let regime = filters.regime.as_ref().and_then(|regime| {
-        let any_rule = json!({ "kind": "number", "value": 1 });
-        let benchmark_scan = scan_request(run_id, json!([regime.benchmark]), &any_rule);
-        let benchmark = match parse_native_numeric_history_request(&benchmark_scan) {
-            Ok(mut scan) => {
-                let (exchange, symbol) = scan.universe.targets.remove(0);
-                Some(ScanTarget { exchange, symbol })
-            }
-            Err(issues) => {
-                let target_issues: Vec<_> = issues
-                    .into_iter()
-                    .filter(|issue| issue.path.starts_with("request.universe.targets"))
-                    .collect();
-                if target_issues.is_empty() {
-                    refusals.add(
-                        "filters.regime.benchmark",
-                        "invalid-benchmark",
-                        "Choose a valid benchmark symbol for the market regime filter.",
-                    );
-                } else {
-                    for issue in target_issues {
-                        let mapped_field = if issue.path.starts_with("request.universe.targets[0]")
-                        {
-                            issue.path.replacen(
-                                "request.universe.targets[0]",
-                                "filters.regime.benchmark",
-                                1,
-                            )
-                        } else {
-                            issue.path.replacen(
-                                "request.universe.targets",
-                                "filters.regime.benchmark",
-                                1,
-                            )
-                        };
-                        refusals.add(
-                            mapped_field,
-                            &issue.code,
-                            issue
-                                .message
-                                .replace("request.universe.targets[0]", "filters.regime.benchmark"),
-                        );
-                    }
-                }
-                None
-            }
-        };
+        let benchmark = admit_target_field(
+            run_id,
+            &regime.benchmark,
+            "filters.regime.benchmark",
+            "Choose a valid benchmark symbol for the market regime filter.",
+            refusals,
+        );
         let expression =
             admit_expression(&regime.expression, "filters.regime.expression", refusals);
         match (benchmark, expression) {
@@ -754,7 +793,8 @@ fn admit_expression(value: &Value, field: &str, refusals: &mut Refusals) -> Opti
         return None;
     }
     // Without bars the evaluator still says which kind of value the formula gives.
-    match evaluate_expression(&expression, &[]) {
+    let probe_secondary = contains_smt_divergence(&expression).then_some(&[][..]);
+    match evaluate_expression_with_secondary(&expression, &[], probe_secondary) {
         Ok(EvalValue::Boolean(_)) => {}
         Ok(EvalValue::Numeric(_)) => refusals.add(
             field,

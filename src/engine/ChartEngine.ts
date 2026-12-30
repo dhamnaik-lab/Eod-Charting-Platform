@@ -1,4 +1,4 @@
-import { buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
+import { buildCompareSeriesMap, buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
@@ -578,6 +578,7 @@ export class ChartEngine {
   }
 
   setCompareOverlays(compareOverlays: ChartCompareOverlay[]): void {
+    this.indicatorBundles = new WeakMap();
     this.compareOverlays = compareOverlays;
     this.markDirty();
   }
@@ -2036,10 +2037,11 @@ export class ChartEngine {
 
   private getIndicatorBundle(bars: OHLCBar[]): ReturnType<typeof buildRenderableIndicators> {
     // Reuse the registry's mutation signatures rather than assuming immutable input arrays.
-    const bucket = getIndicatorCacheBucket(bars, this.overlays);
+    const compareSeriesMap = buildCompareSeriesMap(this.compareOverlays);
+    const bucket = getIndicatorCacheBucket(bars, this.overlays, compareSeriesMap);
     const cached = this.indicatorBundles.get(bars);
     if (cached?.bucket === bucket && cached.signature === bucket.indicatorSetSignature) return cached.bundle;
-    const bundle = buildRenderableIndicators(bars, this.overlays);
+    const bundle = buildRenderableIndicators(bars, this.overlays, compareSeriesMap);
     this.indicatorBundles.set(bars, { bucket, signature: bucket.indicatorSetSignature, bundle });
     return bundle;
   }

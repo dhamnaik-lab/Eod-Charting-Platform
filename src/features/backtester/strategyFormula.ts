@@ -32,6 +32,7 @@ export const BACKTEST_FORMULA_FUNCTIONS: readonly string[] = [
   'ict_ob_retest', 'ict_breaker_retest', 'ict_mitigation_retest', 'ict_rejection_retest',
   'ict_2022_signal', 'ict_turtle_soup', 'ict_po3_signal', 'ict_ote_signal',
   'ict_unicorn_signal', 'ict_mmbm_signal', 'ict_mmsm_signal',
+  'ict_smt_div',
 ];
 
 export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join(', ');
@@ -115,6 +116,7 @@ export const BACKTEST_FORMULA_CHIPS: readonly BacktestFormulaChip[] = [
   { label: 'ict_unicorn_signal', snippet: 'ict_unicorn_signal(5, 2, 1.2)', description: 'ICT Unicorn Breaker+FVG overlap mitigation (+1/-1/0): ict_unicorn_signal(leftLen, rightLen, atrMult)' },
   { label: 'ict_mmbm_signal', snippet: 'ict_mmbm_signal(5, 2, 4)', description: 'ICT Market Maker Buy Model entry (1/0): ict_mmbm_signal(leftLen, rightLen, htfMult)' },
   { label: 'ict_mmsm_signal', snippet: 'ict_mmsm_signal(5, 2, 4)', description: 'ICT Market Maker Sell Model entry (-1/0): ict_mmsm_signal(leftLen, rightLen, htfMult)' },
+  { label: 'ict_smt_div', snippet: 'ict_smt_div(5, 2)', description: 'ICT Smart Money Technique divergence vs secondary symbol (+1 bull, -1 bear, 0 none): ict_smt_div(leftLen, rightLen)' },
 ];
 
 /** Compiles a regime gate formula (bare boolean expression or `REGIME = ...` assignments). */

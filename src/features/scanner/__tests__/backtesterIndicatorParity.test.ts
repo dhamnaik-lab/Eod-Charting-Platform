@@ -39,6 +39,7 @@ import { computePo3Series } from '@/indicators/ict/models/power-of-three';
 import { computeOteSeries } from '@/indicators/ict/models/ote';
 import { computeUnicornSeries } from '@/indicators/ict/models/unicorn';
 import { computeMmxmSeries } from '@/indicators/ict/models/mmxm';
+import { computeSmtDivergenceSeries } from '@/indicators/ict/smt-divergence';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
@@ -505,6 +506,44 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
   const uni = computeUnicornSeries(ohlc, 5, 2, 1.2);
   const mmxm = computeMmxmSeries(ohlc, 5, 2, 4);
 
+  // Build deterministic peer series with phase-shifted swings (ensures both +1 and -1 SMT signals)
+  // and intentional missing bars (every 17th daily / 19th intraday) to lock zero forward-fill parity.
+  const dropEvery = intraday ? 19 : 17;
+  const waveAmp = intraday ? 8 : 20;
+  const peerBars: IctFixtureBar[] = [];
+  const peerOhlc: OHLCBar[] = [];
+  const primaryTimestamps = ohlc.map((b) => b.timestamp);
+  const peerTimestamps: number[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    if (i > 0 && i % dropEvery === 0) continue;
+    const src = raw[i]!;
+    const shiftRaw = Number((Math.sin(i * 0.37) * waveAmp).toFixed(2));
+    const minLow = Math.max(10, src.low + shiftRaw);
+    const shift = Number((minLow - src.low).toFixed(2));
+    const peerRaw: IctFixtureBar = {
+      date: src.date,
+      open: Number((src.open + shift).toFixed(2)),
+      high: Number((src.high + shift).toFixed(2)),
+      low: Number((src.low + shift).toFixed(2)),
+      close: Number((src.close + shift).toFixed(2)),
+      volume: src.volume,
+    };
+    peerBars.push(peerRaw);
+    const srcOhlc = ohlc[i]!;
+    peerOhlc.push({
+      ...srcOhlc,
+      open: peerRaw.open,
+      high: peerRaw.high,
+      low: peerRaw.low,
+      close: peerRaw.close,
+    });
+    peerTimestamps.push(srcOhlc.timestamp);
+  }
+  const smt5_2 = computeSmtDivergenceSeries(ohlc, peerOhlc, 5, 2);
+  const smt3_1 = computeSmtDivergenceSeries(ohlc, peerOhlc, 3, 1);
+  expect(smt5_2.signal.includes(1) && smt5_2.signal.includes(-1)).toBe(true);
+  expect(smt3_1.signal.includes(1) && smt3_1.signal.includes(-1)).toBe(true);
+
   const phase1Cases: ParityCase[] = [
     ['ict_ms_bias_5_2', 'ict_ms_bias(5, 2)', ms.msBias],
     ['ict_bos_5_2', 'ict_bos(5, 2)', ms.bos],
@@ -566,6 +605,16 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
   }));
 
+  const phase4Cases: ParityCase[] = [
+    ['ict_smt_div_5_2', 'ict_smt_div(5, 2)', smt5_2.signal],
+    ['ict_smt_div_3_1', 'ict_smt_div(3, 1)', smt3_1.signal],
+  ].map(([name, formula, values]) => ({
+    name: name as string,
+    formula: formula as string,
+    expression: compileExt(formula as string),
+    values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
+  }));
+
   return {
     atr14: atr.map((v) => (v !== null && Number.isFinite(v) ? v : null)),
     swings5_2,
@@ -579,6 +628,10 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     phase1Cases,
     phase2Cases,
     phase3Cases,
+    peerBars,
+    primaryTimestamps,
+    peerTimestamps,
+    phase4Cases,
   };
 }
 
@@ -600,7 +653,7 @@ describe('ICT-0B causal core parity fixture', () => {
     expect(JSON.parse(readFileSync(ictFixturePath, 'utf8'))).toEqual(payload);
   });
 
-  it('keeps the Scanner parser refusing all 37 Phase ICT-1, ICT-2 & ICT-3 functions and validates parameter bounds', () => {
+  it('keeps the Scanner parser refusing all 38 Phase ICT-1, ICT-2, ICT-3 & ICT-4 functions and validates parameter bounds', () => {
     const ictFormulas = [
       'ict_ms_bias(5, 2) == 1',
       'ict_bos(5, 2) == 1',
@@ -639,6 +692,7 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_unicorn_signal(5, 2, 1.2) == 1',
       'ict_mmbm_signal(5, 2, 4) == 1',
       'ict_mmsm_signal(5, 2, 4) == -1',
+      'ict_smt_div(5, 2) == 1',
     ];
     for (const formula of ictFormulas) {
       expect(compileNativeScannerExpression(formula).ok, `Scanner must refuse: ${formula}`).toBe(false);
@@ -687,6 +741,10 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_unicorn_signal(5, 51, 1.2) == 1',
       'ict_mmbm_signal(5, 2, 1) == 1',
       'ict_mmsm_signal(5, 2, 21) == -1',
+      'ict_smt_div(0, 2) == 1',
+      'ict_smt_div(51, 2) == 1',
+      'ict_smt_div(5, 0) == 1',
+      'ict_smt_div(5, 51) == 1',
     ];
     for (const formula of outOfBounds) {
       expect(compileNativeScannerExpression(formula, { allowBacktesterExt: true }).ok, `Must refuse OOB: ${formula}`).toBe(false);

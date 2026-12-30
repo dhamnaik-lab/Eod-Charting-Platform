@@ -913,6 +913,15 @@ class NativeExprParser {
         const htfMult = requireBoundedIntegerLiteral(args[2]!, name, 'htfMult', 2, 20, token);
         return { kind: 'chartIndicator', name, leftLen, rightLen, htfMult };
       }
+      case 'ict_smt_div': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError('2 arguments: ict_smt_div(leftLen, rightLen)');
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        return { kind: 'chartIndicator', name: 'ict_smt_div', leftLen, rightLen };
+      }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
     }
@@ -1606,6 +1615,8 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
         case 'ict_mmbm_signal':
         case 'ict_mmsm_signal':
           return Math.max(15, expression.leftLen + expression.rightLen + 1, expression.htfMult * 2);
+        case 'ict_smt_div':
+          return expression.leftLen + expression.rightLen + 1;
       }
   }
 }

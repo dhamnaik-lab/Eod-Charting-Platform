@@ -4,7 +4,7 @@ import { changeReferenceOf } from '@/engine/barChange';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { createPortal } from "react-dom";
-import { buildRenderableIndicators } from "@/engine/Indicators";
+import { buildCompareSeriesMap, buildRenderableIndicators } from "@/engine/Indicators";
 import { formatVolume } from "@/engine/Crosshair";
 import { formatPrice, formatSignedValue } from "@/engine/Renderer";
 import type {
@@ -123,7 +123,11 @@ export function buildChartPriceLegendSnapshot({
     bars,
     valueIndex,
   );
-  const renderableOverlays = buildRenderableIndicators(bars, overlays).overlays;
+  const renderableOverlays = buildRenderableIndicators(
+    bars,
+    overlays,
+    buildCompareSeriesMap(compareOverlays),
+  ).overlays;
   const legendItems = [
     ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex),
     ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex),
@@ -193,9 +197,13 @@ export function ChartPriceLegendOverlay({
       ),
     [bars, chartType, instrument, instrumentName, renkoSettings, timeframe, valueIndex],
   );
+  const compareSeriesMap = useMemo(
+    () => buildCompareSeriesMap(compareOverlays),
+    [compareOverlays],
+  );
   const indicatorBundle = useMemo(
-    () => buildRenderableIndicators(bars, overlays),
-    [bars, overlays],
+    () => buildRenderableIndicators(bars, overlays, compareSeriesMap),
+    [bars, overlays, compareSeriesMap],
   );
   const renderableOverlays = indicatorBundle.overlays;
   const indicatorDiagnostics = indicatorBundle.diagnostics ?? [];

@@ -12,15 +12,15 @@ use super::contract::{
     ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL, BUILT_PRICE_LABEL, TOO_FEW_TO_JUDGE,
 };
 use super::figures::{ClosedTrade, Counts, ExitKind, Figures, Rates, Tally};
-use super::flags::{flags_for, wilder_atr_for_bars, FlagContext};
-use super::intraday::{run_intraday_symbol, IntradaySymbolBars};
+use super::flags::{flags_for_with_secondary, wilder_atr_for_bars, FlagContext};
+use super::intraday::{run_intraday_symbol, IntradayBar, IntradaySymbolBars};
 use super::simulator::{
     gain_between, gain_between_for_side, gain_breakdown_for_side, has_range, simulate_unless,
     ExitReason, Gain, PositionSide, SimBar, SimFlags, SimResult, SimRules, Trade,
 };
 use crate::database::adjusted_eod::{CANONICAL_INCLUDE_DIVIDENDS, CANONICAL_INCLUDE_RIGHTS};
 use crate::database::{read_backtest_symbol_facts, read_exchange_last_trade_date, DividendFact};
-use crate::native_scanner::ast::PriceBasisV1;
+use crate::native_scanner::ast::{EvalBar, PriceBasisV1};
 use crate::native_scanner::database_source::ReadOnlyDatabaseSource;
 use crate::native_scanner::reader::{NativeBar, MAX_WINDOW_BARS};
 use crate::native_scanner::scan::{ScanDataSource, ScanTarget};
@@ -48,6 +48,33 @@ impl RegimeSchedule {
         match self {
             Self::Intraday(map) => map.get(&start_us).copied().unwrap_or(false),
             Self::Daily(_) => false,
+        }
+    }
+}
+
+/// Pre-loaded secondary peer bars keyed strictly by `YYYYMMDD` date (daily) or UTC `start_us`
+/// (intraday). Missing dates/timestamps always map to `None` (zero forward-fill, Phase ICT-4).
+#[derive(Debug, Clone)]
+pub(crate) enum SecondaryBars {
+    Daily(BTreeMap<u32, EvalBar>),
+    Intraday(BTreeMap<i64, EvalBar>),
+}
+
+impl SecondaryBars {
+    pub(crate) fn align_daily(&self, bars: &[NativeBar]) -> Vec<Option<EvalBar>> {
+        match self {
+            Self::Daily(map) => bars.iter().map(|bar| map.get(&bar.date).copied()).collect(),
+            Self::Intraday(_) => vec![None; bars.len()],
+        }
+    }
+
+    pub(crate) fn align_intraday(&self, bars: &[IntradayBar]) -> Vec<Option<EvalBar>> {
+        match self {
+            Self::Intraday(map) => bars
+                .iter()
+                .map(|bar| map.get(&bar.start_us).copied())
+                .collect(),
+            Self::Daily(_) => vec![None; bars.len()],
         }
     }
 }
@@ -230,8 +257,20 @@ pub(crate) fn run_symbol_with_regime<S: BacktestSource + ?Sized>(
     regime: Option<&RegimeSchedule>,
     cancel: &AtomicBool,
 ) -> Option<SymbolRun> {
+    run_symbol_with_context(source, request, target, regime, None, cancel)
+}
+
+/// Tests one symbol with optional pre-evaluated regime schedule and secondary peer bars (Phase ICT-4).
+pub(crate) fn run_symbol_with_context<S: BacktestSource + ?Sized>(
+    source: &S,
+    request: &AdmittedRequest,
+    target: &ScanTarget,
+    regime: Option<&RegimeSchedule>,
+    secondary: Option<&SecondaryBars>,
+    cancel: &AtomicBool,
+) -> Option<SymbolRun> {
     if let Some(intraday) = &request.intraday {
-        return run_intraday_symbol(source, request, intraday, target, regime, cancel);
+        return run_intraday_symbol(source, request, intraday, target, regime, secondary, cancel);
     }
     let default_label = if request.include_dividends {
         ADJUSTED_WITH_DIVIDENDS_PRICE_LABEL
@@ -265,7 +304,15 @@ pub(crate) fn run_symbol_with_regime<S: BacktestSource + ?Sized>(
         figures: None,
         buy_and_hold: None,
     };
-    match test_symbol(source, request, target, regime, cancel, &mut result) {
+    match test_symbol(
+        source,
+        request,
+        target,
+        regime,
+        secondary,
+        cancel,
+        &mut result,
+    ) {
         Ok(tested) => tested.map(
             |(
                 tally,
@@ -415,6 +462,7 @@ fn test_symbol<S: BacktestSource + ?Sized>(
     request: &AdmittedRequest,
     target: &ScanTarget,
     regime: Option<&RegimeSchedule>,
+    secondary: Option<&SecondaryBars>,
     cancel: &AtomicBool,
     result: &mut SymbolResultV1,
 ) -> Result<Tested, (SymbolStatusV1, String)> {
@@ -470,23 +518,31 @@ fn test_symbol<S: BacktestSource + ?Sized>(
         ));
     }
 
+    let aligned_secondary = secondary.map(|peer| peer.align_daily(&bars));
     let flag_context = FlagContext {
         exchange: &target.exchange,
         symbol: &target.symbol,
         first_entry_index,
         cancel,
     };
-    let Some(mut flags) =
-        flags_for(&request.entry, request.exit.as_ref(), &bars, &flag_context).map_err(refused)?
+    let Some(mut flags) = flags_for_with_secondary(
+        &request.entry,
+        request.exit.as_ref(),
+        &bars,
+        aligned_secondary.as_deref(),
+        &flag_context,
+    )
+    .map_err(refused)?
     else {
         return Ok(None);
     };
     let mut short_flags = match &request.short_entry {
         Some(short_entry) => {
-            let Some(sf) = flags_for(
+            let Some(sf) = flags_for_with_secondary(
                 short_entry,
                 request.short_exit.as_ref(),
                 &bars,
+                aligned_secondary.as_deref(),
                 &flag_context,
             )
             .map_err(refused)?

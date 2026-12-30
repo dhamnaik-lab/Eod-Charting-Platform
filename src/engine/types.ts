@@ -742,6 +742,8 @@ export type ChartIndicator =
   | { id: string; kind: 'ICT_UNICORN'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'ICT_MMBM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bullColor?: string }
   | { id: string; kind: 'ICT_MMSM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-4: Multi-Symbol SMT Divergence) ---
+  | { id: string; kind: 'ICT_SMT_DIVERGENCE'; placement: 'overlay'; leftLen: number; rightLen: number; compareSymbol?: string; bullColor?: string; bearColor?: string }
   // --- Custom formula studies ---
   | CustomFormulaIndicator;
 

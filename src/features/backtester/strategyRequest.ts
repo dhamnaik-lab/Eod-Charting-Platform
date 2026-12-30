@@ -548,6 +548,10 @@ export interface BacktestRunInput {
   timeFrame?: string;
   /** Minutes after midnight on the market's clock, required for intraday runs (E8). */
   squareOffMinute?: number | null;
+  /** Optional secondary peer symbol exchange for multi-symbol indicators (e.g. `ict_smt_div`). */
+  secondaryExchange?: string;
+  /** Optional secondary peer symbol ticker for multi-symbol indicators (e.g. `ict_smt_div`). */
+  secondarySymbol?: string;
 }
 
 export type BuiltRequest = { request: BacktestRequest; refusals: [] } | { request: null; refusals: BacktestRefusal[] };
@@ -805,6 +809,17 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     }
   }
 
+  const rawSecondaryExchange = (run.secondaryExchange ?? '').trim().toUpperCase();
+  const rawSecondarySymbol = (run.secondarySymbol ?? '').trim().toUpperCase();
+  let secondarySymbol: BacktestTarget | undefined;
+  if (rawSecondaryExchange || rawSecondarySymbol) {
+    if (!rawSecondaryExchange || !rawSecondarySymbol) {
+      refuse('secondarySymbol', 'Enter both exchange and symbol for the secondary peer symbol.');
+    } else {
+      secondarySymbol = { exchange: rawSecondaryExchange, symbol: rawSecondarySymbol };
+    }
+  }
+
   if (refusals.length > 0 || !entry || (!targets && !universe)) return { request: null, refusals };
   return {
     refusals: [],
@@ -843,6 +858,7 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       ...(filters === undefined ? {} : { filters }),
       ...(timeFrame === undefined ? {} : { timeFrame }),
       ...(squareOffMinute === undefined ? {} : { squareOffMinute }),
+      ...(secondarySymbol === undefined ? {} : { secondarySymbol }),
     },
   };
 }

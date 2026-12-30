@@ -410,6 +410,10 @@ pub enum ChartIndicatorV1 {
         right_len: usize,
         htf_mult: usize,
     },
+    IctSmtDiv {
+        left_len: usize,
+        right_len: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2002,6 +2006,32 @@ fn parse_chart_indicator(
                 }
             }
         }
+        "ict_smt_div" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctSmtDiv {
+                left_len,
+                right_len,
+            }
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.name"),
@@ -2743,8 +2773,18 @@ fn cross_point(
     })
 }
 
-/// Evaluates an AST over a window of completed bars.
+/// Evaluates an AST over a window of completed bars without a secondary peer symbol.
 pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<EvalValue, String> {
+    evaluate_expression_with_secondary(expression, bars, None)
+}
+
+/// Evaluates an AST over a window of completed bars with an optional strictly-aligned
+/// secondary peer series (`None` entries represent missing peer bars, zero forward-fill).
+pub fn evaluate_expression_with_secondary(
+    expression: &ExprV1,
+    bars: &[EvalBar],
+    secondary_bars: Option<&[Option<EvalBar>]>,
+) -> Result<EvalValue, String> {
     let length = bars.len();
     match expression {
         ExprV1::Number { value } => Ok(EvalValue::Numeric(vec![Some(*value); length])),
@@ -2769,7 +2809,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     let Some(input) = input else {
                         return Err("SMA/EMA/RSI require an input expression.".to_string());
                     };
-                    let series = evaluate_expression(input, bars)?.numeric();
+                    let series =
+                        evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
                     match name {
                         IndicatorNameV1::Sma => sma(&series, *period),
                         IndicatorNameV1::Ema => ema(&series, *period),
@@ -2781,8 +2822,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             Ok(EvalValue::Numeric(values))
         }
         ExprV1::Cross { kind, left, right } => {
-            let left = evaluate_expression(left, bars)?.numeric();
-            let right = evaluate_expression(right, bars)?.numeric();
+            let left = evaluate_expression_with_secondary(left, bars, secondary_bars)?.numeric();
+            let right = evaluate_expression_with_secondary(right, bars, secondary_bars)?.numeric();
             let mut values = vec![None; length];
             for index in 1..length {
                 values[index] = cross_point(
@@ -2794,8 +2835,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             Ok(EvalValue::Boolean(values))
         }
         ExprV1::Binary { op, left, right } => {
-            let left = evaluate_expression(left, bars)?.numeric();
-            let right = evaluate_expression(right, bars)?.numeric();
+            let left = evaluate_expression_with_secondary(left, bars, secondary_bars)?.numeric();
+            let right = evaluate_expression_with_secondary(right, bars, secondary_bars)?.numeric();
             let values = left
                 .into_iter()
                 .zip(right)
@@ -2808,7 +2849,7 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             Ok(EvalValue::Numeric(values.collect()))
         }
         ExprV1::Unary { op, input } => {
-            let series = evaluate_expression(input, bars)?.numeric();
+            let series = evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
             let values = match op {
                 UnaryOpV1::Abs => backtester_ext::unary_abs(&series),
             };
@@ -2817,7 +2858,9 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
         ExprV1::Extrema { kind, args } => {
             let evaluated: Vec<Series> = args
                 .iter()
-                .map(|arg| Ok(evaluate_expression(arg, bars)?.numeric()))
+                .map(|arg| {
+                    Ok(evaluate_expression_with_secondary(arg, bars, secondary_bars)?.numeric())
+                })
                 .collect::<Result<_, String>>()?;
             let is_max = matches!(kind, ExtremaKindV1::Max);
             Ok(EvalValue::Numeric(backtester_ext::pointwise_extrema(
@@ -2829,7 +2872,7 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             period,
             input,
         } => {
-            let series = evaluate_expression(input, bars)?.numeric();
+            let series = evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
             let is_max = matches!(kind, ExtremaKindV1::Max);
             Ok(EvalValue::Numeric(backtester_ext::rolling_extreme(
                 &series, *period, is_max,
@@ -2840,7 +2883,7 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
             lookback,
             input,
         } => {
-            let series = evaluate_expression(input, bars)?.numeric();
+            let series = evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
             let values = match kind {
                 ShiftKindV1::Ref => backtester_ext::shift_ref(&series, *lookback),
                 ShiftKindV1::Change => backtester_ext::shift_change(&series, *lookback),
@@ -2857,7 +2900,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     slow_period,
                     signal_period,
                 } => {
-                    let series = evaluate_expression(input, bars)?.numeric();
+                    let series =
+                        evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
                     backtester_ext::macd_series(
                         &series,
                         *fast_period,
@@ -2872,7 +2916,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     period,
                     std_dev,
                 } => {
-                    let series = evaluate_expression(input, bars)?.numeric();
+                    let series =
+                        evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
                     backtester_ext::bollinger_series(&series, *period, *std_dev, *band)
                 }
                 ChartIndicatorV1::Adx { output, period } => {
@@ -2894,7 +2939,8 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     backtester_ext::donchian_series(bars, *period, *output)
                 }
                 ChartIndicatorV1::Roc { period, input } => {
-                    let series = evaluate_expression(input, bars)?.numeric();
+                    let series =
+                        evaluate_expression_with_secondary(input, bars, secondary_bars)?.numeric();
                     backtester_ext::roc_series(&series, *period)
                 }
                 ChartIndicatorV1::Obv => backtester_ext::obv_series(bars),
@@ -3000,6 +3046,26 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     right_len,
                     htf_mult,
                 } => ict_ext::mmsm_signal_series(bars, *left_len, *right_len, *htf_mult),
+                ChartIndicatorV1::IctSmtDiv {
+                    left_len,
+                    right_len,
+                } => match secondary_bars {
+                    Some(peer) if peer.len() == bars.len() => {
+                        ict_ext::smt_divergence_series(bars, peer, *left_len, *right_len)
+                    }
+                    Some(peer) => {
+                        return Err(format!(
+                            "ict_smt_div secondary series length {} does not match primary length {}.",
+                            peer.len(),
+                            bars.len()
+                        ));
+                    }
+                    None => {
+                        return Err(
+                            "ict_smt_div requires secondarySymbol to be configured.".to_string(),
+                        );
+                    }
+                },
             };
             Ok(EvalValue::Numeric(values))
         }
@@ -3195,7 +3261,36 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
                 right_len,
                 htf_mult,
             } => 15.max(left_len + right_len + 1).max(htf_mult * 2),
+            ChartIndicatorV1::IctSmtDiv {
+                left_len,
+                right_len,
+            } => left_len + right_len + 1,
         },
+    }
+}
+
+/// True when the AST references `ict_smt_div`, which requires a secondary peer symbol.
+pub fn contains_smt_divergence(expression: &ExprV1) -> bool {
+    match expression {
+        ExprV1::Binary { left, right, .. } | ExprV1::Cross { left, right, .. } => {
+            contains_smt_divergence(left) || contains_smt_divergence(right)
+        }
+        ExprV1::Indicator { input, .. } => input
+            .as_deref()
+            .map(contains_smt_divergence)
+            .unwrap_or(false),
+        ExprV1::Unary { input, .. }
+        | ExprV1::Rolling { input, .. }
+        | ExprV1::Shift { input, .. } => contains_smt_divergence(input),
+        ExprV1::Extrema { args, .. } => args.iter().any(contains_smt_divergence),
+        ExprV1::ChartIndicator { indicator } => match indicator {
+            ChartIndicatorV1::IctSmtDiv { .. } => true,
+            ChartIndicatorV1::Macd { input, .. }
+            | ChartIndicatorV1::Bollinger { input, .. }
+            | ChartIndicatorV1::Roc { input, .. } => contains_smt_divergence(input),
+            _ => false,
+        },
+        _ => false,
     }
 }
 

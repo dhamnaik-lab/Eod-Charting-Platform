@@ -60,8 +60,27 @@ function makeBars(intraday: boolean): OHLCBar[] {
 
 type Series = Map<string, ReadonlyArray<number | string | null>>;
 
-function build(bars: OHLCBar[], indicator: OverlayIndicator): RenderableOverlay | RenderablePane {
-  const bundle = buildRenderableIndicators(bars, [indicator]);
+function makePeerBars(primary: readonly OHLCBar[]): OHLCBar[] {
+  return primary.map((bar, index) => {
+    const shift = Math.sin(index * 0.37) * 10;
+    const minLow = Math.max(1, bar.low + shift);
+    const delta = minLow - bar.low;
+    return {
+      ...bar,
+      open: bar.open + delta,
+      high: bar.high + delta,
+      low: bar.low + delta,
+      close: bar.close + delta,
+    };
+  });
+}
+
+function build(
+  bars: OHLCBar[],
+  indicator: OverlayIndicator,
+  compareSeriesMap?: Map<string, OHLCBar[]>,
+): RenderableOverlay | RenderablePane {
+  const bundle = buildRenderableIndicators(bars, [indicator], compareSeriesMap);
   const [renderable] = [...bundle.overlays, ...bundle.panes];
   if (!renderable) throw new Error(`${indicator.kind} gave no output: ${JSON.stringify(bundle.diagnostics)}`);
   return renderable;
@@ -123,9 +142,12 @@ function isSame(a: number | string | null | undefined, b: number | string | null
 
 /** The first value that later bars changed, or null when there is none. */
 function findChangedValue(bars: OHLCBar[], indicator: OverlayIndicator): string | null {
-  const whole = seriesOf(build(bars, indicator), bars.length);
+  const peer = indicator.kind === 'ICT_SMT_DIVERGENCE' ? makePeerBars(bars) : null;
+  const fullPeerMap = peer ? new Map<string, OHLCBar[]>([['NSE:PEER', peer]]) : undefined;
+  const whole = seriesOf(build(bars, indicator, fullPeerMap), bars.length);
   for (const cut of CUTS) {
-    const known = seriesOf(build(bars.slice(0, cut), indicator), cut);
+    const cutPeerMap = peer ? new Map<string, OHLCBar[]>([['NSE:PEER', peer.slice(0, cut)]]) : undefined;
+    const known = seriesOf(build(bars.slice(0, cut), indicator, cutPeerMap), cut);
     for (const name of new Set([...known.keys(), ...whole.keys()])) {
       for (let index = cut - 1; index >= 0; index -= 1) {
         const before = known.get(name)?.[index];
@@ -158,6 +180,16 @@ describe.each([
 it('names only indicators that exist as exceptions', () => {
   const kinds = new Set<string>(catalog.map((item) => item.kind));
   expect(Object.keys(CHANGES_PAST_VALUES).filter((kind) => !kinds.has(kind))).toEqual([]);
+});
+
+it('emits a graceful unavailable diagnostic when ICT_SMT_DIVERGENCE has no compare symbol', () => {
+  const bars = makeBars(false);
+  const smt = createIndicatorFromCatalogId('ict_smt_divergence') as OverlayIndicator;
+  const bundle = buildRenderableIndicators(bars, [smt]);
+  expect(bundle.overlays).toEqual([]);
+  expect(bundle.diagnostics).toHaveLength(1);
+  expect(bundle.diagnostics![0]!.severity).toBe('unavailable');
+  expect(bundle.diagnostics![0]!.message).toContain('compare symbol');
 });
 
 describe('zone prefix stability checks', () => {

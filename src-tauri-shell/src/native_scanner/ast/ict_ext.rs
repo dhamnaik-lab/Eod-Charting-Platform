@@ -10,6 +10,8 @@
 //! in `ast.rs`. Parity is locked against
 //! `src/features/scanner/fixtures/backtesterIctParityFixtures.v1.json` within `1e-9`.
 
+use std::collections::BTreeMap;
+
 use super::ict_core::{
     compute_wilder_atr, detect_swings, displacement_directions, extract_session_levels,
     push_active_zone, update_zones, IctMitigationMode, IctPivotKind, IctZone, IctZoneState,
@@ -2072,14 +2074,114 @@ pub(super) fn mmsm_signal_series(
     i8_to_series(&compute_mmxm(bars, left_len, right_len, htf_mult).1)
 }
 
+fn is_finite_high_low(bar: Option<EvalBar>) -> Option<EvalBar> {
+    bar.filter(|b| b.high.is_finite() && b.low.is_finite())
+}
+
+/// Aligns peer daily bars strictly by packed `YYYYMMDD` date with zero forward-fill.
+#[cfg(test)]
+pub(super) fn align_peer_daily(primary: &[EvalBar], peer: &[EvalBar]) -> Vec<Option<EvalBar>> {
+    let mut peer_by_date: BTreeMap<u32, EvalBar> = BTreeMap::new();
+    for &bar in peer {
+        peer_by_date.insert(bar.date, bar);
+    }
+    primary
+        .iter()
+        .map(|bar| peer_by_date.get(&bar.date).copied())
+        .collect()
+}
+
+/// Phase ICT-4 causal SMT Divergence evaluator (Concept #35).
+///
+/// Mirrors `src/indicators/ict/smt-divergence.ts::computeSmtDivergenceSeries` 1:1.
+/// Missing aligned peer bars (`None`) fail closed with zero forward-fill.
+pub(super) fn smt_divergence_series(
+    bars: &[EvalBar],
+    aligned_peer: &[Option<EvalBar>],
+    left_len: usize,
+    right_len: usize,
+) -> Series {
+    let n = bars.len();
+    let mut out = vec![Some(0.0); n];
+    if n == 0 || aligned_peer.len() != n {
+        return out;
+    }
+
+    let pivots = detect_swings(bars, left_len, right_len);
+    let mut pivot_cursor = 0usize;
+    let mut prev_high: Option<(usize, f64)> = None;
+    let mut prev_low: Option<(usize, f64)> = None;
+
+    for i in 0..n {
+        let mut bull = false;
+        let mut bear = false;
+
+        while pivot_cursor < pivots.len() && pivots[pivot_cursor].confirm_index == i {
+            let p = &pivots[pivot_cursor];
+            pivot_cursor += 1;
+
+            match p.kind {
+                IctPivotKind::High => {
+                    if let Some((prev_idx, prev_price)) = prev_high {
+                        if let (Some(_confirm_peer), Some(prev_peer), Some(curr_peer)) = (
+                            is_finite_high_low(aligned_peer[i]),
+                            is_finite_high_low(aligned_peer[prev_idx]),
+                            is_finite_high_low(aligned_peer[p.pivot_index]),
+                        ) {
+                            let prim_hh = p.price > prev_price;
+                            let peer_hh = curr_peer.high > prev_peer.high;
+                            if prim_hh != peer_hh {
+                                bear = true;
+                            }
+                        }
+                    }
+                    prev_high = Some((p.pivot_index, p.price));
+                }
+                IctPivotKind::Low => {
+                    if let Some((prev_idx, prev_price)) = prev_low {
+                        if let (Some(_confirm_peer), Some(prev_peer), Some(curr_peer)) = (
+                            is_finite_high_low(aligned_peer[i]),
+                            is_finite_high_low(aligned_peer[prev_idx]),
+                            is_finite_high_low(aligned_peer[p.pivot_index]),
+                        ) {
+                            let prim_ll = p.price < prev_price;
+                            let peer_ll = curr_peer.low < prev_peer.low;
+                            if prim_ll != peer_ll {
+                                bull = true;
+                            }
+                        }
+                    }
+                    prev_low = Some((p.pivot_index, p.price));
+                }
+            }
+        }
+
+        if bull && bear {
+            out[i] = Some(if bars[i].close >= bars[i].open {
+                1.0
+            } else {
+                -1.0
+            });
+        } else if bull {
+            out[i] = Some(1.0);
+        } else if bear {
+            out[i] = Some(-1.0);
+        }
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{
-        evaluate_expression, parse_backtester_expression_request, parse_native_scan_request_v1,
-        EvalBar, ExprV1,
+        evaluate_expression, evaluate_expression_with_secondary,
+        parse_backtester_expression_request, parse_native_scan_request_v1, EvalBar, ExprV1,
     };
+    use super::align_peer_daily;
     use serde::Deserialize;
     use serde_json::{json, Value};
+    use std::collections::BTreeMap;
 
     const FIXTURE: &str = include_str!(
         "../../../../src/features/scanner/fixtures/backtesterIctParityFixtures.v1.json"
@@ -2111,6 +2213,10 @@ mod tests {
         phase1_cases: Vec<ParityCase>,
         phase2_cases: Vec<ParityCase>,
         phase3_cases: Vec<ParityCase>,
+        peer_bars: Vec<FixtureBar>,
+        primary_timestamps: Vec<i64>,
+        peer_timestamps: Vec<i64>,
+        phase4_cases: Vec<ParityCase>,
     }
 
     #[derive(Deserialize)]
@@ -2248,6 +2354,132 @@ mod tests {
         );
     }
 
+    fn align_peer_by_timestamp(
+        primary_ts: &[i64],
+        peer_ts: &[i64],
+        peer_bars: &[EvalBar],
+    ) -> Vec<Option<EvalBar>> {
+        let mut by_ts: BTreeMap<i64, EvalBar> = BTreeMap::new();
+        for (&ts, &bar) in peer_ts.iter().zip(peer_bars.iter()) {
+            by_ts.insert(ts, bar);
+        }
+        primary_ts.iter().map(|ts| by_ts.get(ts).copied()).collect()
+    }
+
+    fn verify_smt_parity_suite(
+        label: &str,
+        bars: &[EvalBar],
+        aligned_peer: &[Option<EvalBar>],
+        cases: &[ParityCase],
+    ) {
+        assert_eq!(cases.len(), 2, "{label}: expected 2 Phase 4 SMT cases");
+        assert_eq!(aligned_peer.len(), bars.len(), "{label}: peer length");
+        assert!(
+            aligned_peer.iter().any(Option::is_none),
+            "{label}: fixture must include missing peer bars to test zero forward-fill"
+        );
+        let cuts: Vec<usize> = (30..bars.len()).step_by(19).collect();
+        assert!(cuts.len() >= 10);
+
+        for case in cases {
+            let expr = extract_left(case.expression.clone());
+            let got = evaluate_expression_with_secondary(&expr, bars, Some(aligned_peer))
+                .unwrap()
+                .numeric();
+            assert_eq!(got.len(), case.values.len(), "{label}/{}: len", case.name);
+            let mut has_bull = false;
+            let mut has_bear = false;
+            for (i, (&g, &e)) in got.iter().zip(&case.values).enumerate() {
+                if g == Some(1.0) {
+                    has_bull = true;
+                }
+                if g == Some(-1.0) {
+                    has_bear = true;
+                }
+                assert!(
+                    close_within_1e9(g, e),
+                    "{label}/{} ({}) bar {i}: rust={g:?} ts={e:?}",
+                    case.name,
+                    case.formula
+                );
+            }
+            assert!(
+                has_bull && has_bear,
+                "{label}/{} ({}) must emit both +1 and -1 SMT signals (bull={has_bull}, bear={has_bear})",
+                case.name,
+                case.formula
+            );
+            for &cut in &cuts {
+                let prefix_got = evaluate_expression_with_secondary(
+                    &expr,
+                    &bars[..cut],
+                    Some(&aligned_peer[..cut]),
+                )
+                .unwrap()
+                .numeric();
+                assert_eq!(
+                    prefix_got,
+                    got[..cut],
+                    "{label}/{} changed at cut {cut}",
+                    case.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ict_ext_phase4_smt_matches_ts_parity_fixture_within_1e9() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.version, 1);
+        let daily_bars = to_eval_bars(&fx.daily_bars);
+        let daily_peer_bars = to_eval_bars(&fx.daily.peer_bars);
+        let daily_aligned = align_peer_daily(&daily_bars, &daily_peer_bars);
+        verify_smt_parity_suite(
+            "daily_p4",
+            &daily_bars,
+            &daily_aligned,
+            &fx.daily.phase4_cases,
+        );
+
+        let intraday_bars = to_eval_bars(&fx.intraday_5m_bars);
+        let intraday_peer_bars = to_eval_bars(&fx.intraday_5m.peer_bars);
+        let intraday_aligned = align_peer_by_timestamp(
+            &fx.intraday_5m.primary_timestamps,
+            &fx.intraday_5m.peer_timestamps,
+            &intraday_peer_bars,
+        );
+        verify_smt_parity_suite(
+            "intraday_5m_p4",
+            &intraday_bars,
+            &intraday_aligned,
+            &fx.intraday_5m.phase4_cases,
+        );
+
+        // Evaluating ict_smt_div without secondary bars must fail closed.
+        let expr = extract_left(fx.daily.phase4_cases[0].expression.clone());
+        assert!(evaluate_expression(&expr, &daily_bars).is_err());
+    }
+
+    #[test]
+    fn ict_ext_scanner_rejects_phase4_smt_node() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.daily.phase4_cases.len(), 2);
+        for case in &fx.daily.phase4_cases {
+            let err = parse_native_scan_request_v1(&envelope(case.expression.clone())).expect_err(
+                &format!(
+                    "Scanner MUST reject Phase 4 SMT node {}: {}",
+                    case.name, case.expression
+                ),
+            );
+            assert!(
+                err.iter()
+                    .any(|issue| issue.path.starts_with("request.rules[0].expression")),
+                "Expected expression-level rejection for {}, got {err:?}",
+                case.name
+            );
+        }
+    }
+
     #[test]
     fn ict_ext_scanner_rejects_all_18_ict_nodes() {
         let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
@@ -2354,6 +2586,11 @@ mod tests {
             json!({ "kind": "chartIndicator", "name": "ict_mmbm_signal", "leftLen": 5, "rightLen": 2, "htfMult": 1 }),
             json!({ "kind": "chartIndicator", "name": "ict_mmsm_signal", "leftLen": 5, "rightLen": 2, "htfMult": 21 }),
             json!({ "kind": "chartIndicator", "name": "ict_po3_signal", "accumBars": 6, "extra": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 0, "rightLen": 2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 51, "rightLen": 2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 5, "rightLen": 0 }),
+            json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 5, "rightLen": 51 }),
+            json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 5, "rightLen": 2, "extra": 1 }),
         ];
         for node in bad_nodes {
             let err = parse_backtester_expression_request(&envelope(node.clone()))

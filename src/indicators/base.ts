@@ -1,5 +1,5 @@
 import { getCompactIndicatorDisplayLabel } from './catalog';
-import type { ChartIndicator, ChartTimeframe, DrawingLineStyle, IndicatorSource, OHLCBar, OverlayIndicator, PlotStyle } from '@/engine/types';
+import type { ChartCompareOverlay, ChartIndicator, ChartTimeframe, DrawingLineStyle, IndicatorSource, OHLCBar, OverlayIndicator, PlotStyle } from '@/engine/types';
 
 export interface RenderableLineSeries {
   key: string;
@@ -111,6 +111,25 @@ export interface IndicatorSources {
   lows: number[];
   closes: number[];
   volumes: number[];
+  compareSeriesMap?: Map<string, OHLCBar[]>;
+}
+
+/**
+ * Builds the optional compare-symbol bar map consumed by multi-symbol indicators
+ * (such as `ICT_SMT_DIVERGENCE`) from active chart compare overlays.
+ * Returns `undefined` when no overlay carries bars for the active timeframe.
+ */
+export function buildCompareSeriesMap(
+  compareOverlays: readonly ChartCompareOverlay[] | undefined,
+): Map<string, OHLCBar[]> | undefined {
+  if (!compareOverlays?.length) return undefined;
+  const map = new Map<string, OHLCBar[]>();
+  for (const overlay of compareOverlays) {
+    if (!overlay.displayBars.length) continue;
+    const key = `${overlay.instrument.exchange.toUpperCase()}:${overlay.instrument.symbol.toUpperCase()}`;
+    map.set(key, overlay.displayBars);
+  }
+  return map.size > 0 ? map : undefined;
 }
 
 /** One trading day of an intraday chart: the bars `start` to `end - 1` and their high, low and last close. */
