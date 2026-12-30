@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react';
+import { Fragment, useEffect, useRef, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   CollapsedIndicatorPanes,
@@ -13,6 +13,37 @@ import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScal
 import { CustomFormulaWindow } from './CustomFormulaWindow';
 import { IndicatorSettingsWindow, type IndicatorSettingsWindowProps } from './IndicatorSettingsWindow';
 
+const NO_HEIGHTS: readonly number[] = [];
+
+/** The pane under a height of the chart, or null over the prices. The panes stand one below the other. */
+export function paneAtHeight(y: number, paneTops: readonly number[], paneHeights: readonly number[]): number | null {
+  const index = paneTops.findIndex((top, pane) => y >= top && y < top + (paneHeights[pane] ?? 0));
+  return index < 0 ? null : index;
+}
+
+/**
+ * Shows the buttons of the pane that the pointer is in, wherever it is in the pane. It sets their
+ * class itself: the pointer moves often, and no chart is drawn again for it.
+ */
+function PaneButtonsUnderPointer({ paneTops, paneHeights }: { paneTops: readonly number[]; paneHeights: readonly number[] }) {
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const chart = anchorRef.current?.parentElement;
+    if (!chart) return undefined;
+    const show = (pane: number | null) => chart.querySelectorAll<HTMLElement>(':scope > .pane-controls')
+      .forEach((buttons, index) => buttons.classList.toggle('is-shown', index === pane));
+    const move = (event: PointerEvent) => show(paneAtHeight(event.clientY - chart.getBoundingClientRect().top, paneTops, paneHeights));
+    const leave = () => show(null);
+    chart.addEventListener('pointermove', move, { passive: true });
+    chart.addEventListener('pointerleave', leave);
+    return () => {
+      chart.removeEventListener('pointermove', move);
+      chart.removeEventListener('pointerleave', leave);
+    };
+  }, [paneTops, paneHeights]);
+  return <span ref={anchorRef} hidden />;
+}
+
 interface ChartPaneControlsOverlayProps {
   /** The panes on the chart, in the same order as `layout.paneTops`. */
   paneIndicators: OverlayIndicator[];
@@ -22,6 +53,7 @@ interface ChartPaneControlsOverlayProps {
   sourceBars?: OHLCBar[];
   layout: {
     paneTops: number[];
+    paneHeights?: number[];
     priceHeight: number;
     volumeHeight: number;
     axisWidth: number;
@@ -136,6 +168,7 @@ export function ChartPaneControlsOverlay({
 
   return (
     <>
+      {paneIndicators.length > 0 ? <PaneButtonsUnderPointer paneTops={layout.paneTops} paneHeights={layout.paneHeights ?? NO_HEIGHTS} /> : null}
       {paneIndicators.map((indicator, index) => {
         const indicatorLabel = getCompactIndicatorDisplayLabel(indicator);
         const paneTop = layout.paneTops[index] ?? layout.priceHeight + layout.volumeHeight;

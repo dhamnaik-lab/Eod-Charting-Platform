@@ -391,6 +391,16 @@ describe('F-01 price legend volume', () => {
     for (const name of ['Basis', 'Upper', 'Lower']) expect(row).toContain(name);
   });
 
+  it('opens the rest of a long list of indicators with a button', () => {
+    const many = Array.from({ length: 7 }, (_, index) => ({ ...emaOverlay, id: `ema-${index}`, period: 5 + index }) as OverlayIndicator);
+    const five = renderToStaticMarkup(<ChartPriceLegendOverlay {...buildProps({ overlays: many.slice(0, 5) })} />);
+    const seven = renderToStaticMarkup(<ChartPriceLegendOverlay {...buildProps({ overlays: many })} />);
+
+    expect(five).not.toContain('more</button>');
+    expect(seven).toMatch(/<button type="button"[^>]*aria-expanded="false"[^>]*>\+2 more<\/button>/);
+    expect(componentSource).toContain('allLegendItemsShown ? legendItems : legendItems.slice(0, MAX_SECONDARY_ITEMS)');
+  });
+
   it('does not invent a volume for an empty chart', () => {
     const props = buildProps({ bars: [], viewport: { startIndex: 0, endIndex: 0 } });
     expect(buildChartPriceLegendSnapshot(props).segments).toEqual([]);

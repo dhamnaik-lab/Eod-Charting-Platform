@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ChartPaneControlsOverlay } from '@/components/ChartPaneControlsOverlay';
+import { ChartPaneControlsOverlay, paneAtHeight } from '@/components/ChartPaneControlsOverlay';
 import { placeColorPopover } from '@/components/common/ColorToolbox';
 import { ActionMenu, COMPACT_SETTINGS_WIDTH, LineWidthSelect, TypedNumberInput } from '@/components/common/CompactSettings';
 import { FloatingWindow } from '@/components/FloatingWindow';
@@ -210,6 +210,29 @@ describe('the parts of a settings window', () => {
     const dialog = source('src/components/ChartDrawingPropertiesDialog.tsx');
     expect(dialog.split('<ColorSwatch').length - 1).toBe(4);
     expect(dialog.split('allowAlpha={false}').length - 1).toBe(4);
+  });
+});
+
+describe('what the test in the application found', () => {
+  it('shows the buttons of the pane that the pointer is in, not only when it is on them', () => {
+    expect([399, 400, 499, 500, 619, 620].map((y) => paneAtHeight(y, [400, 500], [100, 120]))).toEqual([null, 0, 0, 1, 1, null]);
+    expect(source('src/styles/global.css')).toMatch(/\.pane-controls:hover,\n\.pane-controls\.is-shown,/);
+    expect(source('src/components/ChartPaneControlsOverlay.tsx')).toContain("buttons.classList.toggle('is-shown', index === pane)");
+  });
+
+  it('puts the number from before the typing back when the typed one cannot be kept', () => {
+    // On the way to 1000 the good 100 is taken; the chart must not stay there.
+    const parts = source('src/components/common/CompactSettings.tsx');
+    expect(parts).toContain('else if (beforeTyping.current !== value) onChange(beforeTyping.current);');
+    expect(parts).toContain('onFocus={() => { beforeTyping.current = value; }}');
+    expect(source('src/components/IndicatorSettingsDialog.tsx')).toContain('if (before?.key === field.key) setDraft((state) => withIndicatorValue(state, field.key, before.value));');
+  });
+
+  it('names the chart of a window in full before the rest of a long name', () => {
+    const code = source('src/components/FloatingWindow.tsx');
+    expect(code).toMatch(/const subtitleStyle[^}]*flex: 'none',\n  maxWidth: '70%'/);
+    expect(code).toContain('title={subtitle ? `${title}, ${subtitle}` : undefined}');
+    expect(source('src/components/IndicatorSettingsWindow.tsx')).toContain('shownTitle={name}');
   });
 });
 

@@ -49,7 +49,7 @@ export function DrawingPropertiesWindow({ windowId, subtitle, openAt, ...props }
     <FloatingWindow
       id={windowId}
       autoHeight
-      shownTitle={props.selectedDrawing ? `${getDrawingKindTitle(props.selectedDrawing.kind)} Properties` : undefined}
+      shownTitle={props.selectedDrawing ? getDrawingKindTitle(props.selectedDrawing.kind) : undefined}
       subtitle={subtitle}
       preserveChildrenWhenMinimized onClose={props.onClose}
     >

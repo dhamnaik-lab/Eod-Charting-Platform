@@ -222,7 +222,8 @@ export function ChartPriceLegendOverlay({
       viewport,
     ],
   );
-  const visibleLegendItems = legendItems.slice(0, MAX_SECONDARY_ITEMS);
+  const [allLegendItemsShown, setAllLegendItemsShown] = useState(false);
+  const visibleLegendItems = allLegendItemsShown ? legendItems : legendItems.slice(0, MAX_SECONDARY_ITEMS);
   const hiddenItemCount = legendItems.length - visibleLegendItems.length;
   const hasSecondaryLegend = visibleLegendItems.length > 0;
   if (
@@ -341,8 +342,18 @@ export function ChartPriceLegendOverlay({
                 onToggleIndicatorVisibility={onToggleIndicatorVisibility}
               />
             ))}{" "}
-            {hiddenItemCount > 0 ? (
-              <span style={moreItemsStyle}>+{hiddenItemCount} more</span>
+            {legendItems.length > MAX_SECONDARY_ITEMS ? (
+              <button
+                type="button"
+                style={moreItemsStyle}
+                aria-expanded={allLegendItemsShown}
+                title={allLegendItemsShown ? "Show the first five only" : "Show every indicator of this chart"}
+                onMouseDown={stopLegendPointer}
+                onDoubleClick={stopLegendPointer}
+                onClick={() => setAllLegendItemsShown(!allLegendItemsShown)}
+              >
+                {allLegendItemsShown ? "Show less" : `+${hiddenItemCount} more`}
+              </button>
             ) : null}{" "}
           </div>
         ) : null}{" "}
@@ -992,6 +1003,11 @@ const legendButtonStyle: CSSProperties = {
 const iconStyle: CSSProperties = { width: 12, height: 12, display: "block" };
 const moreItemsStyle: CSSProperties = {
   color: "var(--legend-muted)",
-  opacity: 0.82,
   flex: "0 0 auto",
+  padding: 0,
+  border: "none",
+  background: "transparent",
+  font: "inherit",
+  cursor: "pointer",
+  textDecoration: "underline",
 };

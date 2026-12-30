@@ -288,8 +288,8 @@ export function FloatingWindow({
         role="group"
         aria-label={`Move ${title} window with arrow keys`}
       >
-        <div id={`${id}-title`} style={titleStyle}>
-          {title}
+        <div id={`${id}-title`} style={titleStyle} title={subtitle ? `${title}, ${subtitle}` : undefined}>
+          <span style={titleTextStyle}>{title}</span>
           {subtitle ? <span style={subtitleStyle}>{subtitle}</span> : null}
         </div>
         <div style={actionsStyle}>
@@ -357,12 +357,24 @@ const titleStyle: React.CSSProperties = {
   color: 'var(--text)',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
-  textOverflow: 'ellipsis',
+  display: 'flex',
+  minWidth: 0,
   marginRight: 12,
 };
 
+const titleTextStyle: React.CSSProperties = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  minWidth: 40,
+};
+
+// Which chart a window belongs to is read before the rest of a long name.
 const subtitleStyle: React.CSSProperties = {
   marginLeft: 8,
+  flex: 'none',
+  maxWidth: '70%',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
   fontWeight: 400,
   color: 'var(--text-dim)',
 };

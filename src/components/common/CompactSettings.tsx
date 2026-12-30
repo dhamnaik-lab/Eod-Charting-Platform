@@ -193,6 +193,9 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
   max?: number;
 }) {
   const [text, setText] = useState<string | null>(null);
+  // The value from before the typing. A number that cannot be kept puts it back: on the way to 1000
+  // the good 100 was taken, and the chart must not stay there.
+  const beforeTyping = useRef(value);
   const shown = badText ?? text ?? value;
   return (
     <input
@@ -211,9 +214,11 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
         setText(typed);
         onBadText?.(isGood ? null : typed);
         if (isGood) onChange(next);
+        else if (beforeTyping.current !== value) onChange(beforeTyping.current);
       }}
+      onFocus={() => { beforeTyping.current = value; }}
       onBlur={() => setText(null)}
-      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { borderColor: 'var(--danger)' } : {}) }}
+      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { border: '1px solid var(--danger)' } : {}) }}
     />
   );
 }
