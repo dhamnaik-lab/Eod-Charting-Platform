@@ -10,6 +10,12 @@
 - **Running:** pull request 454 waits for the owner's build and test.
 - **Next:** batches 2 to 8 of the audit wait for the owner's word.
 
+## Live Renko does not stand still after past prices — 30 December 2026 IST
+
+- **Completed:** fix and tests, on `claude/live-bricks-after-past-prices`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** merged as pull request 455; portable rebuild by the owner, look at a 5s Renko chart for the first six minutes after Connect.
+
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
 - **Completed:** fix and tests, merged as pull request 453. See [HANDOFF.md](HANDOFF.md).

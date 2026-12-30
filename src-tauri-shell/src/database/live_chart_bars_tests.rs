@@ -2,6 +2,10 @@
 // after all its ticks are stored. All prices are made up.
 
 use super::*;
+use crate::database::broker_daily::DaysOwner;
+use crate::database::broker_minutes::bars_to_store;
+use crate::database::broker_seconds::store_broker_seconds;
+use crate::database::intraday_format::{MICROS_PER_DAY, MICROS_PER_MINUTE};
 use crate::database::intraday_history::{
     read_intraday_history_with, IntradayHistoryLimits, BRICK_FLAG_UNFINISHED,
 };
@@ -14,6 +18,8 @@ use crate::database::live_tick_join::tests::{
     database, feed, many_trades, open, trade, TestDatabase, OCT_1, SECOND,
 };
 use crate::database::price_store_operation_lock::test_price_store_scope;
+use eod_broker_host::AskedPeriod;
+use eod_plugin_sdk::broker::BrokerBarV1;
 use eod_plugin_sdk::live_feed::{LiveFeedInfoV1, LiveFeedSinkV1, LiveFeedV1, LiveTradeV1};
 use eod_plugin_sdk::v1::PluginResult;
 use std::sync::{mpsc, Mutex};
@@ -467,6 +473,71 @@ fn between_two_saves_a_brick_reads_no_file() {
         );
         assert!(error.is_err());
         std::fs::remove_file(&ticks).unwrap();
+    });
+}
+
+#[test]
+fn past_seconds_that_are_stored_change_the_numbers_of_live_bricks_at_once() {
+    let _scope = test_price_store_scope();
+    let live = database();
+    // No save comes in this test.
+    with_feed(&live, Duration::from_secs(60), |session, send| {
+        let connection = open(live.root());
+        let start_us = OCT_1 + 10 * MICROS_PER_MINUTE;
+        let ticks: Vec<_> = (0..20)
+            .map(|number| trade(0, start_us + number * SECOND, 1_000 + 30 * number, 1))
+            .collect();
+        send(&ticks);
+        let (charts, chart) = (&mut LiveCharts::default(), "5s points 0.25");
+        let read = |charts: &mut LiveCharts| followed(charts, session, &live, &connection, chart);
+        let before = read(charts);
+        assert!(before.len() > 10);
+
+        // The broker's prices of three minutes before the first tick.
+        let past: Vec<_> = (0..180)
+            .map(|second| {
+                let price = format!("{}.{:02}", 9 + second / 100, second % 100);
+                BrokerBarV1 {
+                    time_us: OCT_1 + 5 * MICROS_PER_MINUTE + second * SECOND,
+                    open: price.clone(),
+                    high: price.clone(),
+                    low: price.clone(),
+                    close: price,
+                    volume: Some(1),
+                }
+            })
+            .collect();
+        let past = bars_to_store(&past, SECOND, None, true);
+        let owner = DaysOwner {
+            broker: "played".to_string(),
+            name: "Played broker".to_string(),
+            adjusted: false,
+        };
+        let asked = AskedPeriod {
+            from_us: OCT_1,
+            to_us: OCT_1 + MICROS_PER_DAY,
+        };
+        assert!(store_broker_seconds(live.root(), &connection, &owner, ABC, &past, asked).unwrap());
+        let opened_now = read(&mut LiveCharts::default());
+        let numbers = |bricks: &[IntradayHistoryBar]| -> Vec<u64> {
+            bricks.iter().map(|brick| brick.open_interest).collect()
+        };
+        // Without a word of it, the chart goes on with the numbers of before.
+        assert_eq!(read(charts), before);
+        assert!(numbers(&opened_now)[0] > numbers(&before)[0]);
+
+        // Of another symbol and of another database, it is nothing to this chart.
+        session.past_prices_stored(live.root(), "Y", "XYZ");
+        session.past_prices_stored(&live.root().join("other"), ABC.0, ABC.1);
+        assert_eq!(read(charts), before);
+
+        session.past_prices_stored(live.root(), ABC.0, ABC.1);
+        assert_eq!(read(charts), opened_now);
+        // It goes on from there with the next price, without another read.
+        send(&[trade(0, start_us + 30 * SECOND, 1_700, 1)]);
+        let next = read(charts);
+        assert!(next.len() > opened_now.len());
+        assert_eq!(next, read(&mut LiveCharts::default()));
     });
 }
 

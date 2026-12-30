@@ -4,17 +4,27 @@
 - **What it does:** indicator settings and Drawing Properties are 360 wide, as tall as the open tab, and open at the left of the chart. The chart follows each change. OK is one undo step, Cancel puts the chart back. Every line, band, column and level of all 119 kinds of indicator has colour, width, line style and plot type that work. New: smoothing, shift, decimals, legend, price scale, time frames, a default for new indicators, templates.
 - **Affected:** new `src/components/common/CompactSettings.tsx`, `src/indicators/{indicatorPlotRows,indicatorPresentation,indicatorInputFields,indicatorSettingsDraft,indicatorTemplates}.ts`; written again `IndicatorSettingsDialog.tsx` and `ChartDrawingPropertiesDialog.tsx`; `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `FloatingWindow.tsx`, `ColorToolbox.tsx`; `drawingPropertiesForm.ts`; `chartIndicatorPaneService.ts`, `chartTabStateMutationService.ts`; `ChartEngine.ts`, `Renderer.ts`, `Signals.ts`; several indicator builders; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and pull request 454 is the state before it.
-- **Checks:** PASS: all renderer tests (6,521 passed, 1 skipped) and the type check; 118 indicator windows and 56 drawing windows opened in a real browser.
+- **Checks:** PASS: all renderer tests (6,522 passed, 1 skipped) and the type check, with pull requests 453 and 455 brought in; 118 indicator windows and 56 drawing windows opened in a real browser.
 - **Remaining:** one build of this branch holds 454 too. The owner builds it and takes the looks of both records; then the merge, on the owner's word.
 
 ## Drawing settings and data you can trust — 30 December 2026 IST
 
-- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ a50a473` (with pull request 453). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ c0ff6ab` (with pull requests 453 and 455). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **What it does:** Drawing Properties writes only what was typed, stays with its chart, and keeps what was typed when a candle comes. Fibonacci levels can be changed again and again. Delete takes off one drawing. Clear All says what it did. Copies have drawings of their own. Damaged saved drawings do not stop a chart. The last change is saved before the app closes.
 - **Affected:** new `src/features/drawings/drawingPropertiesForm.ts` and `src/features/workspace/saveOnLeave.ts`; `ChartCanvas.tsx`, `ChartDrawingPropertiesDialog.tsx`, `ChartToolDock.tsx`, `AppTitleBar.tsx`, `RootApp.tsx`; `DrawingStyleSchema.ts`; `drawingAlertLinks.ts`; `chartStore.ts`, `uiStore.ts` and four services of `src/features/charts` and `src/features/workspace`; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
-- **Checks:** PASS: all renderer tests (5,482 passed, 1 skipped) and the type check, with pull request 453 brought in.
+- **Checks:** PASS: all renderer tests (5,483 passed, 1 skipped) and the type check, with pull requests 453 and 455 brought in.
 - **Remaining:** the owner builds it and takes the four looks at the end of the record; then the merge, on the owner's word. The small settings windows above stand on this branch.
+
+## Live Renko does not stand still after past prices — 30 December 2026 IST
+
+- **Resume point:** pull request from branch `claude/live-bricks-after-past-prices` (off `main @ a50a4735`).
+- **What was wrong:** seen on 30 December in build `20261230.114752`. At 12:03:35 the past seconds of BANKNIFTY were stored, and its 5s Renko chart then stood still until the next save, between 12:04:14 and 12:04:23. The past prices had made 8 bricks more in the day. The live bricks kept the numbers of before, because `live_chart_bars.rs` read the files again only after a save, and the chart joins bricks by their number.
+- **What is different:** when past prices of a symbol are stored, its live charts read the files again, before the page hears of it. The page also drops the live bricks that it got before. Without that, a chart could lose its newest bricks until the next save; a test shows it.
+- **Affected:** `src-tauri-shell/src/database/{live_ticks_recent,live_feed_session,live_chart_bars,broker_backfill_command}.rs`, `src/features/charts/chartIntradayBarsService.ts`, tests `live_chart_bars_tests.rs` and `renkoLive.test.ts`.
+- **Backup (`backups/` of the worktree):** `pre_opencode_changes_20261230_122039_live-bricks-after-past-prices`.
+- **Checks:** focused Rust tests of the live feed, the broker's past prices and the intraday history: 126 passed, 0 failed, 8 ignored, no compiler warning; `rustfmt --edition 2021 --check` on the five Rust files PASS; type check PASS; chart, data source, feed and store tests of the page: 931 of 932 passed in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own. The new page test fails without the fix. Cargo ran from the worktree with `--target-dir` set to the shared project `target`, `-j 1` and `CARGO_PROFILE_DEV_DEBUG=0`. No portable build.
+- **Remaining:** merged on 30 December as pull request 455. Owner's portable rebuild. Then connect the broker with a 5s Renko chart open, and look at it for the first six minutes: past prices come after Connect and once more five minutes later.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
