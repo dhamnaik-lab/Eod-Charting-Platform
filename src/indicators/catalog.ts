@@ -15,6 +15,7 @@ export type IndicatorSubcategory =
   | 'bands_channels'
   | 'trend_following'
   | 'smart_money_patterns'
+  | 'strategies'
   | 'price_transforms'
   | 'momentum_oscillators'
   | 'volatility_risk'
@@ -33,6 +34,7 @@ export const INDICATOR_SUBCATEGORIES: IndicatorSubcategoryMeta[] = [
   { id: 'bands_channels', label: 'Bands & Channels', placement: 'overlay' },
   { id: 'trend_following', label: 'Trend Following & Stops', placement: 'overlay' },
   { id: 'smart_money_patterns', label: 'Smart Money, Levels & Patterns', placement: 'overlay' },
+  { id: 'strategies', label: 'Strategies', placement: 'overlay' },
   { id: 'price_transforms', label: 'Price & Bar Transforms', placement: 'overlay' },
   // Oscillators & Panes
   { id: 'momentum_oscillators', label: 'Momentum Oscillators', placement: 'pane' },
@@ -122,6 +124,10 @@ export function getIndicatorSubcategory(
     case 'ICT_BREAKER_BLOCK':
     case 'ICT_MITIGATION_BLOCK':
     case 'ICT_REJECTION_BLOCK':
+    case 'ICT_SMT_DIVERGENCE':
+      return 'smart_money_patterns';
+
+    // 4b. Strategies (overlay)
     case 'ICT_MODEL_2022':
     case 'ICT_TURTLE_SOUP':
     case 'ICT_POWER_OF_THREE':
@@ -129,8 +135,7 @@ export function getIndicatorSubcategory(
     case 'ICT_UNICORN':
     case 'ICT_MMBM':
     case 'ICT_MMSM':
-    case 'ICT_SMT_DIVERGENCE':
-      return 'smart_money_patterns';
+      return 'strategies';
 
     // 5. Price & Bar Transforms (overlay)
     case 'AVGPRICE':

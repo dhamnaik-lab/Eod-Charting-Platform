@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { formulaExpression } from '@/features/backtester/strategyFormula';
-import { INDICATOR_CATALOG, createIndicatorFromCatalogId } from '@/indicators/catalog';
+import { INDICATOR_CATALOG, createIndicatorFromCatalogId, getIndicatorSubcategory } from '@/indicators/catalog';
 import { computeModel2022Series } from '@/indicators/ict/models/ict-2022';
 import { computeMmxmSeries } from '@/indicators/ict/models/mmxm';
 import { computeOteSeries } from '@/indicators/ict/models/ote';
@@ -67,13 +67,15 @@ function flatWarmup(count: number, price = 100): OHLCBar[] {
 }
 
 describe('Phase ICT-3 flagship execution models', () => {
-  it('registers all 7 ICT-3 models under smart_money_patterns without touching legacy ORDER_BLOCKS/FVG', () => {
-    const ids = new Set(INDICATOR_CATALOG.map((item) => item.id));
+  it('registers all 7 ICT-3 models under strategies without touching legacy ORDER_BLOCKS/FVG', () => {
+    const byId = new Map(INDICATOR_CATALOG.map((item) => [item.id, item]));
     for (const id of ICT_PHASE3_IDS) {
-      expect(ids.has(id), id).toBe(true);
+      const item = byId.get(id);
+      expect(item, id).toBeDefined();
+      expect(getIndicatorSubcategory(item!.kind, item!.placement), id).toBe('strategies');
     }
-    expect(ids.has('order_blocks')).toBe(true);
-    expect(ids.has('fvg')).toBe(true);
+    expect(byId.has('order_blocks')).toBe(true);
+    expect(byId.has('fvg')).toBe(true);
   });
 
   it('builds every ICT-3 overlay cleanly on daily and 5m intraday bars with 70.5% sweet spot on ICT_OTE', () => {

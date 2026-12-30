@@ -20,7 +20,7 @@ interface IndicatorPickerDialogProps {
   onClose?: () => void;
 }
 
-type MasterFilter = 'all' | 'price' | 'pane' | 'favorites';
+type MasterFilter = 'all' | 'price' | 'pane' | 'strategies' | 'favorites';
 
 const DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-picker.v1';
 const INDICATOR_PAGE_STEP = 8;
@@ -91,6 +91,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
       // 2. Master placement / favorites filter
       if (masterFilter === 'price' && item.placement !== 'overlay') return false;
       if (masterFilter === 'pane' && item.placement !== 'pane') return false;
+      if (masterFilter === 'strategies' && getIndicatorSubcategory(item.kind, item.placement) !== 'strategies') return false;
       if (masterFilter === 'favorites' && !favoriteIds.includes(item.id)) return false;
 
       // 3. Subcategory rail filter (only when not searching)
@@ -257,6 +258,16 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
             </button>
             <button
               type="button"
+              style={segmentedTabButtonStyle(masterFilter === 'strategies')}
+              onClick={() => {
+                setMasterFilter('strategies');
+                setSelectedSubcategoryId('strategies');
+              }}
+            >
+              Strategies ({INDICATOR_CATALOG.filter((i) => getIndicatorSubcategory(i.kind, i.placement) === 'strategies').length})
+            </button>
+            <button
+              type="button"
               style={segmentedTabButtonStyle(masterFilter === 'favorites')}
               onClick={() => {
                 setMasterFilter('favorites');
@@ -277,7 +288,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
               style={railItemButtonStyle(selectedSubcategoryId === 'all')}
               onClick={() => {
                 setSelectedSubcategoryId('all');
-                if (masterFilter === 'favorites') setMasterFilter('all');
+                if (masterFilter === 'favorites' || masterFilter === 'strategies') setMasterFilter('all');
               }}
             >
               <span style={{ flex: 1, fontWeight: 600 }}>All Indicators</span>
@@ -311,7 +322,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
                       style={railItemButtonStyle(active)}
                       onClick={() => {
                         setSelectedSubcategoryId(subcat.id);
-                        if (masterFilter === 'favorites') setMasterFilter('all');
+                        if (masterFilter === 'favorites' || (masterFilter === 'strategies' && subcat.id !== 'strategies')) setMasterFilter('all');
                       }}
                     >
                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -324,7 +335,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
               </div>
             ) : null}
 
-            {masterFilter !== 'price' ? (
+            {masterFilter !== 'price' && masterFilter !== 'strategies' ? (
               <div style={railSectionGroupStyle}>
                 <div style={railSectionHeaderStyle}>PANE</div>
                 {paneSubcats.map((subcat) => {
