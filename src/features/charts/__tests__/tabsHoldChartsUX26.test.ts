@@ -398,7 +398,9 @@ describe('UX-26 opening a layout', () => {
     const before = parsePersistedWorkspace(old)!;
     // The same charts with the same content. Only their order follows the tabs now.
     expect(sorted(charts(again))).toEqual(sorted(charts(before)));
-    expect(again.chartTabs.find((item) => item.id === 'c2')!.sheets.map((sheet) => sheet.name)).toEqual(['Kept']);
+    // The chart had something on it before its first sheet, so "+" kept that as the sheet "1"
+    // (audit H1 of 30 December 2026).
+    expect(again.chartTabs.find((item) => item.id === 'c2')!.sheets.map((sheet) => sheet.name)).toEqual(['1', 'Kept']);
     expect(again.activeChartTabId).toBe('c6');
   });
 

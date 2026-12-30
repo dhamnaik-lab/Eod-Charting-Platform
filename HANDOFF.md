@@ -1,3 +1,17 @@
+## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
+
+- **Resume point:** uncommitted on the branch `claude/new-session-80bd28`, from `main @ a50a4735`. Not built. Full record: [change record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md). TypeScript only.
+- **Joined with `main`:** `main @ a9830f3d` (pull requests #455, #457 and #458) is merged into this branch. They change none of the source files of this change. They also added to the top of this file and of the next-thread prompt; both were joined by hand, this section first.
+- **Where it comes from:** the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md) of the same day: 3 High, 7 Medium and the Low findings in the renderer, and R1 to R3 in the Rust storage of settings and named layouts. Only H2 and the first half of H1 are corrected.
+- **What was wrong:** the first "+" on a chart without sheets put a blank sheet in its place, and its indicators and drawings were in no sheet (H1). Each sheet took the whole saved chart with its list of sheets, so the saved workspace grew with every switch of sheet, to tens of megabytes with three sheets (H2).
+- **What is different:** a chart without sheets that shows more than a new sheet starts with is first kept as a sheet of its own, named "1", and the name box of "+" suggests "2"; a chart with plain candles gets one sheet as before. A sheet takes the content of the chart only: with 3 sheets the saved text stays at 27,380 characters over 40 switches, where it was 8,338,512 after 10.
+- **Affected:** `src/features/charts/chartSheetWorkspaceService.ts`, `src/components/SheetTabs.tsx` (the suggested name, two lines), 16 new tests in `chartSheetWorkspaceService.test.ts`; expectations only in `chartGroupsUX25.test.ts` and `tabsHoldChartsUX26.test.ts`, whose fixtures now have the kept sheet "1".
+- **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_150928_sheets_h1_h2_keep_chart_flat_sheet`, `pre_opencode_changes_20261230_151427_sheets_h1_h2_fixture_tests`, `pre_opencode_changes_20261230_151917_sheets_h1_h2_documents`.
+- **Checks:** type check PASS; sheet service tests 19 of 19 PASS; the chart, workspace, store, component, alert and app tests 1,918 of 1,919, where one older test of `renkoLive.test.ts` ran out of time in that run and the file is PASS on its own; nine files with the import boundary test 179 of 179 PASS.
+- **Not run:** the whole test suite, and the application.
+- **Open for the owner:** after the active sheet is deleted, the chart still shows what it held, and the next click on a sheet or on "+" discards it (the second half of H1). The correction proposed is that Delete shows the sheet next to the deleted one. Not started.
+- **Remaining:** commit and merge decision; the owner's portable rebuild and the six checks at the end of the change record. Then, each on the owner's word, the open findings in the order the audit suggests: H3 with M1, M2 and M7; M3; M4 to M6; R1; R2. A layout saved by name while it was large stays large until it is saved again or deleted.
+
 ## Live Renko does not stand still after past prices — 30 December 2026 IST
 
 - **Resume point:** none, this is finished. Merged in [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455) (`main @ c0ff6abf`).
