@@ -2,21 +2,14 @@
 // database that its prices are saved into. A click opens a small menu, as the
 // plugin status of AmiBroker does.
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useRunningFeedStore } from '@/features/intraday/liveFeedStore';
 import { getDesktopApi } from '@/platform';
 import { useUiStore } from '@/store/uiStore';
 import { connectDataSource, disconnectDataSource, useDataSourceStore } from './dataSourceStore';
-import { dataSourceStatus, pastPricesText, type DataSourceTone } from './dataSourceTexts';
+import { dataSourceStatus, dataSourceToneColors, pastPricesText, type DataSourceStatusText } from './dataSourceTexts';
 import { usePastPricesStore } from './pastPrices';
-
-const TONES: Record<DataSourceTone, string> = {
-  good: 'var(--green-text)',
-  warning: 'var(--yellow-text)',
-  bad: 'var(--red-text)',
-  quiet: 'var(--text-dim)',
-};
 
 export function DataSourceStatus() {
   const source = useDataSourceStore((state) => state.source);
@@ -70,23 +63,16 @@ export function DataSourceStatus() {
 
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        className="eod-status-item"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        style={itemStyle}
-        title={`${status.explanation} Click for Connect, Disconnect and Database Settings.`}
+      <DataSourceStatusItem
+        buttonRef={button}
+        status={status}
+        loading={loading}
+        open={open}
         onClick={() => {
           const box = button.current?.getBoundingClientRect();
           setPlace(open || !box ? null : { left: box.left, bottom: window.innerHeight - box.top + 4 });
         }}
-      >
-        <span aria-hidden="true" style={{ ...dotStyle, background: TONES[status.tone] }} />
-        <span style={{ color: TONES[status.tone], fontWeight: 600 }}>{status.text}</span>
-        {loading ? <span style={{ color: TONES.quiet }}>{loading}</span> : null}
-      </button>
+      />
       {place
         ? createPortal(
           <div ref={menu} role="menu" aria-label="Data source" style={{ ...menuStyle, ...place }}>
@@ -119,6 +105,34 @@ export function DataSourceStatus() {
         )
         : null}
     </>
+  );
+}
+
+/** The item itself, in the colours of its tone. It reads no store, so a test can draw it. */
+export function DataSourceStatusItem({ status, loading, open, onClick, buttonRef }: {
+  status: DataSourceStatusText;
+  loading: string;
+  open: boolean;
+  onClick?: () => void;
+  buttonRef?: RefObject<HTMLButtonElement>;
+}) {
+  const colors = dataSourceToneColors(status.tone);
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="eod-status-item"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      data-tone={status.tone}
+      style={{ ...itemStyle, background: colors.background, border: `1px solid ${colors.border}` }}
+      title={`${status.explanation} Click for Connect, Disconnect and Database Settings.`}
+      onClick={onClick}
+    >
+      <span aria-hidden="true" style={{ ...dotStyle, background: colors.dot }} />
+      <span style={{ color: colors.text, fontWeight: 600 }}>{status.text}</span>
+      {loading ? <span style={{ color: dataSourceToneColors('quiet').text }}>{loading}</span> : null}
+    </button>
   );
 }
 

@@ -1,8 +1,14 @@
+## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
+
+- **Completed:** on the branch `claude/feed-status-other-database` from `main @ e402ebf8`: with another database open, the status reads "Definedge: connected, saving into Intraday Database Test (not open)" on an amber of its own, in place of "connected > Intraday Database Test" in a colour that looked red in the theme "Light". The feed still goes on, as before. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** the pull request waits for the owner's merge and build.
+- **Next:** one look in the application with a broker connected and another database open.
+
 ## Drawing Properties stays open when a drawing tool is picked — 30 December 2026 IST
 
 - **Completed, merged, built and seen in the application:** the fix for the one fault of the test in the application (test D1): picking a drawing tool, by menu, drawing bar or key, no longer closes Drawing Properties. Merged in [PR #462](https://github.com/dhamnaik-lab/TickAnvil/pull/462) (`main @ 58d8b9cd`); it was the branch `claude/drawing-properties-stay-open`. Built on the owner's word (build 20261230.203250). D1 passes in it, both halves, on 30 December, 22:01 to 22:04 IST. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** nothing for D1. Not started, and waiting for the owner's word: the broker shown as connected after a change of database, the gear of pane indicators, "+1 more" in the list of indicators, and the cut titles of the settings windows.
+- **Next:** nothing for D1. The broker shown as connected after a change of database is taken up in the section above. Not started, and waiting for the owner's word: the gear of pane indicators, "+1 more" in the list of indicators, and the cut titles of the settings windows.
 
 ## Small settings windows for indicators and drawings — 30 December 2026 IST
 
