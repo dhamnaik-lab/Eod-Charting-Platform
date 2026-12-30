@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHART_VISUAL_SETTINGS, type ChartDrawing } from '@/engine/types';
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import {
+  buildDeleteSheetState,
   buildLoadSheetState,
+  buildRenameSheetState,
   buildSaveCurrentAsSheetState,
   createChartTabStateFromPersistedContent,
   createPlainCandleSheetContent,
-  newSheetKeepsChart,
+  FIRST_SHEET_ID,
   restoreWorkspaceState,
   serializePersistedSheetWorkspace,
+  shownSheets,
 } from '@/features/charts/chartSheetWorkspaceService';
 import {
   parsePersistedWorkspace,
@@ -171,14 +174,16 @@ describe('a sheet holds the chart alone (audit H2)', () => {
   });
 
   it.each([2, 3, 4])('keeps the saved text the same size however often %i sheets are switched', (sheetCount) => {
-    let tabs = [tcsChart()];
+    // The chart is on its first sheet, "1"; "+" adds the sheets after it.
+    let tabs = [{ ...tcsChart(), drawings: [scopedLine('line-1', 3501)] }];
     const chartId = tabs[0].id;
-    for (let number = 1; number <= sheetCount; number += 1) {
+    for (let number = 2; number <= sheetCount; number += 1) {
       tabs = buildSaveCurrentAsSheetState(tabs, chartId, `${number}`)!.chartTabs;
       tabs = [{ ...tabs[0], drawings: [scopedLine(`line-${number}`, 3500 + number)] }];
     }
     const sheetIds = tabs[0].sheets.map((sheet) => sheet.id);
-    expect(sheetIds).toHaveLength(sheetCount);
+    expect(tabs[0].sheets.map((sheet) => sheet.name))
+      .toEqual(Array.from({ length: sheetCount }, (_, index) => `${index + 1}`));
 
     const savedSize = () => stringifyWorkspaceState({ chartTabs: tabs, activeChartTabId: chartId, chartGroups: [] }).length;
     const switchSheets = (from: number, to: number) => {
@@ -203,21 +208,66 @@ describe('a sheet holds the chart alone (audit H2)', () => {
   });
 });
 
-// Audit of 30 December 2026, H1: a chart starts without sheets. The first "+" put a blank sheet
-// in its place, and its indicators and drawings were in no sheet and could not come back.
-describe('"+" on a chart without sheets (audit H1)', () => {
-  function chartWithWork(): ChartTabState {
-    const tab = tcsChart();
-    tab.drawings = [scopedLine('tcs-line', 3500)];
-    tab.drawingScopes = { 'NSE:INFY': [scopedLine('infy-line', 1500)] };
-    tab.indicators = [{ id: 'sma-20', kind: 'SMA', placement: 'overlay', period: 20, color: '#ffcc00' }];
-    tab.logScale = true;
-    return tab;
-  }
+function chartWithWork(): ChartTabState {
+  const tab = tcsChart();
+  tab.drawings = [scopedLine('tcs-line', 3500)];
+  tab.drawingScopes = { 'NSE:INFY': [scopedLine('infy-line', 1500)] };
+  tab.indicators = [{ id: 'sma-20', kind: 'SMA', placement: 'overlay', period: 20, color: '#ffcc00' }];
+  tab.logScale = true;
+  return tab;
+}
 
-  it('keeps the chart as the first sheet and shows the new blank one', () => {
+/** A chart with the sheets "1", "2" and "3", each with a drawing of its own, on the sheet "3". */
+function chartWithThreeSheets(): ChartTabState[] {
+  let tabs = [{ ...tcsChart(), drawings: [scopedLine('line-1', 3501)] }];
+  for (const number of [2, 3]) {
+    tabs = buildSaveCurrentAsSheetState(tabs, 'tab-1', `${number}`)!.chartTabs;
+    tabs = [{ ...tabs[0], drawings: [scopedLine(`line-${number}`, 3500 + number)] }];
+  }
+  return tabs;
+}
+
+const savedText = (tabs: ChartTabState[]) =>
+  stringifyWorkspaceState({ chartTabs: tabs, activeChartTabId: tabs[0].id, chartGroups: [] });
+
+// The owner's word of 30 December 2026: a chart opens on the sheet "1". Until then a chart had no
+// sheet, the strip showed only "+", and the first "+" made the sheet 1 before a second "+" could
+// make the sheet 2. Nothing is stored for the first sheet until a second one is made.
+describe('a chart opens on the sheet "1"', () => {
+  it('shows the first sheet for a chart without stored sheets, and it cannot be deleted', () => {
+    const shown = shownSheets(tcsChart());
+
+    expect(shown.sheets).toEqual([{ id: FIRST_SHEET_ID, name: '1' }]);
+    expect(shown.activeSheetId).toBe(FIRST_SHEET_ID);
+    expect(shown.canDelete).toBe(false);
+  });
+
+  it('shows the stored sheets as they are, and lets one be deleted while another is left', () => {
+    const tabs = chartWithThreeSheets();
+    const shown = shownSheets(tabs[0]);
+
+    expect(shown.sheets.map((sheet) => sheet.name)).toEqual(['1', '2', '3']);
+    expect(shown.activeSheetId).toBe(tabs[0].sheets[2].id);
+    expect(shown.canDelete).toBe(true);
+
+    const one = { ...tabs[0], sheets: [tabs[0].sheets[2]] };
+    expect(shownSheets(one).canDelete).toBe(false);
+  });
+
+  it('stores nothing for a chart that stays on its first sheet', () => {
     const tab = chartWithWork();
-    expect(newSheetKeepsChart(tab)).toBe(true);
+
+    // A click on the first sheet loads nothing and makes no sheet.
+    expect(buildLoadSheetState([tab], tab.id, FIRST_SHEET_ID)).toBeNull();
+    expect(JSON.parse(savedText([tab])).chartTabs[0].sheets).toEqual([]);
+  });
+});
+
+// Audit of 30 December 2026, H1: the first "+" put a blank sheet in the place of the chart, and its
+// indicators and drawings were in no sheet and could not come back.
+describe('"+" on a chart that is on its first sheet (audit H1)', () => {
+  it('keeps the chart as the sheet "1" and shows the new blank sheet "2"', () => {
+    const tab = chartWithWork();
 
     const next = buildSaveCurrentAsSheetState([tab], tab.id, '2')!.chartTabs[0];
 
@@ -236,7 +286,16 @@ describe('"+" on a chart without sheets (audit H1)', () => {
     expect(kept.logScale).toBe(true);
   });
 
-  it('brings everything back when the kept sheet is selected', () => {
+  it('does the same for a chart with plain candles: one "+" gives the sheets "1" and "2"', () => {
+    for (const tab of [tcsChart(), createBlankChartTab(1)]) {
+      const next = buildSaveCurrentAsSheetState([tab], tab.id, '2')!.chartTabs[0];
+
+      expect(next.sheets.map((sheet) => sheet.name)).toEqual(['1', '2']);
+      expect(next.activeSheetId).toBe(next.sheets[1].id);
+    }
+  });
+
+  it('brings everything back when the first sheet is selected', () => {
     const tab = chartWithWork();
     const withSheets = buildSaveCurrentAsSheetState([tab], tab.id, '2')!.chartTabs;
 
@@ -254,15 +313,14 @@ describe('"+" on a chart without sheets (audit H1)', () => {
     const tab = chartWithWork();
     const withSheets = buildSaveCurrentAsSheetState([tab], tab.id, '2')!.chartTabs;
 
-    const text = stringifyWorkspaceState({ chartTabs: withSheets, activeChartTabId: tab.id, chartGroups: [] });
-    const read = restoreWorkspaceState(parsePersistedWorkspace(text)).chartTabs[0];
+    const read = restoreWorkspaceState(parsePersistedWorkspace(savedText(withSheets))).chartTabs[0];
 
     expect(read.sheets.map((sheet) => sheet.name)).toEqual(['1', '2']);
     expect(ids(read.sheets[0].workspace.chartTabs[0].drawings)).toEqual(['tcs-line']);
     expect(ids(read.sheets[0].workspace.chartTabs[0].indicators)).toEqual(['sma-20']);
   });
 
-  it('gives the kept sheet a number that the new sheet does not have', () => {
+  it('gives the first sheet a number that the new sheet does not have', () => {
     const tab = chartWithWork();
 
     const next = buildSaveCurrentAsSheetState([tab], tab.id, '1')!.chartTabs[0];
@@ -271,51 +329,144 @@ describe('"+" on a chart without sheets (audit H1)', () => {
     expect(ids(next.sheets[0].workspace.chartTabs[0].drawings)).toEqual(['tcs-line']);
   });
 
-  it.each([
-    ['a drawing', (tab: ChartTabState) => { tab.drawings = [scopedLine('line', 3500)]; }],
-    ['a drawing on another symbol only', (tab: ChartTabState) => { tab.drawingScopes = { 'NSE:INFY': [scopedLine('line', 1500)] }; }],
-    ['another chart type', (tab: ChartTabState) => { tab.chartType = 'line'; }],
-    ['a setting such as the log scale', (tab: ChartTabState) => { tab.logScale = true; }],
-    ['the left axis', (tab: ChartTabState) => { tab.showLeftAxis = true; }],
-  ])('keeps a chart that has %s', (_what, change) => {
-    const tab = tcsChart();
-    change(tab);
-
-    expect(newSheetKeepsChart(tab)).toBe(true);
-    expect(buildSaveCurrentAsSheetState([tab], tab.id, '2')!.chartTabs[0].sheets).toHaveLength(2);
-  });
-
-  it('adds one sheet to a chart that shows only plain candles, as before', () => {
-    const withSymbol = tcsChart();
-    const blank = createBlankChartTab(1);
-
-    for (const tab of [withSymbol, blank]) {
-      expect(newSheetKeepsChart(tab)).toBe(false);
-      const next = buildSaveCurrentAsSheetState([tab], tab.id, '1')!.chartTabs[0];
-      expect(next.sheets.map((sheet) => sheet.name)).toEqual(['1']);
-      expect(next.activeSheetId).toBe(next.sheets[0].id);
-    }
-  });
-
-  it('still counts a plain chart as plain after a save and a read', () => {
-    const tab = tcsChart();
-    const text = stringifyWorkspaceState({ chartTabs: [tab], activeChartTabId: tab.id, chartGroups: [] });
-
-    const read = restoreWorkspaceState(parsePersistedWorkspace(text)).chartTabs[0];
-
-    expect(newSheetKeepsChart(read)).toBe(false);
-  });
-
-  it('keeps nothing extra for a chart that has sheets: its active sheet takes the chart', () => {
+  it('puts the chart into its active sheet when it has stored sheets, and adds one sheet', () => {
     const tab = chartWithWork();
     const existing = sheetWithContent('sheet-1', 'Sheet 1', createPlainCandleSheetContent(tab));
     tab.sheets = [existing];
     tab.activeSheetId = existing.id;
 
-    expect(newSheetKeepsChart(tab)).toBe(false);
     const next = buildSaveCurrentAsSheetState([tab], tab.id, 'Sheet 2')!.chartTabs[0];
 
     expect(next.sheets.map((sheet) => sheet.name)).toEqual(['Sheet 1', 'Sheet 2']);
     expect(ids(next.sheets[0].workspace.chartTabs[0].drawings)).toEqual(['tcs-line']);
+  });
+});
+
+describe('a name for the first sheet', () => {
+  it('stores the first sheet under that name, with what the chart shows, and changes nothing on the chart', () => {
+    const tab = chartWithWork();
+
+    const next = buildRenameSheetState([tab], tab.id, FIRST_SHEET_ID, 'Swing').chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['Swing']);
+    expect(next.activeSheetId).toBe(next.sheets[0].id);
+    expect(ids(next.sheets[0].workspace.chartTabs[0].drawings)).toEqual(['tcs-line']);
+    expect(next.drawings).toBe(tab.drawings);
+    expect(next.indicators).toBe(tab.indicators);
+    expect(shownSheets(next).canDelete).toBe(false);
+
+    // "+" then adds the second sheet beside it.
+    const withSecond = buildSaveCurrentAsSheetState([next], tab.id, '2')!.chartTabs[0];
+    expect(withSecond.sheets.map((sheet) => sheet.name)).toEqual(['Swing', '2']);
+  });
+
+  it('renames a stored sheet as before', () => {
+    const tabs = chartWithThreeSheets();
+
+    const next = buildRenameSheetState(tabs, 'tab-1', tabs[0].sheets[1].id, 'Trend').chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['1', 'Trend', '3']);
+    expect(next.activeSheetId).toBe(tabs[0].activeSheetId);
+  });
+});
+
+// The second half of H1: after the active sheet was deleted, the chart went on showing what the
+// sheet held, with no active sheet, and the next click on a sheet or on "+" discarded it.
+describe('Delete shows the sheet next to the deleted one', () => {
+  it('does not delete the last sheet', () => {
+    const tab = chartWithWork();
+    const only = sheetWithContent('sheet-1', 'Sheet 1', createPlainCandleSheetContent(tab));
+
+    expect(buildDeleteSheetState([{ ...tab, sheets: [only], activeSheetId: only.id }], tab.id, only.id)).toBeNull();
+    // The first sheet of a chart without stored sheets, and a sheet that is not there.
+    expect(buildDeleteSheetState([tab], tab.id, FIRST_SHEET_ID)).toBeNull();
+    expect(buildDeleteSheetState(chartWithThreeSheets(), 'tab-1', 'gone')).toBeNull();
+  });
+
+  it('shows the sheet before the deleted one, and what the deleted sheet held is gone', () => {
+    const tabs = chartWithThreeSheets();
+    const [first, second, third] = tabs[0].sheets;
+    // Drawn on the sheet "3" since it was shown, and so held by no stored sheet yet.
+    expect(ids(tabs[0].drawings)).toEqual(['line-3']);
+
+    const result = buildDeleteSheetState(tabs, 'tab-1', third.id)!;
+    const next = result.chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.id)).toEqual([first.id, second.id]);
+    expect(next.activeSheetId).toBe(second.id);
+    expect(ids(next.drawings)).toEqual(['line-2']);
+    expect(result.activeChartTabId).toBe('tab-1');
+    expect(result.shouldHydrate).toBe(false);
+    // Not kept as a sheet of its own: the person deleted it.
+    expect(savedText(result.chartTabs)).not.toContain('line-3');
+    expect(shownSheets(next).activeSheetId).toBe(second.id);
+  });
+
+  it('shows the sheet after it when the first sheet is deleted', () => {
+    let tabs = chartWithThreeSheets();
+    const [first, second] = tabs[0].sheets;
+    tabs = buildLoadSheetState(tabs, 'tab-1', first.id)!.chartTabs;
+
+    const next = buildDeleteSheetState(tabs, 'tab-1', first.id)!.chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['2', '3']);
+    expect(next.activeSheetId).toBe(second.id);
+    expect(ids(next.drawings)).toEqual(['line-2']);
+  });
+
+  it('leaves the chart as it is when the deleted sheet is not the one shown', () => {
+    const tabs = chartWithThreeSheets();
+
+    const result = buildDeleteSheetState(tabs, 'tab-1', tabs[0].sheets[0].id)!;
+    const next = result.chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['2', '3']);
+    expect(next.activeSheetId).toBe(tabs[0].activeSheetId);
+    expect(next.drawings).toBe(tabs[0].drawings);
+    expect(result.shouldHydrate).toBe(false);
+  });
+
+  it('asks for a read when the sheet shown next has another time frame', () => {
+    let tabs = [tcsChart()];
+    tabs = buildSaveCurrentAsSheetState(tabs, 'tab-1', '2')!.chartTabs;
+    tabs = [{ ...tabs[0], timeframe: 'W' }];
+
+    const result = buildDeleteSheetState(tabs, 'tab-1', tabs[0].sheets[1].id)!;
+
+    expect(result.chartTabs[0].timeframe).toBe('D');
+    expect(result.shouldHydrate).toBe(true);
+  });
+});
+
+// A chart saved by a version before this one, after its active sheet was deleted: it has sheets
+// and none is active, and what it shows is held by no sheet.
+describe('a chart with sheets and none active', () => {
+  function leftOnScreen(): ChartTabState {
+    const tab = tcsChart();
+    tab.sheets = [sheetWithContent('sheet-1', '1', createPlainCandleSheetContent(tab))];
+    tab.activeSheetId = null;
+    tab.drawings = [scopedLine('left-line', 3500)];
+    return tab;
+  }
+
+  it('keeps what the chart shows as a sheet of its own when another sheet is selected', () => {
+    const tab = leftOnScreen();
+
+    const next = buildLoadSheetState([tab], tab.id, 'sheet-1')!.chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['1', '2']);
+    expect(next.activeSheetId).toBe('sheet-1');
+    expect(next.drawings).toEqual([]);
+    expect(ids(next.sheets[1].workspace.chartTabs[0].drawings)).toEqual(['left-line']);
+  });
+
+  it('keeps it in the same way on "+"', () => {
+    const tab = leftOnScreen();
+
+    const next = buildSaveCurrentAsSheetState([tab], tab.id, '3')!.chartTabs[0];
+
+    expect(next.sheets.map((sheet) => sheet.name)).toEqual(['1', '2', '3']);
+    expect(next.activeSheetId).toBe(next.sheets[2].id);
+    expect(ids(next.sheets[1].workspace.chartTabs[0].drawings)).toEqual(['left-line']);
   });
 });

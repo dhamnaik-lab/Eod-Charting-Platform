@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { moveRovingFocus } from '@/features/app/rovingFocus';
-import { newSheetKeepsChart } from '@/features/charts/chartSheetWorkspaceService';
+import { shownSheets, type ShownSheet } from '@/features/charts/chartSheetWorkspaceService';
 import { useChartStore } from '@/store/chartStore';
-import type { Sheet } from '@/store/chartStoreTypes';
 
 export interface SheetPopoverRect {
   left: number;
@@ -56,8 +55,10 @@ export function SheetTabs({ tabId, inline = false }: SheetTabsProps) {
   const chartTabs = useChartStore((state) => state.chartTabs);
   const activeTab = tabId ? chartTabs.find((tab) => tab.id === tabId) : null;
 
-  const sheets = activeTab?.sheets ?? [];
-  const activeSheetId = activeTab?.activeSheetId ?? null;
+  // A chart always shows a sheet: without stored sheets it shows its first sheet, "1".
+  const { sheets, activeSheetId, canDelete } = activeTab
+    ? shownSheets(activeTab)
+    : { sheets: [], activeSheetId: null, canDelete: false };
   const loadSheet = useChartStore((state) => state.loadSheet);
   const deleteSheet = useChartStore((state) => state.deleteSheet);
   const renameSheet = useChartStore((state) => state.renameSheet);
@@ -131,8 +132,8 @@ function formatSheetLabel(name: string): string {
 }
 
   const handleNewSheet = () => {
-    // A chart without sheets that shows something is kept as the first sheet; the new one is the second.
-    const num = sheets.length + (newSheetKeepsChart(activeTab) ? 2 : 1);
+    // The first sheet counts, also while nothing is stored for it: the new sheet of such a chart is "2".
+    const num = sheets.length + 1;
     setSheetDialog({
       mode: 'create',
       value: `${num}`,
@@ -140,7 +141,7 @@ function formatSheetLabel(name: string): string {
     });
   };
 
-  const handleRename = (sheet: Sheet) => {
+  const handleRename = (sheet: ShownSheet) => {
     setSheetDialog({
       mode: 'rename',
       sheet,
@@ -149,7 +150,7 @@ function formatSheetLabel(name: string): string {
     });
   };
 
-  const handleDelete = (sheet: Sheet) => {
+  const handleDelete = (sheet: ShownSheet) => {
     setSheetDialog({
       mode: 'delete',
       sheet,
@@ -217,7 +218,7 @@ function formatSheetLabel(name: string): string {
               title="Double-click to rename. Click or press Enter/Space to load."
             >
               <span style={sheetLabelStyle(sheet.id === activeSheetId, inline)}>{formatSheetLabel(sheet.name)}</span>
-              {sheet.id === activeSheetId ? (
+              {canDelete && sheet.id === activeSheetId ? (
                 <button
                   type="button"
                   style={sheetCloseBtnStyle(inline)}
@@ -268,8 +269,8 @@ function formatSheetLabel(name: string): string {
           {sheetDialog.mode === 'delete' ? (
             <>
               <div style={dialogBodyStyle}>
-                Delete <strong>{sheetDialog.sheet?.name ?? 'this sheet'}</strong>? This only removes the saved sheet entry for
-                the current chart window.
+                Delete <strong>{sheetDialog.sheet?.name ?? 'this sheet'}</strong>? Its indicators and drawings are removed with it,
+                and the sheet next to it is shown.
               </div>
               <div style={dialogActionsStyle}>
                 <button type="button" style={dialogButtonStyle} onClick={closeDialog}>
@@ -369,13 +370,13 @@ type SheetDialogState =
     }
   | {
       mode: 'rename';
-      sheet: Sheet;
+      sheet: ShownSheet;
       value: string;
       position: SheetPopoverPosition;
     }
   | {
       mode: 'delete';
-      sheet: Sheet;
+      sheet: ShownSheet;
       value: string;
       position: SheetPopoverPosition;
     };

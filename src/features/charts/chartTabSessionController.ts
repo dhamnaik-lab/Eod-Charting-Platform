@@ -309,8 +309,24 @@ export function createChartTabSessionController(
         queueTabHydration(tabId);
       }
     },
-    deleteSheet: (tabId, sheetId) =>
-      deps.setState((state) => buildDeleteSheetState(state.chartTabs, tabId, sheetId)),
+    deleteSheet: (tabId, sheetId) => {
+      // Nothing for the last sheet: a chart always shows a sheet.
+      const nextState = buildDeleteSheetState(deps.getState().chartTabs, tabId, sheetId);
+      if (!nextState) {
+        return;
+      }
+
+      deps.setState({
+        chartTabs: nextState.chartTabs,
+        activeChartTabId: nextState.activeChartTabId,
+      });
+      deps.resetChartInteractionUi();
+
+      // The sheet next to the deleted one is shown; it can have another time frame or chart type.
+      if (nextState.shouldHydrate) {
+        queueTabHydration(tabId);
+      }
+    },
     renameSheet: (tabId, sheetId, newName) =>
       deps.setState((state) => buildRenameSheetState(state.chartTabs, tabId, sheetId, newName)),
     setAdjustedMode: (adjusted) => {

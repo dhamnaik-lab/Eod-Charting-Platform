@@ -65,38 +65,31 @@ export function serializePersistedSheetWorkspace(tab: ChartTabState): PersistedS
   };
 }
 
-/** True when two values of a saved chart are the same. The order of the fields does not count. */
-function sameSavedValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right)
-      && left.length === right.length
-      && left.every((item, index) => sameSavedValue(item, right[index]));
-  }
-  const leftFields = left as Record<string, unknown>;
-  const rightFields = right as Record<string, unknown>;
-  return [...new Set([...Object.keys(leftFields), ...Object.keys(rightFields)])]
-    .every((key) => sameSavedValue(leftFields[key], rightFields[key]));
-}
-
-/** True when the chart shows only what a new sheet starts with, so that "+" takes nothing away. */
-function showsOnlyWhatNewSheetStartsWith(tab: ChartTabState): boolean {
-  const content = serializePersistedSheetWorkspace(tab).chartTabs[0];
-  // The drawings of every symbol the chart has shown, not only of the one it shows now.
-  if (Object.values(content.drawingScopes ?? {}).some((drawings) => drawings.length > 0)) return false;
-  // "+" also switches the left axis off.
-  const newSheet: PersistedChartContent = { ...createPlainCandleSheetContent(tab), showLeftAxis: false };
-  return sameSavedValue({ ...content, drawingScopes: {} }, newSheet);
-}
-
 /**
- * True when "+" first keeps the chart as a sheet of its own. That is so for a chart without
- * sheets that shows more than a new sheet starts with: no sheet holds it, and the new sheet
- * would take its indicators, drawings and settings away for good.
+ * A chart always shows a sheet. A chart without stored sheets shows its first sheet, "1". Nothing
+ * is stored for that sheet until a second one is made or it gets a name of its own, so a chart
+ * that never has a second sheet is saved as it always was.
  */
-export function newSheetKeepsChart(tab: ChartTabState): boolean {
-  return tab.sheets.length === 0 && !showsOnlyWhatNewSheetStartsWith(tab);
+export const FIRST_SHEET_ID = 'first-sheet';
+export const FIRST_SHEET_NAME = '1';
+
+/** A sheet as the strip under a chart shows it. */
+export type ShownSheet = Pick<Sheet, 'id' | 'name'>;
+
+export interface ShownSheets {
+  sheets: readonly ShownSheet[];
+  /** The sheet the chart shows. Null only for a chart saved by an older version with sheets and none active. */
+  activeSheetId: string | null;
+  /** False for the only sheet: a chart always shows one. */
+  canDelete: boolean;
+}
+
+/** The sheets of a chart as the strip shows them: the stored ones, or the first sheet alone. */
+export function shownSheets(tab: Pick<ChartTabState, 'sheets' | 'activeSheetId'>): ShownSheets {
+  if (tab.sheets.length === 0) {
+    return { sheets: [{ id: FIRST_SHEET_ID, name: FIRST_SHEET_NAME }], activeSheetId: FIRST_SHEET_ID, canDelete: false };
+  }
+  return { sheets: tab.sheets, activeSheetId: tab.activeSheetId, canDelete: tab.sheets.length > 1 };
 }
 
 /** The lowest number that no sheet has as its name, and that is not the name `taken`. */
@@ -105,6 +98,24 @@ function freeSheetNumberName(sheets: readonly Sheet[], taken: string): string {
   let number = 1;
   while (used.has(`${number}`)) number += 1;
   return `${number}`;
+}
+
+/**
+ * The sheets of a chart with what the chart shows put away, before another sheet takes its place.
+ * It goes into the active sheet. With no active sheet it goes into a new sheet of its own, under
+ * the lowest free number: that is the first sheet, "1", of a chart without stored sheets, and what
+ * was left on a chart that an older version saved with sheets and none active. `takenName` is a
+ * name the new sheet must not get.
+ */
+function sheetsWithChartPutAway(tab: ChartTabState, createdAt: string, takenName = ''): Sheet[] {
+  const workspace = serializePersistedSheetWorkspace(tab);
+  if (tab.sheets.some((sheet) => sheet.id === tab.activeSheetId)) {
+    return tab.sheets.map((sheet) => (sheet.id === tab.activeSheetId ? { ...sheet, workspace } : sheet));
+  }
+  return [
+    ...tab.sheets,
+    { id: crypto.randomUUID(), name: freeSheetNumberName(tab.sheets, takenName), createdAt, workspace },
+  ];
 }
 
 export function createPlainCandleSheetContent(tab: ChartTabState): PersistedChartContent {
@@ -259,24 +270,10 @@ export function buildSaveCurrentAsSheetState(
   }
 
   const targetTab = chartTabs[tabIndex];
-  // Commit the active sheet before creating/switching to a new sheet. Without this,
-  // drawings and settings changed since the last sheet switch are lost from the old sheet.
-  const committedSheets = targetTab.sheets.map((existingSheet) =>
-    existingSheet.id === targetTab.activeSheetId
-      ? { ...existingSheet, workspace: serializePersistedSheetWorkspace(targetTab) }
-      : existingSheet,
-  );
   const createdAt = new Date().toISOString();
-  // A chart without sheets is held by no sheet. What it shows is kept as a sheet of its own,
-  // before the new one; else the new sheet would take it away for good.
-  if (newSheetKeepsChart(targetTab)) {
-    committedSheets.push({
-      id: crypto.randomUUID(),
-      name: freeSheetNumberName(committedSheets, name),
-      createdAt,
-      workspace: serializePersistedSheetWorkspace(targetTab),
-    });
-  }
+  // What the chart shows is put away before the new sheet takes its place. Without this,
+  // drawings and settings changed since the last sheet switch are lost from the old sheet.
+  const committedSheets = sheetsWithChartPutAway(targetTab, createdAt, name);
   const committedTab = { ...targetTab, sheets: committedSheets };
   const workspace = createPlainCandleSheetWorkspace(committedTab);
   const sheet: Sheet = {
@@ -305,23 +302,31 @@ export function buildLoadSheetState(
   }
 
   const targetTab = chartTabs[tabIndex];
-
-  // COMMIT CURRENT STATE TO CURRENT ACTIVE SHEET BEFORE SWITCHING
-  // This ensures indicators/drawings/layout changes are not lost when switching away.
-  const updatedSheets = targetTab.sheets.map((s) => {
-    if (s.id === targetTab.activeSheetId) {
-      return {
-        ...s,
-        workspace: serializePersistedSheetWorkspace(targetTab),
-      };
-    }
-    return s;
-  });
-
-  const sheet = updatedSheets.find((candidate) => candidate.id === sheetId);
-  if (!sheet) {
+  // The first sheet of a chart without stored sheets is the one shown: there is nothing to load.
+  if (!targetTab.sheets.some((candidate) => candidate.id === sheetId)) {
     return null;
   }
+
+  // COMMIT CURRENT STATE BEFORE SWITCHING
+  // This ensures indicators/drawings/layout changes are not lost when switching away.
+  const updatedSheets = sheetsWithChartPutAway(targetTab, new Date().toISOString());
+  const sheet = updatedSheets.find((candidate) => candidate.id === sheetId)!;
+  return showSheetOnChart(chartTabs, tabIndex, updatedSheets, sheet);
+}
+
+/**
+ * Puts a sheet on its chart in place of what the chart shows. What the chart shows is not put
+ * away here; the caller does that first, or means it to go, as Delete does.
+ */
+function showSheetOnChart(
+  chartTabs: ChartTabState[],
+  tabIndex: number,
+  updatedSheets: Sheet[],
+  sheet: Sheet,
+): LoadSheetStateResult | null {
+  const targetTab = chartTabs[tabIndex];
+  const tabId = targetTab.id;
+  const sheetId = sheet.id;
 
   const primaryChart = getPrimarySheetContent(sheet.workspace);
   if (!primaryChart) {
@@ -383,23 +388,37 @@ export function buildLoadSheetState(
   };
 }
 
+/**
+ * Deletes a sheet. Null when nothing changes: the last sheet of a chart stays, because a chart
+ * always shows a sheet. When the deleted sheet is the one shown, what the chart shows goes with
+ * it, and the sheet before it is shown, else the one after it.
+ */
 export function buildDeleteSheetState(
   chartTabs: ChartTabState[],
   tabId: string,
   sheetId: string,
-): ChartWorkspaceState {
-  return {
-    chartTabs: chartTabs.map((tab) =>
-      tab.id === tabId
-        ? {
-            ...tab,
-            sheets: tab.sheets.filter((sheet) => sheet.id !== sheetId),
-            activeSheetId: tab.activeSheetId === sheetId ? null : tab.activeSheetId,
-          }
-        : tab,
-    ),
-    activeChartTabId: tabId,
-  };
+): LoadSheetStateResult | null {
+  const tabIndex = chartTabs.findIndex((tab) => tab.id === tabId);
+  if (tabIndex === -1) {
+    return null;
+  }
+
+  const targetTab = chartTabs[tabIndex];
+  const sheetIndex = targetTab.sheets.findIndex((sheet) => sheet.id === sheetId);
+  if (sheetIndex === -1 || targetTab.sheets.length <= 1) {
+    return null;
+  }
+
+  const sheets = targetTab.sheets.filter((sheet) => sheet.id !== sheetId);
+  if (targetTab.activeSheetId !== sheetId) {
+    return {
+      chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? { ...tab, sheets } : tab)),
+      activeChartTabId: tabId,
+      shouldHydrate: false,
+    };
+  }
+
+  return showSheetOnChart(chartTabs, tabIndex, sheets, sheets[Math.max(sheetIndex - 1, 0)]);
 }
 
 export function buildRenameSheetState(
@@ -409,16 +428,28 @@ export function buildRenameSheetState(
   newName: string,
 ): ChartWorkspaceState {
   return {
-    chartTabs: chartTabs.map((tab) =>
-      tab.id === tabId
-        ? {
-            ...tab,
-            sheets: tab.sheets.map((sheet) =>
-              sheet.id === sheetId ? { ...sheet, name: newName } : sheet,
-            ),
-          }
-        : tab,
-    ),
+    chartTabs: chartTabs.map((tab) => {
+      if (tab.id !== tabId) {
+        return tab;
+      }
+      // The first sheet of a chart without stored sheets gets a name of its own: from now on it
+      // is stored, with what the chart shows.
+      if (tab.sheets.length === 0 && sheetId === FIRST_SHEET_ID) {
+        const firstSheet: Sheet = {
+          id: crypto.randomUUID(),
+          name: newName,
+          createdAt: new Date().toISOString(),
+          workspace: serializePersistedSheetWorkspace(tab),
+        };
+        return { ...tab, sheets: [firstSheet], activeSheetId: firstSheet.id };
+      }
+      return {
+        ...tab,
+        sheets: tab.sheets.map((sheet) =>
+          sheet.id === sheetId ? { ...sheet, name: newName } : sheet,
+        ),
+      };
+    }),
     activeChartTabId: tabId,
   };
 }
