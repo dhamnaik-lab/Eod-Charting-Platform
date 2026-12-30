@@ -6,6 +6,14 @@ On the branch `claude/new-session-80bd28`, from `main @ a50a4735`. Not committed
 
 The two faults were found by the [audit of 30 December 2026](../audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md), as H1 and H2. That file has the other findings; all of them are still open.
 
+**Since then, 30 December 2026:**
+
+- **Merged.** Committed, and merged into `main` in [pull request #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459), as merge commit `5d027d69`. GitHub's check "Renderer tests, typecheck, build" had passed before the merge.
+- **The two files were joined.** `main @ a9830f3d` was merged into the branch before that, and the top of `HANDOFF.md` and of the next-thread prompt was joined by hand then.
+- **#460 came after it.** [Pull request #460](https://github.com/dhamnaik-lab/TickAnvil/pull/460) ([record](2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md)) stands on this change and was merged as `1061c45c`. It corrects the second half of H1, so the whole of H1 is corrected now. The other findings of the audit are still open.
+- **One rule of this record was replaced by #460:** the rule for a chart with plain candles. Every chart is on the sheet "1" from the start now, so "+" always keeps the chart and always suggests "2". `newSheetKeepsChart` is gone again. The last sheet of a chart can no longer be deleted.
+- **Built and seen in the application,** together with #460. The owner built the portable application from `main @ 1061c45c`. The results are in the record of #460, under [Seen in the application](2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md#seen-in-the-application-30-december-2026).
+
 ## What changed
 
 ### H2: a sheet holds the chart alone
@@ -30,9 +38,9 @@ The two faults were found by the [audit of 30 December 2026](../audits/2026-12-3
 - **What counts as more:** anything that differs from a new sheet. A drawing, on the symbol shown or on any other symbol the chart has shown; an indicator; a compare symbol; another chart type; any other setting, the left axis included.
 - **The names:** the kept sheet takes the lowest number that no sheet has, normally "1". The name box of "+" then suggests "2", so the result is "1" (the chart as it was) and "2" (the new blank sheet). When the person types the number of the kept sheet for the new one, the kept sheet takes the next free number.
 - **Selecting the kept sheet** brings everything back. It is saved with the workspace like any other sheet.
-- **A chart that shows only plain candles** is as before: "+" suggests "1" and adds that one sheet.
+- **A chart that shows only plain candles** is as before: "+" suggests "1" and adds that one sheet. (Replaced by #460: such a chart is on the sheet "1" too, and "+" keeps it and suggests "2".)
 - **A chart that has sheets** is as before: its active sheet takes the chart before the new sheet is added.
-- **After the last sheet of a chart was deleted** the chart is without sheets again, so "+" keeps what it shows in the same way.
+- **After the last sheet of a chart was deleted** the chart is without sheets again, so "+" keeps what it shows in the same way. (Since #460 the last sheet cannot be deleted.)
 
 Details:
 
@@ -42,7 +50,7 @@ Details:
 
 ## Not changed
 
-- **After the active sheet is deleted.** The chart still shows what the deleted sheet held, with no active sheet. While other sheets are left, the next click on a sheet or on "+" still discards it, and with it anything drawn since the delete. This is the second half of H1. Keeping it there would bring the deleted sheet straight back. The clean correction is for Delete to show the sheet next to the deleted one, which changes what Delete does. It waits for the owner's word.
+- **After the active sheet is deleted.** The chart still shows what the deleted sheet held, with no active sheet. While other sheets are left, the next click on a sheet or on "+" still discards it, and with it anything drawn since the delete. This is the second half of H1. Keeping it there would bring the deleted sheet straight back. The clean correction is for Delete to show the sheet next to the deleted one, which changes what Delete does. It waits for the owner's word. **Answered since by #460:** Delete of the sheet shown now shows the sheet before it, else the one after it. See the [record of #460](2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md).
 - **H3, M1 to M7 and the Rust findings R1 to R3** of the audit. The cause of R3 is gone with H2.
 - **The help text.** "The + beside them adds one" is still true.
 
@@ -65,7 +73,7 @@ Run in the worktree of the branch, with the packages of the main checkout. One a
 - **Renderer typecheck:** `tsc -p tsconfig.json --noEmit` (TypeScript 7.1.2, 1,800 files): PASS. This is the command of the `renderer` profile of `validate-change.ps1`, run directly.
 - **The evidence script of the audit,** run again on the changed code: the sizes of the table above; and after "+" on a chart with 20 drawings, 1 indicator and 3 drawings of another symbol, the chart has 2 sheets and both sets of drawings are in the saved text.
 
-Not run: the whole test suite, and the application. No test covers the suggested name "2" in the dialog itself; the rule behind it (`newSheetKeepsChart`) is tested.
+Not run: the whole test suite, and the application. The application was run later, see "Since then" at the top. No test covers the suggested name "2" in the dialog itself; the rule behind it (`newSheetKeepsChart`) is tested.
 
 ## Backups
 
@@ -82,6 +90,14 @@ In the worktree, `backups/`:
 - **A layout saved by name before this change** may be large. See H2 above.
 
 ## To check in the application after a rebuild
+
+Seen on 30 December 2026 together with #460, in the owner's build of `main @ 1061c45c`. The list below is as it was written, before #460:
+
+- **1 and 2** passed, with an SMA(20) and one horizontal line on the chart.
+- **3** (a drawing on a second symbol) is not among the results recorded. It counts as not tried.
+- **4** no longer holds. Since #460 a new chart is on the sheet "1", and "+" suggests "2".
+- **5** was done with two sheets and 20 quick switches, not with three sheets: no freeze, and the right content each time. The saved layout, read from the database, had no sheet inside another sheet.
+- **6** passed.
 
 1. A chart with a symbol, two drawings and an indicator, and no sheets. Press "+": the name box suggests "2". Create it: the sheets "1" and "2" stand below the chart, "2" is shown and is blank.
 2. Select "1": the drawings and the indicator are back. Select "2", then "1" again: the same.

@@ -4,6 +4,12 @@ On the branch `claude/charts-open-on-sheet-1`, from `claude/new-session-80bd28 @
 
 It stands on #459 ([record](2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md)) and must be merged after it.
 
+**Since then, 30 December 2026:**
+
+- **Merged.** #459 went into `main` first, as merge commit `5d027d69`. This change followed in [pull request #460](https://github.com/dhamnaik-lab/TickAnvil/pull/460), as merge commit `1061c45c`. GitHub's check "Renderer tests, typecheck, build" had passed on both pull requests before the merge.
+- **Built.** The owner built the portable application from `main @ 1061c45c`: `release\tauri-portable-win\TickAnvil Portable\TickAnvil.exe` of the main folder, SHA-256 `4FA83F3B6B3598A8A5ACD9B1815605911800921457D137C8C9EE836031F3B2A8`. The build number was not noted here.
+- **Seen working in the application.** The results are in [Seen in the application](#seen-in-the-application-30-december-2026) at the end.
+
 ## Why
 
 The owner, 30 December 2026: "Yes chart should open default as sheet one, because when I try to create 2nd sheet I have to create sheet 1 first and then I am able create sheet 2."
@@ -71,7 +77,7 @@ Run in the worktree of the branch, with the packages of the main checkout. One a
 - **One run of the same command before that was not normal:** many test files did not load at all, and only 55 tests were counted. The same code passed when the command was run again at once. The cause was not found.
 - **Ten files together**, among them the import boundary test, `chartStoreUndo.test.ts`, `chartGroupsUX25.test.ts`, `closedChartTabsUX21.test.ts` and `tabsHoldChartsUX26.test.ts`: PASS, 171 of 171.
 
-Not run: the whole test suite, and the application.
+Not run: the whole test suite, and the application. The application was run later; see [Seen in the application](#seen-in-the-application-30-december-2026).
 
 ## Backup
 
@@ -86,6 +92,8 @@ In the worktree, `backups/`: `pre_opencode_changes_20261230_161417_sheet1_defaul
 
 ## To check in the application after a rebuild
 
+All eight were done on 30 December 2026 and passed. See [Seen in the application](#seen-in-the-application-30-december-2026) below.
+
 1. A new chart with a symbol: the strip shows "1", selected, with no x.
 2. Press "+": the name box suggests "2". Create it: "1" and "2" stand in the strip, "2" is shown and is blank, and now "2" has an x.
 3. Draw on "2", select "1", select "2": each sheet has its own drawings.
@@ -94,3 +102,32 @@ In the worktree, `backups/`: `pre_opencode_changes_20261230_161417_sheet1_defaul
 6. A chart with three sheets: delete the middle one while it is shown: the sheet before it is shown.
 7. Close the application and start it again: the sheets and what they hold are as left. A chart that was never given a second sheet shows "1".
 8. A tab with several charts: each chart shows its own "1".
+
+## Seen in the application, 30 December 2026
+
+Tested by Claude with computer use, about 16:47 to 17:08 IST, in the owner's portable build of `main @ 1061c45c` (the SHA-256 is at the top of this file). On the owner's word it was done on the database "Intraday Database Test" and the owner's profile, with no test copy. Only new test tabs were used, and they were closed again. The owner's four tabs were looked at and not changed.
+
+All PASS:
+
+- **A new chart** shows the sheet "1", selected, with no x. Seen on a blank chart and on one with BANKNIFTY.
+- **"+"** suggests "2". Afterwards "1" and "2" stand in the strip, and "2" is shown, blank, with an x.
+- **What the chart showed** (an SMA(20) and a horizontal line) is kept on "1" and comes back when "1" is selected.
+- **Each sheet** keeps its own indicators and drawings.
+- **Delete:** the box has the new text. After Delete of "2" the sheet "1" is shown with its content, and the only sheet has no x.
+- **A name:** a double-click renames "1" to "Swing". The chart does not change, and "+" then suggests "2".
+- **A name for the first sheet of a chart with nothing stored for it** ("1" to "First") works.
+- **Three sheets, the middle one deleted while it is shown:** the sheet before it is shown.
+- **20 quick switches between two sheets:** no freeze, and the right content each time.
+- **A tab with several charts** ("BANKNIFTY · 4 charts"): each chart shows its own "1".
+- **Restart:** a test chart with the sheets "1" (SMA and a line) and "2" (one line, shown) was closed with the application and came back the same. The owner's charts were as before.
+- **The saved layout,** read from the database without writing to it, while a test chart was open: no sheet held another sheet. The owner's 12 charts in multi-chart tabs were saved with no sheet at all, as before. The whole layout was 35,664 characters with 14 charts after those 20 switches.
+
+After the test the saved layout was back to 4 tabs and 13 charts, 29,050 characters.
+
+Not tried in the application:
+
+- A chart from an older save that has sheets and none active.
+- Delete when the sheet shown next has another time frame or chart type.
+- An alert on a drawing of a deleted sheet.
+
+Seen on the way, not part of this change: after the restart Definedge did not reconnect by itself. Connect was not clicked, so no more is known.
