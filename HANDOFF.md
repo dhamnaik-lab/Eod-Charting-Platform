@@ -1,11 +1,11 @@
 ## START HERE: small settings windows for indicators and drawings — 30 December 2026 IST
 
-- **Resume point:** the branch `claude/small-settings-windows`, on top of `claude/drawing-settings-batch1` (pull request 454). Written and tested in the cloud and looked at in a cloud browser. **Not pushed, not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
+- **Resume point:** the branch `claude/small-settings-windows`, on top of `claude/drawing-settings-batch1` (pull request 454). Written and tested in the cloud, looked at in a cloud browser, pushed with a pull request on the owner's word. **Not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
 - **What it does:** indicator settings and Drawing Properties are 360 wide, as tall as the open tab, and open at the left of the chart. The chart follows each change. OK is one undo step, Cancel puts the chart back. Every line, band, column and level of all 119 kinds of indicator has colour, width, line style and plot type that work. New: smoothing, shift, decimals, legend, price scale, time frames, a default for new indicators, templates.
 - **Affected:** new `src/components/common/CompactSettings.tsx`, `src/indicators/{indicatorPlotRows,indicatorPresentation,indicatorInputFields,indicatorSettingsDraft,indicatorTemplates}.ts`; written again `IndicatorSettingsDialog.tsx` and `ChartDrawingPropertiesDialog.tsx`; `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `FloatingWindow.tsx`, `ColorToolbox.tsx`; `drawingPropertiesForm.ts`; `chartIndicatorPaneService.ts`, `chartTabStateMutationService.ts`; `ChartEngine.ts`, `Renderer.ts`, `Signals.ts`; several indicator builders; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and pull request 454 is the state before it.
 - **Checks:** PASS: all renderer tests (6,521 passed, 1 skipped) and the type check; 118 indicator windows and 56 drawing windows opened in a real browser.
-- **Remaining:** push and pull request on the owner's word, after 454; then the six looks at the end of the record.
+- **Remaining:** one build of this branch holds 454 too. The owner builds it and takes the looks of both records; then the merge, on the owner's word.
 
 ## Drawing settings and data you can trust — 30 December 2026 IST
 

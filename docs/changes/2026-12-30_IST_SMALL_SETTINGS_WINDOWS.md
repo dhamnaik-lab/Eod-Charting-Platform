@@ -1,6 +1,6 @@
 # Small settings windows for indicators and drawings — 30 December 2026 IST
 
-On 30 December the owner wrote: "Indicator settings windows doesn't have enough options. and Too large windows, I prefer modern classic window style for charting and trading platform while watching the charts." The owner saw a working picture and said yes. On the branch `claude/small-settings-windows`, on top of batch 1 of the drawing tools audit (pull request 454). **Not pushed, not merged, not built.** Looked at in a real browser with the project's own chart, not in the Windows application.
+On 30 December the owner wrote: "Indicator settings windows doesn't have enough options. and Too large windows, I prefer modern classic window style for charting and trading platform while watching the charts." The owner saw a working picture and said yes. On the branch `claude/small-settings-windows`, on top of batch 1 of the drawing tools audit (pull request 454). Pushed with a pull request on the owner's word. **Not merged, not built.** Looked at in a real browser with the project's own chart, not in the Windows application.
 
 ## What is different
 
@@ -61,5 +61,5 @@ Older tests that looked for the words and sizes of the old windows were changed 
 
 ## Remaining
 
-- Push, pull request and merge on the owner's word. Pull request 454 comes first, because this branch stands on it.
+- The owner's build and the looks above, then the merge on the owner's word. This branch holds pull request 454 too.
 - Seen on the way, not changed: QQE's signal line is drawn around 50 while its columns stand around 0. Chart Settings and the formula editor keep their size.

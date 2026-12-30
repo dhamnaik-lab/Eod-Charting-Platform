@@ -2,7 +2,7 @@
 
 - **Completed:** written and tested on `claude/small-settings-windows`, on top of batch 1 (pull request 454). See the [change record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
 - **Running:** nothing.
-- **Next:** the owner's word for push and pull request, then the six looks in the application.
+- **Next:** one build of this branch, which holds 454 too, and the looks of both records in the application; then the merge, on the owner's word.
 
 ## Drawing tools audit, batch 1 of 8 — 30 December 2026 IST
 
