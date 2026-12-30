@@ -1022,6 +1022,12 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         // Only these charts. A read of another one that is under way goes on.
         const isMeant = ({ instrument }: ChartTabState) =>
           instrument !== null && symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase());
+        // Live bricks of before have other numbers than those that are read now. Nor does an answer under way count.
+        for (const tab of deps.getState().chartTabs) {
+          if (!isMeant(tab) || !renkoFromEveryPrice(tab, tab.timeframe)) continue;
+          liveBars.delete(tab.id);
+          following.delete(tab.id);
+        }
         deps.setState((state) => (state.chartTabs.some((tab) => tab.intraday && isMeant(tab))
           ? { chartTabs: state.chartTabs.map((tab) => (isMeant(tab) ? withoutIntradayBars(tab) : tab)) }
           : {}));
