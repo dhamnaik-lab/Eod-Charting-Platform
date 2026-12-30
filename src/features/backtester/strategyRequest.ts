@@ -315,6 +315,82 @@ export const BACKTEST_STARTER_TEMPLATES: readonly BacktestStarterTemplate[] = [
       },
     }),
   },
+  {
+    id: 'ict-turtle-soup-20',
+    name: 'ICT Turtle Soup (20-Bar Sweep & Reclaim)',
+    description: 'Buy when low sweeps below the prior 20-bar low and closes back above it bullishly; sell on prior 20-bar high sweep and reclaim.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Turtle Soup (20-Bar Sweep & Reclaim)',
+      entry: {
+        kind: 'formula',
+        formula: 'PREV_LOW = ref(lowest(low, 20), 1)\nBUY = low < PREV_LOW and close > PREV_LOW and close > open',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'PREV_HIGH = ref(highest(high, 20), 1)\nSELL = high > PREV_HIGH and close < PREV_HIGH',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-displacement-momentum',
+    name: 'ICT Displacement Momentum',
+    description: 'Buy on a bullish displacement candle (body >= 1.5x ATR and >= 65% of range) above SMA(50); sell when close crosses under EMA(20).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Displacement Momentum',
+      entry: {
+        kind: 'formula',
+        formula: 'BODY = abs(close - open)\nRNG = high - low\nBUY = close > open and BODY >= atr(14) * 1.5 and BODY >= RNG * 0.65 and close > sma(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = crossunder(close, ema(close, 20))',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-3bar-fvg-impulse',
+    name: 'ICT 3-Bar FVG Impulse',
+    description: 'Buy when a bullish 3-bar Fair Value Gap exceeds 0.25x ATR(14) above EMA(50); sell when close breaks below the low 2 bars back.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT 3-Bar FVG Impulse',
+      entry: {
+        kind: 'formula',
+        formula: 'GAP = low - ref(high, 2)\nBUY = GAP > atr(14) * 0.25 and close > open and close > ema(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = close < ref(low, 2)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-ipda-20-60-discount-reclaim',
+    name: 'ICT IPDA 20/60 Discount Reclaim',
+    description: 'Buy in the discount half of the 20-bar range on close crossover EMA(9); sell at the 20-bar range high.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT IPDA 20/60 Discount Reclaim',
+      entry: {
+        kind: 'formula',
+        formula: 'HI20 = highest(high, 20)\nLO20 = lowest(low, 20)\nEQ20 = (HI20 + LO20) / 2\nBUY = close < EQ20 and crossover(close, ema(close, 9))',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'HI20 = highest(high, 20)\nSELL = close >= HI20',
+        condition: 'SELL',
+      },
+    }),
+  },
 ];
 
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */

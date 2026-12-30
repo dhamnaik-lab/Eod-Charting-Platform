@@ -9,6 +9,7 @@ import {
 import { inPlainWords } from '@/features/backtester/formatBacktest';
 import {
   BACKTEST_STARTER_TEMPLATES,
+  INDIA_COST_PRESETS,
   buildBacktestRequest,
   isSameStrategy,
   newStrategy,
@@ -390,5 +391,53 @@ describe('V5 starter templates, formula chips, regime and price filters', () => 
     const restored = strategyFromRequest(dailyBuilt.request!, 'restored', 'Short test');
     expect(restored.strategy.entry).toEqual({ kind: 'signalRule', ruleId: '', rule: null });
     expect(restored.warnings.filter((w) => w.includes('entry formula'))).toHaveLength(1);
+  });
+
+  it('includes Phase ICT-0A starter templates that compile and build valid daily and 5m intraday requests', () => {
+    const ids = BACKTEST_STARTER_TEMPLATES.map((tpl) => tpl.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const expectedIctIds = [
+      'ict-turtle-soup-20',
+      'ict-displacement-momentum',
+      'ict-3bar-fvg-impulse',
+      'ict-ipda-20-60-discount-reclaim',
+    ];
+    for (const id of expectedIctIds) {
+      const tpl = BACKTEST_STARTER_TEMPLATES.find((item) => item.id === id);
+      expect(tpl, id).toBeDefined();
+      const draft = tpl!.create(tpl!.id);
+      expect(draft.entry.kind, `${id} entry`).toBe('formula');
+      expect(draft.exit?.kind, `${id} exit`).toBe('formula');
+      if (draft.entry.kind === 'formula') {
+        expect(formulaConditions(draft.entry.formula), `${id} entry conditions`).toMatchObject({ refusal: null });
+        expect(formulaExpression(draft.entry.formula, draft.entry.condition).refusal, `${id} entry expression`).toBeNull();
+      }
+      if (draft.exit?.kind === 'formula') {
+        expect(formulaConditions(draft.exit.formula), `${id} exit conditions`).toMatchObject({ refusal: null });
+        expect(formulaExpression(draft.exit.formula, draft.exit.condition).refusal, `${id} exit expression`).toBeNull();
+      }
+
+      const daily = buildBacktestRequest(draft, run);
+      expect(daily.refusals, `${id} daily`).toEqual([]);
+      expect(daily.request?.entry.kind, `${id} daily entry`).toBe('expression');
+      expect(daily.request?.exit?.kind, `${id} daily exit`).toBe('expression');
+
+      const intraday = buildBacktestRequest(
+        { ...draft, costPreset: 'nseIntraday', costModel: INDIA_COST_PRESETS.nseIntraday },
+        { ...run, timeFrame: '5m', squareOffMinute: 915 },
+      );
+      expect(intraday.refusals, `${id} 5m`).toEqual([]);
+      expect(intraday.request?.timeFrame, `${id} 5m tf`).toBe('5m');
+      expect(intraday.request?.squareOffMinute, `${id} 5m sq`).toBe(915);
+      expect(intraday.request?.rules.costModel?.kind, `${id} 5m costModel`).toBe('itemized');
+
+      const delivery = buildBacktestRequest(
+        { ...draft, costPreset: 'nseDelivery', costModel: INDIA_COST_PRESETS.nseDelivery },
+        run,
+      );
+      expect(delivery.refusals, `${id} delivery`).toEqual([]);
+      expect(delivery.request?.rules.costModel?.kind, `${id} delivery costModel`).toBe('itemized');
+    }
   });
 });
