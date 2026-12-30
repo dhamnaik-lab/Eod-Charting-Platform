@@ -1,13 +1,19 @@
+## Drawing Properties stays open when a drawing tool is picked — 30 December 2026 IST
+
+- **Completed:** the fix for the one fault of the test in the application (test D1), on the branch `claude/drawing-properties-stay-open` from `main @ 13d48836`: picking a drawing tool, by menu, drawing bar or key, no longer closes Drawing Properties. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** the pull request waits for the owner's merge and build.
+- **Next:** D1 again in the application after that build. Not started, and waiting for the owner's word: the broker shown as connected after a change of database, the gear of pane indicators, "+1 more" in the list of indicators, and the cut titles of the settings windows.
+
 ## Small settings windows for indicators and drawings — 30 December 2026 IST
 
-- **Completed:** written and tested on `claude/small-settings-windows`, on top of batch 1 (pull request 454). See the [change record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
+- **Completed, merged, built and tested in the application:** written and tested on `claude/small-settings-windows`, on top of batch 1 (pull request 454); merged in [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) (`main @ 13d48836`). The owner built it (build 20261230.184832); tested on 30 December, 19:05 to 20:02 IST: 24 of 25 tests PASS. See the [change record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
 - **Running:** nothing.
-- **Next:** one build of this branch, which holds 454 too, and the looks of both records in the application; then the merge, on the owner's word.
+- **Next:** the fix of the one fault, in the section above.
 
 ## Drawing tools audit, batch 1 of 8 — 30 December 2026 IST
 
 - **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
-- **Running:** pull request 454 waits for the owner's build and test.
+- **Running:** nothing. Pull request 454 was merged as part of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) (`main @ 13d48836`), built and tested with it.
 - **Next:** batches 2 to 8 of the audit wait for the owner's word.
 
 ## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST

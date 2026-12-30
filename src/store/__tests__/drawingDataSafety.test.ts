@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import { copyChartTab, createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
@@ -111,6 +113,42 @@ describe('Drawing Properties beside other charts (C-01)', () => {
     store().deleteSelectedDrawing();
     store().clearDrawings();
     expect(properties()).toBe('a');
+  });
+
+  it('stays open while a tool is picked, used on another chart and put down again', () => {
+    const ui = getUiStoreState;
+    store().activateChartTab('right');
+    ui().setDrawingTool('trendline');
+    expect(properties()).toBe('a');
+    store().addDrawing(line('c'));
+    ui().releaseDrawingTool();
+    ui().setDrawingTool('crosshair');
+    ui().setDrawingTool('cursor');
+    expect(properties()).toBe('a');
+    expect(ui().drawingPropertiesTabId).toBe('left');
+    // Leaving the chart for another tab or sheet still closes it.
+    ui().setDrawingTool('fib');
+    ui().resetDrawingInteraction();
+    expect(properties()).toBeNull();
+    expect(ui().activeDrawingTool).toBe('cursor');
+  });
+
+  it('is not closed by the tool keys of a chart, and Escape closes only the window of its own chart', () => {
+    const canvas = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
+    const part = (from: string, to: string) => {
+      const start = canvas.indexOf(from);
+      expect(start, from).toBeGreaterThan(-1);
+      return canvas.slice(start, canvas.indexOf(to, start));
+    };
+    expect(part('const clearDrawingSelectionAndMenus = ', 'const clearTransientDrawingUi = ')).not.toContain('closeDrawingProperties');
+    expect(part('const clearTransientDrawingUi = ', 'useEffect')).toContain('if (ownsDrawingProperties) closeDrawingProperties();');
+    // H, V and L go through the first of these; X and C are the two calls of the second.
+    const toggle = part('const togglePrimaryDrawingTool = ', 'useEffect');
+    expect(toggle).toContain('clearDrawingSelectionAndMenus();');
+    expect(toggle).not.toContain('clearTransientDrawingUi');
+    const keys = part("if (lowerKey === 'x')", "if (event.key === 'ArrowUp')");
+    expect(keys).not.toContain('clearTransientDrawingUi');
+    expect(keys.match(/clearDrawingSelectionAndMenus\(\);/g)).toHaveLength(2);
   });
 
   it('stays open when another drawing is deleted, and closes when its own is', () => {
