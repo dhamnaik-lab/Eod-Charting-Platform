@@ -63,7 +63,7 @@ export function MarketMoversFullView() {
   } = useDailyMarketMovers();
 
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [resultView, setResultView] = useState<'price' | 'volume' | 'turnover'>('price');
+  const [resultView, setResultView] = useState<'price' | 'volume' | 'turnover' | '52w'>('price');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -145,16 +145,38 @@ export function MarketMoversFullView() {
     () => view.mostActive.slice(0, visibleCount),
     [view.mostActive, visibleCount],
   );
+  const highs52w = useMemo(
+    () => view.highs52w.slice(0, visibleCount),
+    [view.highs52w, visibleCount],
+  );
+  const lows52w = useMemo(
+    () => view.lows52w.slice(0, visibleCount),
+    [view.lows52w, visibleCount],
+  );
   const tabRecords =
-    resultView === 'volume' ? volumeSurge : resultView === 'turnover' ? mostActive : gainers;
+    resultView === 'volume'
+      ? volumeSurge
+      : resultView === 'turnover'
+        ? mostActive
+        : resultView === '52w'
+          ? highs52w
+          : gainers;
   const tabKind: MarketMoversTab =
-    resultView === 'volume' ? 'volume' : resultView === 'turnover' ? 'turnover' : 'gainers';
+    resultView === 'volume'
+      ? 'volume'
+      : resultView === 'turnover'
+        ? 'turnover'
+        : resultView === '52w'
+          ? 'high52w'
+          : 'gainers';
   const hasMore =
     resultView === 'volume'
       ? view.volumeSurge.length > visibleCount
       : resultView === 'turnover'
         ? view.mostActive.length > visibleCount
-        : view.gainers.length > visibleCount || view.losers.length > visibleCount;
+        : resultView === '52w'
+          ? view.highs52w.length > visibleCount || view.lows52w.length > visibleCount
+          : view.gainers.length > visibleCount || view.losers.length > visibleCount;
 
   const openFilters = () => {
     setDraft(createMarketMoversFilterDraft(settings));
@@ -268,7 +290,15 @@ export function MarketMoversFullView() {
           value={resultView}
           onChange={(event) => {
             const val = event.target.value;
-            setResultView(val === 'volume' ? 'volume' : val === 'turnover' ? 'turnover' : 'price');
+            setResultView(
+              val === 'volume'
+                ? 'volume'
+                : val === 'turnover'
+                  ? 'turnover'
+                  : val === '52w'
+                    ? '52w'
+                    : 'price',
+            );
             setVisibleCount(PAGE_SIZE);
           }}
           style={marketMoversStyles.selectInput}
@@ -276,6 +306,7 @@ export function MarketMoversFullView() {
           <option value="price">Gainers and losers</option>
           <option value="volume">Volume surge</option>
           <option value="turnover">Most active (Turnover)</option>
+          <option value="52w">52W High / Low</option>
         </select>
       </label>
       <input
@@ -516,6 +547,34 @@ export function MarketMoversFullView() {
           onOpenRecord={openRecord}
           onContextMenu={handleRowContextMenu}
         />
+      ) : resultView === '52w' ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+            minHeight: 0,
+            minWidth: 0,
+            flex: 1,
+            overflow: 'hidden',
+          }}
+        >
+          <ResultTable
+            title="52W HIGHS"
+            records={highs52w}
+            selectedKey={selectedKey}
+            lastColMode="high52w"
+            onOpenRecord={openRecord}
+            onContextMenu={handleRowContextMenu}
+          />
+          <ResultTable
+            title="52W LOWS"
+            records={lows52w}
+            selectedKey={selectedKey}
+            lastColMode="low52w"
+            onOpenRecord={openRecord}
+            onContextMenu={handleRowContextMenu}
+          />
+        </div>
       ) : (
         <div
           style={{
@@ -578,6 +637,7 @@ interface ResultTableProps {
   title: string;
   records: NormalizedMoverRecord[];
   selectedKey: string | null;
+  lastColMode?: 'volRatio' | 'high52w' | 'low52w';
   onOpenRecord: (record: NormalizedMoverRecord, inNewTab: boolean) => void;
   onContextMenu: (event: React.MouseEvent, record: NormalizedMoverRecord) => void;
 }
@@ -586,6 +646,7 @@ function ResultTable({
   title,
   records,
   selectedKey,
+  lastColMode = 'volRatio',
   onOpenRecord,
   onContextMenu,
 }: ResultTableProps) {
@@ -653,10 +714,31 @@ function ResultTable({
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Chg %</th>
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Volume</th>
               <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Turnover</th>
-              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>Vol/20D</th>
+              <th style={{ ...compactHeaderStyle, textAlign: 'right' }}>
+                {lastColMode === 'high52w'
+                  ? '52W High'
+                  : lastColMode === 'low52w'
+                    ? '52W Low'
+                    : 'Vol/20D'}
+              </th>
             </tr>
           </thead>
           <tbody>
+            {records.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  style={{
+                    ...compactCellStyle,
+                    textAlign: 'center',
+                    color: 'var(--text-mute)',
+                    padding: '18px 8px',
+                  }}
+                >
+                  No qualifying symbols.
+                </td>
+              </tr>
+            ) : null}
             {records.map((record) => {
               const key = `${record.exchange}:${record.symbol}`;
               const positive = record.changePercent >= 0;
@@ -731,7 +813,17 @@ function ResultTable({
                     {formatCompactTurnover(record.turnover, record.exchange)}
                   </td>
                   <td style={{ ...compactCellStyle, textAlign: 'right', fontSize: 11 }}>
-                    {record.volumeRatio20 !== null ? `${record.volumeRatio20.toFixed(1)}x` : '-'}
+                    {lastColMode === 'high52w'
+                      ? record.high52w !== null
+                        ? formatPriceForExchange(record.high52w, record.exchange)
+                        : '-'
+                      : lastColMode === 'low52w'
+                        ? record.low52w !== null
+                          ? formatPriceForExchange(record.low52w, record.exchange)
+                          : '-'
+                        : record.volumeRatio20 !== null
+                          ? `${record.volumeRatio20.toFixed(1)}x`
+                          : '-'}
                   </td>
                 </tr>
               );

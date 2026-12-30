@@ -125,7 +125,11 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
           ? view.losers
           : activeTab === 'volume'
             ? view.volumeSurge
-            : view.mostActive;
+            : activeTab === 'turnover'
+              ? view.mostActive
+              : activeTab === 'high52w'
+                ? view.highs52w
+                : view.lows52w;
     return list.slice(0, settings.resultCount);
   }, [view, activeTab, settings.resultCount]);
 
@@ -365,6 +369,23 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Result count"
+          value={settings.resultCount}
+          onChange={(event) =>
+            setSettings({ resultCount: Number(event.target.value) as 5 | 10 | 20 })
+          }
+          style={{
+            ...marketMoversStyles.selectInput,
+            marginLeft: 'auto',
+            padding: '2px 3px',
+            fontSize: 10,
+          }}
+        >
+          <option value={5}>Top 5</option>
+          <option value={10}>Top 10</option>
+          <option value={20}>Top 20</option>
+        </select>
         <button
           type="button"
           disabled={activeRecords.length === 0}
@@ -372,7 +393,6 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
           onClick={handleOpenTopAsTab}
           style={{
             ...marketMoversStyles.iconButton,
-            marginLeft: 'auto',
             padding: '3px 6px',
             fontSize: 10,
             opacity: activeRecords.length === 0 ? 0.45 : 1,
@@ -409,13 +429,24 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
         <MarketMoversBreadthBar breadth={view.breadth} exchange={settings.exchange} />
       ) : null}
 
-      <div style={{ ...marketMoversStyles.tabRow, padding: '0 4px', gap: 0 }} role="tablist">
+      <div
+        style={{
+          ...marketMoversStyles.tabRow,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          padding: '0 4px',
+          gap: 0,
+        }}
+        role="tablist"
+      >
         {(
           [
             ['gainers', 'Gainers'],
             ['losers', 'Losers'],
             ['volume', 'Volume'],
             ['turnover', 'Turnover'],
+            ['high52w', '52W High'],
+            ['low52w', '52W Low'],
           ] as const
         ).map(([tab, label]) => (
           <button
@@ -426,7 +457,8 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             style={{
               ...marketMoversStyles.tabButton,
               ...(activeTab === tab ? marketMoversStyles.activeTabButton : null),
-              padding: '6px 5px',
+              textAlign: 'center',
+              padding: '5px 4px',
               fontSize: 10.5,
               whiteSpace: 'nowrap',
             }}
@@ -438,23 +470,6 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
             {label}
           </button>
         ))}
-        <select
-          aria-label="Result count"
-          value={settings.resultCount}
-          onChange={(event) =>
-            setSettings({ resultCount: Number(event.target.value) as 5 | 10 | 20 })
-          }
-          style={{
-            ...marketMoversStyles.selectInput,
-            marginLeft: 'auto',
-            padding: '2px 3px',
-            fontSize: 10,
-          }}
-        >
-          <option value={5}>Top 5</option>
-          <option value={10}>Top 10</option>
-          <option value={20}>Top 20</option>
-        </select>
       </div>
 
       {status === 'loading' && (
@@ -515,7 +530,15 @@ export function MarketMoversPanel({ onOpenFullView }: MarketMoversPanelProps) {
               index={index}
               selected={index === selectedIndex}
               metric={
-                activeTab === 'volume' ? 'volume' : activeTab === 'turnover' ? 'turnover' : 'change'
+                activeTab === 'volume'
+                  ? 'volume'
+                  : activeTab === 'turnover'
+                    ? 'turnover'
+                    : activeTab === 'high52w'
+                      ? 'high52w'
+                      : activeTab === 'low52w'
+                        ? 'low52w'
+                        : 'change'
               }
               onSelect={handleSelectRecord}
               onOpenActive={handleOpenActive}

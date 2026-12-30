@@ -44,6 +44,10 @@ function rowToRecord(row: MarketMoverSummaryRow): NormalizedMoverRecord {
     volumeRatio20: row.volumeRatio20,
     change5dPercent: row.change5dPercent,
     change20dPercent: row.change20dPercent,
+    high52w: row.high52w ?? null,
+    low52w: row.low52w ?? null,
+    is52wHigh: Boolean(row.is52wHigh),
+    is52wLow: Boolean(row.is52wLow),
     isExtremeMove: Math.abs(row.changePercent) >= EXTREME_MOVE_THRESHOLD_PERCENT,
   };
 }
@@ -54,6 +58,8 @@ function emptyView(): MarketMoversView {
     losers: [],
     volumeSurge: [],
     mostActive: [],
+    highs52w: [],
+    lows52w: [],
     breadth: { advances: 0, declines: 0, unchanged: 0 },
     qualifyingSymbolCount: 0,
     excludedSymbolCount: 0,
@@ -245,6 +251,26 @@ export function selectMarketMoversView(
         a.symbol.localeCompare(b.symbol),
     );
 
+  const highs52w = qualifying
+    .filter((record) => record.is52wHigh)
+    .sort(
+      (a, b) =>
+        b.changePercent - a.changePercent ||
+        b.absoluteChange - a.absoluteChange ||
+        b.volume - a.volume ||
+        a.symbol.localeCompare(b.symbol),
+    );
+
+  const lows52w = qualifying
+    .filter((record) => record.is52wLow)
+    .sort(
+      (a, b) =>
+        a.changePercent - b.changePercent ||
+        Math.abs(b.absoluteChange) - Math.abs(a.absoluteChange) ||
+        b.volume - a.volume ||
+        a.symbol.localeCompare(b.symbol),
+    );
+
   const excludedSymbolCount = summary.rows.length - qualifying.length;
 
   return {
@@ -252,6 +278,8 @@ export function selectMarketMoversView(
     losers,
     volumeSurge,
     mostActive,
+    highs52w,
+    lows52w,
     breadth: { advances, declines, unchanged },
     qualifyingSymbolCount: qualifying.length,
     excludedSymbolCount,
@@ -282,7 +310,11 @@ export function buildMoversTabTitle(
         ? 'Top Losers'
         : tab === 'volume'
           ? 'Volume Surge'
-          : 'Most Active';
+          : tab === 'turnover'
+            ? 'Most Active'
+            : tab === 'high52w'
+              ? '52W Highs'
+              : '52W Lows';
   return exchange !== 'all' ? `${base} (${exchange})` : base;
 }
 

@@ -8,7 +8,7 @@ interface MarketMoverRowProps {
   record: NormalizedMoverRecord;
   index: number;
   selected: boolean;
-  metric: 'change' | 'volume' | 'turnover';
+  metric: 'change' | 'volume' | 'turnover' | 'high52w' | 'low52w';
   onSelect: (record: NormalizedMoverRecord) => void;
   onOpenActive: (record: NormalizedMoverRecord) => void;
   onOpenNewTab: (record: NormalizedMoverRecord) => void;
@@ -141,6 +141,34 @@ export const MarketMoverRow = React.memo(function MarketMoverRow({
             >
               {pctLabel}
             </span>
+          </>
+        ) : metric === 'high52w' ? (
+          <>
+            <span>{pctLabel}</span>
+            {record.high52w !== null ? (
+              <span
+                style={{
+                  ...marketMoversStyles.volumeSubChange,
+                  color: 'var(--text-mute)',
+                }}
+              >
+                {`H ${formatPriceForExchange(record.high52w, record.exchange)}`}
+              </span>
+            ) : null}
+          </>
+        ) : metric === 'low52w' ? (
+          <>
+            <span>{pctLabel}</span>
+            {record.low52w !== null ? (
+              <span
+                style={{
+                  ...marketMoversStyles.volumeSubChange,
+                  color: 'var(--text-mute)',
+                }}
+              >
+                {`L ${formatPriceForExchange(record.low52w, record.exchange)}`}
+              </span>
+            ) : null}
           </>
         ) : (
           pctLabel

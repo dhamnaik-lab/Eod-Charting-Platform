@@ -27,7 +27,7 @@ use super::{AppResult, DbStats};
 
 const CACHE_DIRECTORY: &str = "cache";
 const CACHE_FILE: &str = "market_movers_cache.sqlite";
-const CACHE_SCHEMA_VERSION: &str = "1";
+const CACHE_SCHEMA_VERSION: &str = "2";
 const META_SCHEMA_VERSION: &str = "schema_version";
 const META_DATABASE_IDENTITY: &str = "database_identity";
 const RECOVERY_ROOT: &str = "bhavcopy_recovery";
@@ -705,5 +705,55 @@ mod tests {
         store(dir.path(), "k99", "rev", "{\"i\":99}");
         assert!(lookup(dir.path(), "k3", "rev").is_some());
         assert_eq!(lookup(dir.path(), "k4", "rev"), None);
+    }
+
+    #[test]
+    fn old_schema_version_rebuilds_cleanly() {
+        let dir = tempdir().unwrap();
+        let cache_dir = dir.path().join(CACHE_DIRECTORY);
+        fs::create_dir_all(&cache_dir).unwrap();
+        let cache_path = cache_dir.join(CACHE_FILE);
+        let identity = database_identity(dir.path()).unwrap();
+        let conn = Connection::open(&cache_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE cache_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE market_movers_entries (
+               cache_key TEXT PRIMARY KEY,
+               database_revision TEXT NOT NULL,
+               payload_json TEXT NOT NULL,
+               use_sequence INTEGER NOT NULL,
+               stored_at_utc TEXT NOT NULL
+             );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO cache_meta (key, value) VALUES (?1, '1'), (?2, ?3)",
+            params![META_SCHEMA_VERSION, META_DATABASE_IDENTITY, identity],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO market_movers_entries (cache_key, database_revision, payload_json, use_sequence, stored_at_utc)
+             VALUES ('k1', 'rev1', '{\"old\":true}', 1, datetime('now'))",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert_eq!(lookup(dir.path(), "k1", "rev1"), None);
+        store(dir.path(), "k1", "rev1", "{\"new\":true}");
+        assert_eq!(
+            lookup(dir.path(), "k1", "rev1").as_deref(),
+            Some("{\"new\":true}")
+        );
+
+        let verify = Connection::open(&cache_path).unwrap();
+        let version: String = verify
+            .query_row(
+                "SELECT value FROM cache_meta WHERE key = ?1",
+                [META_SCHEMA_VERSION],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, CACHE_SCHEMA_VERSION);
     }
 }

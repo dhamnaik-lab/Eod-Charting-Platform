@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
+use chrono::{Duration, NaiveDate};
 use eod_plugin_sdk::v1::{PluginResult, ReadOnlyDb};
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
@@ -56,7 +57,11 @@ const FIRST_DATE: &str = "1900-01-01";
 const LAST_DATE: &str = "2100-12-31";
 const MAX_UNIVERSE_SIZE: usize = 50_000;
 const REQUIRED_BARS_FOR_20D: usize = 21;
-const FETCH_LIMIT_BARS: usize = REQUIRED_BARS_FOR_20D + SCAN_PADDING_BARS; // 29
+const LOOKBACK_52W_CALENDAR_DAYS: i64 = 365;
+const MAX_BARS_FOR_52W: usize = 366;
+const MIN_BARS_FOR_52W: usize = 120;
+const EPSILON_52W: f64 = 1e-9;
+const FETCH_LIMIT_BARS: usize = MAX_BARS_FOR_52W + SCAN_PADDING_BARS; // 374
 const CHUNK_SIZE: usize = 32;
 const PROGRESS_EMIT_INTERVAL: usize = 100;
 const MAX_FAILURE_DETAILS: usize = 100;
@@ -126,6 +131,14 @@ pub struct MarketMoverSummaryRow {
     pub volume_ratio_20: Option<f64>,
     pub change_5d_percent: Option<f64>,
     pub change_20d_percent: Option<f64>,
+    #[serde(default)]
+    pub high_52w: Option<f64>,
+    #[serde(default)]
+    pub low_52w: Option<f64>,
+    #[serde(default)]
+    pub is_52w_high: bool,
+    #[serde(default)]
+    pub is_52w_low: bool,
     pub is_built_daily: bool,
 }
 
@@ -774,6 +787,8 @@ where
             None
         };
 
+        let (high_52w, low_52w, is_52w_high, is_52w_low) = compute_52w_metrics(&bars);
+
         if change_percent > 0.0 {
             breadth.advances += 1;
         } else if change_percent < 0.0 {
@@ -800,6 +815,10 @@ where
             volume_ratio_20,
             change_5d_percent,
             change_20d_percent,
+            high_52w,
+            low_52w,
+            is_52w_high,
+            is_52w_low,
             is_built_daily,
         });
     }
@@ -1792,6 +1811,51 @@ fn resolve_context_in_memory(
     Ok(context)
 }
 
+fn compute_52w_metrics(bars: &[PriceRow]) -> (Option<f64>, Option<f64>, bool, bool) {
+    let Some(latest) = bars.last() else {
+        return (None, None, false, false);
+    };
+    if !latest.high.is_finite()
+        || latest.high <= 0.0
+        || !latest.low.is_finite()
+        || latest.low <= 0.0
+    {
+        return (None, None, false, false);
+    }
+    let Ok(latest_date) = NaiveDate::parse_from_str(&latest.date, "%Y-%m-%d") else {
+        return (None, None, false, false);
+    };
+    let cutoff = (latest_date - Duration::days(LOOKBACK_52W_CALENDAR_DAYS))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let mut valid_count = 0usize;
+    let mut max_high = f64::NEG_INFINITY;
+    let mut min_low = f64::INFINITY;
+    for bar in bars {
+        if bar.date.as_str() < cutoff.as_str() || bar.date.as_str() > latest.date.as_str() {
+            continue;
+        }
+        if !bar.high.is_finite() || bar.high <= 0.0 || !bar.low.is_finite() || bar.low <= 0.0 {
+            continue;
+        }
+        valid_count += 1;
+        if bar.high > max_high {
+            max_high = bar.high;
+        }
+        if bar.low < min_low {
+            min_low = bar.low;
+        }
+    }
+
+    if valid_count < MIN_BARS_FOR_52W {
+        return (None, None, false, false);
+    }
+    let is_high = latest.high >= max_high - EPSILON_52W;
+    let is_low = latest.low <= min_low + EPSILON_52W;
+    (Some(max_high), Some(min_low), is_high, is_low)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn read_target_tail_bars(
     folder: &Path,
@@ -2715,5 +2779,204 @@ mod tests {
         } else {
             assert_eq!(res.rows.len(), 1);
         }
+    }
+
+    #[test]
+    fn fifty_two_week_window_boundary_and_exact_hits() {
+        let dir = tempdir().unwrap();
+        let (db_file, conn) = create_test_db(dir.path());
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, is_active)
+             VALUES ('NEWHI', 'NASDAQ', 1), ('NEWLO', 'NASDAQ', 1)",
+            [],
+        )
+        .unwrap();
+
+        let end = NaiveDate::from_ymd_opt(2026, 12, 29).unwrap();
+        let mut hi_bars = Vec::new();
+        // Bar 366 calendar days before end (> 365): huge old high must NOT block new 52W high.
+        let old_date = (end - Duration::days(366))
+            .format("%Y%m%d")
+            .to_string()
+            .parse::<u32>()
+            .unwrap();
+        hi_bars.push((old_date, 100.0, 500.0, 95.0, 100.0, 1000));
+        for days_back in (1..=125).rev() {
+            let ymd = (end - Duration::days(days_back))
+                .format("%Y%m%d")
+                .to_string()
+                .parse::<u32>()
+                .unwrap();
+            let high = if days_back == 125 { 150.0 } else { 110.0 };
+            hi_bars.push((ymd, 100.0, high, 90.0, 105.0, 1000));
+        }
+        // Latest bar hits high 150 intraday even though close is 140 (< 150).
+        let end_ymd = end.format("%Y%m%d").to_string().parse::<u32>().unwrap();
+        hi_bars.push((end_ymd, 130.0, 150.0, 125.0, 140.0, 1500));
+
+        let mut lo_bars = Vec::new();
+        for days_back in (1..=125).rev() {
+            let ymd = (end - Duration::days(days_back))
+                .format("%Y%m%d")
+                .to_string()
+                .parse::<u32>()
+                .unwrap();
+            let low = if days_back == 100 { 80.0 } else { 95.0 };
+            lo_bars.push((ymd, 100.0, 120.0, low, 100.0, 1000));
+        }
+        lo_bars.push((end_ymd, 95.0, 98.0, 79.5, 82.0, 1500));
+
+        write_eod_file(
+            &storage_paths::eod_path(dir.path(), "NASDAQ", "NEWHI").unwrap(),
+            "NASDAQ",
+            "NEWHI",
+            &hi_bars,
+        );
+        write_eod_file(
+            &storage_paths::eod_path(dir.path(), "NASDAQ", "NEWLO").unwrap(),
+            "NASDAQ",
+            "NEWLO",
+            &lo_bars,
+        );
+        drop(conn);
+
+        let cancel = AtomicBool::new(false);
+        let res = run_summary(
+            dir.path(),
+            &db_file,
+            MarketMoversBasis::Raw,
+            None,
+            false,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(res.rows.len(), 2);
+
+        let hi = res.rows.iter().find(|r| r.symbol == "NEWHI").unwrap();
+        assert_eq!(hi.high_52w, Some(150.0));
+        assert_eq!(hi.low_52w, Some(90.0));
+        assert!(hi.is_52w_high);
+        assert!(!hi.is_52w_low);
+
+        let lo = res.rows.iter().find(|r| r.symbol == "NEWLO").unwrap();
+        assert_eq!(lo.high_52w, Some(120.0));
+        assert_eq!(lo.low_52w, Some(79.5));
+        assert!(!lo.is_52w_high);
+        assert!(lo.is_52w_low);
+    }
+
+    #[test]
+    fn fifty_two_week_excludes_symbols_with_fewer_than_120_bars() {
+        let dir = tempdir().unwrap();
+        let (db_file, conn) = create_test_db(dir.path());
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, is_active) VALUES ('IPO', 'NASDAQ', 1)",
+            [],
+        )
+        .unwrap();
+
+        let end = NaiveDate::from_ymd_opt(2026, 12, 29).unwrap();
+        let mut bars = Vec::new();
+        for days_back in (0..119).rev() {
+            let ymd = (end - Duration::days(days_back))
+                .format("%Y%m%d")
+                .to_string()
+                .parse::<u32>()
+                .unwrap();
+            let px = 100.0 + (119 - days_back) as f64;
+            bars.push((ymd, px, px + 1.0, px - 1.0, px, 1000));
+        }
+        write_eod_file(
+            &storage_paths::eod_path(dir.path(), "NASDAQ", "IPO").unwrap(),
+            "NASDAQ",
+            "IPO",
+            &bars,
+        );
+        drop(conn);
+
+        let cancel = AtomicBool::new(false);
+        let res = run_summary(
+            dir.path(),
+            &db_file,
+            MarketMoversBasis::Raw,
+            None,
+            false,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(res.rows.len(), 1);
+        let ipo = &res.rows[0];
+        assert_eq!(ipo.high_52w, None);
+        assert_eq!(ipo.low_52w, None);
+        assert!(!ipo.is_52w_high);
+        assert!(!ipo.is_52w_low);
+    }
+
+    #[test]
+    fn fifty_two_week_adjusted_vs_raw_split_parity() {
+        let dir = tempdir().unwrap();
+        let (db_file, conn) = create_test_db(dir.path());
+        conn.execute(
+            "INSERT INTO instruments (symbol, exchange, is_active) VALUES ('SPLT52', 'NASDAQ', 1)",
+            [],
+        )
+        .unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 12, 29).unwrap();
+        let split_date = end - Duration::days(10);
+        conn.execute(
+            "INSERT INTO corporate_actions (symbol, exchange, effective_date, action_type, factor, adjust_volume, source)
+             VALUES ('SPLT52', 'NASDAQ', ?1, 'SPLIT', 2.0, 1, 'OFFICIAL')",
+            [split_date.format("%Y-%m-%d").to_string()],
+        )
+        .unwrap();
+
+        let mut bars = Vec::new();
+        for days_back in (0..130).rev() {
+            let date = end - Duration::days(days_back);
+            let ymd = date.format("%Y%m%d").to_string().parse::<u32>().unwrap();
+            if date < split_date {
+                let high = if days_back == 60 { 200.0 } else { 180.0 };
+                bars.push((ymd, 160.0, high, 150.0, 170.0, 1000));
+            } else if days_back == 0 {
+                bars.push((ymd, 102.0, 110.0, 100.0, 108.0, 2000));
+            } else {
+                bars.push((ymd, 85.0, 95.0, 82.0, 90.0, 2000));
+            }
+        }
+        write_eod_file(
+            &storage_paths::eod_path(dir.path(), "NASDAQ", "SPLT52").unwrap(),
+            "NASDAQ",
+            "SPLT52",
+            &bars,
+        );
+        sync_adjusted_eod_for_folder(dir.path(), &conn, true).unwrap();
+        drop(conn);
+
+        let cancel = AtomicBool::new(false);
+        let adj = run_summary(
+            dir.path(),
+            &db_file,
+            MarketMoversBasis::Adjusted,
+            None,
+            false,
+            &cancel,
+        )
+        .unwrap();
+        let adj_row = &adj.rows[0];
+        assert_eq!(adj_row.high_52w, Some(110.0));
+        assert!(adj_row.is_52w_high);
+
+        let raw = run_summary(
+            dir.path(),
+            &db_file,
+            MarketMoversBasis::Raw,
+            None,
+            false,
+            &cancel,
+        )
+        .unwrap();
+        let raw_row = &raw.rows[0];
+        assert_eq!(raw_row.high_52w, Some(200.0));
+        assert!(!raw_row.is_52w_high);
     }
 }

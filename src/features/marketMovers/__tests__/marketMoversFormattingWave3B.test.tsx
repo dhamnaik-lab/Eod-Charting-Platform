@@ -38,6 +38,10 @@ function makeMoverRecord(
     volumeRatio20: null,
     change5dPercent: null,
     change20dPercent: null,
+    high52w: null,
+    low52w: null,
+    is52wHigh: false,
+    is52wLow: false,
     isExtremeMove: Math.abs(changePercent) >= 50,
   };
 }

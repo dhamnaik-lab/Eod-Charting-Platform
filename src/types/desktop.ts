@@ -1263,6 +1263,10 @@ export interface MarketMoverSummaryRow {
   volumeRatio20: number | null;
   change5dPercent: number | null;
   change20dPercent: number | null;
+  high52w: number | null;
+  low52w: number | null;
+  is52wHigh: boolean;
+  is52wLow: boolean;
   isBuiltDaily: boolean;
 }
 
