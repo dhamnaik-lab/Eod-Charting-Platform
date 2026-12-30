@@ -31,6 +31,7 @@ When the real bars arrive, or the time frame changes, the point is placed by its
 - The empty part right of the last candle is 4, 8 or 12 bars wide, by the chart setting Tight, Normal or Wide. A bar number up to 500 bars ahead can be typed in Drawing Properties, but the chart cannot be moved that far to look at it.
 - A holiday that the database does not know counts as a trading day until the real bars are there. Then the drawing stands on its date.
 - MCX closes later in a part of the year. For some days around that change, a place in the evening of a coming day can be off by the bars of that difference.
+- An older build shows a point that lies right of the last candle on the last candle. It keeps the date, so in a new build the point stands in its place again, unless the drawing was changed in between.
 - Still open, in later batches: the dead zone before a drag (H-05), moving a drawing by one of its points (H-06) and the strength of the magnet (H-08).
 
 ## How it works
