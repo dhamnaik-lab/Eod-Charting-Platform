@@ -1,6 +1,6 @@
 # Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
-On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`: the four small points that the test of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) left open, and batch 2 of the drawing tools audit, "one pointer and one coordinate rule" (C-02, H-01, H-02, H-03, H-04, H-07, H-09, M-01). Tried in a real browser with the project's own chart engine. **Not merged, not built.**
+On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`: the four small points that the test of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) left open, and batch 2 of the drawing tools audit, "one pointer and one coordinate rule" (C-02, H-01, H-02, H-03, H-04, H-07, H-09, M-01). Tried in a real browser with the project's own chart engine. Pushed as [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466) on the owner's word. **Not merged, not built.**
 
 ## What is different
 

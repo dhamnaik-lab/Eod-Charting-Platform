@@ -1,8 +1,8 @@
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
-- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`. Not merged, not built. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
+- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). Not merged, not built. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
 - **Running:** nothing.
-- **Next:** the owner's yes for the pull request, then the merge, the build and the eight looks in the application on both databases. Batches 3 to 8 of the audit wait for the owner's word.
+- **Next:** the build and the eight looks in the application on both databases, and the merge on the owner's word. Batches 3 to 8 of the audit wait for the owner's word.
 
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
