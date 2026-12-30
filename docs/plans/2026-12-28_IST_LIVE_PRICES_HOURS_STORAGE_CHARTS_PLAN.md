@@ -1,6 +1,6 @@
 # Live prices: trading hours, what is kept, and charts that move · plan · 28 December 2026 IST
 
-**Status: step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)), in draft [#431](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/431) and in the owner's build `20261228.161420`. What is left there is a look on a trading day. **Step 5, charts that move, is built** ([record](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)), also for daily and longer charts, on the owner's word. The folder of 1-second bars is there for the [past seconds of a broker](../changes/2026-12-29_IST_PAST_SECONDS.md); live prices stay ticks, because step 2 is cancelled (section 4). Each further step of section 7 needs its own yes.
+**Status: all steps that are built are merged** (steps 1 and 5 in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), Renko in [PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449)). **Step 1 is built,** on the owner's word ([record](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)) and in the owner's builds since `20261228.161420`. What is left there is a look at the count of prices left out after 15:45. **Step 5, charts that move, is built** ([record](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)), also for daily and longer charts, on the owner's word. The folder of 1-second bars is there for the [past seconds of a broker](../changes/2026-12-29_IST_PAST_SECONDS.md); live prices stay ticks, because step 2 is cancelled (section 4). Each further step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 0650c5c8`.
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). It comes before step 6 there (backfill) and contains step 7 (charts that move). Where this plan and the [intraday design](2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md) differ about stored 1-second bars, this plan is the newer one.
 
@@ -184,17 +184,17 @@ Each is work of its own with a backup, tests, a change record and a yes. The own
 
 | Step | What | Main files | The owner sees |
 | --- | --- | --- | --- |
-| 1 | Trading hours | `broker.rs` in the SDK (an extra field, the contract stays version 1), the Definedge plugin 0.3.0, `live_feed_session.rs`, `data_source.rs`, `DatabaseSettingsDialog.tsx` | No price after 15:45, and how many were left out |
+| 1 | Trading hours. **[Merged](../changes/2026-12-28_IST_LIVE_TRADING_HOURS.md)** | `broker.rs` in the SDK (an extra field, the contract stays version 1), the Definedge plugin 0.3.0, `live_feed_session.rs`, `data_source.rs`, `DatabaseSettingsDialog.tsx` | No price after 15:45, and how many were left out |
 | 2 | **Cancelled on 29 December, but for rule 7 of section 4 (a faster save).** What is kept, with 1-second bars. Two pull requests | `intraday_format.rs`, `intraday_bar_refresh.rs`, `intraday_history.rs`, a new file for making days smaller, `intraday_maintenance.rs`, `DatabaseSettingsDialog.tsx` | "Store prices as" |
-| 3 | Charts that move | `live_feed_session.rs`, `live_feed_command.rs`, `ChartEngine.ts`, `chartIntradayBarsService.ts`, `ChartCanvas.tsx` | A living chart |
-| 4 | Renko, live. **[Written](../changes/2026-12-29_IST_RENKO_LIVE.md), not merged** | `chartTypeTransformService.ts`, chart settings | Bricks at once, and none that change |
+| 3 | Charts that move. **[Merged](../changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md)** | `live_feed_session.rs`, `live_feed_command.rs`, `ChartEngine.ts`, `chartIntradayBarsService.ts`, `ChartCanvas.tsx` | A living chart |
+| 4 | Renko, live. **[Merged and tested](../changes/2026-12-29_IST_RENKO_LIVE.md)** | `chartTypeTransformService.ts`, chart settings | Bricks at once, and none that change |
 | 5 | Many symbols, if the measurement of step 2 shows the need | `live_feed_session.rs`, `live_tick_join.rs` | A save of 500 symbols well under a minute |
 
 **After it: the backfill,** with a plan of its own. This plan prepares it: the hours say which bars belong to a day, 1-second bars of a broker have a place, and ticks of the last two sessions are made smaller like live ones. Definedge has [about 150 days of 1-minute bars and the last 2 sessions of ticks](https://www.definedgesecurities.com/api-docs/).
 
 The owner decided on 28 December that moving charts come before the backfill, and changed that the same night: the [backfill](../changes/2026-12-29_IST_BROKER_BACKFILL.md) was built first.
 
-**Simpler settings, wanted by the owner on 28 December:** [built](../changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md) on the local branch `claude/simpler-live-settings`, not pushed and not in the application yet.
+**Simpler settings, wanted by the owner on 28 December:** [built](../changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md) and merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435).
 
 - The trading hours are typed in Database Settings, beside each exchange, and not in Intraday Settings.
 - One time zone, which the broker fills in, and which the charts use. Before, there were two: the market time zone of a database and the chart clock of the app.
