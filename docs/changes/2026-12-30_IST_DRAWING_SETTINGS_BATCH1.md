@@ -50,4 +50,4 @@ The owner asked for a read-only audit of every drawing tool and setting on `main
 
 - Merge on the owner's word.
 - Not part of this batch, seen on the way: a line that is really moved on a W, M, Q or Y chart, or gets its alert there, gives the alert the dates of those bars. On M and Q the daily check may find no such day. It is older than this change.
-- Next: smaller, classic settings windows for indicators and drawings, with the options that are missing. The owner sees a picture first.
+- Next: smaller, classic settings windows for indicators and drawings, with the options that are missing. The owner has seen a working picture and said yes.
