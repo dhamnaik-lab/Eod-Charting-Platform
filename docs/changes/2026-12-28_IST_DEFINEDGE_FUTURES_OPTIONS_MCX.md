@@ -1,6 +1,6 @@
 # Futures, options and MCX with Definedge — 28 December 2026 IST
 
-Step 5 of the [plan for the Symbol Manager](../plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the owner's word "Yes, build them". On the local branch `claude/definedge-derivatives`, which stands on `claude/simpler-live-settings` (draft #432) and #431. **Not pushed, not in the owner's application, and no real price of a contract has come yet.**
+Step 5 of the [plan for the Symbol Manager](../plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the owner's word "Yes, build them". [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433). **Merged on 29 December** in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`. GOLDM of MCX was seen live on 29 December; a contract of NFO not yet.
 
 **It needs both parts:** the application rebuilt, and the Definedge plugin 0.4.0, which still has to be built and added.
 

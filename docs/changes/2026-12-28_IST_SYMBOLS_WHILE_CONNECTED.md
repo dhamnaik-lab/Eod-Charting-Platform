@@ -1,6 +1,6 @@
 # Symbols can be added while a broker is connected — 28 December 2026 IST
 
-Reported by the owner in build with #433: "I am not able to add symbols while broker connected … that is not good behaviour", and corrected on "Yes, fix it". On the local branch `claude/symbols-while-connected`, which stands on `claude/definedge-derivatives` (draft #433). **Not pushed, and not in the owner's application yet.**
+Reported by the owner in build with #433: "I am not able to add symbols while broker connected … that is not good behaviour", and corrected on "Yes, fix it". **Merged on 29 December** in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`.
 
 ## What was wrong
 
