@@ -1,6 +1,6 @@
 # Market Movers Rust Engine, Instant-Filter Store, and Phase 3 Trader Features — 29 December 2026 IST
 
-- **Branch / worktree:** `market_movers_rust_engine` (`C:\Users\dharm\.gemini\antigravity\worktrees\EOD Charting Platform\market_movers_rust_engine`, branched from `main @ 0650c5c8`). Uncommitted.
+- **Branch / worktree:** `market_movers_rust_engine` (`C:\Users\dharm\.gemini\antigravity\worktrees\EOD Charting Platform\market_movers_rust_engine`, branched from `main @ 0650c5c8`). Merged on 30 December in [PR #451](https://github.com/dhamnaik-lab/TickAnvil/pull/451), `main @ 6ab1f77f`.
 - **Scope:** Replaced the legacy Market Movers pipeline (`daily_market_snapshot` N+1 SQLite → full OHLCV JSON IPC → JS Web Worker) with a market-agnostic, data-only Rust summary engine, a disposable sidecar cache, a React/Zustand instant-filter store, Phase 1 Sidebar/FullView UI bug fixes, and Phase 3 trader features. Legacy `daily_market_snapshot.rs` and its Tauri commands remain intact for backwards compatibility.
 
 ## What Was Built
@@ -53,6 +53,6 @@
 - Updated `src/features/charts/__tests__/tabsHoldChartsUX26.test.ts` (assert `createChartTab()`) and `src/features/scanner/__tests__/frontendLayerBoundary.test.ts` (guard `marketMoversSelector.ts`).
 
 ## Remaining Acceptance & Follow-Ups
-- Commit / PR decision on `market_movers_rust_engine` (uncommitted; `src-tauri-shell/gen/schemas/{desktop,windows}-schema.json` were also updated by Tauri build script).
-- Manual Windows portable rebuild in the main checkout to verify new IPC commands, sidecar caching, Phase 3 breadth/turnover/tab actions, submenu hover/flip, and 260–300px sidebar layout at runtime.
-- Future candidates: 52W High/Low filter/view, historical "As of Date" picker, and live broker tick overlay.
+- A look in the application at the new IPC commands, sidecar caching, Phase 3 breadth/turnover/tab actions, submenu hover/flip, and 260–300px sidebar layout at runtime.
+- Done since: the 52W High/Low view, [PR #452](https://github.com/dhamnaik-lab/TickAnvil/pull/452).
+- Future candidates: historical "As of Date" picker, and live broker tick overlay.

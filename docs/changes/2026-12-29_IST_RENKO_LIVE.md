@@ -1,6 +1,6 @@
 # Renko, live — 29 December 2026 IST
 
-The owner on 29 December: "Live Renko: bricks show at once and stay, where today they can vanish as the price moves", and "Yes" to building it with four changes. Step 6 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), section 6. On the branch `claude/live-renko`, on `main @ 74d078a4`. **Not merged, not built, not looked at in the application.**
+The owner on 29 December: "Live Renko: bricks show at once and stay, where today they can vanish as the price moves", and "Yes" to building it with four changes. Step 6 of the [plan](../plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), section 6. Written on the branch `claude/live-renko`. **Merged on 30 December as `3bbd717b` ([PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449)) and tested in the application that day, see the end.**
 
 ## What is different
 
@@ -58,12 +58,13 @@ The spike filter of the database says how far is wrong, 1% unless it was changed
 
 Measured with those ticks and an optimized build: the first page of 4,096 bricks in 0.24 seconds, with 1.8 million ticks read. The last two minutes, as after each save, in 0.05 seconds.
 
-**Not checked:** the application, a real feed, and how fast the screen draws it. `npm test` on Windows.
+**Not checked:** `npm test` on Windows. The application and a real feed were tested on 30 December, see below.
 
-## To look at in the application, on a trading day
+## Tested in the application, on a trading day
 
-1. A 5-second NIFTY chart, Renko, 10 points: bricks come at once, and none goes away in ten minutes.
-2. The same with 1 minute: pale bricks until the minute is over.
-3. Close the chart and open it again: the same bricks.
-4. ATR: the size in the title is the same all day.
-5. Beside AmiBroker, 25 and 10 points on 1 minute: the same turns, with one brick at a turn where AmiBroker draws two.
+30 December 2026, 10:33 to 11:25 IST, build `20261230.101256`, BANKNIFTY with the live feed. Run by Claude Code on the owner's computer, through the screen. **Ten of ten PASS:** bricks from every price, the unfinished minute, the incomplete brick, older days, close and reopen, ATR, percentage, the sources Close and OHLC, changing the chart type, and speed with indicators.
+
+- **One fault beside the bricks:** the title line lost the brick under the mouse at each live price, on all chart types. Repaired in [PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453) and seen working the same day.
+- **Found later that day:** a chart in seconds stood still for up to a minute after the broker's past seconds were stored, because the live bricks kept their old numbers. Repaired in [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455) and seen working, build `20261230.143650`.
+- **Older behavior, left as it is:** "Reset chart view" does not reset a price scale that was dragged, and the price label shows the end of the last brick when "Include incomplete brick" is off.
+- **Not compared:** the bricks beside AmiBroker, 25 and 10 points on 1 minute. The turns are to be the same, with one brick at a turn where AmiBroker draws two.
