@@ -1,11 +1,22 @@
 ## START HERE: drawing settings and data you can trust — 30 December 2026 IST
 
-- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ 05a188f`. Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ a50a473` (with pull request 453). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **What it does:** Drawing Properties writes only what was typed, stays with its chart, and keeps what was typed when a candle comes. Fibonacci levels can be changed again and again. Delete takes off one drawing. Clear All says what it did. Copies have drawings of their own. Damaged saved drawings do not stop a chart. The last change is saved before the app closes.
 - **Affected:** new `src/features/drawings/drawingPropertiesForm.ts` and `src/features/workspace/saveOnLeave.ts`; `ChartCanvas.tsx`, `ChartDrawingPropertiesDialog.tsx`, `ChartToolDock.tsx`, `AppTitleBar.tsx`, `RootApp.tsx`; `DrawingStyleSchema.ts`; `drawingAlertLinks.ts`; `chartStore.ts`, `uiStore.ts` and four services of `src/features/charts` and `src/features/workspace`; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
-- **Checks:** PASS: all renderer tests (5,475 passed, 1 skipped) and the type check.
+- **Checks:** PASS: all renderer tests (5,482 passed, 1 skipped) and the type check, with pull request 453 brought in.
 - **Remaining:** the owner builds it and takes the four looks at the end of the record; then the merge, on the owner's word. Smaller, classic settings windows for indicators and drawings are being built on a branch on top, `claude/small-settings-windows`, on the owner's word of 30 December.
+
+## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
+
+- **Resume point:** pull request from branch `claude/awaiting-prompt-dc5342` (off `main @ 05a188fc`).
+- **What was wrong:** found in the live Renko test of 30 December (build `20261230.101256`, T1 to T10 passed). `ChartCanvas.tsx` forgot the hovered bar each time the bars changed, so on a live chart the title line went back to the newest bar at the next price.
+- **What is different:** the title line stays with the bar under the pointer. When a new bar moves the view, it shows the bar that comes under the pointer. It goes back to the newest bar when the pointer leaves the chart, and when the symbol, time frame or chart type changes. The rule is in the new `src/features/charts/hoveredBar.ts`.
+- **Affected:** `src/components/ChartCanvas.tsx`, `src/features/charts/hoveredBar.ts`, tests `hoveredBar.test.ts` (new) and `renkoLive.test.ts`.
+- **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_113101_hovered-brick-title`, `pre_opencode_changes_20261230_113201_hovered-brick-title-tests`.
+- **Checks:** type check PASS; 86 of 87 focused test files PASS in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own.
+- **Not changed, by the owner's choice:** after the price axis was dragged, "Reset chart view" does not make the price scale automatic again. A double-click on the price axis does.
+- **Remaining:** merged on 30 December as pull request 453. Owner's portable rebuild, then hold the mouse still on an older brick of a live chart.
 
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
