@@ -15,7 +15,7 @@ On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `c
 | The buttons of an indicator pane showed only with the pointer exactly on them | They show while the pointer is anywhere in the pane |
 | "+1 more" in the list of indicators could not be opened | A click shows all of them, "Show less" closes the list |
 | A long title in a settings window cut the name of the chart | The name of the indicator is cut, and the chart stays. The tooltip has both in full |
-| A Shift of 1000 left the preview at 100 | A number that cannot be kept puts the one from before the typing back, in the field and on the chart |
+| A Shift of 1000 left the preview at 100 | With a number that cannot be kept, the chart shows the setting from before the typing. The number stays in the field in red, and OK is off |
 
 ## The date of a place without a bar
 
