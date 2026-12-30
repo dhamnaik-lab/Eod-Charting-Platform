@@ -1,3 +1,9 @@
+## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
+
+- **Completed:** fix and tests, on `claude/awaiting-prompt-dc5342`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** merge decision, portable rebuild by the owner, look at it on a live chart.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
 - **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record on uncommitted branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).

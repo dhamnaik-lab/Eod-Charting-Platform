@@ -71,6 +71,7 @@ import { chartGroupLinkIsOn, findChartGroup } from '@/features/workspace/chartGr
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { onIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
+import { hoveredBarAfterNewBars, type ShownChart } from '@/features/charts/hoveredBar';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
   buildExplorerScannerChartOverlay,
@@ -1460,9 +1461,16 @@ export function ChartCanvas({
     tabId,
   ]);
 
-  useEffect(() => {
-    setLegendBarIndex(null);
-  }, [instrument?.exchange, instrument?.symbol, bars]);
+  // The title line stays with the bar under the pointer while live prices come in. Before the
+  // browser draws, so that the newest bar is not in the title for a moment.
+  const shownChartKey = `${instrument?.exchange}:${instrument?.symbol}|${timeframe}|${chartType}`;
+  const shownChartRef = useRef<ShownChart>({ key: shownChartKey, bars, startIndex: viewport.startIndex });
+  useLayoutEffect(() => {
+    const before = shownChartRef.current;
+    const now = { key: shownChartKey, bars, startIndex: viewport.startIndex };
+    shownChartRef.current = now;
+    setLegendBarIndex((current) => hoveredBarAfterNewBars(current, before, now));
+  }, [shownChartKey, bars, viewport.startIndex]);
 
   useEffect(() => {
     if (consumeMatchingEngineViewportEcho(recentEngineViewportsRef.current, viewport)) {
