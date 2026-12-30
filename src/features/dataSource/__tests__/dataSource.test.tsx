@@ -27,7 +27,16 @@ import {
   useDataSourceStore,
   type DataSourceApi,
 } from '../dataSourceStore';
-import { databaseNameOf, dataSourceStatus, savingHoursRows, typedHours, typedMinute } from '../dataSourceTexts';
+import { DataSourceStatusItem } from '../DataSourceStatus';
+import {
+  FEED_ELSEWHERE_AMBER,
+  databaseNameOf,
+  dataSourceStatus,
+  dataSourceToneColors,
+  savingHoursRows,
+  typedHours,
+  typedMinute,
+} from '../dataSourceTexts';
 import { isSymbolOfFeed } from '../firstPrices';
 
 const LIVE_DB = { path: 'E:\\Data\\Live One', name: 'Live One' };
@@ -278,12 +287,57 @@ describe('the status bar', () => {
     const here = dataSourceStatus({ ...CHOSEN, feedDatabase: LIVE_DB }, RUNNING);
     expect(here).toMatchObject({ text: 'Sample broker: connected > Live One', tone: 'good', running: true });
     const elsewhere = dataSourceStatus({ ...LOCAL, feedDatabase: OTHER_DB }, RUNNING);
-    expect(elsewhere).toMatchObject({ text: 'Sample broker: connected > Test Copy', tone: 'warning' });
+    expect(elsewhere).toMatchObject({
+      text: 'Sample broker: connected, saving into Test Copy (not open)', tone: 'elsewhere', running: true,
+    });
     expect(elsewhere?.explanation).toContain('This is not the open database.');
+    expect(elsewhere?.explanation).toContain('The feed goes on until Disconnect.');
     // Before the answer of the app is there.
     expect(dataSourceStatus(null, RUNNING)?.text).toBe('Sample broker: connected > Live One');
     expect(dataSourceStatus(null, { ...RUNNING, state: 'stale' })?.tone).toBe('bad');
     expect(databaseNameOf('/home/me/Live/')).toBe('Live');
+  });
+
+  it('keeps the colour of a fault for a feed that is not well, also when it saves elsewhere', () => {
+    const source = { ...LOCAL, feedDatabase: OTHER_DB };
+    expect(dataSourceStatus(source, { ...RUNNING, state: 'delayed' })).toMatchObject({
+      text: 'Sample broker: delayed, saving into Test Copy (not open)', tone: 'warning',
+    });
+    expect(dataSourceStatus(source, { ...RUNNING, state: 'stale' })?.tone).toBe('bad');
+  });
+
+  it('gives a feed that saves elsewhere an amber of its own, not the warning colour of the theme', () => {
+    const amber = dataSourceToneColors('elsewhere');
+    expect(amber).toEqual({
+      dot: FEED_ELSEWHERE_AMBER, text: 'var(--text)', background: 'rgba(245, 158, 11, 0.22)', border: 'rgba(217, 119, 6, 0.75)',
+    });
+    expect(FEED_ELSEWHERE_AMBER).toBe('#f59e0b');
+    expect(JSON.stringify(amber)).not.toMatch(/yellow-text|red-text/);
+    const others = { good: 'var(--green-text)', warning: 'var(--yellow-text)', bad: 'var(--red-text)', quiet: 'var(--text-dim)' } as const;
+    for (const [tone, color] of Object.entries(others)) {
+      expect(dataSourceToneColors(tone as keyof typeof others), tone).toEqual({
+        dot: color, text: color, background: 'transparent', border: 'transparent',
+      });
+    }
+  });
+
+  it('draws that amber and the words in the status bar', () => {
+    const item = (source: DataSourceOverview) =>
+      renderToStaticMarkup(<DataSourceStatusItem status={dataSourceStatus(source, RUNNING)!} loading="" open={false} />);
+    const elsewhere = item({ ...LOCAL, feedDatabase: OTHER_DB });
+    expect(elsewhere).toContain('data-tone="elsewhere"');
+    expect(elsewhere).toContain('Sample broker: connected, saving into Test Copy (not open)');
+    expect(elsewhere).toContain('background:rgba(245, 158, 11, 0.22)');
+    expect(elsewhere).toContain('border:1px solid rgba(217, 119, 6, 0.75)');
+    expect(elsewhere).toContain('color:var(--text)');
+    expect(elsewhere).not.toContain('var(--yellow-text)');
+    expect(elsewhere).toContain('This is not the open database. The feed goes on until Disconnect.');
+
+    const here = item({ ...CHOSEN, feedDatabase: LIVE_DB });
+    expect(here).toContain('data-tone="good"');
+    expect(here).toContain('Sample broker: connected &gt; Live One');
+    expect(here).toContain('background:transparent');
+    expect(here).toContain('color:var(--green-text)');
   });
 });
 
