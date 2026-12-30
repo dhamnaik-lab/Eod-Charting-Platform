@@ -36,7 +36,11 @@ const chart = (index: number, over: Partial<ChartTabState> = {}): ChartTabState 
 });
 const charts = (count: number) => Array.from({ length: count }, (_, index) => chart(index));
 
-/** A workspace as an older version saved it: drawings, indicators, two sheets on one chart, and a grid. */
+/**
+ * A workspace as an older version saved it: drawings, indicators, sheets on one chart, and a grid.
+ * The chart had a drawing before its first sheet, so "+" kept it as the sheet "1" (audit H1 of
+ * 30 December 2026); "First" and "Second" are the two sheets made by "+".
+ */
 function olderWorkspace(): ChartTabState[] {
   let withSheets = [chart(1, { drawings: [level('before-sheets')] })];
   withSheets = buildSaveCurrentAsSheetState(withSheets, 't1', 'First')!.chartTabs;
@@ -160,7 +164,7 @@ describe('UX-25 saving the groups', () => {
     const saved = serializeWorkspaceState({ chartTabs, activeChartTabId: 't0', workspaceLayoutMode: 'tile', chartGroupsGrid: '2x2' });
     const withSheets = saved.chartTabs[1]!;
     expect(withSheets.groupId).toBe('t0');
-    expect(withSheets.sheets).toHaveLength(2);
+    expect(withSheets.sheets).toHaveLength(3);
     const sheetsText = JSON.stringify(withSheets.sheets);
     expect(sheetsText).not.toContain('groupId');
     expect(sheetsText).not.toContain('chartGroups');
@@ -224,7 +228,7 @@ describe('UX-25 reading the groups', () => {
     expect(restored.chartTabs.map((tab) => tab.drawings.map((drawing) => drawing.id))).toEqual([
       ['line-a', 'line-b'], ['on-second'], [], [], ['line-outside-grid'],
     ]);
-    expect(restored.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['First', 'Second']);
+    expect(restored.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['1', 'First', 'Second']);
   });
 
   it('never fails on its own input', () => {
@@ -290,7 +294,7 @@ describe('UX-25 a workspace saved by an older version', () => {
     expect(JSON.stringify(withoutGroups(newText)) === savedByVersionBefore).toBe(true);
     // And it reads back as the old text does: every chart, drawing, indicator, sheet and the grid.
     expect(withoutGroups(JSON.stringify(parsePersistedWorkspace(newText)))).toEqual(JSON.parse(JSON.stringify(read)));
-    expect(parsePersistedWorkspace(newText)!.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['First', 'Second']);
+    expect(parsePersistedWorkspace(newText)!.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['1', 'First', 'Second']);
     // The new fields come last, so an older version reads the charts as it always did.
     expect(Object.keys(JSON.parse(newText) as object).at(-1)).toBe('chartGroups');
     for (const tab of (JSON.parse(newText) as { chartTabs: object[] }).chartTabs) expect(Object.keys(tab).at(-1)).toBe('groupId');
@@ -305,7 +309,7 @@ describe('UX-25 a workspace saved by an older version', () => {
     expect(byOlderVersion.chartTabs.map((tab) => tab.id)).toEqual(['t0', 't1', 't2', 't3', 't4']);
     expect(byOlderVersion.chartTabs[0]!.drawings.map((drawing) => drawing.id)).toEqual(['line-a', 'line-b']);
     expect(byOlderVersion.chartTabs[0]!.indicators.map((item) => item.id)).toEqual(['sma-1', 'sma-2']);
-    expect(byOlderVersion.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['First', 'Second']);
+    expect(byOlderVersion.chartTabs[1]!.sheets.map((sheet) => sheet.name)).toEqual(['1', 'First', 'Second']);
     expect(resolveWorkspaceLayoutMode(byOlderVersion)).toBe('tile');
   });
 });

@@ -4,11 +4,34 @@
 - **Running:** smaller, classic settings windows for indicators and drawings, with the options that are missing, on `claude/small-settings-windows`. The owner has seen a working picture and said yes.
 - **Next:** batches 2 to 8 of the audit wait for the owner's word.
 
+## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
+
+- **Completed, in a pull request:** every chart shows the sheet "1" from the start, "+" adds "2", the last sheet cannot be deleted, and Delete of the sheet shown shows the sheet next to it. On `claude/charts-open-on-sheet-1` ([record](docs/changes/2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md)), on top of [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459). Tested with the unit tests, not seen in the application. See the top of [HANDOFF.md](HANDOFF.md).
+- **Decided by the owner, 30 December 2026:** a chart opens on a default sheet "1". Do not ask again.
+- **Running:** nothing.
+- **Next:**
+  1. Merge decision by the owner: #459 first, then this one.
+  2. Portable rebuild by the owner from `claude/charts-open-on-sheet-1`, which holds both changes; then the eight checks at the end of the record.
+  3. The open findings of the audit, each on the owner's word, in this order: H3 with M1, M2 and M7 (the same file); M3 (the loading flag); M4 to M6 (`ChartTabs.tsx`); R1 (Rust, named layouts); R2 (save when the window closes).
+- **No longer open:** what Delete of the active sheet does. The section below still names it as open; this change answers it.
+
+## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
+
+- **Completed, not committed:** the correction of H2 and of the first half of H1, with tests, on `claude/new-session-80bd28` ([record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md)). Tested with the unit tests, not seen in the application. Before it, the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md), with the Rust storage of settings and named layouts. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:**
+  1. Commit and merge decision by the owner. `main @ a9830f3d` is merged into the branch, and the top of `HANDOFF.md` and of this file is joined.
+  2. Portable rebuild by the owner, then the six checks at the end of the record.
+  3. The open findings of the audit, each on the owner's word, in this order: H3 with M1, M2 and M7 (the same file); M3 (the loading flag); M4 to M6 (`ChartTabs.tsx`); R1 (Rust, named layouts); R2 (save when the window closes).
+- **Open for the owner:** what Delete of the active sheet does. Now the chart keeps showing what the sheet held, and the next click on a sheet or on "+" discards it. Proposed: Delete shows the sheet next to it. Do not start it without a yes.
+
 ## Live Renko does not stand still after past prices — 30 December 2026 IST
 
 - **Completed:** fix and tests, on `claude/live-bricks-after-past-prices`. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
 - **Next:** merged as pull request 455; portable rebuild by the owner, look at a 5s Renko chart for the first six minutes after Connect.
+
+**Since then, 30 December:** merged in [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455) and seen working with live prices, build `20261230.143650`. Nothing is left here.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
@@ -16,29 +39,29 @@
 - **Running:** nothing.
 - **Next:** portable rebuild by the owner, look at it on a live chart.
 
+**Since then, 30 December:** merged in [PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453) and seen working with live prices, build `20261230.114752`. Nothing is left here.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
-- **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record on uncommitted branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
+- **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record. Merged in [PR #452](https://github.com/dhamnaik-lab/TickAnvil/pull/452) (`main @ 05a188fc`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
 - **Running:** nothing.
 - **Next:**
-  1. Owner decision to commit / push / open PR from `feat/market-movers-52w-high-low`.
-  2. Manual Windows portable rebuild and runtime acceptance (52W tabs/Full View + PR #451 checks).
-  3. Optional follow-ups: historical "As of Date" picker, live broker tick overlay.
+  1. A look in the application (52W tabs/Full View + PR #451 checks).
+  2. Optional follow-ups: historical "As of Date" picker, live broker tick overlay.
 
 ## Market Movers Rust engine + Phase 3 trader features — 29 December 2026 IST
 
-- **Completed:** Rust engine (`market_movers.rs`), disposable sidecar cache (`market_movers_cache.rs`), desktop bridge, instant-filter Zustand store (`marketMoversStore.ts`, `marketMoversSelector.ts`, `MarketMoversProgressBanner.tsx`), Phase 1 UI bug fixes, Phase 3 trader features (`MarketMoversBreadthBar.tsx`, `Turnover` tab & column, `MarketMoversContextMenu.tsx` with `Add to Watchlist` submenu, `Open as tab` via `openWatchlistAsTab`), tests, and project docs on branch `market_movers_rust_engine` (merged with `main @ 3bbd717b`). See [change record](docs/changes/2026-12-29_IST_MARKET_MOVERS_RUST_ENGINE.md).
+- **Completed:** Rust engine (`market_movers.rs`), disposable sidecar cache (`market_movers_cache.rs`), desktop bridge, instant-filter Zustand store (`marketMoversStore.ts`, `marketMoversSelector.ts`, `MarketMoversProgressBanner.tsx`), Phase 1 UI bug fixes, Phase 3 trader features (`MarketMoversBreadthBar.tsx`, `Turnover` tab & column, `MarketMoversContextMenu.tsx` with `Add to Watchlist` submenu, `Open as tab` via `openWatchlistAsTab`), tests, and project docs. Merged in [PR #451](https://github.com/dhamnaik-lab/TickAnvil/pull/451) (`main @ 6ab1f77f`). See [change record](docs/changes/2026-12-29_IST_MARKET_MOVERS_RUST_ENGINE.md).
 - **Running:** nothing.
 - **Next:**
-  1. Owner decision to push / open PR from `market_movers_rust_engine`.
-  2. Manual Windows portable rebuild in the main checkout and runtime verification (new IPC commands, sidecar cache hit/invalidation, `Add to Watchlist` submenu flip/clamp, `Open as tab`, 260–300px sidebar layout).
-  3. Optional follow-ups: 52W High/Low, historical "As of Date" picker, live broker tick overlay.
+  1. A look in the application (new IPC commands, sidecar cache hit/invalidation, `Add to Watchlist` submenu flip/clamp, `Open as tab`, 260–300px sidebar layout).
+  2. Optional follow-ups: historical "As of Date" picker, live broker tick overlay.
 
 ## Renko, live — 29 December 2026 IST
 
-- **Completed, not merged:** bricks from every price that are there at once and stay, on the branch `claude/live-renko` ([record](docs/changes/2026-12-29_IST_RENKO_LIVE.md)). Tested in the cloud, not seen in the application.
+- **Completed:** bricks from every price that are there at once and stay, merged in [PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449) and tested in the application on a trading day ([record](docs/changes/2026-12-29_IST_RENKO_LIVE.md)).
 - **Running:** nothing.
-- **Next:** the merge and a portable build, each on the owner's word. Then the five looks on a trading day at the end of the record.
+- **Next:** nothing. The two faults found on 30 December are repaired in [PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453) and [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455). Do not delete the branch `claude/live-renko` or the build `TickAnvil Portable before live Renko` without the owner's word.
 - **Open for the owner:** one brick at a turn, or two as in AmiBroker.
 
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
@@ -53,19 +76,20 @@
 - **Decided by the owner:** EOD Chart is standalone, and each broker is connected directly by a plugin of its own. DhamTaHub-X is a separate application; the plugin for its API is an optional extra. A database has one data source, local or a broker, as in AmiBroker. The Symbol Manager is built in, and plugins give it their lists. Names of the exchange are the standard. Contracts are named as in DhamTaHub-X, such as `NIFTY-29DEC2026-25000-CE`.
 - **Completed, all merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`,** which contains #422, #426, #427, #428 and #429: the optional [DhamTaHub-X plugin](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md), the [Definedge plugin](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md), [Database Settings](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md), the [symbol list of a plugin](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md), the [Symbol Manager](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md), and [five corrections](docs/changes/2026-12-28_IST_SYMBOL_MANAGER_APP_TEST_AND_FIXES.md) after the test in the application.
 - **Real live prices of Definedge work,** by the owner's first [live test](docs/changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md) of 28 December.
-- **Completed, not merged:** step 1 of the live prices plan, the [trading hours](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md), on the branch `claude/live-trading-hours`, draft [#431](https://github.com/dhamnaik-lab/TickAnvil/pull/431). **Look at it on the next trading day:** saves once a minute, and the count of prices left out after 15:45. The Definedge plugin 0.3.0 is built in `release/broker-plugins/definedge` of the worktree `stoic-haibt-dc1bd4`: do not remove that worktree. It is installed in the owner's app, build `20261228.161420`. On the same branch: the correction of [live saves that paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), and it is in the owner's build.
+- **All broker work below is merged since 29 December** with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`, which contains #431 to #434.
+- **Completed:** step 1 of the live prices plan, the [trading hours](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md), [#431](https://github.com/dhamnaik-lab/TickAnvil/pull/431). **Still to look at:** the count of prices left out after 15:45. The Definedge plugin 0.3.0 is built in `release/broker-plugins/definedge` of the worktree `stoic-haibt-dc1bd4`: do not remove that worktree. It is installed in the owner's app, build `20261228.161420`. On the same branch: the correction of [live saves that paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), and it is in the owner's build.
 - **Decided and learned on 28 December:** the owner tested with the real database and profile, and asked for it ("instead of test copy use actual database and profile"). Made-up prices never go into it. A plugin folder that is built again gets a new version number: two different builds were 0.3.0.
 - **Running:** nothing.
 - **Left for the owner:** the rest of the live test (price, volume and 5-minute bars beside Definedge's own screen; one minute without internet), and a look at the waiting message of an empty intraday chart after the next rebuild. The DhamTaHub-X plugin has a live test of its own, eight steps, only if it is wanted.
 - **Keep in mind:** a new API login at Definedge ends the one before it, so a login here ends that of DhamTaHub-X, and AmiBroker gets no prices then. The worktree `first-direct-broker-f7d539` has the older plugin 0.2.0, which is not installed any more: ask the owner before it is removed. **The portable build works only in the main folder.**
-- **Completed, not merged:** [simpler settings](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md), the hours typed in Database Settings and one time zone, in draft [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432) from `claude/simpler-live-settings`. It stands on #431.
-- **Completed, not merged:** [futures, options and MCX](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md) with the Definedge plugin 0.4.0, in draft [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433). It stands on #432. The owner has built and installed both parts.
-- **Completed, only on this PC:** [symbols can be added while a broker is connected](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md), for every broker, on the local branch `claude/symbols-while-connected`. It stands on #433.
-- **Completed, in draft [#434](https://github.com/dhamnaik-lab/TickAnvil/pull/434):** the [backfill](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md): the past prices of the broker, minutes and days, the same rules for every broker, on the local branch `claude/broker-backfill` (worktree `broker-backfill-acafe3`), with the Definedge plugin 0.5.0. It stands on `claude/symbols-while-connected`. The owner uses it since 29 December, build `20261229.003853` with plugin 0.5.0. **Not pushed and not built:** no limits of ours for the past, and a future gets only its own past, plugin 0.5.1. Options were not compared yet.
-- **Completed, only on this PC:** [past seconds](docs/changes/2026-12-29_IST_PAST_SECONDS.md): the past ticks of Definedge as 1-second bars, for charts in seconds, with the Definedge plugin 0.6.0. On the local branch `claude/past-1-second-data-071a4e` (worktree `live-feed-replay-review-b3e485`), which stands on `claude/broker-backfill`. Seen with the real account on 29 December. On the same branch, in the owner's build of 29 December from `217f6a25`: [charts that move with each price](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md), step 5 of the live prices plan, and [a symbol is deleted from the database by right-click](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
+- **Completed:** [simpler settings](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md), the hours typed in Database Settings and one time zone, [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432).
+- **Completed:** [futures, options and MCX](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md) with the Definedge plugin 0.4.0, [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433). The owner has built and installed both parts.
+- **Completed:** [symbols can be added while a broker is connected](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md), for every broker.
+- **Completed, [#434](https://github.com/dhamnaik-lab/TickAnvil/pull/434):** the [backfill](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md): the past prices of the broker, minutes and days, the same rules for every broker, with the Definedge plugin 0.5.0. The owner uses it since 29 December, build `20261229.003853` with plugin 0.5.0. Since plugin 0.5.1: no limits of ours for the past, and a future gets only its own past. Options were not compared yet.
+- **Completed:** [past seconds](docs/changes/2026-12-29_IST_PAST_SECONDS.md): the past ticks of Definedge as 1-second bars, for charts in seconds, with the Definedge plugin 0.6.0. Seen with the real account on 29 December. Merged with it: [charts that move with each price](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md), step 5 of the live prices plan, and [a symbol is deleted from the database by right-click](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
 - **Seen live on 28 December, 23:21 to 23:24:** the day files of MCX were saved once a minute, in the owner's build of #433.
-- **Next:** the push of `claude/past-1-second-data-071a4e` as one pull request, which contains #431 to #434, and the merge on the owner's word. The steps are at the top of `HANDOFF.md`. After it, each with its own yes:
-  1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December. The owner decided its open points: Renko that continues over the days, and on 29 December that no price data is ever deleted by the app. The backfill came first after all, with the owner's yes of 28 December. **Step 2, "Store prices as", is cancelled,** because it would have deleted ticks; only its faster save is still open. Renko, live, is written on `claude/live-renko`, see the top.
+- **Next,** each with its own yes:
+  1. The [plan for trading hours, what is kept, and charts that move](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), written on 28 December. The owner decided its open points: Renko that continues over the days, and on 29 December that no price data is ever deleted by the app. The backfill came first after all, with the owner's yes of 28 December. **Step 2, "Store prices as", is cancelled,** because it would have deleted ticks; only its faster save is still open. Renko, live, is merged, see the top.
   2. Step 6 of the [Broker design](docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md), loading missing bars from the broker, is built. Definedge writes the start of a minute.
   3. Step 6 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md): the broker's own names, and list import. Step 5, futures, options and MCX, is written.
 - **Small things noticed, not decided:** the checking tool ends at a refused history and leaves out its last three points (Definedge 0.5.0 gives daily bars, so it does not end there); a click on the status label could open the broker's details.
@@ -75,7 +99,7 @@
 
 - **Completed:** the code, the renderer tests and the test in the application (build `20261227.141338`), merged as [#420](https://github.com/dhamnaik-lab/TickAnvil/pull/420), `main @ f4b4ec29`. See the [change record](docs/changes/2026-12-27_IST_DATE_DELETE_ASKS_FIRST.md).
 - **Running:** nothing.
-- **Next:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
+- **Next:** nothing.
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
@@ -93,41 +117,38 @@
 
 ## Four small fixes, UX-21 to UX-24 — 26 December 2026 IST
 
-- **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), on the branch `claude/small-fixes-ux-21-24` in one draft pull request. See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
+- **Completed:** the code and the renderer tests of UX-21 (a closed tab comes back), UX-22 (the date of an old watchlist price), UX-23 (+ copies the chart shown) and UX-24 (a scan cancelled during scoring says so), merged in [PR #409](https://github.com/dhamnaik-lab/TickAnvil/pull/409) and [tested in the application](docs/changes/2026-12-27_IST_MULTI_CHART_APP_TEST_RESULTS.md). See the [change record](docs/changes/2026-12-26_IST_SMALL_FIXES_UX_21_TO_24.md).
 - **Running:** nothing.
-- **Next:**
-  1. Green checks on the pull request for the two corrections of UX-22 (the old day of a hidden tab, the lookup of the newest day). GitHub runs the full Rust suite there.
-  2. The owner's rebuild, and the eleven checks in the application of the change record.
-  3. The merge, on the owner's word.
+- **Next:** nothing.
 
 ## Merge and test of the design audit: finished — 26 December 2026 IST
 
 - **Completed:** [PR #403](https://github.com/dhamnaik-lab/TickAnvil/pull/403), [PR #404](https://github.com/dhamnaik-lab/TickAnvil/pull/404) and [PR #405](https://github.com/dhamnaik-lab/TickAnvil/pull/405) merged, `main @ 7d56694e`. Portable build `20261226.142023`. Check 18 of the audit record passes in the application, and `npm test` passed 4 of 4 runs in the main folder. See "Third round" of the [results](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md).
 - **Running:** nothing.
 - **Next:**
-  1. The Backtester, [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), on the owner's word. It was on hold for this task.
+  1. The Backtester, [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), is merged since (`main @ b121cff8`).
   2. The two checks never tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
 
 ## PR #401 and PR #400: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #401](https://github.com/dhamnaik-lab/TickAnvil/pull/401), [PR #400](https://github.com/dhamnaik-lab/TickAnvil/pull/400) and [PR #402](https://github.com/dhamnaik-lab/TickAnvil/pull/402) merged, `main @ eb27cb95`. Portable build `20261226.123103`. The second round of the [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md): seven of seven points pass.
 - **Open:** `src/store/__tests__/intradaySettingsDailyChart.test.ts` failed now and then when the whole suite ran in the main folder (2 of 4 runs). Repaired later in [PR #404](https://github.com/dhamnaik-lab/TickAnvil/pull/404): 4 of 4 runs pass.
-- **Open:** [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), the Backtester window.
+- **Closed since:** [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), the Backtester window, merged on `main @ b121cff8`.
 - **Running:** nothing.
 - **Next:**
   1. Done in PR #404: that test waits until the chart has read its bars.
-  2. The owner's word on PR #398.
+  2. Done: PR #398 is merged.
   3. The two checks still not tested: a split inside intraday history, and an import of intraday data while charts are open.
 
 ## Design audit and drawn star: merged, built, tested — 26 December 2026 IST
 
 - **Completed:** [PR #393](https://github.com/dhamnaik-lab/TickAnvil/pull/393) and [PR #380](https://github.com/dhamnaik-lab/TickAnvil/pull/380) merged, `main @ 92b3bbd7`. Portable build `20261226.034226`. The [test in the application](docs/changes/2026-12-26_IST_MERGED_DESIGN_AND_BACKTESTER_APP_TEST_RESULTS.md) on copies: 46 of 49 checks pass, 1 fails, 2 not tested.
 - **Closed since:** [PR #401](https://github.com/dhamnaik-lab/TickAnvil/pull/401), Ctrl+K, `5m` and Enter opened a symbol in the daily database. Merged later the same day; it passes since build `20261226.123103`.
-- **Open:** [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), the Backtester window, left out of this merge by the owner.
+- **Closed since:** [PR #398](https://github.com/dhamnaik-lab/TickAnvil/pull/398), the Backtester window, left out of this merge by the owner and merged later the same day, `main @ b121cff8`.
 - **Running:** nothing.
 - **Next:**
   1. Done: PR #401 is merged, built and tested.
-  2. The owner's word on PR #398. `main` goes into its branch first; three code files clash and both sides are kept.
+  2. Done: PR #398 is merged.
   3. The two checks not tested: a split inside intraday history with Adj on and off, and an import of intraday data while charts are open.
 
 ## Backtester — 27 December 2026 IST
@@ -210,7 +231,7 @@
 - **Completed:** step 3, **Settings > Brokers**, the login form and the encrypted login ([change record](docs/changes/2026-12-25_IST_BROKER_SETTINGS_AND_LOGIN.md)), written on the branch `claude/broker-step3-settings-login-d5f42d` on top of step 2, in [PR #379](https://github.com/dhamnaik-lab/TickAnvil/pull/379), merged on `main @ ed6c4978`, 25 December 2026. Tested in the application on 26 December 2026, build `20261225.210651`: eight of nine checks pass, and the first could not be done.
 - **Completed:** step 4, a broker as live feed ([change record](docs/changes/2026-12-26_IST_BROKER_LIVE_FEED.md)), written on the branch `claude/broker-step4-live-feed-7f9484`, from `main @ 4ede7e40`, 26 December 2026, in [PR #396](https://github.com/dhamnaik-lab/TickAnvil/pull/396), merged on `main @ 18a73ea9`; all GitHub checks pass. Tested with the sample broker and made-up data, also in the application. The tests of `src-tauri-shell` were not run on the PC; GitHub runs them with a pull request. The measurement with 500 and 2,000 symbols is in the change record.
 - **Completed,** merged in [PR #419](https://github.com/dhamnaik-lab/TickAnvil/pull/419), `main @ 75a9da52`: the first part of step 5, on 27 December 2026: the guide [Add a broker](docs/ADD_A_BROKER.md), a starter plugin, a kit and a checking tool ([change record](docs/changes/2026-12-27_IST_BROKER_GUIDE_AND_STARTER_KIT.md)). **Owner's decision:** each broker gets a plugin of its own that talks to it directly. DhamTaHub-X is a separate application; a plugin for its API is an optional extra.
-- **Completed, in the draft [PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422), not merged when this was written:** that optional plugin ([change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)), on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of PR #419. Tested with a simulated DhamTaHub-X only.
+- **Completed, merged on 28 December ([PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422), with #430):** that optional plugin ([change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md)), on the branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of PR #419. Tested with a simulated DhamTaHub-X only.
 - **Running:** nothing.
 - **Next:**
   1. Step 4: the eleven checks pass in the application, with the sample broker ([results](docs/changes/2026-12-27_IST_BROKER_STEP4_APP_TEST_RESULTS.md)). Three small texts from it are corrected. The owner confirms or changes the six choices named there, such as "a price becomes a tick only when something traded or the price moved".
@@ -308,9 +329,9 @@
 ## Corporate Actions CA-08: finish the acceptance — 23 December 2026 IST
 
 - **Completed:** second native run on build `20261222.231552` ([result](docs/changes/2026-12-23_IST_CA_08_NATIVE_ACCEPTANCE_RESULT_RUN_2.md): 50 PASS, 1 FAIL, 13 INCOMPLETE, 12 NOT RUN).
-- **Running:** the fix for that failure is ready on branch `claude/ca08-second-acceptance-6278e2` ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)), not merged.
+- **Done:** the fix for that failure is merged on `main @ 96f84d62`, [PR #337](https://github.com/dhamnaik-lab/TickAnvil/pull/337) ([change record](docs/changes/2026-12-23_IST_CA_PRICE_COVERAGE_ANSWER.md)).
 - **Next:**
-  1. Merge the fix; the owner rebuilds.
+  1. Done: the fix is merged, and it is in the owner's builds since.
   2. On AVENIQUE (#46943), Check price coverage must name the bar of 10 December 2026.
   3. If the owner provides a small test disk, run the low-disk test (8.9) on a COPY.
 - **Needs the owner's written word:** any Fetch from Officials, any approval, any mixed-history mapping, and any further daily update during acceptance.

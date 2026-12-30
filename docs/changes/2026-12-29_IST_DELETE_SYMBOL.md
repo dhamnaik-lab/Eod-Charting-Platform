@@ -1,6 +1,6 @@
 # Delete a symbol from the database by right-click — 29 December 2026 IST
 
-The owner on 29 December: "We need right click option for delete symbol. In sidebar symbols with safely." On the local branch `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December from `217f6a25`.
+The owner on 29 December: "We need right click option for delete symbol. In sidebar symbols with safely." **Merged on 29 December** in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`. In the owner's build of 29 December from `217f6a25`.
 
 ## What is different
 
@@ -33,4 +33,4 @@ When it is interrupted, the prices are gone and the symbol is still there. Delet
 | Whole renderer suite and the type check | PASS, 5,157 tests |
 | `cargo check --tests` of the desktop shell, `rustfmt --check` | PASS |
 
-**Not looked at in the application yet.**
+**Looked at in the application** by the owner on 29 December, build `20261229.222128`, with imported symbols.

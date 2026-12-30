@@ -1,7 +1,7 @@
 # Backtester: plan for the remaining phases, B3 to B9
 
 - **Date:** 27 December 2026 IST
-- **Status:** approved by the owner (decisions E1 to E10), built in full on local branch `antigravity/backtester-b3-b9` on 27 December 2026 (B3 -> B4 -> B7 -> B8 -> B9 -> B5 -> B6; [change record](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md)), rebuilt into Windows portable build `20261227.110909` (SHA-256 `157D18EA...2B09A77`), and verified in the application (9/9 section 13 checks + Help FAQ PASS on isolated database copies; [results](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md)). Pending push/PR/merge.
+- **Status:** approved by the owner (decisions E1 to E10), built in full on local branch `antigravity/backtester-b3-b9` on 27 December 2026 (B3 -> B4 -> B7 -> B8 -> B9 -> B5 -> B6; [change record](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9.md)), rebuilt into Windows portable build `20261227.110909` (SHA-256 `157D18EA...2B09A77`), and verified in the application (9/9 section 13 checks + Help FAQ PASS on isolated database copies; [results](../changes/2026-12-27_IST_BACKTESTER_B3_TO_B9_APP_TEST_RESULTS.md)). Merged in PR #417, `main @ 479fa5b2`.
 - **Project root:** `E:\TA Projects\EOD Charting Platform`
 - **Written against:** `main @ 197ff239`. Line numbers drift; file and function names are the reference.
 - **Belongs to:** the [design and build plan](2026-12-25_IST_BACKTESTER_PLAN.md) of 25 December 2026, called "the first plan" here. Its sections 3 (rules), 6 (design), 12 (project rules) and 13 (must not change) stay in force. This document replaces its sections 9, 10 and 11.

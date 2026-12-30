@@ -76,7 +76,7 @@ function harness(chartTabs: ChartTabState[], chartGroups: ChartGroupState[], act
 function fourInOne(active = 'n2') {
   let nifty = [tab('n1', 'NIFTY', '1m'), tab('n2', 'NIFTY', '5m', { drawings: [level('line-1'), level('line-2', 12)], indicators: [indicator('sma-1')] }),
     tab('n3', 'NIFTY', '15m'), tab('n4', 'NIFTY', '1h', { drawings: [level('line-3')] })];
-  // The third chart has two sheets.
+  // The third chart has three sheets: the one it opened on, "1" (30 December 2026), and two made by "+".
   nifty = buildSaveCurrentAsSheetState(nifty, 'n3', 'First')!.chartTabs;
   nifty = nifty.map((item) => (item.id === 'n3' ? { ...item, drawings: [level('on-first')] } : item));
   nifty = buildSaveCurrentAsSheetState(nifty, 'n3', 'Second')!.chartTabs;
@@ -197,7 +197,7 @@ describe('UX-26 the tab actions work on whole tabs', () => {
     expect(h.tabs()).toEqual(['before', 'n2,n1', 'n4', 'after,n3']);
     expect(h.getState().activeChartTabId).toBe('n3');
     // Nothing was drawn anew, copied or lost on the way.
-    expect(h.getState().chartTabs.find((item) => item.id === 'n3')!.sheets).toHaveLength(2);
+    expect(h.getState().chartTabs.find((item) => item.id === 'n3')!.sheets).toHaveLength(3);
     expect(h.getState().chartTabs.find((item) => item.id === 'n2')!.drawings.map((drawing) => drawing.id)).toEqual(['line-1', 'line-2']);
     // A moved tab keeps its charts together.
     h.session.moveChartTab('n1', 3);
@@ -258,7 +258,7 @@ describe('UX-26 a closed tab comes back whole (UX-21)', () => {
     // Saved, the workspace is the same text as before: every drawing, indicator, sheet and time frame.
     expect(text(h.getState())).toBe(before);
     const n3 = h.getState().chartTabs.find((item) => item.id === 'n3')!;
-    expect(n3.sheets.map((sheet) => sheet.name)).toEqual(['First', 'Second']);
+    expect(n3.sheets.map((sheet) => sheet.name)).toEqual(['1', 'First', 'Second']);
     expect(n3.activeSheetId).toBe(chartTabs.find((item) => item.id === 'n3')!.activeSheetId);
     expect(h.getState().chartTabs.find((item) => item.id === 'n2')!.drawings.map((drawing) => drawing.id)).toEqual(['line-1', 'line-2']);
     // The bars were not kept: every chart of the tab is read again, none of another tab.
@@ -400,7 +400,9 @@ describe('UX-26 opening a layout', () => {
     const before = parsePersistedWorkspace(old)!;
     // The same charts with the same content. Only their order follows the tabs now.
     expect(sorted(charts(again))).toEqual(sorted(charts(before)));
-    expect(again.chartTabs.find((item) => item.id === 'c2')!.sheets.map((sheet) => sheet.name)).toEqual(['Kept']);
+    // The chart had something on it before its first sheet, so "+" kept that as the sheet "1"
+    // (audit H1 of 30 December 2026).
+    expect(again.chartTabs.find((item) => item.id === 'c2')!.sheets.map((sheet) => sheet.name)).toEqual(['1', 'Kept']);
     expect(again.activeChartTabId).toBe('c6');
   });
 

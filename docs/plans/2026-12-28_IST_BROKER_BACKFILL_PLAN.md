@@ -1,6 +1,6 @@
 # Past data from the broker (backfill) · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Built on `claude/broker-backfill`, see the [record](../changes/2026-12-29_IST_BROKER_BACKFILL.md). Seen with the real account on 29 December. A future gets only its own past since plugin 0.5.1; options were not compared yet.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
+**Status: approved by the owner on 28 December ("Yes, build it"), after a comparison with the three DhamTaHub documents (section 8). Built and merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), see the [record](../changes/2026-12-29_IST_BROKER_BACKFILL.md). Seen with the real account on 29 December. A future gets only its own past since plugin 0.5.1; options were not compared yet.** The owner on 28 December: "Still I am not getting historical data, only current data after login. Must inspect DhamTaHub-X again." And: "All future broker should have same rules."
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `claude/symbols-while-connected`, which stands on drafts #431, #432 and #433.
 **Belongs to:** step 6 of the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md).
 
