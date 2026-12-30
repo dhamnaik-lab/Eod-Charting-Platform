@@ -15,6 +15,7 @@ On 30 December the owner wrote: "Indicator settings windows doesn't have enough 
 | Anchored VWAP always began at the first loaded bar | "Starts on" takes a date |
 | An indicator pane that was hidden left its buttons on another pane | The buttons stand on the panes that are drawn. A hidden pane keeps a small line with Show, settings and remove |
 | Opening another indicator's settings threw unsaved ones away | It asks first |
+| Settings that were open when the chart went to another sheet opened again on the way back | They stay closed. What was not kept with OK is dropped, as for Drawing Properties |
 | The legend on the chart lost an indicator's name when three or more lines showed values, as for Ichimoku | The name stays, and the values use the width of the chart |
 
 New price sources: KAMA, HMA, CMO, TRIX, DPO, Coppock, ALMA, APO, PPO, MA Cross, MA Ribbon, Stochastic RSI. Bollinger Bands has a choice of average.
@@ -43,7 +44,7 @@ New price sources: KAMA, HMA, CMO, TRIX, DPO, Coppock, ALMA, APO, PPO, MA Cross,
 | In the same browser: preview, Cancel, OK as one undo step, templates, defaults, hidden panes, a drag while the window is open, the palette and the menus from the keyboard | PASS |
 | Every input of every indicator changes what is drawn (names left out); every row and level can be put back | PASS |
 | The line that a signal rule reads, for all kinds, compared with the version before | PASS |
-| All renderer tests: 6,521 pass, 1 skipped as before | PASS |
+| All renderer tests: 6,555 pass, 1 skipped as before, with pull requests 453 to 460 brought in | PASS |
 | Type check | PASS |
 
 **A second read** by two fresh pairs of eyes found 17 points. All are corrected, each with a test. The serious one: a signal rule on Bollinger, Keltner or Donchian that names only the indicator would have read the lower band instead of the middle line.

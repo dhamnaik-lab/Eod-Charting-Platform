@@ -4,17 +4,47 @@
 - **What it does:** indicator settings and Drawing Properties are 360 wide, as tall as the open tab, and open at the left of the chart. The chart follows each change. OK is one undo step, Cancel puts the chart back. Every line, band, column and level of all 119 kinds of indicator has colour, width, line style and plot type that work. New: smoothing, shift, decimals, legend, price scale, time frames, a default for new indicators, templates.
 - **Affected:** new `src/components/common/CompactSettings.tsx`, `src/indicators/{indicatorPlotRows,indicatorPresentation,indicatorInputFields,indicatorSettingsDraft,indicatorTemplates}.ts`; written again `IndicatorSettingsDialog.tsx` and `ChartDrawingPropertiesDialog.tsx`; `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `FloatingWindow.tsx`, `ColorToolbox.tsx`; `drawingPropertiesForm.ts`; `chartIndicatorPaneService.ts`, `chartTabStateMutationService.ts`; `ChartEngine.ts`, `Renderer.ts`, `Signals.ts`; several indicator builders; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and pull request 454 is the state before it.
-- **Checks:** PASS: all renderer tests (6,522 passed, 1 skipped) and the type check, with pull requests 453 and 455 brought in; 118 indicator windows and 56 drawing windows opened in a real browser.
+- **Checks:** PASS: all renderer tests (6,555 passed, 1 skipped) and the type check, with pull requests 453 to 460 brought in; 118 indicator windows and 56 drawing windows opened in a real browser.
 - **Remaining:** one build of this branch holds 454 too. The owner builds it and takes the looks of both records; then the merge, on the owner's word.
 
 ## Drawing settings and data you can trust — 30 December 2026 IST
 
-- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ c0ff6ab` (with pull requests 453 and 455). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ 1061c45` (with pull requests 453 to 460). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **What it does:** Drawing Properties writes only what was typed, stays with its chart, and keeps what was typed when a candle comes. Fibonacci levels can be changed again and again. Delete takes off one drawing. Clear All says what it did. Copies have drawings of their own. Damaged saved drawings do not stop a chart. The last change is saved before the app closes.
 - **Affected:** new `src/features/drawings/drawingPropertiesForm.ts` and `src/features/workspace/saveOnLeave.ts`; `ChartCanvas.tsx`, `ChartDrawingPropertiesDialog.tsx`, `ChartToolDock.tsx`, `AppTitleBar.tsx`, `RootApp.tsx`; `DrawingStyleSchema.ts`; `drawingAlertLinks.ts`; `chartStore.ts`, `uiStore.ts` and four services of `src/features/charts` and `src/features/workspace`; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
-- **Checks:** PASS: all renderer tests (5,483 passed, 1 skipped) and the type check, with pull requests 453 and 455 brought in.
+- **Checks:** PASS: all renderer tests (5,515 passed, 1 skipped) and the type check, with pull requests 453 to 460 brought in.
 - **Remaining:** the owner builds it and takes the four looks at the end of the record; then the merge, on the owner's word. The small settings windows above stand on this branch.
+
+## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
+
+- **Resume point:** pull request from the branch `claude/charts-open-on-sheet-1` (commit `e6cccb05`, from `claude/new-session-80bd28 @ 5c02a4d4`). Not built. Full record: [change record](docs/changes/2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md). TypeScript only.
+- **It stands on [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459)**, the section below, and is merged after it. When this was written #459 was open, joined with `main @ a9830f3d`, could be merged, and its check had passed. One build from this branch shows both changes.
+- **The owner's word, 30 December 2026:** "Yes chart should open default as sheet one, because when I try to create 2nd sheet I have to create sheet 1 first and then I am able create sheet 2." Decided; do not ask again.
+- **What is different:** the strip under every chart shows the sheet "1", selected and without an x. "+" keeps the chart as "1" and adds the blank sheet "2", for every chart. A double-click names the first sheet. The last sheet cannot be deleted. Deleting the sheet shown shows the sheet before it, else the one after it, and what it showed goes at once; the Delete box says so. This closes the second half of H1 of the audit.
+- **Saved data:** nothing is stored for the first sheet until a second sheet is made or the first gets a name. A chart that stays on its first sheet is saved exactly as before, and no old layout is converted.
+- **A chart of an older save with sheets and none active** keeps what it shows as a sheet of its own at the next click on a sheet or on "+". A sheet deleted under the older version can come back once this way.
+- **Gone again from #459:** the rule that a chart with plain candles gets only one sheet on its first "+", with `newSheetKeepsChart` and its two helpers.
+- **Affected:** `src/features/charts/chartSheetWorkspaceService.ts` (`FIRST_SHEET_ID`, `shownSheets`, `sheetsWithChartPutAway`, `showSheetOnChart`), `src/components/SheetTabs.tsx`, `src/features/charts/chartTabSessionController.ts` (`deleteSheet`); new tests `sheetTabsFirstSheet.test.tsx` and `sheetOneAndDelete.test.ts`, 25 tests in `chartSheetWorkspaceService.test.ts`; expectations only in `closedChartTabsUX21.test.ts` and `tabsHoldChartsUX26.test.ts`.
+- **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_161417_sheet1_default_first_sheet`, `pre_opencode_changes_20261230_162736_sheet1_handoff_entries`; for the join of #459 with `main`, `pre_opencode_changes_20261230_161229_pr459_join_documents_with_main`.
+- **Checks:** type check PASS; sheet service, strip and store tests 49 of 49 PASS; the chart, workspace, store, component, alert and app tests 1,934 of 1,936, where one test each of `renkoLive.test.ts` and `intradayImportDailyChart.test.ts` ran out of time in that run and both files are PASS on their own; ten files with the import boundary test 171 of 171 PASS. One run of the area tests before that did not load many test files; the same code passed when run again at once, and the cause was not found.
+- **Not run:** the whole test suite, and the application.
+- **To watch:** Delete is final at once, with no Undo. After Delete on a minute chart the wrong bars can show when the next sheet has another time frame or chart type; that is H3 of the audit, still open. An alert on a drawing of a deleted sheet is not told (read in the code, not tried).
+- **Remaining:** the merge of #459 and then of this one, each on the owner's word; the owner's portable rebuild and the eight checks at the end of the change record. Then, each on the owner's word, the open findings in the order the audit suggests: H3 with M1, M2 and M7; M3; M4 to M6; R1; R2.
+
+## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
+
+- **Resume point:** uncommitted on the branch `claude/new-session-80bd28`, from `main @ a50a4735`. Not built. Full record: [change record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md). TypeScript only.
+- **Joined with `main`:** `main @ a9830f3d` (pull requests #455, #457 and #458) is merged into this branch. They change none of the source files of this change. They also added to the top of this file and of the next-thread prompt; both were joined by hand, this section first.
+- **Where it comes from:** the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md) of the same day: 3 High, 7 Medium and the Low findings in the renderer, and R1 to R3 in the Rust storage of settings and named layouts. Only H2 and the first half of H1 are corrected.
+- **What was wrong:** the first "+" on a chart without sheets put a blank sheet in its place, and its indicators and drawings were in no sheet (H1). Each sheet took the whole saved chart with its list of sheets, so the saved workspace grew with every switch of sheet, to tens of megabytes with three sheets (H2).
+- **What is different:** a chart without sheets that shows more than a new sheet starts with is first kept as a sheet of its own, named "1", and the name box of "+" suggests "2"; a chart with plain candles gets one sheet as before. A sheet takes the content of the chart only: with 3 sheets the saved text stays at 27,380 characters over 40 switches, where it was 8,338,512 after 10.
+- **Affected:** `src/features/charts/chartSheetWorkspaceService.ts`, `src/components/SheetTabs.tsx` (the suggested name, two lines), 16 new tests in `chartSheetWorkspaceService.test.ts`; expectations only in `chartGroupsUX25.test.ts` and `tabsHoldChartsUX26.test.ts`, whose fixtures now have the kept sheet "1".
+- **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_150928_sheets_h1_h2_keep_chart_flat_sheet`, `pre_opencode_changes_20261230_151427_sheets_h1_h2_fixture_tests`, `pre_opencode_changes_20261230_151917_sheets_h1_h2_documents`.
+- **Checks:** type check PASS; sheet service tests 19 of 19 PASS; the chart, workspace, store, component, alert and app tests 1,918 of 1,919, where one older test of `renkoLive.test.ts` ran out of time in that run and the file is PASS on its own; nine files with the import boundary test 179 of 179 PASS.
+- **Not run:** the whole test suite, and the application.
+- **Open for the owner:** after the active sheet is deleted, the chart still shows what it held, and the next click on a sheet or on "+" discards it (the second half of H1). The correction proposed is that Delete shows the sheet next to the deleted one. Not started.
+- **Remaining:** commit and merge decision; the owner's portable rebuild and the six checks at the end of the change record. Then, each on the owner's word, the open findings in the order the audit suggests: H3 with M1, M2 and M7; M3; M4 to M6; R1; R2. A layout saved by name while it was large stays large until it is saved again or deleted.
 
 ## Live Renko does not stand still after past prices — 30 December 2026 IST
 
@@ -41,11 +71,11 @@
 
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
-- **Resume point:** uncommitted on branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`, after PR #451). Full record: [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
+- **Resume point:** merged in [PR #452](https://github.com/dhamnaik-lab/TickAnvil/pull/452) (`main @ 05a188fc`, 30 December 2026), and in the owner's builds since `20261230.114752`. Full record: [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
 - **Affected:** `src-tauri-shell/src/database/{market_movers,market_movers_cache}.rs` (`FETCH_LIMIT_BARS = 374`, `compute_52w_metrics` over 365 calendar days / `>= 120` valid bars, cache schema v2), `src/types/desktop.ts`, `src/features/marketMovers/{marketMoversTypes,marketMoversSelector}.ts`, `MarketMoverRow.tsx`, `MarketMoversPanel.tsx` (2-row 3-column tab grid with `52W High` / `52W Low`), `MarketMoversFullView.tsx` (`"52W High / Low"` side-by-side tables), and all 6 Market Movers test files.
 - **Backup (`backups/`):** `pre_opencode_changes_20261230_023014_market-movers-52w-high-low`.
 - **Checks:** `rustfmt --edition 2021 --check` PASS (2 Rust files); `cargo test --lib market_movers -j 1` **16/16 PASS (0 warnings, 3m35s)**; `cargo check --bin eod-charting-platform-shell -j 1` PASS (37s, 1 pre-existing `dead_code` warning); `typecheck:renderer` PASS; focused Vitest **7/7 files, 67/67 tests PASS (5.14s)**.
-- **Remaining:** commit/PR decision and manual Windows portable rebuild to verify 52W High/Low tabs and side-by-side Full View tables alongside PR #451 runtime acceptance.
+- **Remaining:** a look in the application at the 52W High/Low tabs and the side-by-side Full View tables, together with the looks of PR #451.
 
 ## Market Movers Rust engine, instant-filter store, and Phase 3 trader features — 29 December 2026 IST
 
@@ -53,32 +83,33 @@
 - **Affected:** new `src-tauri-shell/src/database/{market_movers,market_movers_cache}.rs`, visibility exports in `{database,adjusted_eod,eod_data}.rs`, `eod_data/{read_time_mapping,symbol_resolution}.rs`, `main.rs` (3 IPC commands; legacy `daily_market_snapshot.rs` retained), `src/{types/desktop,platform/types,platform/tauriDesktop}.ts`, `src/features/marketMovers/` (new `marketMoversSelector.ts`, `MarketMoversProgressBanner.tsx`, `MarketMoversBreadthBar.tsx`, `MarketMoversContextMenu.tsx`, `marketMoversSelector.test.ts`, `marketMoversPhase3.test.tsx`; deleted legacy worker/service files), plus updated `tabsHoldChartsUX26.test.ts` and `frontendLayerBoundary.test.ts`.
 - **Backups (`backups/`):** `pre_opencode_changes_20261229_104757_market-movers-rust-engine`, `pre_opencode_changes_20261229_110454_market-movers-test-updates`, `pre_opencode_changes_20261229_122116_market-movers-phase3`, `pre_opencode_changes_20261229_123249_market-movers-docs`.
 - **Checks:** `rustfmt --edition 2021 --check` PASS (8 Rust files); `cargo test --lib market_movers -j 1` **12/12 PASS (0 warnings)**; `cargo check --bin eod-charting-platform-shell -j 1` PASS; full Rust `--lib -j 1` **2,194 passed, 49 ignored, 7 pre-existing unrelated Windows failures** (`bhavcopy::security_admission` `0x80070003`, `intraday_bar_store` `CON` device name); `typecheck:renderer` PASS; full Vitest **537 passed | 1 skipped (5,136 passed)**; `build:renderer` PASS (`7.75s`).
-- **Remaining:** PR/push decision, manual portable Windows rebuild to test new IPC commands, sidecar cache, submenu/portal behavior, and 260–300px sidebar layout at runtime; optional future items (52W High/Low, historical As-of Date picker, live broker tick overlay).
+- **Remaining:** a look in the application at the new IPC commands, sidecar cache, submenu/portal behavior, and 260–300px sidebar layout at runtime; optional future items (historical As-of Date picker, live broker tick overlay).
 
 ## START HERE: the source snapshot has all the source — 29 December 2026 IST
 
 - **Cause:** the script took a fixed list of folders, without `crates`, `broker-plugins` and `.github`, and skipped every folder named `coverage`. 146 tracked files were missing.
-- **Done, on `claude/snapshot-complete`:** in a Git checkout the list is what Git knows (tracked files, and new ones that are not ignored), with `docs` as before. Without Git, the folders, now with those three.
+- **Done, merged in [PR #450](https://github.com/dhamnaik-lab/TickAnvil/pull/450) (`main @ 42297e28`):** in a Git checkout the list is what Git knows (tracked files, and new ones that are not ignored), with `docs` as before. Without Git, the folders, now with those three.
 - **Checks:** PASS: the snapshot test 28/28, two of them new, and a real ZIP of the main folder: every tracked file but one archive under `docs`. Not tried: a build from an unpacked ZIP.
 - **Backup:** `backups/pre_opencode_changes_20261229_233949_snapshot-complete` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word.
+- **Remaining:** nothing.
 
 ## START HERE: Renko, live — 29 December 2026 IST
 
-- **Resume point:** the branch `claude/live-renko`, with `main @ 42297e28`, [PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449). Written and tested in the cloud, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-29_IST_RENKO_LIVE.md).
+- **Resume point:** merged on `main @ 3bbd717b` ([PR #449](https://github.com/dhamnaik-lab/TickAnvil/pull/449), 30 December 2026) and tested in the application on a trading day, build `20261230.101256`: ten of ten live tests pass. [Record](docs/changes/2026-12-29_IST_RENKO_LIVE.md).
 - **What it does:** with the new source "Every price", which is the default, a brick is there at once and stays. The bricks come from every tick, in Rust. A brick of an unfinished minute is pale until the minute is over. One size a day, and older days change no brick.
 - **Affected:** `src-tauri-shell/src/database`: `intraday_renko.rs`, `intraday_history_renko.rs`, `intraday_history.rs`, `live_chart_bars.rs`, `intraday_bar_build.rs`; `src/features/charts`: `chartTypeTransformService.ts`, `chartIntradayBarsService.ts`, `chartTabStateMutationService.ts`; the chart settings, and the tests of all.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
 - **Checks:** PASS: all Rust tests of the application on Linux (2,229; one more, `resolves_standard_archive_paths`, needs Windows); all renderer tests (5,196); the type check; `rustfmt --edition 2021 --check`; a month of real Bitcoin ticks beside a separate program.
-- **Remaining:** merge on the owner's word; then, on the owner's word, one portable build; then a look on a trading day at the five points at the end of the record. The build of today, `20261229.222128`, does not have it.
+- **Remaining:** only a look beside AmiBroker, which was not compared. Two faults were found on 30 December and are repaired, merged and seen working, see the top: the title line ([PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453)) and a pause after past prices ([PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455)).
+- **Keep, by the owner's word:** the branch `claude/live-renko` and the build before it, `TickAnvil Portable before live Renko`, so that live Renko can be taken back. In the code, on the owner's word only: `git revert -m 1` of `c0ff6abf`, `a50a4735` and `3bbd717b`, in this order, because the two repairs stand on it. Tried on 30 December: only documents clash.
 - **To show the owner:** a turn is one brick here and two in AmiBroker. A chart with the old source "Close" shows "Every price" now.
 
 ## START HERE: the version notes in About — 29 December 2026 IST
 
-- **Resume point:** branch `claude/about-notes`. A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
+- **Resume point:** merged ([PR #448](https://github.com/dhamnaik-lab/TickAnvil/pull/448), `main @ 74d078a4`). A new entry "TickAnvil" in `src/features/app/appVersionHistory.ts`; the version stays 0.1.0, and the entry of June stays below it.
 - **Checks:** PASS: renderer typecheck and the tests of `src/components` and `src/features/app`. Not looked at in a built app.
 - **Backup:** `backups/pre_opencode_changes_20261229_231526_about-notes` in the worktree `new-session-f4aa29`.
-- **Remaining:** merged ([PR #448](https://github.com/dhamnaik-lab/TickAnvil/pull/448)). It shows after the owner's next portable build.
+- **Remaining:** nothing. It is in the owner's builds since `20261230.001252`.
 
 ## START HERE: the target folder no longer grows with plugin and crate builds — 29 December 2026 IST
 
@@ -91,8 +122,8 @@
 
 - **Build:** `20261229.222128`, in `release/tauri-portable-win/TickAnvil Portable` (`TickAnvil.exe` and `README.txt`). It has the code of #437 to #443.
 - **Seen by the owner:** the new icon, the title bar mark and About; About shows only Log and Executable, data mode `system`; the database and chart tabs; Definedge connects with the saved login; live 5s Renko, 1m, 5m and 1h charts of GOLDM; delete by right-click, with imported symbols.
-- **Not seen:** a live daily chart, and the speed of live charts with several indicators.
-- **Remaining:** those two looks. Later, on their own: the project folder rename; the version notes in About are still those of June.
+- **Not seen:** a live daily chart. The speed of a live 5-second chart with EMA, RSI and MACD was seen on 30 December, in the test of live Renko.
+- **Remaining:** that look. Later, on its own: the project folder rename.
 - **Backup:** `backups/pre_opencode_changes_20261229_224727_handoff-checks` in the worktree `new-session-f4aa29`.
 
 ## Event-date identity: capture days are days in India — 29 December 2026 IST
@@ -125,33 +156,33 @@
 ## After the rename — 29 December 2026 IST
 
 - **Merged:** #437 (app is TickAnvil), #438 (scripts, repository), #439 (portable folder is the exe and a README).
-- **Owner's check:** the TickAnvil build is tested; the database opened and Definedge connected with the saved login. No build with #439 has been looked at yet.
-- **On `claude/snapshot-script`:** the source snapshot script had three resource paths from before 12 December. Corrected, ZIP name `TickAnvil Source Code <date>_IST`; its test passes 26/26. Backup `backups/pre_opencode_changes_20261229_175812_snapshot-script` in the worktree `new-session-f4aa29`.
+- **Owner's check:** the TickAnvil build is tested; the database opened and Definedge connected with the saved login. The build `20261229.222128`, with #439, is looked at too, see above.
+- **Merged in [PR #440](https://github.com/dhamnaik-lab/TickAnvil/pull/440):** the source snapshot script had three resource paths from before 12 December. Corrected, ZIP name `TickAnvil Source Code <date>_IST`; its test passes 26/26. Backup `backups/pre_opencode_changes_20261229_175812_snapshot-script` in the worktree `new-session-f4aa29`.
 - **Next:** the project folder move comes later. "Store prices as" is cancelled, see above.
-- **Not confirmed:** delete by right-click.
+- **Confirmed since:** delete by right-click, with imported symbols.
 
 ## START HERE: a slim portable folder — 29 December 2026 IST
 
-- **Resume point:** branch `claude/slim-portable`. The portable folder is `TickAnvil.exe` and `README.txt`. About no longer shows Data and State. Without `portable-data` the log still goes to the profile.
+- **Resume point:** merged ([PR #439](https://github.com/dhamnaik-lab/TickAnvil/pull/439), `main @ 666f2389`), and in the owner's build `20261229.222128`. The portable folder is `TickAnvil.exe` and `README.txt`. About no longer shows Data and State. Without `portable-data` the log still goes to the profile.
 - **Affected:** `scripts/prepare-tauri-portable.ps1`, `AboutDialog.tsx`, `runtime.rs`, `src-tauri-shell/README.md`.
 - **Backup:** `backups/pre_opencode_changes_20261229_172250_slim-portable` in the worktree `new-session-f4aa29`.
 - **Seen by the owner before this:** the TickAnvil build opened the database, and Definedge connected with the saved login.
-- **Remaining:** merge on the owner's word; a portable build; a shortcut to the old launcher must point to `TickAnvil.exe`. Also open: the source snapshot script's test fails on three resource paths moved on 12 December.
+- **Remaining:** nothing. A shortcut to the old launcher must point to `TickAnvil.exe`. The test of the source snapshot script, which failed on three resource paths, is corrected in #440.
 
 ## START HERE: rename to TickAnvil, stages 1 and 2 — 29 December 2026 IST
 
 - **Stage 1, done:** the GitHub repository is `dhamnaik-lab/TickAnvil`; `origin` is updated. The app rename is merged (#437).
-- **Stage 2, on `claude/rename-scripts`:** the twelve `…-EOD-…` scripts are `…-TickAnvil-…`, with their references. Older records under `docs/` keep the old names. The `eod-*.py` scripts keep theirs: they work on `.eod` data.
+- **Stage 2, done, merged in [PR #438](https://github.com/dhamnaik-lab/TickAnvil/pull/438) (`main @ 6fca5033`):** the twelve `…-EOD-…` scripts are `…-TickAnvil-…`, with their references. Older records under `docs/` keep the old names. The `eod-*.py` scripts keep theirs: they work on `.eod` data.
 - **Stage 3, not done:** the project folder stays `E:\TA Projects\EOD Charting Platform`. The build scripts check this path. Moving it needs the path changes and the move together, with the app and all sessions closed, then `git worktree repair`, and opening the databases inside the folder again.
 - **Backup:** `backups/pre_opencode_changes_20261229_154219_rename-scripts` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word; the owner's portable build and look at database, profile and broker login.
+- **Remaining:** stage 3. The owner's build with the database, the profile and the broker login is looked at.
 
 ## The app is now TickAnvil — 29 December 2026 IST
 
-- **Resume point:** branch `claude/rename-tickanvil`. Only what people see is renamed, and the portable build: folder `TickAnvil Portable`, `TickAnvil.exe`.
+- **Resume point:** merged ([PR #437](https://github.com/dhamnaik-lab/TickAnvil/pull/437), `main @ 0f1dd6c9`). Only what people see is renamed, and the portable build: folder `TickAnvil Portable`, `TickAnvil.exe`.
 - **Kept on purpose:** `com.eodchart.tauri.shell`, the login text `EOD Chart broker login 1`, `Documents\EOD Chart Profile`, `EOD Chart Database Safety`, scanner source tags, `.eod`, `EOD DATABASE`, `eod-*` names, the project folder and the repository. Changing one of them can lose settings, logins or data.
 - **Backup:** `backups/pre_opencode_changes_20261229_151119_rename-tickanvil` in the worktree `new-session-f4aa29`.
-- **Remaining:** merge on the owner's word; the owner's portable build; then look that the database, profile and broker login are still there.
+- **Remaining:** nothing. The database, the profile and the broker login are still there in the owner's build.
 
 ## The broker work is in `main` — 29 December 2026 IST
 
@@ -159,74 +190,74 @@
 - **One test was corrected for GitHub:** the live day bar is compared in the feed's time zone, not the computer's (`dd0a2130`, only `live_chart_bars_tests.rs`).
 - **The owner's build of 29 December has the app code:** `217f6a25`, `EOD Chart.exe` SHA-256 `2F79BBC0…E07B327A`, with the Definedge plugin 0.6.0. The build before it is kept as `EOD Chart Portable before live daily`.
 - **Worktrees removed on the owner's word:** `live-prices-continuation-d2ce93`, `broker-backfill-acafe3` and `live-feed-replay-review-b3e485`, **with their `backups/` and `release/`**. Backup paths below that name them no longer exist. An empty folder of the third may be left.
-- **Not known yet:** the owner's look at the live charts on a trading day (5s, 1m, D of RELIANCE; quick with indicators; no jump in 2 minutes) and at the delete by right-click.
-- **Next:** Renko, live, is written, see the top. It is step 4 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). Its step 2 ("Store prices as") is cancelled, see the top.
+- **Not known yet:** a live daily chart. Live charts in seconds and minutes, the speed with indicators and the delete by right-click are seen since.
+- **Next:** Renko, live, is merged, see the top. It is step 4 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md). Its step 2 ("Store prices as") is cancelled, see the top.
 
 ## Charts that move with each price — 29 December 2026 IST
 
-- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Not pushed.** In the owner's build of 29 December. [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
+- **Resume point:** step 5 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), with the owner's yes, on `claude/past-1-second-data-071a4e`. **Merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435)** (`main @ d927fa13`). In the owner's build of 29 December. [Record](docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md).
 - **Affected:** new `live_ticks_recent.rs` and `live_chart_bars.rs` of the shell, `live_feed_session.rs`, `intraday_history.rs`, `intraday_history_command.rs`, new `src/features/intraday/liveCharts.ts`, `chartIntradayBarsService.ts`, `chartStore.ts`, `Sidebar.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261229_122813_live-charts` in the worktree `live-feed-replay-review-b3e485`.
-- **Remaining:** a look on a trading day, with several indicators and several charts; the owner's yes for the push. Then step 2 (what is kept) and step 6 (Renko, live) of the plan, each with its own yes.
+- **Remaining:** a look at a live daily chart. Step 2 of the plan is cancelled, and step 6 (Renko, live) is merged, see the top.
 
 ## Delete a symbol from the database by right-click — 29 December 2026 IST
 
-- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Not pushed.** In the owner's build of 29 December, not looked at yet. [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
+- **Resume point:** written on `claude/past-1-second-data-071a4e`, after the past seconds. **Merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435)** (`main @ d927fa13`). Looked at by the owner in build `20261229.222128`, with imported symbols. [Record](docs/changes/2026-12-29_IST_DELETE_SYMBOL.md).
 - **Affected:** new `symbol_delete.rs` and `symbol_delete_command.rs` of the shell, `broker_backfill.rs`, `src/features/symbolManager/DeleteSymbolDialog.tsx`, `src/components/Sidebar.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261229_111825_delete-symbol` and `..._111933_delete-symbol-dialogs` in the worktree `live-feed-replay-review-b3e485`.
-- **Remaining:** a look in the application, and the owner's yes for the push.
+- **Remaining:** nothing.
 - **Also corrected:** the login window on a new day, and the line "this broker sends none" about volume. Backup `..._121627_login-texts`.
 
 ## Past seconds from the broker — 29 December 2026 IST
 
-- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Not pushed.** In the owner's build of 29 December, 11:03, with plugin 0.6.0. Past seconds came from the real account, and their volume is right. [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
+- **Resume point:** written on the local branch `claude/past-1-second-data-071a4e`, in the worktree `live-feed-replay-review-b3e485`. It stands on `claude/broker-backfill` (`8590a0f1`, draft #434). **Merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435)** (`main @ d927fa13`). In the owner's build of 29 December, 11:03, with plugin 0.6.0. Past seconds came from the real account, and their volume is right. [Record](docs/changes/2026-12-29_IST_PAST_SECONDS.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-broker-check`, the Definedge plugin 0.6.0, `src-tauri-shell/src/database` (new `broker_seconds.rs` and `intraday_history_seconds.rs`), `src/features/charts`.
 - **Backup:** `backups/pre_opencode_changes_20261229_023603_past-seconds` in that worktree.
 - **Checks:** in the record.
-- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. Keep the worktree.
-- **Remaining:** the owner's look at a chart in 5 seconds, one minute of NIFTY beside Definedge's own chart, and the yes for the push.
-- **Next step, with a yes of its own:** "Store prices as", step 2 of the live prices plan: live prices as 1-second bars instead of ticks.
+- **Built on 29 December:** the plugin folder 0.6.0, in `release/broker-plugins/definedge` of that worktree. The worktree was removed later, on the owner's word.
+- **Remaining:** one minute of NIFTY beside Definedge's own chart. Charts in 5 seconds are seen.
+- **Cancelled on 29 December:** "Store prices as", because it would have deleted ticks.
 
 ## Past prices from the broker (backfill) — 29 December 2026 IST
 
-- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/TickAnvil/pull/434), which stands on #433. The last commits, without limits of ours and with only the own past of a future (plugin 0.5.1), are **not pushed**. [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
+- **Resume point:** on `claude/broker-backfill`, in the worktree `broker-backfill-acafe3`, draft [#434](https://github.com/dhamnaik-lab/TickAnvil/pull/434), which stands on #433. The last commits, without limits of ours and with only the own past of a future (plugin 0.5.1), came with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435). **All of it is merged** (`main @ d927fa13`). [Record](docs/changes/2026-12-29_IST_BROKER_BACKFILL.md), [plan](docs/plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host`, `crates/eod-symbols`, the Definedge plugin 0.5.0, `src-tauri-shell/src/database` (five new files), `src/features/dataSource`.
 - **Backup:** in that worktree, `backups/pre_opencode_changes_20261228_234514_backfill-plan-review`, `..._20261229_002516_broker-backfill-rest` (all changed source files, taken from Git after the first edits) and `..._20261229_012926_backfill-docs`.
-- **In the owner's app since 29 December:** build `20261229.003853` with plugin 0.5.0, and past prices came. The build of #433 is kept as `EOD Chart Portable before backfill`. Keep the worktree.
-- **Remaining, each with the owner's yes:** the push, a new portable build and the plugin folder 0.5.1. Then look how far back Definedge really goes. Compare an option with its real prices of some days ago. The futures in the test database keep their wrong past. A new intraday database of the owner should begin with plugin 0.5.1.
+- **In the owner's app since 29 December:** build `20261229.003853` with plugin 0.5.0, and past prices came. The build of #433 is kept as `EOD Chart Portable before backfill`. The worktree was removed later, on the owner's word.
+- **Remaining:** look how far back Definedge really goes. Compare an option with its real prices of some days ago. The futures in the test database keep their wrong past. A new intraday database of the owner should begin with plugin 0.5.1 or newer.
 - **Offered, not decided:** joining the owner's imported minutes `NSE:NIFTY` and `NSE:BANKNIFTY` (since September 2024) with the live indices.
 - **#431:** the owner has seen live prices of NSE, BSE and MCX. The number of left-out prices is not known yet, so its records are still open.
 
 ## Symbols can be added while a broker is connected — 28 December 2026 IST
 
-- **Resume point:** written on the local branch `claude/symbols-while-connected`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/definedge-derivatives` (draft [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433)). Not pushed. [Record](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md).
+- **Resume point:** written on the local branch `claude/symbols-while-connected`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/definedge-derivatives` (draft [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433)). **Merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435)** (`main @ d927fa13`). [Record](docs/changes/2026-12-28_IST_SYMBOLS_WHILE_CONNECTED.md).
 - **Affected:** `crates/eod-broker-host`, `data_source.rs` and `symbol_manager.rs` of the shell, `src/features/dataSource/dataSourceStore.ts`, `src/features/symbolManager`, `src/RootApp.tsx`.
 - **Backup:** `backups/pre_opencode_changes_20261228_225845_symbols-while-connected` in that worktree.
-- **Remaining:** the owner's yes for the push; a look with a real broker after a rebuild: load the list while connected, add a symbol, see its prices.
+- **Remaining:** a look with a real broker: load the list while connected, add a symbol, see its prices.
 - **Decided by the owner:** the rules for adding symbols and for the backfill belong to the app and are the same for every broker. DhamTaHub-X is the model.
 
 ## Futures, options and MCX with Definedge — 28 December 2026 IST
 
-- **Resume point:** written on the local branch `claude/definedge-derivatives`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/simpler-live-settings` (draft [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432)), and that on #431. In draft [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433), and in the owner's build of 28 December, evening. [Record](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md).
+- **Resume point:** written on the local branch `claude/definedge-derivatives`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/simpler-live-settings` (draft [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432)), and that on #431. [#433](https://github.com/dhamnaik-lab/TickAnvil/pull/433) is merged with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435) (`main @ d927fa13`), and it is in the owner's build of 28 December, evening. [Record](docs/changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-symbols`, `crates/eod-broker-check`, `crates/eod-broker-kit`, the Definedge plugin 0.4.0, `symbol_manager.rs` of the shell, `src/features/symbolManager`.
 - **Backup:** `backups/pre_opencode_changes_20261228_204255_definedge-derivatives` in that worktree.
-- **Remaining:** real prices of one contract of `NFO` and one of `MCX`.
+- **Remaining:** real prices of one contract of `NFO`. GOLDM of MCX was seen live on 29 December.
 
 ## Trading hours and one time zone in Database Settings — 28 December 2026 IST
 
-- **Resume point:** built on the local branch `claude/simpler-live-settings`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/live-trading-hours` (draft #431). Draft [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432), not in the owner's build. [Record](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md).
+- **Resume point:** built on the local branch `claude/simpler-live-settings`, in the worktree `live-prices-continuation-d2ce93`. It stands on `claude/live-trading-hours` (draft #431). [#432](https://github.com/dhamnaik-lab/TickAnvil/pull/432) is merged with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435) (`main @ d927fa13`). [Record](docs/changes/2026-12-28_IST_SIMPLER_LIVE_SETTINGS.md).
 - **Affected:** `crates/eod-broker-host`, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/intraday/intradayViewSettings.ts`, `src/components/IntradaySettingsDialog.tsx`, `src/store/chartStore.ts`.
 - **Backup:** `backups/pre_opencode_changes_20261228_171519_simpler-live-settings` and `..._172133_simpler-live-settings-docs` in that worktree.
-- **Remaining:** a look in the application after a rebuild. First comes the live check of #431, on the next trading day.
+- **Remaining:** a look at it in the application.
 
 ## Live prices only within the trading hours — 28 December 2026 IST
 
-- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built on `claude/live-trading-hours`, draft [#431](https://github.com/dhamnaik-lab/TickAnvil/pull/431). [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
+- **Resume point:** step 1 of the [live prices plan](docs/plans/2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md) is built. [#431](https://github.com/dhamnaik-lab/TickAnvil/pull/431) is merged with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435) (`main @ d927fa13`). [Record](docs/changes/2026-12-28_IST_LIVE_TRADING_HOURS.md).
 - **Affected:** `crates/eod-plugin-sdk`, `crates/eod-broker-host` (new `hours.rs`), the Definedge plugin 0.3.0, `data_source.rs` and `intraday_settings_command.rs` of the shell, `src/features/dataSource`, `src/features/brokers/brokerTexts.ts`.
 - **Backup:** in the worktree `stoic-haibt-dc1bd4`, `backups/pre_opencode_changes_20261228_151509_live-trading-hours` and `..._152156_live-trading-hours-docs`.
 - **Checks:** all plugin and crate tests, the renderer suite, the type check and `cargo check --tests` pass. The shell's own tests pass on GitHub.
 - **Also on this branch:** the correction of [live saves that ran on and then paused for many minutes](docs/changes/2026-12-28_IST_LIVE_SAVES_WITHOUT_PAUSES.md), in `live_feed_session.rs`. Backup `..._154829_live-save-rounds`. Its test passes on GitHub.
-- **Remaining:** a look at the owner's build `20261228.161420` on the next trading day (saves once a minute, prices left out after 15:45); the merge; the owner's yes for step 2. The owner also wants fewer clicks: the hours in Database Settings, and one time zone instead of two clocks.
+- **Remaining:** a look at how many prices were left out after 15:45. The saves once a minute are seen. Fewer clicks, as the owner wanted, came with #432: the hours in Database Settings, and one time zone.
 
 ## Symbol Manager and Database Settings: tested, five faults corrected — 28 December 2026 IST
 
@@ -247,7 +278,7 @@
 - **Backups (`backups/`):** `pre_opencode_changes_20261227_215111_backtester-v3-stops`, `pre_opencode_changes_20261227_215149_backtester-v3-ast-export`, `pre_opencode_changes_20261227_220227_backtester-v4-costs`, `pre_opencode_changes_20261227_221340_backtester-v5-regime-templates`, `pre_opencode_changes_20261227_223429_backtester-v6-short-indicators`, `pre_opencode_changes_20261227_223536_backtester-v6-test-structs`, `pre_opencode_changes_20261227_224955_backtester-v6-strategy-store`, `pre_opencode_changes_20261227_224728_backtester-v2b-docs`, `pre_opencode_changes_20261228_000409_backtester-v6-short-only-fix`, `pre_opencode_changes_20261228_010113_backtester-v2b-app-results-docs`.
 - **Checks:** `rustfmt --edition 2021 --check` PASS (all changed Rust files); `Invoke-TickAnvil-SharedCargo.ps1 -Mode Run -CargoAction test -CargoArguments @('-j','1','--lib','backtester::')` **133 passed, 0 failed, 2 ignored** (`target\debug`: 7.0 GB; `size_of::<TradeV1>()` remains **208 bytes**); `native_scanner::` **179 passed, 0 failed, 1 ignored**; `npm run typecheck:renderer` PASS; full `npx vitest run` **5,101 passed, 5 failed (`strategyStore.test.ts`), 1 skipped** -> fixed in `5c347616`, re-ran `strategyStore.test.ts` + `BacktesterWindow.test.tsx` (**46/46 PASS**); Short-only fix Vitest `strategyRequest.test.ts` + `BacktesterWindow.test.tsx` (**79/79 PASS**); **4/4 Section 15 checks (#6–#9) PASS** on rebuilt portable EXEs (`20261227.225805` & `20261228.003351`, `0` console/page errors, `0` diffs on real DBs/portable folder).
 - **Dirty file left untouched:** `M src-tauri-shell/gen/build-info.json` (never staged/committed).
-- **Remaining (on hold per owner instruction):** PR/merge of `antigravity/backtester-v2-b` (after PR #424 or stacked); optional cleanup of `tmp/fixtures/backtester-v2b-app-test/`; Tier V2-C (`V7–V9`); **2 newly logged Backtester backlog items** — (1) browsable/searchable **Indicator list/picker for strategies**, (2) **External strategy Import/Export** (`.json` outside `app-settings.json`).
+- **Remaining (on hold per owner instruction):** merged in [PR #425](https://github.com/dhamnaik-lab/TickAnvil/pull/425) (`main @ 869ec85d`); optional cleanup of `tmp/fixtures/backtester-v2b-app-test/`; Tier V2-C (`V7–V9`); **2 newly logged Backtester backlog items** — (1) browsable/searchable **Indicator list/picker for strategies**, (2) **External strategy Import/Export** (`.json` outside `app-settings.json`).
 
 ## Backtester V2 Tier V2-A (Phases V1 and V2) — 27 December 2026 IST
 
@@ -258,7 +289,7 @@
 - **Affected paths:** Rust `src-tauri-shell/src/backtester/{mod,simulator,simulator_tests,figures,figures_tests,analytics,export,contract,run,intraday,job,saved_runs,ipc}.rs`, `src-tauri-shell/src/backtester/tests/{job,saved_runs}.rs`, `src-tauri-shell/src/main.rs`; TypeScript `src/platform/{backtesterContract,backtesterBridge,__tests__/backtesterBridge.test}.ts`, `src/features/backtester/{backtestRun,backtestActions,tradeMarks,__tests__/*}.ts`, `src/components/{BacktesterCharts,BacktesterCompareDialog,BacktesterResults,BacktesterWindow,FAQDialog}.tsx`, `src/components/__tests__/{BacktesterCharts,BacktesterCompareDialog,BacktesterWindow}.test.tsx`. `native_scanner::`, `src/features/scanner/`, and raw/adjusted `.eod` formats were untouched; `src-tauri-shell/gen/build-info.json` left dirty and uncommitted.
 - **Backups (`backups/`):** `pre_opencode_changes_20261227_135910_backtester-v1`, `pre_opencode_changes_20261227_140313_backtester-v1-uitest`, `pre_opencode_changes_20261227_140324_backtester-v1-runtest`, `pre_opencode_changes_20261227_191207_backtester-v2`, `pre_opencode_changes_20261227_191827_backtester-v2-charts-param`, `pre_opencode_changes_20261227_192219_backtester-v2a-docs`, `pre_opencode_changes_20261227_210112_backtester-v2-compare-serde`, `pre_opencode_changes_20261227_214614_backtester-v2a-app-results-docs`.
 - **Checks:** `rustfmt --edition 2021 --check` PASS (all changed Rust files); `Invoke-TickAnvil-SharedCargo.ps1 -Mode Preview/Run -CargoAction test -CargoArguments @('-j','1','--lib','backtester::')` **113 passed, 0 failed, 2 ignored** (`target\debug`: 7.0 GB); `native_scanner::` **179 passed, 0 failed, 1 ignored**; `npm run typecheck:renderer` PASS; full `npx vitest run` **5,087 passed, 2 failed, 1 skipped** (fixed 2 V2 test/param items and re-ran `BacktesterWindow.test.tsx`, `BacktesterCharts.test.tsx`, `backtestRun.test.ts`: **60/60 PASS**); `backtesterBridge.test.ts` **55/55 PASS**; portable build `20261227.210734` **5/5 Section 15 checks PASS** (both `Compare (2/2)` and `Compare with current` verified after fixing `CompareRunRefV1` variant-level `#[serde(rename_all = "camelCase")]`). `TRADE_V1_SIZE_BYTES = 208` bytes (`208,000,000` bytes / `198.4 MiB` at 1M trades).
-- **Remaining:** merge `origin/main` + PR to `main`; remove `tmp/fixtures/backtester-v2a-app-test/`; Tier V2-B (`V3–V6`) and V2-C (`V7–V9`).
+- **Remaining:** merged in [PR #424](https://github.com/dhamnaik-lab/TickAnvil/pull/424) (`main @ 5c1e202b`), and Tier V2-B in #425; optional cleanup of `tmp/fixtures/backtester-v2a-app-test/`; Tier V2-C (`V7–V9`), on hold.
 
 ## A delete by date asks first, for every exchange — 27 December 2026 IST
 
@@ -268,7 +299,7 @@
 - **Checks:** renderer typecheck PASS; whole renderer suite, after joining `main`, 5,075 passed, 1 skipped. No Rust changed. In the application, on a copy of a database: Cancel changes nothing, and a confirmed delete removes only the 3,600 quotations of that NSE date.
 - **Backup (in the worktree `sweet-torvalds-ea95a4`, `backups/`):** `pre_opencode_changes_20261227_134044_date-delete-asks`.
 - **Test build and copy:** in the worktree `sweet-torvalds-ea95a4`, `release/tauri-portable-win/` and `tmp/fixtures/date-delete-asks-app-test-20261227/`. The portable app of the main folder does not have this change yet.
-- **Remaining:** a rebuild in the main folder, only after the uncommitted Backtester V2 work there (`antigravity/backtester-v2-a`) is committed.
+- **Remaining:** nothing. It is in the owner's builds since 28 December.
 
 ## Three clearer texts for live feeds — 27 December 2026 IST
 
@@ -301,45 +332,45 @@
 
 ## Symbol Manager for shares and indices — 28 December 2026 IST
 
-- **Resume point:** step 4 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/symbol-manager` in the worktree `first-direct-broker-f7d539`, on top of [PR #428](https://github.com/dhamnaik-lab/TickAnvil/pull/428). In the draft [PR #429](https://github.com/dhamnaik-lab/TickAnvil/pull/429). Full details: [change record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md).
+- **Resume point:** step 4 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/symbol-manager` in the worktree `first-direct-broker-f7d539`, on top of [PR #428](https://github.com/dhamnaik-lab/TickAnvil/pull/428). Merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`: [PR #429](https://github.com/dhamnaik-lab/TickAnvil/pull/429). Full details: [change record](docs/changes/2026-12-28_IST_SYMBOL_MANAGER.md).
 - **Built:** **Database > Symbol Manager**: search in the broker's list, add to the database and a watchlist, and a question for each symbol with another name at the broker. Connect sends the codes of linked symbols.
 - **Affected paths:** new `crates/eod-symbols/`, `src-tauri-shell/src/database/symbol_manager.rs`, `src/features/symbolManager/`; `data_source.rs`, `symbol_search.rs`, `live_feed_session.rs`, `brokers.rs`, `crates/eod-broker-host`, the add box of the Watchlist panel, menus, CI.
 - **Checks:** renderer suite 5,126 PASS, typecheck PASS, tests of `eod-symbols`, the broker host and the sample broker PASS, `cargo check` of the application with its tests PASS, Clippy of the new crate and Rustfmt PASS. **Not run:** the tests of `src-tauri-shell`, and the application.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_103242_symbol_manager`.
 - **Built plugin (in this worktree):** `release/broker-plugins/definedge`, version 0.2.0.
-- **Remaining:** the owner's rebuild, and the nine checks of the change record.
+- **Remaining:** nothing here, see "Symbol Manager and Database Settings: tested, five faults corrected" above.
 
 ## The symbol list of a broker plugin — 28 December 2026 IST
 
-- **Resume point:** step 3 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/broker-symbol-list` in the worktree `first-direct-broker-f7d539`, on top of [PR #427](https://github.com/dhamnaik-lab/TickAnvil/pull/427). In the draft [PR #428](https://github.com/dhamnaik-lab/TickAnvil/pull/428). Full details: [change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md).
+- **Resume point:** step 3 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/broker-symbol-list` in the worktree `first-direct-broker-f7d539`, on top of [PR #427](https://github.com/dhamnaik-lab/TickAnvil/pull/427). Merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`: [PR #428](https://github.com/dhamnaik-lab/TickAnvil/pull/428). Full details: [change record](docs/changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md).
 - **Built:** new messages `listSymbols` and `symbolList`, a `code` on a symbol, the kit, the checking tool, and the lists of the sample broker and of Definedge (0.2.0: shares and indices). The contract stays version 1.
 - **Not changed:** what the application does. It does not ask for a list yet.
 - **Checks:** all broker tests, Clippy and Rustfmt PASS; `cargo check` of the application with its tests PASS. The Definedge plugin 0.2.0 is **not built** as a folder; `release/broker-plugins/definedge` is still 0.1.0.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_100427_broker_symbol_list`.
-- **Remaining:** step 4, on the owner's word.
+- **Remaining:** nothing. Step 4 is merged too.
 
 ## Database Settings: the data source of a database — 28 December 2026 IST
 
-- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/TickAnvil/pull/426). In the draft [PR #427](https://github.com/dhamnaik-lab/TickAnvil/pull/427). Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
+- **Resume point:** step 2 of the [plan](docs/plans/2026-12-28_IST_DATABASE_SETTINGS_AND_SYMBOL_MANAGER_PLAN.md), on the branch `claude/database-settings` in the worktree `first-direct-broker-f7d539`, on top of [PR #426](https://github.com/dhamnaik-lab/TickAnvil/pull/426). Merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`: [PR #427](https://github.com/dhamnaik-lab/TickAnvil/pull/427). Full details: [change record](docs/changes/2026-12-28_IST_DATABASE_SETTINGS.md).
 - **Built:** **Database > Database Settings**: Local or a broker, the watchlist, login, Connect. The status bar names the database of a feed. **Settings > Brokers** only adds, logs in and removes.
 - **Affected paths:** `src/features/dataSource/`, `src/features/brokers/`, `src-tauri-shell/src/database/data_source.rs`, `src-tauri-shell/src/brokers.rs`, `crates/eod-broker-host/src/desk.rs`, menus, status bar, Live window.
 - **Checks:** whole renderer suite 5,118 PASS, typecheck PASS, tests of the broker host and the sample broker PASS, `cargo check` with all tests PASS, Rustfmt PASS. **Not run:** the tests of `src-tauri-shell` (GitHub runs them), and the application.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_031236_database_settings`.
-- **Remaining:** the owner's rebuild and the ten checks of the change record.
+- **Remaining:** nothing here, see "Symbol Manager and Database Settings: tested, five faults corrected" above.
 
 ## Broker section: step 5, part 3, the plugin for Definedge — 28 December 2026 IST
 
-- **Resume point:** written in the worktree `first-direct-broker-f7d539`, branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422) and `main @ 869ec85d`. In the draft [PR #426](https://github.com/dhamnaik-lab/TickAnvil/pull/426). Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).
+- **Resume point:** written in the worktree `first-direct-broker-f7d539`, branch `claude/first-direct-broker-f7d539`, on top of the branch of [PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422) and `main @ 869ec85d`. Merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`: [PR #426](https://github.com/dhamnaik-lab/TickAnvil/pull/426). Full details: [change record](docs/changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md).
 - **Built:** `broker-plugins/definedge`, the first direct broker: symbols, live prices, 1-minute history. No orders. A login there ends the API login of other programs, such as DhamTaHub-X.
 - **Not changed:** the application, the contract, the kit and the checking tool. No rebuild is needed. The new libraries are only in this plugin.
 - **Affected paths:** `broker-plugins/definedge/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, the Broker design, and the project notes.
 - **Checks:** 30 tests PASS with a simulated Definedge, Clippy PASS, Rustfmt PASS, the checking tool on the built plugin without a login PASS. **Not tested with the real Definedge or in the application.** The GitHub checks are in the pull request.
 - **Backup (in this worktree's `backups`):** `pre_opencode_changes_20261228_021641_definedge_plugin_docs`.
-- **Remaining:** the owner's live test, nine steps in the change record, on a trading day after 28 December 2026.
+- **Remaining:** the rest of the [live test](docs/changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md). Its first part passed on 28 December.
 
 ## Broker section: step 5, part 2, the plugin for DhamTaHub-X — 27 December 2026 IST
 
-- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/TickAnvil/pull/419), which is merged, `main @ 75a9da52`. In the draft [PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422) into `main`. Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
+- **Resume point:** written in the worktree `broker-dhamtahub-x-plugin-e81e3b`, branch `claude/broker-dhamtahub-x-plugin-e81e3b`, on top of [PR #419](https://github.com/dhamnaik-lab/TickAnvil/pull/419), which is merged, `main @ 75a9da52`. Merged on 28 December with [PR #430](https://github.com/dhamnaik-lab/TickAnvil/pull/430), `main @ 0650c5c8`: [PR #422](https://github.com/dhamnaik-lab/TickAnvil/pull/422). Full details: [change record](docs/changes/2026-12-27_IST_DHAMTAHUB_X_PLUGIN.md).
 - **Built:** `broker-plugins/dhamtahub-x`, which takes symbols, live prices and history from DhamTaHub-X on the same PC. Data only. **An optional extra, by the owner's decision of 27 December 2026:** EOD Chart is standalone and its direct broker plugins are the main way. It lets one login in DhamTaHub-X serve AmiBroker and this app.
 - **Not changed:** the application, the contract, the kit and DhamTaHub-X. No library is new. No rebuild is needed.
 - **Affected paths:** `broker-plugins/dhamtahub-x/`, `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, section 10 of the Broker design, and the project notes.

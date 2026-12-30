@@ -1,6 +1,6 @@
 # Past prices from the broker (backfill) — 29 December 2026 IST
 
-The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). On the local branch `claude/broker-backfill`, which stands on `claude/symbols-while-connected`. **In draft [#434](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/434); all checks of its first push passed on GitHub, also the desktop shell's tests.** The portable build `20261229.003853` has it, made from `733e8589`. The owner uses it with the Definedge plugin 0.5.0 since 29 December.
+The owner on 28 December: "Still I am not getting historical data, only current data after login", and "Yes, build it" to the [plan](../plans/2026-12-28_IST_BROKER_BACKFILL_PLAN.md). [#434](https://github.com/dhamnaik-lab/TickAnvil/pull/434). **Merged on 29 December** in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`. The portable build `20261229.003853` has it, made from `733e8589`. The owner uses it with the Definedge plugin 0.5.0 since 29 December.
 
 **Add plugin 0.5.0 before the first Connect in the new build.** With 0.4.0 the new application would load past minutes too, but unrounded, such as 12345.8516 for 12345.85. They would be stored, and correct ones would not replace them later.
 

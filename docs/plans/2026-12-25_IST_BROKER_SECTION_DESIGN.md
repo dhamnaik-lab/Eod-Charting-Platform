@@ -311,4 +311,4 @@ An approval of this design takes the recommendations, unless the owner says othe
 | 4 | Is the login saved? | Yes on Windows, encrypted. |
 | 5 | Does a broker connect when the app starts? | No. The user presses **Connect**. |
 
-**Next step:** the [plan for trading hours, what is kept, and charts that move](2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), which contains step 7 and waits for the owner's word. Step 6, loading missing bars from the broker, is [built](../changes/2026-12-29_IST_BROKER_BACKFILL.md) on a local branch, and not tested with the real account. Step 5 is built and merged: Definedge.
+**Next step:** the [plan for trading hours, what is kept, and charts that move](2026-12-28_IST_LIVE_PRICES_HOURS_STORAGE_CHARTS_PLAN.md), which contained step 7. Step 6, loading missing bars from the broker, is [built](../changes/2026-12-29_IST_BROKER_BACKFILL.md) and was seen with the real account on 29 December. Both are merged in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435). Step 5 is built and merged: Definedge.

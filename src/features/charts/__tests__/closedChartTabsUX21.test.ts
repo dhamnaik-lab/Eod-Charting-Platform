@@ -162,13 +162,14 @@ describe('UX-21 a closed tab comes back', () => {
     expect(tabs[0]!.drawings.map((drawing) => drawing.id)).toEqual(['my-line']);
   });
 
-  it('returns a tab with two sheets with both sheets and the sheet that was shown', () => {
+  it('returns a tab with its sheets and the sheet that was shown', () => {
+    // A chart opens on the sheet "1" (30 December 2026), so the first "+" keeps that sheet beside the new one.
     let tabs = [tab('s', 'AAA')];
     tabs = buildSaveCurrentAsSheetState(tabs, 's', 'First')!.chartTabs;
     tabs = [{ ...tabs[0]!, drawings: [level('on-first')] }];
     tabs = buildSaveCurrentAsSheetState(tabs, 's', 'Second')!.chartTabs;
     tabs = [{ ...tabs[0]!, drawings: [level('on-second')], indicators: [indicator('rsi-second')] }, tab('other', 'BBB')];
-    const [first, second] = tabs[0]!.sheets;
+    const [one, first, second] = tabs[0]!.sheets;
     const h = harness(tabs, 'other');
 
     h.session.closeChartTab('s');
@@ -176,7 +177,7 @@ describe('UX-21 a closed tab comes back', () => {
 
     const back = h.getState().chartTabs[0]!;
     expect(back.id).toBe('s');
-    expect(back.sheets.map((sheet) => [sheet.id, sheet.name])).toEqual([[first!.id, 'First'], [second!.id, 'Second']]);
+    expect(back.sheets.map((sheet) => [sheet.id, sheet.name])).toEqual([[one!.id, '1'], [first!.id, 'First'], [second!.id, 'Second']]);
     expect(back.activeSheetId).toBe(second!.id);
     expect(back.drawings.map((drawing) => drawing.id)).toEqual(['on-second']);
     expect(back.indicators.map((item) => item.id)).toEqual(['rsi-second']);

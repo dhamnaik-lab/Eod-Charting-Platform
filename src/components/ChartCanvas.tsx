@@ -859,6 +859,10 @@ export function ChartCanvas({
     open();
   };
   const closeIndicatorSettings = () => setPaneSettingsTarget(null);
+  // An indicator that left the chart, as with another sheet, does not bring its window back when it returns.
+  useEffect(() => {
+    if (paneSettingsTarget && !paneSettingsIndicator) setPaneSettingsTarget(null);
+  }, [paneSettingsTarget, paneSettingsIndicator]);
   // The open settings hold the values from before an Undo or Redo; saving them would undo it again.
   useEffect(
     () => onIndicatorsStepped(({ tabId: steppedTabId, indicatorIds }) => {

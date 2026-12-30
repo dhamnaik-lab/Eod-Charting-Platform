@@ -1,6 +1,6 @@
 # Market Movers 52-Week High / Low — 30 December 2026 IST
 
-- **Branch / worktree:** `feat/market-movers-52w-high-low` (`C:\Users\dharm\.gemini\antigravity\worktrees\EOD Charting Platform\market_movers_rust_engine`, branched from `origin/main @ 6ab1f77f`). Uncommitted.
+- **Branch / worktree:** `feat/market-movers-52w-high-low` (`C:\Users\dharm\.gemini\antigravity\worktrees\EOD Charting Platform\market_movers_rust_engine`, branched from `origin/main @ 6ab1f77f`). Merged on 30 December in [PR #452](https://github.com/dhamnaik-lab/TickAnvil/pull/452), `main @ 05a188fc`. Not looked at in the application yet.
 - **Backup:** `backups/pre_opencode_changes_20261230_023014_market-movers-52w-high-low`.
 - **Scope:** Added exact 52-week High / Low support across the Rust Market Movers engine, sidecar cache, instant-filter selector, Sidebar 2-row tab bar, and Full View side-by-side tables.
 

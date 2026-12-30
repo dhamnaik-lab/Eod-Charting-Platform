@@ -1,6 +1,6 @@
 # Database Settings and Symbol Manager · plan · 28 December 2026 IST
 
-**Status: approved by the owner on 28 December 2026. Built are step 2, Database Settings** ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)), **step 3, the symbol list** ([change record](../changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)), **and step 4, the Symbol Manager for shares and indices** ([change record](../changes/2026-12-28_IST_SYMBOL_MANAGER.md)); the other steps are not. **All of it is merged since 28 December 2026** ([PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430)). Step 1 was done in the application instead of the checking tool: see the [live test](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md). Each step of section 7 needs its own yes.
+**Status: approved by the owner on 28 December 2026. Built are step 2, Database Settings** ([change record](../changes/2026-12-28_IST_DATABASE_SETTINGS.md)), **step 3, the symbol list** ([change record](../changes/2026-12-28_IST_BROKER_SYMBOL_LIST.md)), **and step 4, the Symbol Manager for shares and indices** ([change record](../changes/2026-12-28_IST_SYMBOL_MANAGER.md)). Step 5, futures, options and MCX, came with [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435) on 29 December; step 6 is not built. **Steps 2 to 4 are merged since 28 December 2026** ([PR #430](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/430)). Step 1 was done in the application instead of the checking tool: see the [live test](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md). Each step of section 7 needs its own yes.
 **Project path:** `E:\TA Projects\EOD Charting Platform`. **Baseline:** `main @ 869ec85d` with [PR #426](https://github.com/dhamnaik-lab/Eod-Charting-Platform/pull/426).
 **Belongs to:** the [Broker design](2026-12-25_IST_BROKER_SECTION_DESIGN.md). Where the two differ about switches and the watchlist, this plan is the newer one.
 
@@ -159,7 +159,7 @@ Each is a pull request of its own and needs its own yes. The owner rebuilds the 
 | 2 | Database Settings, the status bar, the short Brokers page | One place for everything |
 | 3 | The messages, the kit, the checking tool, and the list of the Definedge plugin (shares and indices) | Nothing yet |
 | 4 | Symbol Manager for shares and indices, with links | Symbols can be added to an empty database. The rest of the live test is done now, in `Intraday Database Test` or a new database |
-| 5 | Futures, options and MCX, with expiry. [Written](../changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md) on 28 December, on a local branch | `NIFTY-29DEC2026-FUT` live |
+| 5 | Futures, options and MCX, with expiry. [Written](../changes/2026-12-28_IST_DEFINEDGE_FUTURES_OPTIONS_MCX.md) on 28 December, merged in PR #435 | `NIFTY-29DEC2026-FUT` live |
 | 6 | The broker's own names, paste and import of a list | Everything of section 3 |
 
 **No copy of `EOD DATABASE` is needed,** on the owner's word of 28 December 2026: a live database is one of its own. `Intraday Database Test` has six symbols from imports: `BAJAJ-AUTO`, `BANKNIFTY` and `NIFTY` of `NSE`, and `BTCUSD` of `CRYPTO`, `REPLAY` and `REPLAY2`. With the plugin of today, `NSE:BAJAJ-AUTO` can get live prices there. `NSE:NIFTY` and `NSE:BANKNIFTY` need the question of section 5, so they come with step 4.

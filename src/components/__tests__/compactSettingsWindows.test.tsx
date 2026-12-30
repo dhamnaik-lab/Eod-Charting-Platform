@@ -104,6 +104,11 @@ describe('the chart while settings are open', () => {
     expect(dialog.split('onSave(draft)').length - 1).toBe(1);
   });
 
+  it('stays closed when its indicator left the chart with a sheet and came back', () => {
+    expect(chart).toContain('if (paneSettingsTarget && !paneSettingsIndicator) setPaneSettingsTarget(null);');
+    expect(chart).toContain('}, [paneSettingsTarget, paneSettingsIndicator]);');
+  });
+
   it('gives a screenshot the names and values of what it shows', () => {
     const start = chart.indexOf('buildChartPriceLegendSnapshot({');
     expect(chart.slice(start, chart.indexOf('})', start))).toContain('overlays: chartOverlays,');

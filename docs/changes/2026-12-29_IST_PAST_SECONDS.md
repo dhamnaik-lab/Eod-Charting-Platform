@@ -1,6 +1,6 @@
 # Past seconds from the broker — 29 December 2026 IST
 
-The owner on 29 December: "I don't want tick, better we get 1 sec data." On the local branch `claude/past-1-second-data-071a4e`, which stands on `claude/broker-backfill` (`8590a0f1`). **Not pushed.** In the owner's build of 29 December, 11:03, with the Definedge plugin 0.6.0.
+The owner on 29 December: "I don't want tick, better we get 1 sec data." **Merged on 29 December** in [PR #435](https://github.com/dhamnaik-lab/TickAnvil/pull/435), `main @ d927fa13`. In the owner's build of 29 December, 11:03, with the Definedge plugin 0.6.0.
 
 ## What is different
 
