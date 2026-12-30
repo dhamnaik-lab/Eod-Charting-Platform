@@ -67,7 +67,7 @@ describe('the rows of the Style tab', () => {
     const row = rowOf(openProperties('xabcdPattern'), 'Pattern Lines');
     const controls = widths(row).filter((width) => width > 14);
     // Colour, width, line style and opacity.
-    expect(controls).toEqual([26, 48, 72, 50]);
+    expect(controls).toEqual([26, 48, 75, 50]);
     // The window is 340px at least, 318px within its edges. The gaps are 5px, and "%" is about 14px.
     expect(318 - controls.reduce((sum, width) => sum + width, 14 + 5 * 5)).toBeGreaterThanOrEqual(80);
   });

@@ -57,8 +57,8 @@ export const buildCPR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'CPR' }>
     title,
     lines: [
       buildLineSeries('pivot', 'Pivot', pivot, bars.length, indicator.pivotColor ?? '#00b4d8', 1.8),
-      buildLineSeries('tc', 'TC', tc, bars.length, indicator.tcColor ?? '#26a69a', 1.4, 'dashed'),
-      buildLineSeries('bc', 'BC', bc, bars.length, indicator.bcColor ?? '#ef5350', 1.4, 'dashed'),
+      buildLineSeries('tc', 'TC', tc, bars.length, indicator.tcColor ?? '#26a69a', 1.4),
+      buildLineSeries('bc', 'BC', bc, bars.length, indicator.bcColor ?? '#ef5350', 1.4),
     ],
   };
 };

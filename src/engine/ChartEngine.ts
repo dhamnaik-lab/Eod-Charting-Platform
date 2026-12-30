@@ -55,6 +55,7 @@ import {
   resolveMutedChartText,
   type TextResizeHandle,
   type TextBoxBounds,
+  showsAnchorGuide,
 } from './Renderer';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
@@ -162,7 +163,6 @@ const MAX_INDICATOR_PANE_HEIGHT = 168;
 const COLLAPSED_INDICATOR_PANE_HEIGHT = 32;
 export const PRICE_LEGEND_HEIGHT = 48;
 export const PRICE_LEGEND_IN_PLOT_CLEARANCE = 34;
-export const INDICATOR_LEGEND_HEIGHT = 28;
 
 const COMPACT_VOLUME_PANES = new Set([
   'OBV', 'PVT', 'CVD', 'UP_DOWN_VOL', 'NET_VOLUME', 'VOLUME_DELTA', 'ADL',
@@ -2199,8 +2199,8 @@ export class ChartEngine {
 
       const isCollapsed = this.collapsedIndicatorPanes[pane.indicator.id] === true;
       const indicatorPaneHeight = layout.paneHeights[paneIndex] ?? layout.paneHeight;
-      const indicatorLegendHeight = Math.min(INDICATOR_LEGEND_HEIGHT, Math.max(0, indicatorPaneHeight - 1));
-      const indicatorPlotHeight = Math.max(indicatorPaneHeight - indicatorLegendHeight, 1);
+      // The name and the values lie over the plot, as over the prices. No height is kept free for them.
+      const indicatorPlotHeight = Math.max(indicatorPaneHeight, 1);
       const paneScaleOverride = this.paneScaleOverrides[pane.indicator.id];
       const paneScaleRange = paneScaleOverride ?? pane.fixedRange;
 
@@ -2210,7 +2210,7 @@ export class ChartEngine {
         top: layout.paneTops[paneIndex] ?? layout.priceHeight,
         height: indicatorPaneHeight,
         plotHeight: indicatorPlotHeight,
-        legendHeight: indicatorLegendHeight,
+        legendHeight: 0,
         collapsed: isCollapsed,
         scaleY: buildScaleY(
           [],
@@ -2921,7 +2921,7 @@ export class ChartEngine {
       ctx.translate(0, context.top);
       const legendX = 6 + measurePaneTitleWidth(ctx, pane.title, renderState.layout.chartWidth) + 14;
       ctx.beginPath();
-      ctx.rect(0, 0, renderState.layout.chartWidth, context.legendHeight);
+      ctx.rect(0, 0, renderState.layout.chartWidth, context.height);
       ctx.clip();
       drawLegendTokens(
         ctx,
@@ -2929,6 +2929,7 @@ export class ChartEngine {
         legendX,
         7,
         Math.max(renderState.layout.chartWidth - legendX - 10, 0),
+        this.theme.background,
       );
       ctx.restore();
     });
@@ -3509,7 +3510,9 @@ export class ChartEngine {
           continue;
         }
 
-        const hitAnchorPoints = anchorPoints;
+        // The points and the guide of a Fibonacci tool cannot be seen, or clicked, before it is selected.
+        const guideShown = !isFibonacciToolKind(drawing.kind) || showsAnchorGuide(drawing, drawing.id === this.selectedDrawingId);
+        const hitAnchorPoints = guideShown ? anchorPoints : [];
         for (let anchorOrdinal = 0; anchorOrdinal < hitAnchorPoints.length; anchorOrdinal += 1) {
           const anchorPoint = hitAnchorPoints[anchorOrdinal];
           if (distanceBetween(pointerState.clampedX, pointerState.localY, anchorPoint.x, anchorPoint.y) <= tolerance) {
@@ -3593,7 +3596,7 @@ export class ChartEngine {
             const y = pointerState.pane.scaleY.toPixel(entry.price);
             return distanceToSegment(pointer.x, pointer.y, entry.segment.start.x, y, entry.segment.end.x, y) <= tolerance;
           });
-          const onTrend = anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3620,7 +3623,7 @@ export class ChartEngine {
           const onLevel = geometry.some(({ x }) =>
             x >= -tolerance && x <= pointerState.layout.chartWidth + tolerance && Math.abs(pointer.x - x) <= tolerance
           );
-          const onTrend = anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3710,10 +3713,11 @@ export class ChartEngine {
           return { drawing, mode: 'end' };
         }
       }
-      if (distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance) {
+      const guideShown = !(isFibonacciToolKind(drawing.kind) || drawing.kind === 'gann') || showsAnchorGuide(drawing, drawing.id === this.selectedDrawingId);
+      if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance) {
         return { drawing, mode: 'start' };
       }
-      if (distanceBetween(pointerState.clampedX, pointerState.localY, endX, endY) <= tolerance) {
+      if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, endX, endY) <= tolerance) {
         return { drawing, mode: 'end' };
       }
 
@@ -3759,7 +3763,7 @@ export class ChartEngine {
           const x = pointerState.scaleX.toPixel(index);
           return Math.abs(pointerState.clampedX - x) <= tolerance;
         });
-        const initialLineHit = distanceToSegment(
+        const initialLineHit = guideShown && distanceToSegment(
           pointerState.clampedX,
           pointerState.localY,
           startX,
@@ -3779,7 +3783,7 @@ export class ChartEngine {
           levels,
         );
         if (geometry) {
-          const trendHit = distanceToSegment(
+          const trendHit = guideShown && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -3841,7 +3845,7 @@ export class ChartEngine {
           fullCircles,
         );
         if (geometry) {
-          const trendHit = distanceToSegment(
+          const trendHit = guideShown && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -4079,7 +4083,7 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'fib') {
-        if (distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         const levels = resolveFibonacciLevels(drawing, FIB_RETRACEMENT_LEVELS);
@@ -4108,7 +4112,7 @@ export class ChartEngine {
 
       if (drawing.kind === 'fibExtension') {
         const priceDelta = renderDrawing.startPrice - renderDrawing.endPrice;
-        if (distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         const boundaryX = pointerState.scaleX.toPixel(renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex);
@@ -4145,7 +4149,7 @@ export class ChartEngine {
           pointerState.pane.plotHeight,
           this.viewport,
         );
-        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, geometry, tolerance)) {
+        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, geometry, tolerance, guideShown)) {
           return { drawing, mode: 'move' };
         }
         continue;
@@ -4382,7 +4386,7 @@ export class ChartEngine {
         price: snappedPrice,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
-        lineStyle: 'dashed',
+        lineStyle: 'solid',
         locked: false,
       };
     }
@@ -4394,7 +4398,7 @@ export class ChartEngine {
         barIndex: pointerState.barIndex,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
-        lineStyle: 'dashed',
+        lineStyle: 'solid',
         locked: false,
       });
     }
@@ -4408,7 +4412,7 @@ export class ChartEngine {
         price: snappedPrice,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
-        lineStyle: this.drawingTool === 'crossLine' ? 'dashed' : 'solid',
+        lineStyle: 'solid',
         locked: false,
       });
     }
@@ -4534,7 +4538,7 @@ export class ChartEngine {
       price: this.pointUnderCrosshair().price,
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
-      lineStyle: 'dashed',
+      lineStyle: 'solid',
     };
   }
 
@@ -4549,7 +4553,7 @@ export class ChartEngine {
       barIndex: this.pointUnderCrosshair().barIndex,
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
-      lineStyle: 'dashed',
+      lineStyle: 'solid',
     };
   }
 
@@ -4565,7 +4569,7 @@ export class ChartEngine {
       ...this.pointUnderCrosshair(),
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
-      lineStyle: tool === 'crossLine' ? 'dashed' : 'solid',
+      lineStyle: 'solid',
       locked: false,
     };
   }
@@ -4706,7 +4710,7 @@ export class ChartEngine {
         endPrice,
         color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
         lineWidth: kind === 'priceRange' || kind === 'dateRange' || kind === 'fibTimeZone' || kind === 'fibCircles' || kind === 'fibSpiral' || kind === 'fibArcs' ? 1.2 : 1.5,
-        lineStyle: kind === 'dateRange' || kind === 'fibTimeZone' ? 'dashed' : 'solid',
+        lineStyle: 'solid',
         locked: false,
         ...(isFibonacciToolKind(kind) ? { toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) } } : {}),
       };
@@ -4839,7 +4843,7 @@ export class ChartEngine {
       endPrice,
       color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
       lineWidth: 1.2,
-      lineStyle: 'dotted',
+      lineStyle: 'solid',
       locked: false,
     };
   }

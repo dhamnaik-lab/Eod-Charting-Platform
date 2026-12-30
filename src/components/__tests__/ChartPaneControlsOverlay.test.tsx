@@ -241,9 +241,8 @@ describe('ChartPaneControlsOverlay hover visibility, focus isolation, and contra
       />
     );
 
-    // Solid container + high-contrast button fill/border/text rather than translucent --legend-bg wash-out
+    // One solid box with a border and high-contrast icons, rather than translucent --legend-bg wash-out
     expect(markup).toContain('background:var(--bg2)');
-    expect(markup).toContain('background:var(--bg4)');
     expect(markup).toContain('border:1px solid var(--border2)');
     expect(markup).toContain('color:var(--text)');
 

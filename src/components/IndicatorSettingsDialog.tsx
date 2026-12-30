@@ -408,7 +408,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             onDeleteTemplate={(templateId) => keep(deleteIndicatorTemplate(templateId), 'Template deleted')}
           />
           <span aria-live="polite" style={footerMessageStyle}>
-            {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--danger)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
+            {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--red-text)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
           </span>
           <button type="button" style={compactButtonStyle} onClick={closeNow} title="Close and put the chart back">
             Cancel
@@ -764,7 +764,7 @@ function WholeNumberInput({ name, badNumbers, value, onChange, label, min, max }
         badText={badText}
         onBadText={(text) => badNumbers.set(name, text)}
       />
-      {badText !== undefined ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{min} to {max}</span> : null}
+      {badText !== undefined ? <span role="alert" style={{ color: 'var(--red-text)', fontSize: 11 }}>{min} to {max}</span> : null}
     </>
   );
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIMARY_DRAWING_TOOLS, ADVANCED_DRAWING_TOOLS } from '@/components/ChartToolDock';
 import { pcDayNumber, timeOfBarIndex } from '../barTimes';
@@ -204,6 +206,8 @@ describe('where a point is put', () => {
       }
       const [drawing] = chart.finished();
       expect(drawing, `${tool} was not finished`).toBeDefined();
+      // Each tool starts with a plain line.
+      expect([undefined, 'solid']).toContain('lineStyle' in drawing ? drawing.lineStyle : undefined);
       if (tool === 'text') return;
       expect(preview).toHaveLength(1);
       expect(pointsOf(preview[0].drawing).map(({ barIndex, price }) => [barIndex, price]))
@@ -230,6 +234,49 @@ describe('where a point is put', () => {
     const [drawing] = finished() as Array<Extract<ChartDrawing, { kind: 'trendline' }>>;
     expect(drawing).toMatchObject({ startIndex: LAST - 10, startTimestamp: bars[LAST - 10].timestamp, endIndex: LAST + 3 });
     expect(new Date(drawing.endTimestamp!).toDateString()).toBe('Tue Jan 27 2026');
+  });
+
+  it('gives an indicator the whole height of its pane, with its name and values over the plot', () => {
+    const { inner } = mount();
+    const [{ context }] = inner.getPointerState(300, 200, WIDTH, HEIGHT).renderState.indicatorPanes;
+    expect([context.legendHeight, context.plotHeight]).toEqual([0, context.height]);
+    expect(inner.getPointerState(300, context.top + 3, WIDTH, HEIGHT)).toMatchObject({ isInPlot: true, pane: { id: 'rsi' } });
+  });
+
+  it('takes no click on the points and the guide of a Fibonacci tool before it is selected', () => {
+    const fib = { id: 'fib', kind: 'fib', color: '#fff', locked: false, startIndex: 60, startPrice: 72, endIndex: 90, endPrice: 128 } as ChartDrawing;
+    const { engine, inner } = mount({ drawings: [fib] });
+    const { scaleX, renderState } = inner.getPointerState(300, 200, WIDTH, HEIGHT);
+    const on = (bar: number, price: number) => inner.hitTestDrawing(inner.getPointerState(scaleX.toPixel(bar), renderState.pricePane.legendHeight + renderState.pricePane.scaleY.toPixel(price), WIDTH, HEIGHT))?.mode ?? null;
+    // In the middle of the guide, between two levels.
+    const guide = [73.2, 72 + 0.44 * 56] as const;
+    const point = [60, 72] as const;
+    expect([on(...guide), on(...point)]).toEqual([null, 'move']);
+    engine.setSelectedDrawingId('fib');
+    expect([on(...guide), on(...point)]).toEqual(['move', 'start']);
+  });
+
+  it('keeps a saved view that ends 8 bars after the last candle, when the engine is made with the free space of the chart', () => {
+    // The test in the application of 31 December 2026: a chart saved with 8 free bars was drawn 4 bars
+    // further right than its status bar said. ChartCanvas made the engine without the setting, the
+    // engine began with "tight" (4 free bars), and the saved view was moved before the setting came.
+    const viewOf = (futureMarginMode?: 'tight' | 'normal' | 'wide') => {
+      const engine = new ChartEngine(new MockNode() as unknown as HTMLDivElement, {
+        theme: DARK_THEME, visualSettings: DEFAULT_CHART_VISUAL_SETTINGS, timeframe: 'D', chartType: 'candles', ...(futureMarginMode ? { futureMarginMode } : {}),
+      });
+      engine.mount();
+      mounted.push(engine);
+      engine.loadBars(dailyBars());
+      engine.setViewport({ startIndex: 20, endIndex: BARS + 8 });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...(engine as any).viewport };
+    };
+    expect(viewOf('normal')).toEqual({ startIndex: 20, endIndex: BARS + 8 });
+    expect(viewOf('wide')).toEqual({ startIndex: 20, endIndex: BARS + 8 });
+    // Without the setting the same view is moved 4 bars: what the chart did before.
+    expect(viewOf()).toEqual({ startIndex: 16, endIndex: BARS + 4 });
+    expect(readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8'))
+      .toMatch(/new ChartEngine\(containerRef\.current, \{[^}]*\bfutureMarginMode,/);
   });
 
   it('has the crosshair under the pointer beside a left scale, up to the right edge', () => {

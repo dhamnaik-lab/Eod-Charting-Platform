@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { FIBONACCI_MAX_LEVEL_ROWS, createFibonacciLevelId, type FibonacciLevelDefinition } from '@/engine/DrawingFibonacciContracts';
+import { LINE_STYLE_OPTIONS } from '@/components/common/CompactSettings';
 import type { UnifiedLinePresentationSettings, UnifiedLineStyle } from '@/engine/UnifiedStyleContracts';
 
 export interface FibonacciLevelEditorProps {
@@ -115,9 +116,7 @@ export function FibonacciLevelEditor({
               onChange={(event) => onLineSettingsChange?.(slotId, { lineStyle: event.target.value as UnifiedLineStyle })}
               style={inputStyle}
             >
-              <option value="solid">Solid</option>
-              <option value="dashed">Dashed</option>
-              <option value="dotted">Dotted</option>
+              {LINE_STYLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
             <input
               aria-label={`Fibonacci level ${index + 1} opacity`}

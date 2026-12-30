@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dateLikeBars, timeOfBarIndex } from '../barTimes';
 import {
   calendarTimeframeFor,
   chartTimeframeParts,
@@ -233,7 +234,12 @@ describe('IEOD-01 I6 the axis entry points', () => {
     expect(formatCrosshairLogicalDate(intraday, 1, '5m')).toBe('05 Oct 2026 09:20');
     expect(formatCrosshairLogicalDate(intraday, 1, '30s')).toBe('05 Oct 2026 09:20:00');
     expect(formatCrosshairLogicalDate(intraday, 1, '100t')).toBe('05 Oct 2026 09:20:00');
-    expect(formatCrosshairLogicalDate(intraday, intraday.length + 5, '5m')).toBeNull();
+    // The next tick or brick has no time.
+    expect(formatCrosshairLogicalDate(intraday, intraday.length + 5, '100t')).toBeNull();
+    expect(formatCrosshairLogicalDate(intraday.map((bar) => ({ ...bar, renkoSourceTimestamp: bar.timestamp })), intraday.length + 5, '5m')).toBeNull();
+    // A place after the last bar shows the time that a point placed there gets.
+    const at = timeOfBarIndex(intraday, intraday.length + 5, { timeframe: '5m' });
+    expect(formatCrosshairLogicalDate(intraday, intraday.length + 5, '5m')).toBe(formatIntradayDateTime(dateLikeBars(intraday, at)!, false));
   });
 
   it('names the day, week or months that a point after the last bar gets', () => {

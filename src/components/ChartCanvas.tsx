@@ -1235,6 +1235,8 @@ export function ChartCanvas({
 
     const engine = new ChartEngine(containerRef.current, {
       volumePct: DEFAULT_VOLUME_PCT,
+      // Known from the start: a view with more free bars than the engine allows would be moved.
+      futureMarginMode,
       timeframe,
       chartType,
       leftAxisWidth: showLeftAxis ? SHARED_AXIS_WIDTH : 0,

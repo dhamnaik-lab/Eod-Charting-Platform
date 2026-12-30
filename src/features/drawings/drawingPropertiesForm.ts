@@ -49,7 +49,7 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
     drawingId: normalizedDrawing.id,
     color: normalizedDrawing.color,
     lineWidth: String(normalizedDrawing.lineWidth ?? 1.4),
-    lineStyle: normalizedDrawing.lineStyle ?? (normalizedDrawing.kind === 'hline' || normalizedDrawing.kind === 'vline' ? 'dashed' : 'solid'),
+    lineStyle: normalizedDrawing.lineStyle ?? 'solid',
     locked: Boolean(normalizedDrawing.locked),
     extendLeft: drawingSupportsExtension(normalizedDrawing.kind) ? Boolean(normalizedDrawing.extendLeft) : false,
     extendRight: drawingSupportsExtension(normalizedDrawing.kind) ? getEffectiveDrawingExtendRight(normalizedDrawing) : false,

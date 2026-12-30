@@ -12,8 +12,9 @@ import {
   startOfQuarter,
   startOfYear,
 } from 'date-fns';
-import { dayOfBarIndex, type BarCalendar } from './barTimes';
-import { calendarTimeframeFor, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
+import { dateLikeBars, dayOfBarIndex, timeOfBarIndex, type BarCalendar } from './barTimes';
+import { calendarTimeframeFor, chartTimeframeParts, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
+import { isRenkoBarSeries } from './drawingAnchorBars';
 import { formatIntradayDateTime, niceIntradayXTicks } from './IntradayTimeAxis';
 import type { ChartTimeframe, FutureMarginMode, OHLCBar, ScaleX, ScaleY, Viewport } from './types';
 
@@ -443,10 +444,13 @@ export function formatCrosshairLogicalDate(
   marketDays: Omit<BarCalendar, 'timeframe'> = {},
 ): string | null {
   if (isIntradayChartTimeframe(requestedTimeframe)) {
-    // IEOD-01 I6: the bar's own time; nothing is guessed past the last bar.
-    const bar = bars[Math.round(logicalIndex)];
-    if (!bar) return null;
-    return formatIntradayDateTime(bar.date, isTradeBuiltChartTimeframe(requestedTimeframe));
+    const index = Math.round(logicalIndex);
+    const bySeconds = isTradeBuiltChartTimeframe(requestedTimeframe);
+    // Outside the bars: the time that a point placed there gets. The next tick, range bar or brick has none.
+    const hasClock = ['s', 'm', 'h'].includes(chartTimeframeParts(requestedTimeframe)?.unit ?? '') && !isRenkoBarSeries(bars);
+    const date = bars[index]?.date
+      ?? (hasClock ? dateLikeBars(bars, timeOfBarIndex(bars, index, { ...marketDays, timeframe: requestedTimeframe })) : null);
+    return date ? formatIntradayDateTime(date, bySeconds) : null;
   }
   const timeframe = calendarTimeframeFor(requestedTimeframe);
   const logicalDate = getLogicalDateForIndex(bars, Math.round(logicalIndex), timeframe, { ...marketDays, timeframe: requestedTimeframe });

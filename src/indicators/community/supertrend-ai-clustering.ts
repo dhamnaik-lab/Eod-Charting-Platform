@@ -132,7 +132,7 @@ export const buildSUPERTREND_AI: IndicatorBuilder<Extract<ChartIndicator, { kind
         ...buildLineSeries('st_ai', 'SuperTrend AI', supertrend, bars.length, upColor, 2),
         colorValues: direction.map((value) => (value === null ? null : value > 0 ? upColor : downColor)),
       },
-      buildLineSeries('st_ama', 'SuperTrend AMA', supertrendAma, bars.length, '#26A69A80', 1.2, 'dashed'),
+      buildLineSeries('st_ama', 'SuperTrend AMA', supertrendAma, bars.length, '#26A69A80', 1.2),
     ],
   };
 };

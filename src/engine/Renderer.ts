@@ -59,7 +59,7 @@ import {
   FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES,
   FIB_WEDGE_DEFAULT_VALUES,
 } from './DrawingFibonacciDefaults';
-import type { FibonacciSpeedResistanceFanSettings } from './DrawingFibonacciContracts';
+import { isFibonacciToolKind, type FibonacciSpeedResistanceFanSettings } from './DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings } from './DrawingFibonacciMigration';
 
 import {
@@ -1436,10 +1436,12 @@ export function drawPaneTitle(
   const labelLeft = 6;
   const labelTop = 4;
 
+  const titleWidth = Math.max(width - 18, 0);
+  drawTextBacking(ctx, labelLeft + 8, labelTop + 2, Math.min(ctx.measureText(title).width, titleWidth), labelHeight - 4, theme.background);
   ctx.fillStyle = highContrastText;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, labelLeft + 8, labelTop + labelHeight / 2, Math.max(width - 18, 0));
+  ctx.fillText(title, labelLeft + 8, labelTop + labelHeight / 2, titleWidth);
   ctx.restore();
 }
 
@@ -2068,7 +2070,7 @@ function drawDrawingLevelLabel(
   }
   const resolvedFontSize = Math.max(10, Math.min(fontSize, 16));
   ctx.save();
-  ctx.font = `600 ${resolvedFontSize}px "Segoe UI", sans-serif`;
+  ctx.font = `400 ${resolvedFontSize}px "Segoe UI", sans-serif`;
   const box = computeDrawingLevelLabelBox({
     anchorX,
     anchorY,
@@ -2086,12 +2088,10 @@ function drawDrawingLevelLabel(
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  // TradingView-style chart labels: clean colored glyphs with a small dark
-  // shadow for contrast, rather than the previous heavy outlined/halo text.
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
-  ctx.shadowBlur = 2;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 1;
+  // Thin text without a shadow. A dark shadow makes it look bold, above all on a light chart, and
+  // that of a selected drawing would too.
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
   ctx.fillStyle = color;
   ctx.fillText(text, box.textX, box.textY);
   ctx.restore();
@@ -2259,7 +2259,7 @@ function drawTrendFibExtension(
   );
   if (!geometry.length) return;
   ctx.save();
-  strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'trend'), () => {
+  strokeDrawingPathWithPresentation(ctx, anchorGuidePresentation(drawing, selected), () => {
     ctx.moveTo(points[0].x, points[0].y);
     ctx.lineTo(points[1].x, points[1].y);
     ctx.lineTo(points[2].x, points[2].y);
@@ -2401,7 +2401,7 @@ function drawFibTimeExtension(
       );
     }
   });
-  strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'trend'), () => {
+  strokeDrawingPathWithPresentation(ctx, anchorGuidePresentation(drawing, selected), () => {
     ctx.moveTo(points[0].x, points[0].y);
     ctx.lineTo(points[1].x, points[1].y);
     ctx.lineTo(points[2].x, points[2].y);
@@ -2516,9 +2516,9 @@ function drawFibWedge(
   strokeDrawingSegmentWithPresentation(ctx, geometry.firstBoundary, trendPresentation);
   strokeDrawingSegmentWithPresentation(ctx, geometry.secondBoundary, trendPresentation);
 
-  drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
-  drawAnchorHandle(ctx, geometry.firstHandle.x, geometry.firstHandle.y, drawing.color, selected);
-  drawAnchorHandle(ctx, geometry.secondHandle.x, geometry.secondHandle.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.firstHandle.x, geometry.firstHandle.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.secondHandle.x, geometry.secondHandle.y, drawing.color, selected);
   ctx.restore();
 }
 
@@ -3204,7 +3204,7 @@ function drawFibTimeZone(
       );
     }
   });
-  const initialPresentation = resolveDrawingLinePresentationForSlot(drawing, 'initial');
+  const initialPresentation = anchorGuidePresentation(drawing, selected, 'initial');
   strokeDrawingSegmentWithPresentation(
     ctx,
     {
@@ -3213,8 +3213,8 @@ function drawFibTimeZone(
     },
     initialPresentation,
   );
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), drawing.color, selected);
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), drawing.color, selected);
   ctx.restore();
 }
 
@@ -3330,10 +3330,10 @@ function drawFibCircles(
   strokeDrawingSegmentWithPresentation(
     ctx,
     geometry.trend,
-    resolveDrawingLinePresentationForSlot(drawing, 'trend'),
+    anchorGuidePresentation(drawing, selected),
   );
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
   ctx.restore();
 }
 
@@ -3435,8 +3435,8 @@ function drawFibSpiral(
     ctx.moveTo(geometry.points[0].x, geometry.points[0].y);
     geometry.points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
   });
-  drawAnchorHandle(ctx, geometry.center.x, geometry.center.y, drawing.color, selected);
-  drawAnchorHandle(ctx, geometry.reference.x, geometry.reference.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.center.x, geometry.center.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.reference.x, geometry.reference.y, drawing.color, selected);
 }
 
 function drawFibArcs(
@@ -3494,10 +3494,10 @@ function drawFibArcs(
   strokeDrawingSegmentWithPresentation(
     ctx,
     geometry.trend,
-    resolveDrawingLinePresentationForSlot(drawing, 'trend'),
+    anchorGuidePresentation(drawing, selected),
   );
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
   ctx.restore();
 }
 
@@ -3656,6 +3656,14 @@ function getLineDash(lineStyle: ChartDrawing['lineStyle']): number[] {
     return [2, 4];
   }
 
+  if (lineStyle === 'longdash') {
+    return [16, 6];
+  }
+
+  if (lineStyle === 'dashdot') {
+    return [9, 4, 2, 4];
+  }
+
   return [];
 }
 
@@ -3678,7 +3686,7 @@ function drawFibRetracement(
   strokeDrawingSegmentWithPresentation(
     ctx,
     { start: { x: startX, y: startY }, end: { x: endX, y: endY } },
-    resolveDrawingLinePresentationForSlot(drawing, 'trend'),
+    anchorGuidePresentation(drawing, selected),
   );
   const levels = resolveFibonacciLevels(drawing, FIB_RETRACEMENT_LEVELS);
   const options = resolveFibonacciOptions(drawing);
@@ -3721,8 +3729,8 @@ function drawFibRetracement(
       );
     }
   });
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
   ctx.restore();
 }
 
@@ -3748,7 +3756,7 @@ function drawFibExtension(
   strokeDrawingSegmentWithPresentation(
     ctx,
     { start: { x: startX, y: startY }, end: { x: endX, y: endY } },
-    resolveDrawingLinePresentationForSlot(drawing, 'trend'),
+    anchorGuidePresentation(drawing, selected),
   );
   drawHorizontalFibLevels(
     ctx,
@@ -3762,8 +3770,8 @@ function drawFibExtension(
     alignment,
     axisWidth,
   );
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
 }
 
 function drawFibFan(
@@ -3830,7 +3838,7 @@ function drawFibFan(
   }
 
   // 3. Draw Trend Line (Apex to Handle)
-  const trendPresentation = resolveDrawingLinePresentationForSlot(drawing, 'trend');
+  const trendPresentation = anchorGuidePresentation(drawing, selected);
   strokeDrawingSegmentWithPresentation(ctx, geometry.trendSegment, trendPresentation);
 
   // 4. Draw Price Rays & Labels
@@ -3876,8 +3884,8 @@ function drawFibFan(
   });
 
   // 6. Draw Anchor Handles when selected
-  drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
-  drawAnchorHandle(ctx, geometry.handle.x, geometry.handle.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.handle.x, geometry.handle.y, drawing.color, selected);
 
   ctx.restore();
 }
@@ -3998,8 +4006,8 @@ function drawAnchoredFanLines(
     }
   });
 
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
 }
 
 export function getTextDrawingFont(drawing: Extract<ChartDrawing, { kind: 'text' }>): string {
@@ -4198,7 +4206,7 @@ function drawInfoLine(
   ctx.lineTo(segment.end.x, segment.end.y);
   ctx.stroke();
 
-  if (isDrawingLabelVisible(drawing)) {
+  if (isDrawingLabelVisible(drawing) && Math.max(segment.start.x, segment.end.x) >= 0 && Math.min(segment.start.x, segment.end.x) <= width) {
     const metrics = calculateDrawingRangeMetrics(
       drawing.startIndex,
       drawing.startPrice,
@@ -4242,7 +4250,7 @@ function drawTrendAngle(
   ctx.lineTo(segment.end.x, segment.end.y);
   ctx.stroke();
 
-  if (isDrawingLabelVisible(drawing)) {
+  if (isDrawingLabelVisible(drawing) && Math.max(segment.start.x, segment.end.x) >= 0 && Math.min(segment.start.x, segment.end.x) <= width) {
     const slope = calculateSlopePerBar(drawing.startIndex, drawing.startPrice, drawing.endIndex, drawing.endPrice);
     const angle = calculateVisualAngleDegrees(start, end);
     const slopeText = slope == null ? 'vertical' : `${slope >= 0 ? '+' : ''}${formatPrice(slope)}/bar`;
@@ -4354,7 +4362,8 @@ function drawDateRange(
   const dateText = metrics.startDate && metrics.endDate
     ? ` · ${formatBarDateForReadout(metrics.startDate)} → ${formatBarDateForReadout(metrics.endDate)}`
     : '';
-  if (isDrawingLabelVisible(drawing)) {
+  // A range outside the picture has no label in it.
+  if (isDrawingLabelVisible(drawing) && right >= 0 && left <= width) {
     drawDrawingInfoLabel(
       ctx,
       `${metrics.barSpan} bars${daysText}${dateText}`,
@@ -4638,9 +4647,24 @@ function drawGannFan(
   strokeDrawingSegmentWithPresentation(
     ctx,
     { start: { x: startX, y: startY }, end: { x: endX, y: endY } },
-    resolveDrawingLinePresentationForSlot(drawing, 'trend'),
+    anchorGuidePresentation(drawing, selected),
   );
   drawAnchoredFanLines(ctx, drawing, viewport, scaleX, scaleY, width, height, selected, GANN_FAN_LINES, alignment);
+}
+
+/**
+ * Whether the points of a Fibonacci or Gann tool, and the line between them, show: while it is drawn or
+ * selected, and always when all its levels are off, because nothing else of it can be seen or clicked then.
+ */
+export function showsAnchorGuide(drawing: ChartDrawing, selected: boolean): boolean {
+  return selected || drawing.id.startsWith('preview-')
+    || (isFibonacciToolKind(drawing.kind) && !resolveFibonacciLevels(drawing, [1]).some((level) => level.enabled));
+}
+
+/** The line from anchor to anchor. It helps to place the tool, and is in the way of the levels afterwards. */
+function anchorGuidePresentation(drawing: ChartDrawing, selected: boolean, slotId = 'trend') {
+  const presentation = resolveDrawingLinePresentationForSlot(drawing, slotId);
+  return { ...presentation, visible: presentation.visible && showsAnchorGuide(drawing, selected) };
 }
 
 function drawAnchorHandle(
@@ -4875,12 +4899,20 @@ function drawAxisTag(
   ctx.fill();
 }
 
+/** A thin veil of the chart's background, so that text over a plot can be read and the plot still be seen. */
+function drawTextBacking(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, background: string): void {
+  ctx.fillStyle = resolveTransparentColor(background, 0.6);
+  ctx.fillRect(x - 3, y, width + 6, height);
+}
+
 export function drawLegendTokens(
   ctx: CanvasRenderingContext2D,
   tokens: LegendToken[],
   x: number,
   y: number,
   maxWidth: number,
+  /** The background of the chart, where the text lies over a plot. */
+  background?: string,
 ): number {
   if (!tokens.length || maxWidth <= 0) {
     return y;
@@ -4901,6 +4933,7 @@ export function drawLegendTokens(
       cursorX = x;
       cursorY += rowHeight;
     }
+    if (background) drawTextBacking(ctx, cursorX, cursorY - 2, textWidth, rowHeight, background);
     ctx.fillStyle = token.color;
     ctx.fillText(token.text, cursorX, cursorY);
     cursorX += textWidth + (token.gapAfter ?? 10);

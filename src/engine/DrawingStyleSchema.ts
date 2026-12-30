@@ -363,7 +363,6 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     [
       slot('trend', 'Trend Line', 'secondary', {
         defaultColor: '#787b86',
-        defaultLineStyle: 'dashed',
         defaultOpacity: 0.82,
       }),
       ...FIB_RADIAL_LEVELS.map((value, index) =>
@@ -384,7 +383,6 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     [
       slot('trend', 'Trend Line', 'secondary', {
         defaultColor: '#787b86',
-        defaultLineStyle: 'dashed',
         defaultOpacity: 0.82,
       }),
       ...FIB_ARC_LEVELS.map((value, index) =>
@@ -411,7 +409,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     'two-anchor',
     [
       slot('base', 'Base', 'lower'),
-      slot('center', 'Middle', 'center', { defaultLineStyle: 'dashed' }),
+      slot('center', 'Middle', 'center'),
       slot('offset', 'Parallel', 'upper'),
     ],
     [fill('channel', 'Channel Fill', { defaultVisible: false, defaultOpacity: 0.08 })],
@@ -449,7 +447,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
   xabcdPattern: baseSchema(
     'xabcdPattern',
     'multi-anchor',
-    [slot('outline', 'Pattern Lines', 'primary'), slot('ratios', 'Ratio Labels', 'secondary', { defaultLineStyle: 'dotted' })],
+    [slot('outline', 'Pattern Lines', 'primary'), slot('ratios', 'Ratio Labels', 'secondary')],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.12 })],
     { supportsLabelStyle: true },
   ),
@@ -461,19 +459,19 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
   headAndShouldersPattern: baseSchema(
     'headAndShouldersPattern',
     'multi-anchor',
-    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
+    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary')],
     [fill('shoulders', 'Shoulders Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
   ),
   doubleTopBottomPattern: baseSchema(
     'doubleTopBottomPattern',
     'multi-anchor',
-    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
+    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary')],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
   ),
   tripleTopBottomPattern: baseSchema(
     'tripleTopBottomPattern',
     'multi-anchor',
-    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary', { defaultLineStyle: 'dashed' })],
+    [slot('outline', 'Pattern Lines', 'primary'), slot('neckline', 'Neckline', 'secondary')],
     [fill('pattern', 'Pattern Fill', { defaultVisible: true, defaultOpacity: 0.10 })],
   ),
   elliottImpulse: baseSchema(

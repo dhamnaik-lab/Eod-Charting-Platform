@@ -1,6 +1,8 @@
 # Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
-On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`: the four small points that the test of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) left open, and batch 2 of the drawing tools audit, "one pointer and one coordinate rule" (C-02, H-01, H-02, H-03, H-04, H-07, H-09, M-01). Tried in a real browser with the project's own chart engine. Pushed as [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466) on the owner's word. **Not merged, not built.**
+On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`: the four small points that the test of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) left open, and batch 2 of the drawing tools audit, "one pointer and one coordinate rule" (C-02, H-01, H-02, H-03, H-04, H-07, H-09, M-01). Tried in a real browser with the project's own chart engine. Pushed as [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466) on the owner's word.
+
+**State on 31 December, 02:55 IST:** the owner built commit `f19ab050` (build 20261231.005341) and it was tested in the application: 18 of 21 tests passed, see [the test in the application](#the-test-in-the-application-31-december-2026-0111-to-0150-ist). After that `main` with [PR #467](https://github.com/dhamnaik-lab/TickAnvil/pull/467) (`455ee525`) was merged into the branch, and the corrections F1 to F5 and the display points G1 to G6 were added, see [after the test](#after-the-test-five-corrections-and-six-points-of-the-display). **Not merged. The corrections are committed on the branch, not pushed and not built.**
 
 ## What is different
 
@@ -12,7 +14,7 @@ On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `c
 | In an indicator pane the preview was 28 pixels too high (M-01) | It is under the pointer, and stays inside the pane |
 | A half-placed drawing survived another tool, another symbol or a new time frame, and moved when older bars were loaded (H-04) | It ends with another tool, symbol, time frame or type of chart. While older bars are loaded it stays on its bars |
 | A drawing that was moved against the first bar was squashed (H-07) | It stops with its shape kept |
-| The buttons of an indicator pane showed only with the pointer exactly on them | They show while the pointer is anywhere in the pane |
+| The buttons of an indicator pane were 22 pixels each, in a box with a shadow | They show only with the pointer on their own place at the top right of the pane, as before. They are 16 pixels each, in one thin box without a shadow (G1). The first commits of this branch showed them while the pointer was anywhere in the pane; the owner tried that on 31 December and found it in the way |
 | "+1 more" in the list of indicators could not be opened | A click shows all of them, "Show less" closes the list |
 | A long title in a settings window cut the name of the chart | The name of the indicator is cut, and the chart stays. The tooltip has both in full |
 | A Shift of 1000 left the preview at 100 | With a number that cannot be kept, the chart shows the setting from before the typing. The number stays in the field in red, and OK is off |
@@ -64,7 +66,79 @@ Older tests that expected a point to be held at the last or the first bar now ex
 2. The same on a 5m chart in the intraday database. After the next trading day the end stands on the candle of its time.
 3. A long position on the last candle, with its right edge in the empty part.
 4. Price scale on the left: the crosshair, a vertical line and a trendline stand under the pointer.
-5. RSI: move the pointer into the pane, and the buttons show. Draw a line in it.
+5. RSI: the buttons show only with the pointer on their place at the top right of the pane, not elsewhere in the pane. Draw a line in the pane.
 6. A trendline half placed, then another tool: nothing is left on the chart.
 7. An intraday chart with an old drawing: it is there right after opening.
 8. A chart with seven indicators: press "+1 more". Settings of Ichimoku: the title shows the chart. Type a Shift of 1000.
+
+## The test in the application, 31 December 2026, 01:11 to 01:50 IST
+
+Claude tested build 20261231.005341 (commit `f19ab050`) with computer use on the owner's profile and the owner's two databases, "Intraday Database Test" and "EOD DATABASE", in copies of the owner's tabs. The report with every number and 140 screenshots is `tmp/batch2-test-20261231/report.md` in the main folder; it is not in the repository.
+
+- **21 tests: 18 PASS, 2 FAIL in one part each, 1 NOT TESTED.** Drawing right of the last candle, the time frames, the other tools, drag, undo, the left scale, the RSI pane, a half-placed line, an old drawing, Renko, a restart, the dates ahead on D, weeks and months, the first candle, "+1 more" and the long title passed.
+- **FAIL, A1:** on a 5m chart the axis showed no time under the crosshair right of the last candle. On the daily chart the date showed. Corrected as F1.
+- **FAIL, B7:** a Shift of 1000 showed "-500 to 500", made OK grey and left the line alone, but the number was not red and the field had no border. Corrected as F2.
+- **NOT TESTED, A10:** no new candles were coming in.
+- **Also seen:** a chart drawn four bars further right than its saved place (F3); the label of a Date Range in the picture with its range about 7,500 bars away (F4); on Renko a Date Range that ends ahead named the time of the last brick (F5); prices that jump while a rectangle is dragged with Magnet on; the stop of a Long Position that changed after the click; one zoom from 75 to 65 bars without a cause found; the scroll bar that stopped at June 1996.
+- **The owner's tabs, drawings, indicators and data were the same before and after.** The saved scroll position of five of the owner's charts was written again by the app when the tabs were shown.
+
+## After the test: five corrections and six points of the display
+
+On 31 December at 02:44 IST the owner sent the text of this work with the file `466-corrections.patch` (SHA-256 `f104ec9d5e45d8ad4fe3c3b74173cf4162faad15d6261236af54b4384102aded`, 33 files, made in the cloud for `f19ab050`). On Windows, `main @ 455ee525` was merged into the branch first (merge commit `428cd6df`; only `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md` had a conflict), then the file was applied with `git apply --3way`. Every one of the 33 files applied cleanly.
+
+### F1 to F5: what the test found
+
+| | Seen | Cause | Now |
+| --- | --- | --- | --- |
+| F1 | No time under the crosshair right of the last candle on an intraday chart | `formatCrosshairLogicalDate` in `ScaleManager.ts` still had the rule "nothing is guessed past the last bar" for intraday time frames | Outside the bars it shows the time that a point placed there gets, so the crosshair and a Date Range name the same time. After the last tick bar, range bar or Renko brick there is still no time |
+| F2 | A wrong number was not marked red | The small settings windows used `var(--danger)`, and no theme has a colour of that name | `var(--red-text)`, which every theme has: 3 places in `CompactSettings.tsx`, 2 in `IndicatorSettingsDialog.tsx` |
+| F3 | A chart was drawn four bars further right than its saved place, and the status bar did not agree | `ChartCanvas.tsx` made the engine without `futureMarginMode`, so it began with "tight" (4 free bars) and moved a saved view with 8 free bars before the real setting came. Older than this branch | The engine gets `futureMarginMode` when it is made |
+| F4 | The label of a Date Range stood in the picture with its range far away | `drawDrawingInfoLabel` in `Renderer.ts` moves every label into the picture. Older than this branch | No label when the whole range is left or right of the picture, also for Info Line and Trend Angle. A range that is partly in the picture keeps its label |
+| F5 | On Renko a Date Range that ends after the last brick named the time of that brick as its end | `calculateDrawingRangeMetrics` in `DrawingGeometry.ts` took the time of the point, and on Renko that is the time of the last brick | On Renko a point outside the bricks has no time. The label then shows only the number of bricks |
+
+### G1 to G6: the display, as the owner wants it
+
+| | Before | Now |
+| --- | --- | --- |
+| G1 | The buttons of an indicator pane showed while the pointer was anywhere in the pane (the first commits of this branch), 22 pixels each | They show only with the pointer on their own place at the top right of the pane, as before this branch. 16 pixels each, icons 11 pixels, one thin box without a shadow |
+| G2 | A strip of 28 pixels was kept free at the top of each indicator pane for the name and the values | The name and the values lie over the plot, and the plot has the whole height of the pane. A light veil in the colour of the chart lies behind the text |
+| G3 | The labels of the Fibonacci levels were bold (weight 600) with a dark shadow | Normal weight (400), no shadow |
+| G4 | The line from anchor to anchor of a Fibonacci tool, and the dots on the anchors, always showed | They show while the tool is placed and when the drawing is selected. The same for the Gann Fan. A hidden line or dot takes no click: the drawing is selected by a click on one of its levels. The two sides of the Fib Wedge always stay. With all levels off the line and the dots stay, so that the drawing can be found |
+| G5 | Line types: Solid, Dashed, Dotted | Line, Dashed, Big dash, Dash dot, Dotted, for drawings, Fibonacci levels and indicators. "Line" is saved as `solid` as before; the new ones as `longdash` and `dashdot` |
+| G6 | Some tools and plots started dashed or dotted (Horizontal Line, Vertical Line, Cross Line, Date Range, Fib Time Zone, Measure, the middle of a Parallel Channel, the trend line of Fib Circles and Fib Arcs, necklines and ratio lines of patterns, and plots of 10 indicators such as CPR top and bottom) | Every drawing tool and every plot of an indicator starts as "Line". Levels such as 70 and 30 of the RSI stay dashed. The drawings that the Scanner, Auto Draw, chart patterns and the Backtester make keep their dashes. Saved drawings and indicators keep the type they were saved with |
+
+### Limits
+
+- An older build draws "Big dash" and "Dash dot" as a plain line. It does not change the saved value.
+- A saved drawing or indicator that has no line type of its own (it was saved with the default of its tool) follows the new default and is drawn as a plain line.
+- A Fibonacci tool that is not selected can no longer be picked up at an anchor or at the line between the anchors. Click a level first.
+- At the top of an indicator pane the name and the values now cover a part of the plot. The veil lets the plot show through.
+
+### Left alone, for later work
+
+- Prices that jump while a drawing is dragged with Magnet on (H-08 of the audit).
+- The stop of a Long Position that changes after the click (M-02).
+- The chart that zoomed once by itself, and the scroll bar that stopped at June 1996. Both are looked at again in the next test.
+- The rounded scroll positions of five of the owner's charts. The owner wrote that they are fine as they are.
+
+### Added on Windows, not in the patch file
+
+- **Tests for F2 to F5.** The patch file had the test for F1 and the tests for G1 to G6. The tests that the owner's text names for F2 (every `var(--name)` of the two files exists in each of the five themes), F3 (an engine made with "normal" keeps a view that ends 8 bars after the last candle), F4 (Date Range, Info Line and Trend Angle inside, partly outside and fully outside) and F5 (Renko and 5m, each with an end 3 bars ahead) were written here: one in `compactSettingsWindows.test.tsx`, one in `pointerAnchors.test.ts`, the rest in the new `src/engine/__tests__/rangeLabelsAndTimes.test.ts`. That file also has a test for F1 with real times: after Friday 15:25 the crosshair names Monday 09:15, 09:25 and 09:45. Run against the code from before the patch, these tests fail; with the patch they pass.
+- **Line ends in one test file.** `compactSettingsWindows.test.tsx` reads source files and looks for text over two lines. On Windows git writes the files with `\r\n`, so two of its tests failed here, one of them older than the patch ("names the chart of a window in full"). The helper that reads the files now gives `\n` everywhere. No expectation was changed.
+
+### Checks on Windows, 31 December 2026
+
+| Check | Result |
+| --- | --- |
+| `git apply --3way` of the patch file after the merge of `main`: 33 files | PASS, every file applied cleanly |
+| `npm run typecheck:renderer` | PASS |
+| `npm test` (all renderer tests) with the patch file as it came: 6,890 tests | 6,886 passed, 1 skipped as before, 3 failed: two in `compactSettingsWindows.test.tsx` for the Windows line ends named above, and the Renko test of the next row |
+| `npm test` with the added tests and the line-end helper: 6,900 tests | 6,898 passed, 1 skipped as before. 1 stopped by its 5 second limit: `renkoLive.test.ts` "sits at multiples of its size and goes on from day to day", 6.1 seconds in the full run |
+| `npx vitest run src/features/charts/__tests__/renkoLive.test.ts`, alone | PASS, 25 of 25 |
+| The new tests for F1 to F5 against the code from before the patch | They fail, as they should: 7 tests |
+| Rust | Not run, no Rust file is changed |
+| A build, and a look in the application | Not done yet |
+
+### To look at in the application
+
+The owner builds; then Claude tests R1 to R17 of the owner's text with computer use on the owner's databases: the time ahead on 5m and 15m (F1), no time ahead on Renko, the Date Range labels (F4, F5), the red field in the owner's theme and a light one (F2), the MOTILALOFS tab against its status bar (F3), the pane buttons (G1), the name and values over the plot (G2), thin Fibonacci labels and the hidden guide (G3, G4), the five line types (G5), tools and plots that start as a plain line (G6), and the candles of pull request 467.

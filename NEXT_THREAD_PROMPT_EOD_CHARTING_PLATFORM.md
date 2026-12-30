@@ -1,8 +1,9 @@
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
-- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). Not merged, not built. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
-- **Running:** nothing.
-- **Next:** the build and the eight looks in the application on both databases, and the merge on the owner's word. Batches 3 to 8 of the audit wait for the owner's word.
+- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). The owner built commit `f19ab050` (build 20261231.005341), and it was tested in the application on 31 December: 18 of 21 tests PASS, 2 FAIL in one part each, 1 not tested. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
+- **Completed after that test, committed on the branch, not pushed and not built:** `main @ 455ee525` (pull request 467) merged into the branch; the corrections F1 to F5 (time under the crosshair right of the last candle on intraday charts, a wrong number marked red, a chart at its saved place, no label for a range outside the picture, no end time after the last Renko brick); the owner's six points of the display G1 to G6 (pane buttons only on their own place and smaller, name and values of an indicator over the plot, thin Fibonacci labels, the line from anchor to anchor only while placed or selected, five line types, every tool and plot starts as a plain line). All renderer tests and the type check pass on Windows; one Renko test passes only when run alone.
+- **Running:** nothing. The work waits for the owner's portable build.
+- **Next:** the owner's build; then the test R1 to R17 in the application on both databases by Claude; then the push, the pull request text and the merge, only when the owner writes "push and merge 466". Batches 3 to 8 of the audit wait for the owner's word.
 
 ## Candles drawn by direction, and a "Bar compression" switch — 31 December 2026 IST
 

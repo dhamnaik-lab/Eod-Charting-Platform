@@ -1,4 +1,5 @@
 import { dateLikeBars } from './barTimes';
+import { isRenkoBarSeries } from './drawingAnchorBars';
 import type { OHLCBar } from './types';
 
 export interface DrawingPoint {
@@ -162,9 +163,11 @@ export function calculateDrawingRangeMetrics(
 ): DrawingRangeMetrics {
   const startBar = bars[startIndex];
   const endBar = bars[endIndex];
+  // The next Renko brick has no time, only a number of bricks.
+  const timed = !isRenkoBarSeries(bars);
   // A point outside the bars goes by its own time.
-  const startTimestamp = startBar?.timestamp ?? times.start;
-  const endTimestamp = endBar?.timestamp ?? times.end;
+  const startTimestamp = startBar?.timestamp ?? (timed ? times.start : undefined);
+  const endTimestamp = endBar?.timestamp ?? (timed ? times.end : undefined);
   const calendarDays =
     typeof startTimestamp === 'number' &&
     typeof endTimestamp === 'number' &&
@@ -180,8 +183,8 @@ export function calculateDrawingRangeMetrics(
     percentChange: calculatePercentChange(startPrice, endPrice),
     barSpan: Math.abs(endIndex - startIndex),
     calendarDays,
-    startDate: startBar?.date ?? dateLikeBars(bars, times.start),
-    endDate: endBar?.date ?? dateLikeBars(bars, times.end),
+    startDate: startBar?.date ?? dateLikeBars(bars, timed ? times.start : undefined),
+    endDate: endBar?.date ?? dateLikeBars(bars, timed ? times.end : undefined),
   };
 }
 

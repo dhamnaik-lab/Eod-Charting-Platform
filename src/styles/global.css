@@ -557,7 +557,6 @@ button:disabled {
 }
 
 .pane-controls:hover,
-.pane-controls.is-shown,
 .pane-controls:has(:focus-visible) {
   opacity: 1;
 }

@@ -61,7 +61,7 @@ export function SettingsRow({ label, title, children, alignTop = false }: {
 
 export function SettingsNote({ children, tone = 'quiet' }: { children: ReactNode; tone?: 'quiet' | 'error' }) {
   return (
-    <div role={tone === 'error' ? 'alert' : undefined} style={{ ...noteStyle, color: tone === 'error' ? 'var(--danger)' : 'var(--text-dim)' }}>
+    <div role={tone === 'error' ? 'alert' : undefined} style={{ ...noteStyle, color: tone === 'error' ? 'var(--red-text)' : 'var(--text-dim)' }}>
       {children}
     </div>
   );
@@ -94,12 +94,14 @@ export function ColorSwatch({ value, onChange, label, allowAlpha = true, disable
   return <ColorToolbox compact value={value} onChange={onChange} allowAlpha={allowAlpha} ariaLabel={label} title={label} disabled={disabled} />;
 }
 
-export function CompactSelect<T extends string>({ value, onChange, options, label, width, disabled }: {
+export function CompactSelect<T extends string>({ value, onChange, options, label, width, small = false, disabled }: {
   value: T;
   onChange: (value: T) => void;
   options: ReadonlyArray<{ value: T; label: string }>;
   label: string;
   width?: number | string;
+  /** Smaller letters, where the longest option would be cut. */
+  small?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -109,7 +111,7 @@ export function CompactSelect<T extends string>({ value, onChange, options, labe
       aria-label={label}
       title={label}
       onChange={(event) => onChange(event.target.value as T)}
-      style={{ ...compactSelectStyle, width }}
+      style={{ ...compactSelectStyle, width, ...(small ? { fontSize: 11 } : {}) }}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>{option.label}</option>
@@ -141,9 +143,11 @@ export function LineWidthSelect({ value, onChange, label = 'Width', widths = LIN
   );
 }
 
-const LINE_STYLE_OPTIONS: Array<{ value: DrawingLineStyle; label: string }> = [
-  { value: 'solid', label: 'Solid' },
+export const LINE_STYLE_OPTIONS: Array<{ value: DrawingLineStyle; label: string }> = [
+  { value: 'solid', label: 'Line' },
   { value: 'dashed', label: 'Dashed' },
+  { value: 'longdash', label: 'Big dash' },
+  { value: 'dashdot', label: 'Dash dot' },
   { value: 'dotted', label: 'Dotted' },
 ];
 
@@ -153,7 +157,7 @@ export function LineStyleSelect({ value, onChange, label = 'Line style', disable
   label?: string;
   disabled?: boolean;
 }) {
-  return <CompactSelect value={value} onChange={onChange} options={LINE_STYLE_OPTIONS} label={label} width={72} disabled={disabled} />;
+  return <CompactSelect value={value} onChange={onChange} options={LINE_STYLE_OPTIONS} label={label} width={75} small disabled={disabled} />;
 }
 
 const PLOT_STYLE_OPTIONS: Array<{ value: PlotStyle; label: string }> = [
@@ -218,7 +222,7 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
       }}
       onFocus={() => { beforeTyping.current = value; }}
       onBlur={() => setText(null)}
-      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { border: '1px solid var(--danger)' } : {}) }}
+      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { border: '1px solid var(--red-text)' } : {}) }}
     />
   );
 }
@@ -468,7 +472,7 @@ export function InputCell({ label, wide, fieldGrows = false, error, children }: 
         <span style={fieldGrows ? rowLabelStyle : inputCellLabelStyle} title={label}>{label}</span>
         {children({ fieldId, errorId })}
       </label>
-      {error ? <span id={errorId} role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{error}</span> : null}
+      {error ? <span id={errorId} role="alert" style={{ color: 'var(--red-text)', fontSize: 11 }}>{error}</span> : null}
     </div>
   );
 }
