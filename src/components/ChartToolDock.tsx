@@ -489,7 +489,7 @@ export function ChartToolDock() {
             title="Drawing Properties"
             active={false}
             disabled={!canEditSelectedDrawing}
-            onClick={() => openDrawingProperties(selectedDrawing?.id ?? null)}
+            onClick={() => openDrawingProperties(selectedDrawing?.id ?? null, activeTab?.id)}
           />
           <ToolButton
             icon={<LockIcon locked={isLocked} />}

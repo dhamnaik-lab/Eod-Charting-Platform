@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { getActiveChartTab, saveWaitingWorkspaceChange, useChartStore } from '@/store/chartStore';
 import { findChartGroup } from '@/features/workspace/chartGroups';
 import { useUiStore } from '@/store/uiStore';
 import { pluginHost } from '@/plugins/registry';
@@ -228,7 +228,7 @@ export function AppTitleBar() {
     closeMenus();
     const shell = getDesktopShellApi();
     if (shell?.closeWindow) {
-      void shell.closeWindow().catch(() => undefined);
+      void saveWaitingWorkspaceChange().then(() => shell.closeWindow?.()).catch(() => undefined);
     } else if (typeof window !== 'undefined') {
       window.close();
     }

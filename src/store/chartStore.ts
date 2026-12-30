@@ -206,8 +206,8 @@ export function getActiveChartTab(chartTabs: ChartTabState[], activeChartTabId: 
   return chartTabs.find((tab) => tab.id === activeChartTabId) ?? chartTabs[0] ?? null;
 }
 
-function resetChartInteractionUi() {
-  getUiStoreState().resetDrawingInteraction();
+function resetChartInteractionUi(keepDrawingProperties = false) {
+  getUiStoreState().resetDrawingInteraction(keepDrawingProperties);
 }
 
 function closeImportDialogUi() {
@@ -280,18 +280,38 @@ function scheduleWorkspaceAutosave() {
 
   clearWorkspaceAutosaveTimer();
   autosaveTimer = setTimeout(() => {
-    const latestState = useChartStore.getState();
-    if (
-      !getApi() ||
-      !latestState.snapshot?.activeDatabasePath ||
-      chartSnapshotHydrationController?.isRestoringWorkspace()
-    ) {
-      return;
-    }
-
-    const serialized = stringifyWorkspaceForSave(latestState);
-    workspaceAutosaveQueue?.autosave(serialized);
+    autosaveTimer = null;
+    const serialized = workspaceTextToAutosave();
+    if (serialized !== null) workspaceAutosaveQueue?.autosave(serialized);
   }, 260);
+}
+
+/** The text of the workspace as it is now, or null when it may not be saved: no database, or a layout is being read. */
+function workspaceTextToAutosave(): string | null {
+  const state = useChartStore.getState();
+  if (!getApi() || !state.snapshot?.activeDatabasePath || chartSnapshotHydrationController?.isRestoringWorkspace()) {
+    return null;
+  }
+  return stringifyWorkspaceForSave(state);
+}
+
+/** The app waits no longer than this for the last save before it closes. */
+const LAST_SAVE_WAIT_MS = 2_000;
+
+/**
+ * Saves a change that still waits for the autosave, now. The app calls it when it loses the focus
+ * and before it closes: the autosave comes a quarter of a second after the last change, and a
+ * window that closed sooner lost it. It never fails; a save that does is reported by the queue.
+ */
+export async function saveWaitingWorkspaceChange(): Promise<void> {
+  if (autosaveTimer === null || !workspaceAutosaveQueue) return;
+  clearWorkspaceAutosaveTimer();
+  const serialized = workspaceTextToAutosave();
+  if (serialized === null) return;
+  await Promise.race([
+    workspaceAutosaveQueue.saveNow(serialized).catch(() => undefined),
+    new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_WAIT_MS); }),
+  ]);
 }
 
 function toChartMutationErrorMessage(error: unknown, fallback: string): string {
@@ -574,18 +594,29 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     if (indicatorIds.size > 0) notifyIndicatorsStepped({ tabId: now.id, indicatorIds });
   };
 
+  /** The drawing of the open Drawing Properties, and the chart it is on. */
+  const drawingOfOpenProperties = () => {
+    const { drawingPropertiesDrawingId, drawingPropertiesTabId } = getUiStoreState();
+    if (!drawingPropertiesDrawingId) return null;
+    const tab = getActiveChartTab(get().chartTabs, drawingPropertiesTabId ?? get().activeChartTabId);
+    return { drawing: tab?.drawings.find((drawing) => drawing.id === drawingPropertiesDrawingId) };
+  };
+
+  const closePropertiesOfGoneDrawing = () => {
+    const open = drawingOfOpenProperties();
+    if (open && !open.drawing) getUiStoreState().closeDrawingProperties();
+  };
+
   const stepHistory = (step: (tab: ChartTabState) => ChartTabState) => {
     if (isDrawingInProgress()) return;
-    const openDrawingId = getUiStoreState().drawingPropertiesDrawingId;
-    const openDrawing = () => getActiveChartTab(get().chartTabs, get().activeChartTabId)
-      ?.drawings.find((drawing) => drawing.id === openDrawingId);
-    const shown = openDrawingId ? openDrawing() : undefined;
+    const shown = drawingOfOpenProperties()?.drawing;
     const before = get();
     set((state) => ({ ...updateActiveTab(state, step) }));
     announceDrawings(before, undefined, true);
     announceSteppedIndicators(before);
     // The open Drawing Properties hold the values from before the step; saving them would undo it again.
-    if (openDrawingId && openDrawing() !== shown) getUiStoreState().closeDrawingProperties();
+    const open = drawingOfOpenProperties();
+    if (open && open.drawing !== shown) getUiStoreState().closeDrawingProperties();
   };
 
   const firstWorkspace = createChartWorkspace();
@@ -975,11 +1006,23 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   toggleDrawingLock: (drawingId) => changeDrawings((tab) => toggleTabDrawingLock(tab, drawingId)),
   deleteSelectedDrawing: (step) => {
     changeDrawings(deleteSelectedTabDrawing, undefined, step);
-    getUiStoreState().closeDrawingProperties();
+    closePropertiesOfGoneDrawing();
   },
   clearDrawings: () => {
+    const drawingCount = () => getActiveChartTab(get().chartTabs, get().activeChartTabId)?.drawings.length ?? 0;
+    const before = drawingCount();
     changeDrawings(clearTabDrawings);
-    getUiStoreState().closeDrawingProperties();
+    closePropertiesOfGoneDrawing();
+    const locked = drawingCount();
+    const cleared = before - locked;
+    if (cleared > 0) {
+      get().addToast(
+        `Cleared ${cleared} drawing${cleared === 1 ? '' : 's'}.${locked > 0 ? ` ${locked} locked ${locked === 1 ? 'one stays' : 'ones stay'}.` : ''} Press Ctrl+Z to bring ${cleared === 1 ? 'it' : 'them'} back.`,
+        'info',
+      );
+    } else if (locked > 0) {
+      get().addToast('Every drawing on this chart is locked, so none was cleared.', 'info');
+    }
   },
   undoChartChange: () => stepHistory(undoChartStep),
   redoChartChange: () => stepHistory(redoChartStep),

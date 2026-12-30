@@ -141,7 +141,7 @@ export function dispatchMenuCommand(
     ui.setDrawingTool(payload as DrawingTool);
   } else if (command === 'menu:toggleMagnet') ui.toggleMagnet();
   else if (command === 'menu:openDrawingProperties') {
-    ui.openDrawingProperties(cs.getActiveSelectedDrawingId());
+    ui.openDrawingProperties(cs.getActiveSelectedDrawingId(), cs.activeChartTabId);
   } else if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();
   else if (command === 'menu:deleteSelectedDrawing') cs.deleteSelectedDrawing();
   else if (command === 'menu:clearDrawings') cs.clearDrawings();

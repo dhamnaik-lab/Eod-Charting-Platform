@@ -2,11 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import { anchorBarsMark } from '@/engine/drawingAnchorBars';
+import { crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
 import {
-  applyAnchorCoordinates,
-  crosshairTimeOfBar,
-} from '@/features/charts/drawingTimeframeAnchorService';
+  applyDrawingPropertiesToDrawing,
+  createDrawingPropertiesState,
+  isDrawingPropertiesOfChart,
+  mergeDrawingPropertiesEdits,
+} from '@/features/drawings/drawingPropertiesForm';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartHasNothingStored, intradayChartNotice, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
@@ -21,17 +23,6 @@ import {
   type ChartScrollbarGeometry,
 } from '@/features/charts/chartScrollbarModel';
 import { getAllowedFutureBars } from '@/engine/ScaleManager';
-import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
-import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
-import { isPatternDrawing } from '@/engine/DrawingPatternGeometry';
-import { normalizeFibonacciDrawing, getNormalizedFibonacciSettings } from '@/engine/DrawingFibonacciMigration';
-import {
-  drawingSupportsExtension,
-  drawingSupportsLabelPosition,
-  drawingSupportsLabelVisibility,
-  getDrawingLabelPosition,
-  getEffectiveDrawingExtendRight,
-} from '@/engine/DrawingCapabilities';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { SignalSettingsDialog } from '@/components/SignalSettingsDialog';
 import { openChartIndicators } from '@/features/signals/signalIndicators';
@@ -258,6 +249,14 @@ export function ChartCanvas({
   const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const selectDrawing = useChartStore((state) => state.selectDrawing);
   const drawingPropertiesDrawingId = useUiStore((state) => state.drawingPropertiesDrawingId);
+  const drawingPropertiesTabId = useUiStore((state) => state.drawingPropertiesTabId);
+  const drawingPropertiesOpenCount = useUiStore((state) => state.drawingPropertiesOpenCount);
+  // Every chart of the tab sees the request; only the chart of the drawing acts on it.
+  const ownsDrawingProperties = isDrawingPropertiesOfChart(
+    { drawingPropertiesDrawingId, drawingPropertiesTabId },
+    tabId,
+    activeChartTabId,
+  );
   const openDrawingPropertiesRequest = useUiStore((state) => state.openDrawingProperties);
   const closeDrawingProperties = useUiStore((state) => state.closeDrawingProperties);
   const clearScannerChartOverlay = useUiStore((state) => state.clearScannerChartOverlay);
@@ -344,10 +343,6 @@ export function ChartCanvas({
   const [resizeGhostY, setResizeGhostY] = useState<number | null>(null);
   const [legendBarIndex, setLegendBarIndex] = useState<number | null>(null);
   const [priceLegendExpanded, setPriceLegendExpanded] = useState(true);
-  const selectedDrawing = useMemo(
-    () => drawings.find((drawing) => drawing.id === selectedDrawingId) ?? null,
-    [drawings, selectedDrawingId],
-  );
   const intradayNotice = intradayChartNotice(chartTab);
   const isSymbolOfFeed = useIsSymbolOfFeed(instrument);
   // An intraday chart waits too, instead of asking for an import.
@@ -1589,351 +1584,56 @@ export function ChartCanvas({
     return () => window.removeEventListener('mousedown', handlePointerDown);
   }, [chartContextMenu]);
 
+  // The values as they were when the window opened, or when its drawing last changed: Save compares with them.
+  const openedDrawingPropertiesRef = useRef<DrawingPropertiesState | null>(null);
   useEffect(() => {
-    if (!drawingPropertiesDrawingId) {
+    const openedDrawing = ownsDrawingProperties
+      ? drawings.find((item) => item.id === drawingPropertiesDrawingId)
+      : undefined;
+    if (!openedDrawing) {
+      openedDrawingPropertiesRef.current = null;
       setDrawingProperties(null);
+      if (ownsDrawingProperties) closeDrawingProperties();
       return;
     }
 
-    const drawing = drawings.find((item) => item.id === drawingPropertiesDrawingId);
-    if (!drawing) {
-      setDrawingProperties(null);
-      closeDrawingProperties();
-      return;
-    }
+    const latest = createDrawingPropertiesState(openedDrawing);
+    const opened = openedDrawingPropertiesRef.current;
+    openedDrawingPropertiesRef.current = latest;
+    // A new candle makes a new list of drawings. What was typed so far must outlive that.
+    setDrawingProperties((edited) =>
+      edited && opened?.drawingId === latest.drawingId ? mergeDrawingPropertiesEdits(opened, edited, latest) : latest);
+  }, [closeDrawingProperties, drawingPropertiesDrawingId, drawings, ownsDrawingProperties]);
 
-    const normalizedDrawing = normalizeFibonacciDrawing(drawing);
-    const normalizedPositionAnchors =
-      normalizedDrawing.kind === 'longPosition' || normalizedDrawing.kind === 'shortPosition'
-        ? normalizePositionAnchors(normalizedDrawing.kind, normalizedDrawing.anchors)
-        : null;
-    const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
-    const fibArcSettings = normalizedFibonacciSettings?.kind === 'fibArcs' ? normalizedFibonacciSettings : null;
-    const fibWedgeSettings = normalizedFibonacciSettings?.kind === 'fibWedge' ? normalizedFibonacciSettings : null;
-    const fibSpiralSettings = normalizedFibonacciSettings?.kind === 'fibSpiral' ? normalizedFibonacciSettings : null;
-    const fibFanSettings = normalizedFibonacciSettings?.kind === 'fibFan' ? normalizedFibonacciSettings : null;
-
+  useEffect(() => {
+    if (!ownsDrawingProperties) return undefined;
     raiseOpenWindow(drawingPropertiesWindowId(tabId ?? 'main'));
-    setDrawingProperties({
-      drawingId: normalizedDrawing.id,
-      color: normalizedDrawing.color,
-      lineWidth: String(normalizedDrawing.lineWidth ?? 1.4),
-      lineStyle: normalizedDrawing.lineStyle ?? (normalizedDrawing.kind === 'hline' || normalizedDrawing.kind === 'vline' ? 'dashed' : 'solid'),
-      locked: Boolean(normalizedDrawing.locked),
-      extendLeft: drawingSupportsExtension(normalizedDrawing.kind) ? Boolean(normalizedDrawing.extendLeft) : false,
-      extendRight: drawingSupportsExtension(normalizedDrawing.kind) ? getEffectiveDrawingExtendRight(normalizedDrawing) : false,
-      showLabel: drawingSupportsLabelVisibility(normalizedDrawing.kind) ? normalizedDrawing.showLabel !== false : false,
-      labelPosition: drawingSupportsLabelPosition(normalizedDrawing.kind) ? getDrawingLabelPosition(normalizedDrawing) : 'left',
-      price: 'price' in normalizedDrawing ? String(normalizedDrawing.price) : '',
-      barIndex: 'barIndex' in normalizedDrawing ? String(normalizedDrawing.barIndex) : '',
-      startIndex: 'startIndex' in normalizedDrawing ? String(normalizedDrawing.startIndex) : '',
-      endIndex: 'endIndex' in normalizedDrawing ? String(normalizedDrawing.endIndex) : '',
-      startPrice: 'startPrice' in normalizedDrawing ? String(normalizedDrawing.startPrice) : '',
-      endPrice: 'endPrice' in normalizedDrawing ? String(normalizedDrawing.endPrice) : '',
-      anchorCoordinates: 'anchors' in normalizedDrawing
-        ? normalizedDrawing.anchors.map((anchor) => ({ barIndex: String(anchor.barIndex), price: String(anchor.price) }))
-        : [],
-      offset: 'offset' in normalizedDrawing ? String(normalizedDrawing.offset) : '',
-      text: normalizedDrawing.kind === 'text' ? normalizedDrawing.text : '',
-      fontSize: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.fontSize ?? 13) : '13',
-      fontFamily: normalizedDrawing.kind === 'text' ? normalizedDrawing.fontFamily ?? 'sans' : 'sans',
-      bold: normalizedDrawing.kind === 'text' ? Boolean(normalizedDrawing.bold) : false,
-      italic: normalizedDrawing.kind === 'text' ? Boolean(normalizedDrawing.italic) : false,
-      textAlign: normalizedDrawing.kind === 'text' ? normalizedDrawing.textAlign ?? 'left' : 'left',
-      boxWidth: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.width ?? 180) : '180',
-      boxHeight: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.height ?? 32) : '32',
-      presentation: isAdvancedDrawingStyleKind(normalizedDrawing.kind)
-        ? createDrawingPresentationDraft(normalizedDrawing)
-        : normalizedDrawing.presentation ?? {},
-      visibility: normalizedDrawing.visibility ?? {},
-      positionEntry: normalizedPositionAnchors ? String(normalizedPositionAnchors[0]?.price ?? '') : '',
-      positionTarget: normalizedPositionAnchors ? String(normalizedPositionAnchors[1]?.price ?? '') : '',
-      positionStop: normalizedPositionAnchors ? String(normalizedPositionAnchors[2]?.price ?? '') : '',
-      fibArcFullCircles: fibArcSettings?.fullCircles === true,
-      fibArcCoefficientFormat: fibArcSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibArcLabelSides: {
-        left: fibArcSettings?.labelSides?.left === true,
-        right: fibArcSettings?.labelSides?.right === true,
-        top: fibArcSettings?.labelSides?.top !== false,
-        bottom: fibArcSettings?.labelSides?.bottom === true,
-      },
-      fibWedgeCoefficientFormat: fibWedgeSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibSpiralCounterclockwise: fibSpiralSettings?.counterclockwise === true,
-      fibFanCoefficientFormat: fibFanSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibFanReverse: fibFanSettings?.reverse === true,
-      fibFanShowBackground: fibFanSettings?.showBackground !== false,
-      fibFanShowGrid: fibFanSettings?.showGrid !== false,
-      fibFanPriceLabelSides: {
-        left: fibFanSettings?.priceLabelSides?.left !== false,
-        right: fibFanSettings?.priceLabelSides?.right !== false,
-      },
-      fibFanTimeLabelSides: {
-        top: fibFanSettings?.timeLabelSides?.top !== false,
-        bottom: fibFanSettings?.timeLabelSides?.bottom !== false,
-      },
-    });
-  }, [closeDrawingProperties, drawingPropertiesDrawingId, drawings]);
+    // The window goes with its chart: another tab, or another layout, does not bring it back later.
+    return () => {
+      const ui = useUiStore.getState();
+      if (
+        ui.drawingPropertiesDrawingId === drawingPropertiesDrawingId &&
+        ui.drawingPropertiesTabId === drawingPropertiesTabId &&
+        ui.drawingPropertiesOpenCount === drawingPropertiesOpenCount
+      ) {
+        ui.closeDrawingProperties();
+      }
+    };
+  }, [drawingPropertiesDrawingId, drawingPropertiesOpenCount, drawingPropertiesTabId, ownsDrawingProperties, tabId]);
 
   const applyDrawingProperties = () => {
-    if (!drawingProperties) {
-      return;
-    }
-
-    const drawing = drawings.find((item) => item.id === drawingProperties.drawingId);
-    if (!drawing) {
+    const drawing = drawings.find((item) => item.id === drawingProperties?.drawingId);
+    const opened = openedDrawingPropertiesRef.current;
+    if (!drawingProperties || !drawing || !opened) {
       closeDrawingProperties();
       return;
     }
-
-    const normalizedDrawing = normalizeFibonacciDrawing(drawing);
-    const nextLineWidth = Number(drawingProperties.lineWidth);
-    if (!Number.isFinite(nextLineWidth) || nextLineWidth <= 0) {
+    const result = applyDrawingPropertiesToDrawing(drawing, opened, drawingProperties, bars);
+    if ('error' in result) {
+      addToast(result.error, 'warning', 'Drawing Properties');
       return;
     }
-
-    const capabilityProperties = {
-      ...(drawingSupportsExtension(drawing.kind)
-        ? { extendLeft: drawingProperties.extendLeft, extendRight: drawingProperties.extendRight }
-        : {}),
-      ...(drawingSupportsLabelVisibility(drawing.kind)
-        ? { showLabel: drawingProperties.showLabel }
-        : {}),
-      ...(drawingSupportsLabelPosition(drawing.kind)
-        ? { labelPosition: drawingProperties.labelPosition }
-        : {}),
-    };
-    const advancedStyleProperties = isAdvancedDrawingStyleKind(drawing.kind)
-      ? { presentation: drawingProperties.presentation }
-      : {};
-    const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
-    const nextToolSettings = normalizedFibonacciSettings?.kind === 'fibSpiral'
-      ? {
-          ...normalizedDrawing.toolSettings,
-          fibonacci: {
-            ...normalizedFibonacciSettings,
-            counterclockwise: drawingProperties.fibSpiralCounterclockwise,
-          },
-        }
-      : normalizedFibonacciSettings?.kind === 'fibArcs'
-      ? {
-          ...normalizedDrawing.toolSettings,
-          fibonacci: {
-            ...normalizedFibonacciSettings,
-            fullCircles: drawingProperties.fibArcFullCircles,
-            coefficientFormat: drawingProperties.fibArcCoefficientFormat,
-            labelSides: { ...drawingProperties.fibArcLabelSides },
-          },
-        }
-      : normalizedFibonacciSettings?.kind === 'fibWedge'
-        ? {
-            ...normalizedDrawing.toolSettings,
-            fibonacci: {
-              ...normalizedFibonacciSettings,
-              coefficientFormat: drawingProperties.fibWedgeCoefficientFormat,
-              levels: normalizedFibonacciSettings.levels.map((level) => ({
-                ...level,
-                enabled:
-                  drawingProperties.presentation.lines?.[`level:${level.id}`]?.visible ??
-                  drawingProperties.presentation.lines?.[`level:${level.value}`]?.visible ??
-                  level.enabled,
-              })),
-            },
-          }
-        : normalizedFibonacciSettings?.kind === 'fibFan'
-          ? {
-              ...normalizedDrawing.toolSettings,
-              fibonacci: {
-                ...normalizedFibonacciSettings,
-                coefficientFormat: drawingProperties.fibFanCoefficientFormat,
-                reverse: drawingProperties.fibFanReverse,
-                showBackground: drawingProperties.fibFanShowBackground,
-                showGrid: drawingProperties.fibFanShowGrid,
-                priceLabelSides: { ...drawingProperties.fibFanPriceLabelSides },
-                timeLabelSides: { ...drawingProperties.fibFanTimeLabelSides },
-                priceLevels: normalizedFibonacciSettings.priceLevels.map((level) => ({
-                  ...level,
-                  enabled:
-                    drawingProperties.presentation.lines?.[`price:${level.id}`]?.visible ??
-                    drawingProperties.presentation.lines?.[`price:${level.value}`]?.visible ??
-                    level.enabled,
-                })),
-                timeLevels: normalizedFibonacciSettings.timeLevels.map((level) => ({
-                  ...level,
-                  enabled:
-                    drawingProperties.presentation.lines?.[`time:${level.id}`]?.visible ??
-                    drawingProperties.presentation.lines?.[`time:${level.value}`]?.visible ??
-                    level.enabled,
-                })),
-              },
-            }
-          : normalizedDrawing.toolSettings;
-    const sharedProperties = {
-      color: drawingProperties.color,
-      lineWidth: nextLineWidth,
-      lineStyle: drawingProperties.lineStyle,
-      locked: drawingProperties.locked,
-      visibility: drawingProperties.visibility,
-      toolSettings: nextToolSettings,
-      ...capabilityProperties,
-      ...advancedStyleProperties,
-    };
-
-    const clampBarIndex = (value: number): number =>
-      Math.max(0, Math.min(Math.max(0, bars.length - 1), Math.round(value)));
-
-    if (drawing.kind === 'hline') {
-      const nextPrice = Number(drawingProperties.price);
-      if (!Number.isFinite(nextPrice)) return;
-      const updatedDrawing: ChartDrawing = { ...drawing, ...sharedProperties, price: nextPrice };
-      updateDrawing(updatedDrawing);
-    } else if (drawing.kind === 'vline') {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      if (!Number.isFinite(nextBarIndex)) return;
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        ...anchorBarsMark(bars),
-      });
-    } else if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
-      const entry = Number(drawingProperties.positionEntry);
-      const target = Number(drawingProperties.positionTarget);
-      const stop = Number(drawingProperties.positionStop);
-      if (
-        !Number.isFinite(entry) ||
-        !Number.isFinite(target) ||
-        !Number.isFinite(stop) ||
-        Math.abs(target - entry) < 1e-9 ||
-        Math.abs(stop - entry) < 1e-9
-      ) {
-        return;
-      }
-      const nextAnchors = drawing.anchors.map((anchor) => ({ ...anchor }));
-      if (nextAnchors.length < 3) return;
-      nextAnchors[0] = { ...nextAnchors[0], price: entry };
-      nextAnchors[1] = { ...nextAnchors[1], price: target };
-      nextAnchors[2] = { ...nextAnchors[2], price: stop };
-      const normalizedAnchors = normalizePositionAnchors(drawing.kind, nextAnchors).map((anchor) => ({
-        ...anchor,
-        timestamp: bars[clampBarIndex(anchor.barIndex)]?.timestamp,
-        renkoAnchor: undefined,
-      }));
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        anchors: normalizedAnchors,
-      });
-    } else if (drawing.kind === 'text') {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      const nextPrice = Number(drawingProperties.price);
-      const nextFontSize = Number(drawingProperties.fontSize);
-      const nextWidth = Number(drawingProperties.boxWidth);
-      const nextHeight = Number(drawingProperties.boxHeight);
-      if (
-        !Number.isFinite(nextBarIndex) ||
-        !Number.isFinite(nextPrice) ||
-        !Number.isFinite(nextFontSize) ||
-        !Number.isFinite(nextWidth) ||
-        !Number.isFinite(nextHeight) ||
-        nextFontSize <= 0 ||
-        nextWidth < 60 ||
-        nextHeight < 20
-      ) {
-        return;
-      }
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        price: nextPrice,
-        text: drawingProperties.text || 'Text',
-        fontSize: nextFontSize,
-        fontFamily: drawingProperties.fontFamily,
-        bold: drawingProperties.bold,
-        italic: drawingProperties.italic,
-        textAlign: drawingProperties.textAlign,
-        width: Math.round(nextWidth),
-        height: Math.round(nextHeight),
-      });
-    } else if ('barIndex' in drawing && 'price' in drawing) {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      const nextPrice = Number(drawingProperties.price);
-      if (!Number.isFinite(nextBarIndex) || !Number.isFinite(nextPrice)) return;
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        price: nextPrice,
-      });
-    } else if ('anchors' in drawing) {
-      if (drawingProperties.anchorCoordinates.length !== drawing.anchors.length) return;
-      const nextAnchors = drawingProperties.anchorCoordinates.map((anchor) => ({
-        barIndex: Number(anchor.barIndex),
-        price: Number(anchor.price),
-      }));
-      if (nextAnchors.some((anchor) => !Number.isFinite(anchor.barIndex) || !Number.isFinite(anchor.price))) return;
-      const updatedDrawing: ChartDrawing = {
-        ...drawing,
-        ...sharedProperties,
-        anchors: applyAnchorCoordinates(drawing.anchors, nextAnchors, bars),
-        // The times above come from the bars shown now, so the note of which bars they came from does too.
-        ...(isPatternDrawing(drawing) ? anchorBarsMark(bars) : {}),
-      };
-      updateDrawing(updatedDrawing);
-    } else if ('startIndex' in drawing) {
-      const nextStartIndex = Number(drawingProperties.startIndex);
-      const nextEndIndex = Number(drawingProperties.endIndex);
-      const nextStartPrice = Number(drawingProperties.startPrice);
-      const nextEndPrice = Number(drawingProperties.endPrice);
-      if (
-        !Number.isFinite(nextStartIndex) ||
-        !Number.isFinite(nextEndIndex) ||
-        !Number.isFinite(nextStartPrice) ||
-        !Number.isFinite(nextEndPrice)
-      ) {
-        return;
-      }
-      const startIndex = clampBarIndex(nextStartIndex);
-      const endIndex = clampBarIndex(nextEndIndex);
-      const coordinateProperties = {
-        startIndex,
-        endIndex,
-        startPrice: nextStartPrice,
-        endPrice: nextEndPrice,
-        startTimestamp: bars[startIndex]?.timestamp,
-        endTimestamp: bars[endIndex]?.timestamp,
-        startRenkoAnchor: undefined,
-        endRenkoAnchor: undefined,
-        ...anchorBarsMark(bars),
-      };
-      if (drawing.kind === 'channel') {
-        const nextOffset = Number(drawingProperties.offset);
-        if (!Number.isFinite(nextOffset)) return;
-        updateDrawing({
-          ...drawing,
-          ...sharedProperties,
-          ...coordinateProperties,
-          offset: nextOffset,
-        });
-      } else {
-        const updatedDrawing: ChartDrawing = {
-          ...drawing,
-          ...sharedProperties,
-          ...coordinateProperties,
-        };
-        updateDrawing(updatedDrawing);
-      }
-    }
-
+    updateDrawing(result.drawing, tabId ?? undefined);
     closeDrawingProperties();
   };
 
@@ -2603,7 +2303,7 @@ export function ChartCanvas({
           canCreateAlert={drawingContextMenuCanCreateAlert}
           onOpenProperties={(drawingId) => {
             if (!isScannerOverlayDrawingId(drawingId)) {
-              openDrawingPropertiesRequest(drawingId);
+              openDrawingPropertiesRequest(drawingId, tabId ?? activeChartTabId);
             }
             setDrawingContextMenu(null);
           }}
@@ -2629,7 +2329,7 @@ export function ChartCanvas({
           <DrawingPropertiesWindow
             windowId={drawingPropertiesWindowId(tabId ?? 'main')}
             drawingProperties={drawingProperties}
-            selectedDrawing={selectedDrawing}
+            selectedDrawing={drawings.find((drawing) => drawing.id === drawingProperties.drawingId) ?? null}
             setDrawingProperties={setDrawingProperties}
             onClose={closeDrawingProperties}
             onDelete={(drawingId) => {
@@ -2637,8 +2337,10 @@ export function ChartCanvas({
               if (drawing?.locked) {
                 return;
               }
-              selectDrawing(drawingId);
-              deleteSelectedDrawing();
+              runForChart(() => {
+                selectDrawing(drawingId);
+                deleteSelectedDrawing();
+              });
               closeDrawingProperties();
             }}
             onSave={applyDrawingProperties}

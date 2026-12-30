@@ -49,8 +49,8 @@ describe('Settings S2.3.1 TradingView UX / visual-acceptance corrections', () =>
 
     const draft = createDrawingPresentationDraft(drawing);
     expect(draft.useOneColor).toBe(false);
-    expect(draft.lines?.['level:0.236']?.color).toBe('#2962ff');
-    expect(draft.lines?.['level:0.236']?.lineWidth).toBe(2);
+    // The row of 0.236, by the name of the level and no longer by its number.
+    expect(draft.lines?.['level:retracement-02']).toMatchObject({ color: '#2962ff', lineWidth: 2 });
   });
 
   it('uses TradingView-inspired per-level defaults and background composition for Fib Retracement', () => {

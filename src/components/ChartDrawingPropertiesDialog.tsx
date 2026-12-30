@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type Po
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import type { ChartDrawing, DrawingLabelPosition, DrawingLineStyle, TextDrawingBase } from '@/engine/types';
 import type { DrawingPresentationSettings, UnifiedFillPresentationSettings, UnifiedLinePresentationSettings, UnifiedSettingsTimeframe, UnifiedTimeframeVisibilitySettings } from '@/engine/UnifiedStyleContracts';
-import { DRAWING_SETTINGS_TABS, getDrawingSettingsTabs, getDrawingStyleSchema, isAdvancedDrawingStyleKind, type DrawingSettingsTab } from '@/engine/DrawingStyleSchema';
+import { DRAWING_SETTINGS_TABS, getDrawingSettingsTabs, getDrawingStyleSchemaForDrawing, isAdvancedDrawingStyleKind, type DrawingSettingsTab } from '@/engine/DrawingStyleSchema';
 import { drawingSupportsExtension, drawingSupportsLabelPosition, drawingSupportsLabelVisibility } from '@/engine/DrawingCapabilities';
 import { getDrawingKindTitle } from '@/engine/DrawingMetadata';
 import {
@@ -13,6 +13,7 @@ import {
   applyDrawingTemplate,
   type DrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
+import { adaptTemplatePresentation } from '@/features/drawings/drawingPropertiesForm';
 import { ColorToolbox } from './common/ColorToolbox';
 
 export interface DrawingPropertiesState {
@@ -101,14 +102,13 @@ export function ChartDrawingPropertiesDialog({
   const isFibFanDrawing = selectedDrawing?.kind === 'fibFan';
   const settingsTabs = selectedDrawing ? getDrawingSettingsTabs(selectedDrawing.kind) : DRAWING_SETTINGS_TABS;
 
+  const templateKind = selectedDrawing?.kind ?? null;
+  // By the drawing it was opened for: a new candle makes a new object of the same drawing.
   useEffect(() => {
-    if (selectedDrawing) {
-      const list = getDrawingTemplates(selectedDrawing.kind);
-      setTemplates(list);
-      const defaultT = list.find((t) => t.isDefault);
-      if (defaultT) setSelectedTemplateId(defaultT.id);
-    }
-  }, [selectedDrawing]);
+    if (!drawingId || !templateKind) return;
+    setTemplates(getDrawingTemplates(templateKind));
+    setSelectedTemplateId('');
+  }, [drawingId, templateKind]);
 
   const handleApplyTemplate = (templateId: string) => {
     if (templateId === '__new__') {
@@ -117,8 +117,13 @@ export function ChartDrawingPropertiesDialog({
     }
     setSelectedTemplateId(templateId);
     const target = templates.find((t) => t.id === templateId);
-    if (target && drawingProperties) {
-      setDrawingProperties((state) => (state ? applyDrawingTemplate(target, state) : state));
+    if (target && selectedDrawing) {
+      setDrawingProperties((state) => (state ? {
+        ...applyDrawingTemplate(target, state),
+        presentation: target.style.presentation
+          ? adaptTemplatePresentation(selectedDrawing, state.presentation, target.style.presentation)
+          : state.presentation,
+      } : state));
     }
   };
 
@@ -224,7 +229,7 @@ export function ChartDrawingPropertiesDialog({
   const startValueLabel = selectedDrawingPaneId === 'price' ? 'Point 1 Price' : 'Point 1 Value';
   const endValueLabel = selectedDrawingPaneId === 'price' ? 'Point 2 Price' : 'Point 2 Value';
   const advancedStyleSchema =
-    selectedDrawing && isAdvancedDrawingStyleKind(selectedDrawing.kind) ? getDrawingStyleSchema(selectedDrawing.kind) : null;
+    selectedDrawing && isAdvancedDrawingStyleKind(selectedDrawing.kind) ? getDrawingStyleSchemaForDrawing(selectedDrawing) : null;
 
   const updateLinePresentation = (slotId: string, patch: Partial<UnifiedLinePresentationSettings>) => {
     setDrawingProperties((state) => {
@@ -737,8 +742,15 @@ export function ChartDrawingPropertiesDialog({
     </div>
   );
 
+  // The lock keeps the place of a drawing, not its style. Taking the tick off here unlocks these fields too.
+  const placeIsLocked = selectedDrawing?.locked === true && drawingProperties.locked;
+  const lockedHint = placeIsLocked ? (
+    <div style={propertiesHintStyle}>This drawing is locked. Untick Lock position on the Style tab to move it.</div>
+  ) : null;
+
   const renderCoordinatesTab = () => (
-    <div style={tabSectionStyle}>
+    <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
+      {lockedHint}
       {selectedDrawing?.kind === 'hline' ? (
         <label style={propertyFieldStyle}>
           <span>{valueLabel}</span>
@@ -831,13 +843,13 @@ export function ChartDrawingPropertiesDialog({
               </div>
             ))}
           </div>
-          <div style={propertiesHintStyle}>Saving coordinates also refreshes stable timestamp anchors for timeframe remapping.</div>
+          <div style={propertiesHintStyle}>Only the points you change here are moved.</div>
         </div>
       ) : null}
       {!selectedAnchoredDrawing && !selectedPointDrawing && !selectedMultiAnchorDrawing && selectedDrawing?.kind !== 'hline' && selectedDrawing?.kind !== 'vline' ? (
         <div style={propertiesHintStyle}>This drawing has no editable coordinate fields.</div>
       ) : null}
-    </div>
+    </fieldset>
   );
 
   const renderVisibilityTab = () => (
@@ -868,7 +880,8 @@ export function ChartDrawingPropertiesDialog({
   const renderInputsTab = () => {
     if (!isPositionDrawing) return null;
     return (
-      <div style={tabSectionStyle}>
+      <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
+        {lockedHint}
         <div style={coordinateGridStyle}>
           <label style={propertyFieldStyle}>
             <span>Entry Price</span>
@@ -889,7 +902,7 @@ export function ChartDrawingPropertiesDialog({
           <span style={compactHintStyle}>If a value is entered on the wrong side of Entry, Save mirrors its distance to the correct side.</span>
         </div>
         <div style={propertiesHintStyle}>Chart-planning only. No broker order, account sizing, or execution authority is added here.</div>
-      </div>
+      </fieldset>
     );
   };
 
@@ -1472,6 +1485,15 @@ const tabSectionStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 12,
+};
+
+/** A fieldset switches all its fields off together; it looks like the other tabs. */
+const placeFieldsetStyle: CSSProperties = {
+  ...tabSectionStyle,
+  minWidth: 0,
+  margin: 0,
+  padding: 0,
+  border: 0,
 };
 
 const twoColumnFormStyle: CSSProperties = {

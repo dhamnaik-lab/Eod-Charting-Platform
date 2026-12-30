@@ -86,7 +86,10 @@ function saveMoves(): void {
   changeAlerts(new Set(moves.keys()), (_rule, drawingId) => linePatch(moves.get(drawingId)!));
 }
 
-/** True when an open chart, or a saved sheet of one, still has the drawing. A copied tab has the drawings of the first. */
+/**
+ * True when an open chart, or a saved sheet of one, still has the drawing. A copy made before copies got drawings of
+ * their own has the ids of the first.
+ */
 function isOnAnyChart(chartTabs: readonly ChartTabState[], drawingId: string): boolean {
   const has = (content: Pick<ChartTabState, 'drawings'> & Partial<Pick<ChartTabState, 'drawingScopes'>>) =>
     [content.drawings, ...Object.values(content.drawingScopes ?? {})].some((drawings) =>

@@ -794,6 +794,7 @@ export function toggleTabDrawingLock(
   };
 }
 
+/** Takes off the selected drawing. Nothing is selected after it, so Delete pressed twice, or held, takes off one. */
 export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
   if (!tab.selectedDrawingId) {
     return tab;
@@ -811,7 +812,7 @@ export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
     ...tab,
     drawings,
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
-    selectedDrawingId: drawings[drawings.length - 1]?.id ?? null,
+    selectedDrawingId: null,
   };
 }
 
@@ -823,6 +824,6 @@ export function clearTabDrawings(tab: ChartTabState): ChartTabState {
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
     selectedDrawingId: drawings.some((drawing) => drawing.id === tab.selectedDrawingId)
       ? tab.selectedDrawingId
-      : drawings[drawings.length - 1]?.id ?? null,
+      : null,
   };
 }

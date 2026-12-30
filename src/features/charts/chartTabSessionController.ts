@@ -115,7 +115,7 @@ export interface ChartTabSessionController {
 interface ChartTabSessionControllerDeps {
   getState: () => ChartStoreState;
   setState: (update: StoreStateUpdate) => void;
-  resetChartInteractionUi: () => void;
+  resetChartInteractionUi: (keepDrawingProperties?: boolean) => void;
   hydrateChartTabData: (tabId: string) => Promise<void>;
   onAdjustedModeLoaded?: (adjusted: boolean) => void;
   /** UX-21: tabs with a symbol were closed and can come back. */
@@ -412,7 +412,8 @@ export function createChartTabSessionController(
         maximizedChartTabId: currentState.maximizedChartTabId === tabId
           ? currentState.maximizedChartTabId : null,
       });
-      deps.resetChartInteractionUi();
+      // Drawing Properties stays with its chart, and closes by itself when that chart leaves the screen.
+      deps.resetChartInteractionUi(true);
 
       const activeState = deps.getState();
       const nextTab = activeState.chartTabs.find((tab) => tab.id === tabId);

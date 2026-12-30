@@ -54,7 +54,7 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
 
   it('binds per-component visibility/color/width/style/opacity plus fill controls into Properties', () => {
     const dialogSource = readFileSync(resolve(process.cwd(), 'src/components/ChartDrawingPropertiesDialog.tsx'), 'utf8');
-    const chartCanvasSource = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
+    const formSource = readFileSync(resolve(process.cwd(), 'src/features/drawings/drawingPropertiesForm.ts'), 'utf8');
 
     expect(dialogSource).not.toContain('>Use one color<');
     expect(dialogSource).toContain('advancedStyleSchema.lines.map');
@@ -62,8 +62,8 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
     expect(dialogSource).toContain('updateFillPresentation');
     expect(dialogSource).toContain('opacity percent');
     expect(dialogSource).toContain('Handle / construction color');
-    expect(chartCanvasSource).toContain('createDrawingPresentationDraft(');
-    expect(chartCanvasSource).toContain('presentation: drawingProperties.presentation');
+    expect(formSource).toContain('createDrawingPresentationDraft(');
+    expect(formSource).toContain('presentation: presentationToSave(drawing, drawingProperties.presentation)');
   });
 
   it('binds renderer output to resolved component styles for all S2.1 families', () => {
