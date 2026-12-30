@@ -193,6 +193,25 @@ export function FAQDialog() {
           />
         </Section>
 
+        <Section title="ICT Indicators & Backtester">
+          <Item
+            question="What are the ICT indicators and where do I find them?"
+            answer="The Smart Money & Patterns indicator category includes 30 causal ICT_* overlays covering Market Structure, Liquidity, Premium/Discount & IPDA, Fair Value Gaps (FVG with 50% CE midline, IFVG, BPR, Volume Imbalance, Liquidity Void), Order/Breaker/Mitigation/Rejection Blocks, 7 flagship execution models (2022 Model, Turtle Soup, Power of Three, OTE, Unicorn, MMBM, MMSM), and SMT Divergence. Legacy ORDER_BLOCKS and FVG indicators remain separate and unchanged."
+          />
+          <Item
+            question="Do ICT indicators repaint past bars?"
+            answer="No. Every ICT overlay and Backtester formula uses closed bars only and emits pivots, structure shifts, blocks, imbalances, models, and SMT signals on their confirmation bar without rewriting past values. Active shaded zones are capped at 32 per side and evicted historical zones remain archived."
+          />
+          <Item
+            question="How do I use ICT functions in the Backtester (and why not in the Scanner)?"
+            answer="The Backtester formula editor provides 38 ict_* functions as clickable chips and curated ICT starter templates with matching TypeScript and Rust evaluation. Standard Scanner expressions intentionally remain isolated and reject Backtester-only ict_* functions."
+          />
+          <Item
+            question="How does ICT SMT Divergence work, and what about shorting rules?"
+            answer="Attach a compare symbol on daily or longer charts to compute ICT SMT Divergence (leave Compare Symbol blank to use the first attached compare overlay, or enter a specific ticker such as BANKNIFTY). Because compare overlays hold daily history only, intraday charts show an unavailable status instead of carrying stale values forward. In the Backtester, supply secondarySymbol with strict date/timestamp alignment and zero forward-fill. Short-only strategies such as ICT Market Maker Sell Model (MMSM) keep the daily NSE/BSE cash-shorting guardrail off by default unless you run intraday or explicitly acknowledge theoretical / F&O proxy shorting."
+          />
+        </Section>
+
         <Section title="Bhavcopy Downloads">
           <Item
             question="Data Sources"
