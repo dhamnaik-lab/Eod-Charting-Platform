@@ -4,6 +4,13 @@
 - **Running:** nothing.
 - **Next:** the build and the eight looks in the application on both databases, and the merge on the owner's word. Batches 3 to 8 of the audit wait for the owner's word.
 
+## Candles drawn by direction, and a "Bar compression" switch — 31 December 2026 IST
+
+- **Completed and merged as [PR #467](https://github.com/dhamnaik-lab/TickAnvil/pull/467) (`main @ 455ee525`), not built on its own:** candles that do not touch are drawn with one stroke and one fill for each direction, with the same picture. Chart Settings has "Bar compression (merge bars narrower than one pixel)" for all charts, off by default; on, bars narrower than one pixel are drawn merged, and Renko, indicators, signals, heatmap, zones and the volume profile keep the bars themselves. Branch `claude/new-session-784f2a`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_BAR_COMPRESSION_CANDLE_BATCH.md).
+- **Running:** nothing.
+- **Decided by the owner on 31 December:** candles that share a pixel column stay drawn one by one, so the picture stays the same.
+- **Next:** the owner's portable build, and a look in the application. The branch of pull request 466 holds this change since `main` was merged into it, so a build of that branch has both.
+
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
 - **Completed, merged, built and seen in the application:** with another database open, the status reads "Definedge: connected, saving into Intraday Database Test (not open)" on an amber of its own, in place of "connected > Intraday Database Test" in a colour that looked red in the theme "Light". The feed still goes on, as before. Merged in [PR #464](https://github.com/dhamnaik-lab/TickAnvil/pull/464) (`main @ 5909d66a`); it was the branch `claude/feed-status-other-database`. Built on the owner's word (build 20261230.222450). 8 of 8 tests pass in it on the owner's two databases with Definedge connected, in the theme "Light" and in a dark theme, on 30 December, 23:02 to 23:17 IST. See the top of [HANDOFF.md](HANDOFF.md).

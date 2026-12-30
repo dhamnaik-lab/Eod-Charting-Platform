@@ -3,7 +3,7 @@ import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
-import { precomputeConflation, type ConflationLevel } from './DataConflation';
+import { conflateBars, pickConflationFactor } from './DataConflation';
 import { buildScaleX, buildScaleY, clampViewport, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
 import { classifyChartWheelAction } from './ChartWheelInput';
 import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } from './IntradaySeparators';
@@ -309,9 +309,10 @@ export class ChartEngine {
   private readonly listeners = new Set<ChartEventListener>();
   private readonly cleanupFns: Array<() => void> = [];
 
-  private dataConflationEnabled = false;
+  private barCompressionEnabled = false;
   private canvasPriceLegendEnabled = true;
-  private conflationLevels: ConflationLevel[] = [];
+  /** Merged bars for drawing, made when a zoom level first needs them and kept for these bars. */
+  private conflationCache: { source: OHLCBar[]; signature: string; levels: Map<number, OHLCBar[]> } | null = null;
   private bars: OHLCBar[] = [];
   private compareOverlays: ChartCompareOverlay[] = [];
   private overlays: OverlayIndicator[] = [];
@@ -535,7 +536,7 @@ export class ChartEngine {
     this.keepPlacedPointsOnBars(bars);
     this.bars = bars;
     this.invalidateDrawingHitTestCandidateIndex();
-    this.conflationLevels = this.dataConflationEnabled ? precomputeConflation(bars, [2, 4, 8]) : [];
+    this.conflationCache = null;
     if (this.bars.length === 0) {
       this.viewport = { startIndex: 0, endIndex: 0 };
       this.markDirty();
@@ -750,6 +751,14 @@ export class ChartEngine {
     if (timeframe !== this.timeframe) this.dropPlacedPoints();
     this.timeframe = timeframe;
     this.invalidateDrawingHitTestCandidateIndex();
+    this.markDirty();
+  }
+
+  /** App-wide "Bar compression": bars narrower than one pixel are drawn merged. Off by default. */
+  setBarCompression(enabled: boolean): void {
+    if (this.barCompressionEnabled === enabled) return;
+    this.barCompressionEnabled = enabled;
+    this.conflationCache = null;
     this.markDirty();
   }
 
@@ -1244,19 +1253,29 @@ export class ChartEngine {
     });
   }
 
-  private getActiveConflation(): { bars: OHLCBar[]; factor: number } {
-    if (!this.dataConflationEnabled) return { bars: this.bars, factor: 1 };
-    const visibleBars = this.viewport.endIndex - this.viewport.startIndex;
-    if (visibleBars > 2000 && this.conflationLevels[2]) {
-      return { bars: this.conflationLevels[2].bars, factor: 8 };
+  /**
+   * The bars to draw the price series and the volume with. With "Bar compression" on, bars
+   * narrower than one pixel are drawn merged; everything else in the chart keeps the bars
+   * themselves. Renko bricks are not bars of time and are never merged.
+   */
+  private getActiveConflation(barWidthPx: number): { bars: OHLCBar[]; factor: number } {
+    if (!this.barCompressionEnabled || this.chartType === 'renko' || this.bars.length === 0) {
+      return { bars: this.bars, factor: 1 };
     }
-    if (visibleBars > 1000 && this.conflationLevels[1]) {
-      return { bars: this.conflationLevels[1].bars, factor: 4 };
+    const factor = pickConflationFactor(barWidthPx);
+    if (factor === 1) return { bars: this.bars, factor: 1 };
+    // The last bar can change in place while a feed runs.
+    const last = this.bars[this.bars.length - 1];
+    const signature = `${this.bars.length}:${last.timestamp}:${last.open}:${last.high}:${last.low}:${last.close}:${last.volume}`;
+    if (this.conflationCache?.source !== this.bars || this.conflationCache.signature !== signature) {
+      this.conflationCache = { source: this.bars, signature, levels: new Map() };
     }
-    if (visibleBars > 500 && this.conflationLevels[0]) {
-      return { bars: this.conflationLevels[0].bars, factor: 2 };
+    let bars = this.conflationCache.levels.get(factor);
+    if (!bars) {
+      bars = conflateBars(this.bars, factor);
+      this.conflationCache.levels.set(factor, bars);
     }
-    return { bars: this.bars, factor: 1 };
+    return { bars, factor };
   }
 
   private renderBase(): void {
@@ -1324,14 +1343,15 @@ export class ChartEngine {
       return;
     }
 
-    const { bars: renderBars, factor: conflationFactor } = this.getActiveConflation();
+    const renderState = this.getRenderState(width, height);
+    this.cacheRenderState(renderState, width, height);
+    const { layout, scaleX, xTicks, separators, priceScaleY, pricePane, compareRenderables, overlayRenderables, indicatorPanes } = renderState;
+    // Only the price series and the volume are drawn with these; all else keeps the bars themselves.
+    const { bars: renderBars, factor: conflationFactor } = this.getActiveConflation(scaleX.barWidth);
     const renderViewport = {
       startIndex: this.viewport.startIndex / conflationFactor,
       endIndex: this.viewport.endIndex / conflationFactor,
     };
-    const renderState = this.getRenderState(width, height);
-    this.cacheRenderState(renderState, width, height);
-    const { layout, scaleX, xTicks, separators, priceScaleY, pricePane, compareRenderables, overlayRenderables, indicatorPanes } = renderState;
 
     const volumeOverlayHeight = Math.min(layout.volumeHeight, pricePane.plotHeight);
     const volumeOverlayTop = Math.max(pricePane.plotHeight - volumeOverlayHeight, 0);
@@ -1369,7 +1389,7 @@ export class ChartEngine {
 
     // --- Background Zones (before grid) ---
     if (this.backgroundZones.length > 0) {
-      drawBackgroundZones(this.baseCtx, this.backgroundZones, renderViewport, renderScaleX, pricePane.plotHeight);
+      drawBackgroundZones(this.baseCtx, this.backgroundZones, this.viewport, scaleX, pricePane.plotHeight);
     }
 
     drawGrid(this.baseCtx, layout.chartWidth, pricePane.plotHeight, priceScaleY, this.theme);
@@ -1383,9 +1403,9 @@ export class ChartEngine {
     // --- Volume Profile (before candles) ---
     if (this.volumeProfileConfig?.enabled) {
       const vpBuckets = computeVolumeProfile(
-        renderBars,
-        Math.floor(renderViewport.startIndex),
-        Math.ceil(renderViewport.endIndex),
+        this.bars,
+        Math.floor(this.viewport.startIndex),
+        Math.ceil(this.viewport.endIndex),
         this.volumeProfileConfig.bucketCount ?? 24,
       );
       drawVolumeProfile(
@@ -1398,9 +1418,8 @@ export class ChartEngine {
     }
 
     if (this.heatmapConfig && this.heatmapConfig.cells.length > 0) {
-      // Heatmap uses original un-conflated indices, need to scale them or disable heatmap during conflation.
-      // For now, let's just pass renderViewport and let it stretch.
-      drawHeatmap(this.baseCtx, this.heatmapConfig.cells, renderViewport, renderScaleX, priceScaleY, this.heatmapConfig);
+      // The cells are numbered by the bars themselves, not by merged bars.
+      drawHeatmap(this.baseCtx, this.heatmapConfig.cells, this.viewport, scaleX, priceScaleY, this.heatmapConfig);
     }
 
     if (volumeOverlayHeight > 0) {
@@ -1432,7 +1451,7 @@ export class ChartEngine {
     } else if (this.chartType === 'bar') {
       drawBars(this.baseCtx, renderBars, renderViewport, renderScaleX, priceScaleY, this.theme);
     } else if (this.chartType === 'baseline') {
-      const baselinePrice = renderBars[0]?.close ?? 0;
+      const baselinePrice = this.bars[0]?.close ?? 0;
       drawBaseline(
         this.baseCtx,
         renderBars.map((b) => b.close),
@@ -1509,13 +1528,14 @@ export class ChartEngine {
 
     if (this.signalRules.length > 0) {
       // Rules read the calculated values, so moving or smoothing a line does not change a signal.
-      const bundle = this.getIndicatorBundle(renderBars, false);
-      const signalMarkers = evaluateSignalRules(renderBars, bundle, this.signalRules, this.overlays);
+      // And the bars themselves, never merged ones: a merged bar would give another signal.
+      const bundle = this.getIndicatorBundle(this.bars, false);
+      const signalMarkers = evaluateSignalRules(this.bars, bundle, this.signalRules, this.overlays);
       if (signalMarkers.length > 0) {
         drawSignalMarkers(
           this.baseCtx,
           signalMarkers,
-          (barIdx) => renderScaleX.toPixel(barIdx),
+          (barIdx) => scaleX.toPixel(barIdx),
           (price) => priceScaleY.toPixel(price),
         );
       }

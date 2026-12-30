@@ -563,41 +563,89 @@ export function drawCandles(
 ): void {
   const start = Math.max(Math.floor(viewport.startIndex), 0);
   const end = Math.min(Math.ceil(viewport.endIndex), bars.length - 1);
+  if (end < start) return;
   const bodyWidth = bars.length === 1 ? Math.min(scaleX.bodyWidth, 16) : scaleX.bodyWidth;
+  const bodyW = Math.round(bodyWidth);
 
-  for (let index = start; index <= end; index += 1) {
-    const bar = bars[index];
-    const xPixel = scaleX.toPixel(index);
-    const x = Math.floor(xPixel) + 0.5;
-    const isUp = bar.close >= bar.open;
-    const wickColor = isUp ? theme.wickUp : theme.wickDown;
-    const bodyColor = isUp ? theme.candleUp : theme.candleDown;
-    const highY = scaleY.toPixel(bar.high);
-    const lowY = scaleY.toPixel(bar.low);
-    const openY = scaleY.toPixel(bar.open);
-    const closeY = scaleY.toPixel(bar.close);
+  // Candles that can share a pixel column are drawn one by one, in the order of the bars: the
+  // later candle is on top. Drawn by direction, the falling ones would always be on top there.
+  if (bodyW > scaleX.barWidth || scaleX.barWidth < 1) {
+    for (let index = start; index <= end; index += 1) {
+      const bar = bars[index];
+      const xPixel = scaleX.toPixel(index);
+      const x = Math.floor(xPixel) + 0.5;
+      const isUp = bar.close >= bar.open;
+      const openY = scaleY.toPixel(bar.open);
+      const closeY = scaleY.toPixel(bar.close);
 
-    ctx.strokeStyle = wickColor;
+      ctx.strokeStyle = isUp ? theme.wickUp : theme.wickDown;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, scaleY.toPixel(bar.high));
+      ctx.lineTo(x, scaleY.toPixel(bar.low));
+      ctx.stroke();
+
+      ctx.fillStyle = isUp ? theme.candleUp : theme.candleDown;
+      const bodyTop = Math.round(Math.min(openY, closeY));
+      const bodyLeft = Math.round(xPixel - bodyWidth / 2);
+      const bodyH = Math.round(Math.max(Math.abs(closeY - openY), 1));
+      const radius = Math.min(3, bodyW / 4, bodyH / 4);
+      if (radius > 0.5 && bodyH > 3) {
+        ctx.beginPath();
+        ctx.roundRect(bodyLeft, bodyTop, bodyW, bodyH, radius);
+        ctx.fill();
+      } else {
+        ctx.fillRect(bodyLeft, bodyTop, bodyW, bodyH);
+      }
+    }
+    return;
+  }
+
+  // No candle touches another: one stroke for the wicks and one fill for the square bodies of
+  // each direction, which gives the same picture with far fewer calls. Rounded bodies stay one
+  // fill each, because a path of many rounded bodies is not drawn with the same corner pixels.
+  for (const rising of [true, false]) {
+    ctx.strokeStyle = rising ? theme.wickUp : theme.wickDown;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x, highY);
-    ctx.lineTo(x, lowY);
+    for (let index = start; index <= end; index += 1) {
+      const bar = bars[index];
+      if ((bar.close >= bar.open) !== rising) continue;
+      const x = Math.floor(scaleX.toPixel(index)) + 0.5;
+      ctx.moveTo(x, scaleY.toPixel(bar.high));
+      ctx.lineTo(x, scaleY.toPixel(bar.low));
+    }
     ctx.stroke();
 
-    ctx.fillStyle = bodyColor;
-    const bodyTop = Math.min(openY, closeY);
-    const bodyHeight = Math.max(Math.abs(closeY - openY), 1);
-    const bodyLeft = Math.round(xPixel - bodyWidth / 2);
-    const bodyW = Math.round(bodyWidth);
-    const bodyH = Math.round(bodyHeight);
-    const radius = Math.min(3, bodyW / 4, bodyH / 4);
-    
-    if (radius > 0.5 && bodyH > 3) {
+    ctx.fillStyle = rising ? theme.candleUp : theme.candleDown;
+    ctx.beginPath();
+    let roundedBodies = 0;
+    for (let index = start; index <= end; index += 1) {
+      const bar = bars[index];
+      if ((bar.close >= bar.open) !== rising) continue;
+      const openY = scaleY.toPixel(bar.open);
+      const closeY = scaleY.toPixel(bar.close);
+      const bodyH = Math.round(Math.max(Math.abs(closeY - openY), 1));
+      if (Math.min(3, bodyW / 4, bodyH / 4) > 0.5 && bodyH > 3) {
+        roundedBodies += 1;
+        continue;
+      }
+      ctx.rect(Math.round(scaleX.toPixel(index) - bodyWidth / 2), Math.round(Math.min(openY, closeY)), bodyW, bodyH);
+    }
+    ctx.fill();
+
+    if (roundedBodies === 0) continue;
+    for (let index = start; index <= end; index += 1) {
+      const bar = bars[index];
+      if ((bar.close >= bar.open) !== rising) continue;
+      const openY = scaleY.toPixel(bar.open);
+      const closeY = scaleY.toPixel(bar.close);
+      const bodyH = Math.round(Math.max(Math.abs(closeY - openY), 1));
+      const radius = Math.min(3, bodyW / 4, bodyH / 4);
+      if (!(radius > 0.5 && bodyH > 3)) continue;
       ctx.beginPath();
-      ctx.roundRect(bodyLeft, Math.round(bodyTop), bodyW, bodyH, radius);
+      ctx.roundRect(Math.round(scaleX.toPixel(index) - bodyWidth / 2), Math.round(Math.min(openY, closeY)), bodyW, bodyH, radius);
       ctx.fill();
-    } else {
-      ctx.fillRect(bodyLeft, Math.round(bodyTop), bodyW, bodyH);
     }
   }
 }
