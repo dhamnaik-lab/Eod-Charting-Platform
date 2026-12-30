@@ -12,10 +12,28 @@
 
 use super::ict_core::{
     compute_wilder_atr, detect_swings, displacement_directions, extract_session_levels,
-    IctPivotKind, ICT_DEFAULT_ATR_PERIOD, ICT_DEFAULT_BODY_ATR_MULT, ICT_DEFAULT_MIN_BODY_RATIO,
+    push_active_zone, update_zones, IctMitigationMode, IctPivotKind, IctZone, IctZoneState,
+    ICT_DEFAULT_ATR_PERIOD, ICT_DEFAULT_BODY_ATR_MULT, ICT_DEFAULT_MIN_BODY_RATIO, ICT_EPSILON,
     ICT_MAX_ACTIVE_ZONES_PER_SIDE,
 };
 use super::{EvalBar, Series};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IctImbalanceOutputV1 {
+    FvgDir,
+    FvgRetest,
+    FvgCe,
+    Ifvg,
+    Bpr,
+    BprRetest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IctBlockRetestKindV1 {
+    Ob,
+    Breaker,
+    Mitigation,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IctMsOutputV1 {
@@ -632,6 +650,613 @@ pub(super) fn dol_series(bars: &[EvalBar], left_len: usize, right_len: usize) ->
     out
 }
 
+fn detect_zone_retest(active_zones: &[IctZone], bar: EvalBar) -> i8 {
+    for z in active_zones.iter().rev() {
+        if z.direction == 1 {
+            if bar.low <= z.top && bar.close >= z.bottom {
+                return 1;
+            }
+        } else if bar.high >= z.bottom && bar.close <= z.top {
+            return -1;
+        }
+    }
+    0
+}
+
+struct ImbalanceSuiteResult {
+    fvg_dir: Vec<i8>,
+    fvg_retest: Vec<i8>,
+    fvg_ce: Series,
+    ifvg_dir: Vec<i8>,
+    bpr_dir: Vec<i8>,
+    bpr_retest: Vec<i8>,
+}
+
+fn compute_imbalance_suite(
+    bars: &[EvalBar],
+    atr_mult: f64,
+    max_age_bars: usize,
+    mitigation_mode: IctMitigationMode,
+) -> ImbalanceSuiteResult {
+    let n = bars.len();
+    let mut fvg_dir = vec![0i8; n];
+    let mut fvg_retest = vec![0i8; n];
+    let mut fvg_ce = vec![None; n];
+    let mut ifvg_dir = vec![0i8; n];
+    let mut bpr_dir = vec![0i8; n];
+    let mut bpr_retest = vec![0i8; n];
+    if n == 0 {
+        return ImbalanceSuiteResult {
+            fvg_dir,
+            fvg_retest,
+            fvg_ce,
+            ifvg_dir,
+            bpr_dir,
+            bpr_retest,
+        };
+    }
+
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+    let mut active_fvgs: Vec<IctZone> = Vec::new();
+    let mut unbroken_fvgs: Vec<IctZone> = Vec::new();
+    let mut active_ifvgs: Vec<IctZone> = Vec::new();
+    let mut active_bprs: Vec<IctZone> = Vec::new();
+    let age_limit = max_age_bars.max(1);
+
+    for i in 0..n {
+        let bar = bars[i];
+
+        fvg_retest[i] = detect_zone_retest(&active_fvgs, bar);
+        bpr_retest[i] = detect_zone_retest(&active_bprs, bar);
+
+        let _ = update_zones(
+            &mut active_fvgs,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_ifvgs,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_bprs,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+
+        let mut bull_ifvg = false;
+        let mut bear_ifvg = false;
+        let mut kept_unbroken = Vec::with_capacity(unbroken_fvgs.len());
+        for u in unbroken_fvgs.drain(..) {
+            if u.start_index < i && u.direction == 1 && bar.close < u.bottom {
+                bear_ifvg = true;
+                let _ = push_active_zone(
+                    &mut active_ifvgs,
+                    IctZone {
+                        id: format!("ifvg-bear-{i}-{}", u.start_index),
+                        zone_type: "IFVG".to_string(),
+                        direction: -1,
+                        start_index: i,
+                        end_index: i,
+                        top: u.top,
+                        bottom: u.bottom,
+                        midline: u.midline,
+                        state: IctZoneState::Active,
+                        mitigated_index: None,
+                        inverted_index: None,
+                    },
+                    ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                );
+                continue;
+            }
+            if u.start_index < i && u.direction == -1 && bar.close > u.top {
+                bull_ifvg = true;
+                let _ = push_active_zone(
+                    &mut active_ifvgs,
+                    IctZone {
+                        id: format!("ifvg-bull-{i}-{}", u.start_index),
+                        zone_type: "IFVG".to_string(),
+                        direction: 1,
+                        start_index: i,
+                        end_index: i,
+                        top: u.top,
+                        bottom: u.bottom,
+                        midline: u.midline,
+                        state: IctZoneState::Active,
+                        mitigated_index: None,
+                        inverted_index: None,
+                    },
+                    ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                );
+                continue;
+            }
+            kept_unbroken.push(u);
+        }
+        unbroken_fvgs = kept_unbroken;
+
+        if bull_ifvg && !bear_ifvg {
+            ifvg_dir[i] = 1;
+        } else if bear_ifvg && !bull_ifvg {
+            ifvg_dir[i] = -1;
+        } else if bull_ifvg && bear_ifvg {
+            ifvg_dir[i] = if bar.close >= bar.open { 1 } else { -1 };
+        }
+
+        if let Some(atr_val) = atr[i] {
+            if i >= 2 && atr_val.is_finite() && atr_val > 0.0 {
+                let prev2 = bars[i - 2];
+                let mut new_fvgs: Vec<IctZone> = Vec::new();
+
+                let bull_gap = bar.low - prev2.high;
+                if bull_gap > ICT_EPSILON && bull_gap >= atr_mult * atr_val {
+                    new_fvgs.push(IctZone {
+                        id: format!("fvg-bull-{i}"),
+                        zone_type: "FVG".to_string(),
+                        direction: 1,
+                        start_index: i,
+                        end_index: i,
+                        top: bar.low,
+                        bottom: prev2.high,
+                        midline: (bar.low + prev2.high) * 0.5,
+                        state: IctZoneState::Active,
+                        mitigated_index: None,
+                        inverted_index: None,
+                    });
+                }
+
+                let bear_gap = prev2.low - bar.high;
+                if bear_gap > ICT_EPSILON && bear_gap >= atr_mult * atr_val {
+                    new_fvgs.push(IctZone {
+                        id: format!("fvg-bear-{i}"),
+                        zone_type: "FVG".to_string(),
+                        direction: -1,
+                        start_index: i,
+                        end_index: i,
+                        top: prev2.low,
+                        bottom: bar.high,
+                        midline: (prev2.low + bar.high) * 0.5,
+                        state: IctZoneState::Active,
+                        mitigated_index: None,
+                        inverted_index: None,
+                    });
+                }
+
+                for nf in new_fvgs {
+                    fvg_dir[i] = nf.direction;
+
+                    for opp in &active_fvgs {
+                        if opp.direction != -nf.direction {
+                            continue;
+                        }
+                        if i - opp.start_index > age_limit {
+                            continue;
+                        }
+                        let ov_top = nf.top.min(opp.top);
+                        let ov_bot = nf.bottom.max(opp.bottom);
+                        if ov_top - ov_bot > ICT_EPSILON {
+                            let label = if nf.direction > 0 { "bull" } else { "bear" };
+                            let _ = push_active_zone(
+                                &mut active_bprs,
+                                IctZone {
+                                    id: format!("bpr-{label}-{i}-{}", opp.start_index),
+                                    zone_type: "BPR".to_string(),
+                                    direction: nf.direction,
+                                    start_index: i,
+                                    end_index: i,
+                                    top: ov_top,
+                                    bottom: ov_bot,
+                                    midline: (ov_top + ov_bot) * 0.5,
+                                    state: IctZoneState::Active,
+                                    mitigated_index: None,
+                                    inverted_index: None,
+                                },
+                                ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                            );
+                            bpr_dir[i] = nf.direction;
+                        }
+                    }
+
+                    let unbroken_clone = nf.clone();
+                    let _ = push_active_zone(&mut active_fvgs, nf, ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+                    let _ = push_active_zone(
+                        &mut unbroken_fvgs,
+                        unbroken_clone,
+                        ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                    );
+                }
+            }
+        }
+
+        fvg_ce[i] = active_fvgs.last().map(|z| z.midline);
+    }
+
+    ImbalanceSuiteResult {
+        fvg_dir,
+        fvg_retest,
+        fvg_ce,
+        ifvg_dir,
+        bpr_dir,
+        bpr_retest,
+    }
+}
+
+pub(super) fn imbalance_output_series(
+    bars: &[EvalBar],
+    atr_mult: f64,
+    output: IctImbalanceOutputV1,
+) -> Series {
+    let suite = compute_imbalance_suite(bars, atr_mult, 50, IctMitigationMode::Close);
+    match output {
+        IctImbalanceOutputV1::FvgDir => i8_to_series(&suite.fvg_dir),
+        IctImbalanceOutputV1::FvgRetest => i8_to_series(&suite.fvg_retest),
+        IctImbalanceOutputV1::FvgCe => suite.fvg_ce,
+        IctImbalanceOutputV1::Ifvg => i8_to_series(&suite.ifvg_dir),
+        IctImbalanceOutputV1::Bpr => i8_to_series(&suite.bpr_dir),
+        IctImbalanceOutputV1::BprRetest => i8_to_series(&suite.bpr_retest),
+    }
+}
+
+pub(super) fn vol_imb_series(bars: &[EvalBar]) -> Series {
+    let n = bars.len();
+    let mut out = vec![0i8; n];
+    for i in 1..n {
+        let prev = bars[i - 1];
+        let bar = bars[i];
+        let prev_body_top = prev.open.max(prev.close);
+        let prev_body_bot = prev.open.min(prev.close);
+        let cur_body_top = bar.open.max(bar.close);
+        let cur_body_bot = bar.open.min(bar.close);
+
+        if cur_body_bot - prev_body_top > ICT_EPSILON && bar.low <= prev.high {
+            out[i] = 1;
+        } else if prev_body_bot - cur_body_top > ICT_EPSILON && bar.high >= prev.low {
+            out[i] = -1;
+        }
+    }
+    i8_to_series(&out)
+}
+
+pub(super) fn liq_void_series(bars: &[EvalBar], atr_mult: f64, min_bars: usize) -> Series {
+    let n = bars.len();
+    let mut out = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&out);
+    }
+
+    let required = min_bars.max(1);
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+    let mut streak_dir = 0i8;
+    let mut streak_len = 0usize;
+
+    for i in 0..n {
+        let bar = bars[i];
+        let body = bar.close - bar.open;
+        let is_impulse = atr[i].is_some_and(|atr_val| {
+            atr_val.is_finite()
+                && atr_val > 0.0
+                && body != 0.0
+                && body.is_finite()
+                && body.abs() >= atr_mult * atr_val
+        });
+        if !is_impulse {
+            streak_dir = 0;
+            streak_len = 0;
+            continue;
+        }
+        let dir = if body > 0.0 { 1 } else { -1 };
+        if dir == streak_dir {
+            streak_len += 1;
+        } else {
+            streak_dir = dir;
+            streak_len = 1;
+        }
+        if streak_len >= required {
+            out[i] = streak_dir;
+        }
+    }
+
+    i8_to_series(&out)
+}
+
+struct BlockSuiteResult {
+    ob_retest: Vec<i8>,
+    breaker_retest: Vec<i8>,
+    mitigation_retest: Vec<i8>,
+}
+
+fn compute_block_suite(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    atr_mult: f64,
+    mitigation_mode: IctMitigationMode,
+) -> BlockSuiteResult {
+    let n = bars.len();
+    let mut ob_retest = vec![0i8; n];
+    let mut breaker_retest = vec![0i8; n];
+    let mut mitigation_retest = vec![0i8; n];
+    if n == 0 {
+        return BlockSuiteResult {
+            ob_retest,
+            breaker_retest,
+            mitigation_retest,
+        };
+    }
+
+    let ms = compute_market_structure(bars, left_len, right_len, atr_mult);
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+    let disp = displacement_directions(bars, &atr, atr_mult, ICT_DEFAULT_MIN_BODY_RATIO);
+    let liq = compute_liquidity(bars, left_len, right_len, 0.25, atr_mult);
+
+    let mut active_obs: Vec<IctZone> = Vec::new();
+    let mut unbroken_obs: Vec<IctZone> = Vec::new();
+    let mut active_breakers: Vec<IctZone> = Vec::new();
+    let mut active_mitigations: Vec<IctZone> = Vec::new();
+
+    let mut last_bsl_sweep_bar: isize = -1;
+    let mut last_ssl_sweep_bar: isize = -1;
+
+    for i in 0..n {
+        let bar = bars[i];
+
+        if liq.sweep[i] == -1 {
+            last_bsl_sweep_bar = i as isize;
+        }
+        if liq.sweep[i] == 1 {
+            last_ssl_sweep_bar = i as isize;
+        }
+
+        ob_retest[i] = detect_zone_retest(&active_obs, bar);
+        breaker_retest[i] = detect_zone_retest(&active_breakers, bar);
+        mitigation_retest[i] = detect_zone_retest(&active_mitigations, bar);
+
+        let _ = update_zones(
+            &mut active_obs,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_breakers,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_mitigations,
+            bar,
+            i,
+            mitigation_mode,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+
+        let mut kept_unbroken = Vec::with_capacity(unbroken_obs.len());
+        for u in unbroken_obs.drain(..) {
+            let bull_ob_failed = u.start_index < i && u.direction == 1 && bar.close < u.bottom;
+            let bear_ob_failed = u.start_index < i && u.direction == -1 && bar.close > u.top;
+            if bull_ob_failed || bear_ob_failed {
+                let flipped_dir: i8 = if bull_ob_failed { -1 } else { 1 };
+                if disp[i] == flipped_dir {
+                    let had_prior_sweep = (flipped_dir == -1
+                        && last_bsl_sweep_bar >= u.start_index as isize)
+                        || (flipped_dir == 1 && last_ssl_sweep_bar >= u.start_index as isize);
+                    let label = if flipped_dir > 0 { "bull" } else { "bear" };
+                    if had_prior_sweep {
+                        let _ = push_active_zone(
+                            &mut active_breakers,
+                            IctZone {
+                                id: format!("bb-{label}-{i}-{}", u.start_index),
+                                zone_type: "BB".to_string(),
+                                direction: flipped_dir,
+                                start_index: i,
+                                end_index: i,
+                                top: u.top,
+                                bottom: u.bottom,
+                                midline: u.midline,
+                                state: IctZoneState::Active,
+                                mitigated_index: None,
+                                inverted_index: None,
+                            },
+                            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                        );
+                    } else {
+                        let _ = push_active_zone(
+                            &mut active_mitigations,
+                            IctZone {
+                                id: format!("mb-{label}-{i}-{}", u.start_index),
+                                zone_type: "MB".to_string(),
+                                direction: flipped_dir,
+                                start_index: i,
+                                end_index: i,
+                                top: u.top,
+                                bottom: u.bottom,
+                                midline: u.midline,
+                                state: IctZoneState::Active,
+                                mitigated_index: None,
+                                inverted_index: None,
+                            },
+                            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                        );
+                    }
+                }
+                continue;
+            }
+            kept_unbroken.push(u);
+        }
+        unbroken_obs = kept_unbroken;
+
+        let break_dir = if ms.bos[i] != 0 {
+            ms.bos[i]
+        } else {
+            ms.choch[i]
+        };
+        let has_disp =
+            break_dir != 0 && (disp[i] == break_dir || (i > 0 && disp[i - 1] == break_dir));
+        if has_disp {
+            let scan_start = i.saturating_sub(20);
+            let mut found_idx: Option<usize> = None;
+            for k in (scan_start..i).rev() {
+                let is_opposing = if break_dir == 1 {
+                    bars[k].close < bars[k].open
+                } else {
+                    bars[k].close > bars[k].open
+                };
+                if is_opposing {
+                    found_idx = Some(k);
+                    break;
+                }
+            }
+            if let Some(idx) = found_idx {
+                let ob_bar = bars[idx];
+                let label = if break_dir > 0 { "bull" } else { "bear" };
+                let new_ob = IctZone {
+                    id: format!("ob-{label}-{i}"),
+                    zone_type: "OB".to_string(),
+                    direction: break_dir,
+                    start_index: i,
+                    end_index: i,
+                    top: ob_bar.high,
+                    bottom: ob_bar.low,
+                    midline: (ob_bar.high + ob_bar.low) * 0.5,
+                    state: IctZoneState::Active,
+                    mitigated_index: None,
+                    inverted_index: None,
+                };
+                let unbroken_clone = new_ob.clone();
+                let _ = push_active_zone(&mut active_obs, new_ob, ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+                let _ = push_active_zone(
+                    &mut unbroken_obs,
+                    unbroken_clone,
+                    ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                );
+            }
+        }
+    }
+
+    BlockSuiteResult {
+        ob_retest,
+        breaker_retest,
+        mitigation_retest,
+    }
+}
+
+pub(super) fn block_retest_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    atr_mult: f64,
+    kind: IctBlockRetestKindV1,
+) -> Series {
+    let suite = compute_block_suite(
+        bars,
+        left_len,
+        right_len,
+        atr_mult,
+        IctMitigationMode::Close,
+    );
+    match kind {
+        IctBlockRetestKindV1::Ob => i8_to_series(&suite.ob_retest),
+        IctBlockRetestKindV1::Breaker => i8_to_series(&suite.breaker_retest),
+        IctBlockRetestKindV1::Mitigation => i8_to_series(&suite.mitigation_retest),
+    }
+}
+
+pub(super) fn rejection_retest_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    wick_ratio: f64,
+) -> Series {
+    let n = bars.len();
+    let mut out = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&out);
+    }
+
+    let pivots = detect_swings(bars, left_len, right_len);
+    let mut pivot_cursor = 0usize;
+    let mut active_rbs: Vec<IctZone> = Vec::new();
+
+    for i in 0..n {
+        let bar = bars[i];
+        out[i] = detect_zone_retest(&active_rbs, bar);
+        let _ = update_zones(
+            &mut active_rbs,
+            bar,
+            i,
+            IctMitigationMode::Close,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+
+        while pivot_cursor < pivots.len() && pivots[pivot_cursor].confirm_index == i {
+            let p = &pivots[pivot_cursor];
+            pivot_cursor += 1;
+            let pb = bars[p.pivot_index];
+            let body_top = pb.open.max(pb.close);
+            let body_bot = pb.open.min(pb.close);
+            let body = body_top - body_bot;
+
+            match p.kind {
+                IctPivotKind::High => {
+                    let upper_wick = pb.high - body_top;
+                    if upper_wick > ICT_EPSILON && upper_wick >= wick_ratio * body {
+                        let _ = push_active_zone(
+                            &mut active_rbs,
+                            IctZone {
+                                id: format!("rb-bear-{i}-{}", p.pivot_index),
+                                zone_type: "RB".to_string(),
+                                direction: -1,
+                                start_index: i,
+                                end_index: i,
+                                top: pb.high,
+                                bottom: body_top,
+                                midline: (pb.high + body_top) * 0.5,
+                                state: IctZoneState::Active,
+                                mitigated_index: None,
+                                inverted_index: None,
+                            },
+                            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                        );
+                    }
+                }
+                IctPivotKind::Low => {
+                    let lower_wick = body_bot - pb.low;
+                    if lower_wick > ICT_EPSILON && lower_wick >= wick_ratio * body {
+                        let _ = push_active_zone(
+                            &mut active_rbs,
+                            IctZone {
+                                id: format!("rb-bull-{i}-{}", p.pivot_index),
+                                zone_type: "RB".to_string(),
+                                direction: 1,
+                                start_index: i,
+                                end_index: i,
+                                top: body_bot,
+                                bottom: pb.low,
+                                midline: (body_bot + pb.low) * 0.5,
+                                state: IctZoneState::Active,
+                                mitigated_index: None,
+                                inverted_index: None,
+                            },
+                            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    i8_to_series(&out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{
@@ -668,11 +1293,12 @@ mod tests {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct FixtureSuite {
-        phase1_cases: Vec<Phase1Case>,
+        phase1_cases: Vec<ParityCase>,
+        phase2_cases: Vec<ParityCase>,
     }
 
     #[derive(Deserialize)]
-    struct Phase1Case {
+    struct ParityCase {
         name: String,
         formula: String,
         expression: Value,
@@ -721,8 +1347,17 @@ mod tests {
         }
     }
 
-    fn verify_phase1_suite(label: &str, bars: &[EvalBar], cases: &[Phase1Case]) {
-        assert_eq!(cases.len(), 18, "{label}: expected 18 Phase ICT-1 cases");
+    fn verify_parity_suite(
+        label: &str,
+        bars: &[EvalBar],
+        cases: &[ParityCase],
+        expected_len: usize,
+    ) {
+        assert_eq!(
+            cases.len(),
+            expected_len,
+            "{label}: expected {expected_len} ICT cases"
+        );
         let cuts: Vec<usize> = (30..bars.len()).step_by(19).collect();
         assert!(cuts.len() >= 10);
 
@@ -758,8 +1393,28 @@ mod tests {
         assert_eq!(fx.version, 1);
         let daily_bars = to_eval_bars(&fx.daily_bars);
         let intraday_bars = to_eval_bars(&fx.intraday_5m_bars);
-        verify_phase1_suite("daily", &daily_bars, &fx.daily.phase1_cases);
-        verify_phase1_suite("intraday_5m", &intraday_bars, &fx.intraday_5m.phase1_cases);
+        verify_parity_suite("daily", &daily_bars, &fx.daily.phase1_cases, 18);
+        verify_parity_suite(
+            "intraday_5m",
+            &intraday_bars,
+            &fx.intraday_5m.phase1_cases,
+            18,
+        );
+    }
+
+    #[test]
+    fn ict_ext_phase2_matches_ts_parity_fixture_within_1e9() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.version, 1);
+        let daily_bars = to_eval_bars(&fx.daily_bars);
+        let intraday_bars = to_eval_bars(&fx.intraday_5m_bars);
+        verify_parity_suite("daily_p2", &daily_bars, &fx.daily.phase2_cases, 12);
+        verify_parity_suite(
+            "intraday_5m_p2",
+            &intraday_bars,
+            &fx.intraday_5m.phase2_cases,
+            12,
+        );
     }
 
     #[test]
@@ -770,6 +1425,26 @@ mod tests {
             let err = parse_native_scan_request_v1(&envelope(case.expression.clone())).expect_err(
                 &format!(
                     "Scanner MUST reject ICT node {}: {}",
+                    case.name, case.expression
+                ),
+            );
+            assert!(
+                err.iter()
+                    .any(|issue| issue.path.starts_with("request.rules[0].expression")),
+                "Expected expression-level rejection for {}, got {err:?}",
+                case.name
+            );
+        }
+    }
+
+    #[test]
+    fn ict_ext_scanner_rejects_all_phase2_ict_nodes() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.daily.phase2_cases.len(), 12);
+        for case in &fx.daily.phase2_cases {
+            let err = parse_native_scan_request_v1(&envelope(case.expression.clone())).expect_err(
+                &format!(
+                    "Scanner MUST reject Phase 2 ICT node {}: {}",
                     case.name, case.expression
                 ),
             );
@@ -798,6 +1473,22 @@ mod tests {
             json!({ "kind": "chartIndicator", "name": "ict_ipda_high", "lookback": 4 }),
             json!({ "kind": "chartIndicator", "name": "ict_ipda_low", "lookback": 201 }),
             json!({ "kind": "chartIndicator", "name": "ict_daily_bias", "extra": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_fvg_dir", "atrMult": -0.1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_fvg_retest", "atrMult": 10.5 }),
+            json!({ "kind": "chartIndicator", "name": "ict_fvg_ce", "atrMult": 0.25, "extra": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ifvg", "atrMult": -1.0 }),
+            json!({ "kind": "chartIndicator", "name": "ict_bpr", "atrMult": 11.0 }),
+            json!({ "kind": "chartIndicator", "name": "ict_bpr_retest", "atrMult": 0.25, "extra": 2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_vol_imb", "extra": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_liq_void", "atrMult": 0.05, "minBars": 3 }),
+            json!({ "kind": "chartIndicator", "name": "ict_liq_void", "atrMult": 1.2, "minBars": 0 }),
+            json!({ "kind": "chartIndicator", "name": "ict_liq_void", "atrMult": 1.2, "minBars": 21 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ob_retest", "leftLen": 0, "rightLen": 2, "atrMult": 1.2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_breaker_retest", "leftLen": 5, "rightLen": 2, "atrMult": 0.05 }),
+            json!({ "kind": "chartIndicator", "name": "ict_mitigation_retest", "leftLen": 5, "rightLen": 51, "atrMult": 1.2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 0.05 }),
+            json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 10.5 }),
+            json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 1.5, "extra": 1 }),
         ];
         for node in bad_nodes {
             let err = parse_backtester_expression_request(&envelope(node.clone()))

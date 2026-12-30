@@ -1230,6 +1230,68 @@ const INDICATOR_SETTINGS_SCHEMAS = defineIndicatorSettingsSchemas({
     ],
     style: [colorField('bullColor', 'Bullish Target Color'), colorField('bearColor', 'Bearish Target Color')],
   },
+  ICT_FVG: {
+    inputs: [numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10)],
+    style: [
+      colorField('bullColor', 'Bullish FVG Color'),
+      colorField('bearColor', 'Bearish FVG Color'),
+      colorField('ceColor', 'CE Midline Color'),
+    ],
+  },
+  ICT_IFVG: {
+    inputs: [numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10)],
+    style: [colorField('bullColor', 'Bullish IFVG Color'), colorField('bearColor', 'Bearish IFVG Color')],
+  },
+  ICT_BPR: {
+    inputs: [
+      numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10),
+      numberField('maxAgeBars', 'Max Opposite FVG Age', '1', 1, 200),
+    ],
+    style: [colorField('bullColor', 'Bullish BPR Color'), colorField('bearColor', 'Bearish BPR Color')],
+  },
+  ICT_VOLUME_IMBALANCE: {
+    inputs: [],
+    style: [colorField('bullColor', 'Bullish VI Color'), colorField('bearColor', 'Bearish VI Color')],
+  },
+  ICT_LIQUIDITY_VOID: {
+    inputs: [
+      numberField('atrMult', 'Impulse ATR Mult', '0.1', 0.1, 10),
+      numberField('minBars', 'Min Impulse Bars', '1', 1, 20),
+    ],
+    style: [colorField('bullColor', 'Bullish Void Color'), colorField('bearColor', 'Bearish Void Color')],
+  },
+  ICT_ORDER_BLOCK: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish OB Color'), colorField('bearColor', 'Bearish OB Color')],
+  },
+  ICT_BREAKER_BLOCK: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Breaker Color'), colorField('bearColor', 'Bearish Breaker Color')],
+  },
+  ICT_MITIGATION_BLOCK: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Mitigation Color'), colorField('bearColor', 'Bearish Mitigation Color')],
+  },
+  ICT_REJECTION_BLOCK: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('wickRatio', 'Min Wick/Body Ratio', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Rejection Color'), colorField('bearColor', 'Bearish Rejection Color')],
+  },
   MARKET_CIPHER_B: {
     inputs: [
       numberField('wtChannelLen', 'Channel Length', '1', 1),

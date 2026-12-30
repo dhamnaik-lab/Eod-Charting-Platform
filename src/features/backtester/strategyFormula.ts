@@ -27,6 +27,9 @@ export const BACKTEST_FORMULA_FUNCTIONS: readonly string[] = [
   'ict_ms_bias', 'ict_bos', 'ict_choch', 'ict_mss', 'ict_cisd', 'ict_disp',
   'ict_bsl', 'ict_ssl', 'ict_eqh_level', 'ict_eql_level', 'ict_sweep', 'ict_liq_run',
   'ict_eq', 'ict_pd_zone', 'ict_ipda_high', 'ict_ipda_low', 'ict_daily_bias', 'ict_dol',
+  'ict_fvg_dir', 'ict_fvg_retest', 'ict_fvg_ce', 'ict_ifvg', 'ict_bpr', 'ict_bpr_retest',
+  'ict_vol_imb', 'ict_liq_void',
+  'ict_ob_retest', 'ict_breaker_retest', 'ict_mitigation_retest', 'ict_rejection_retest',
 ];
 
 export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join(', ');
@@ -91,6 +94,18 @@ export const BACKTEST_FORMULA_CHIPS: readonly BacktestFormulaChip[] = [
   { label: 'ict_ipda_low', snippet: 'ict_ipda_low(20)', description: 'ICT rolling IPDA low over lookback bars: ict_ipda_low(lookback)' },
   { label: 'ict_daily_bias', snippet: 'ict_daily_bias()', description: 'ICT prior-completed-session directional bias (+1/-1/0): ict_daily_bias()' },
   { label: 'ict_dol', snippet: 'ict_dol(5, 2)', description: 'ICT Draw on Liquidity target level: ict_dol(leftLen, rightLen)' },
+  { label: 'ict_fvg_dir', snippet: 'ict_fvg_dir(0.25)', description: 'ICT Fair Value Gap formed (+1 bull, -1 bear, 0 none): ict_fvg_dir(atrMult)' },
+  { label: 'ict_fvg_retest', snippet: 'ict_fvg_retest(0.25)', description: 'ICT active FVG retest (+1 bull, -1 bear, 0 none): ict_fvg_retest(atrMult)' },
+  { label: 'ict_fvg_ce', snippet: 'ict_fvg_ce(0.25)', description: 'ICT latest active FVG 50% Consequent Encroachment: ict_fvg_ce(atrMult)' },
+  { label: 'ict_ifvg', snippet: 'ict_ifvg(0.25)', description: 'ICT Inversion FVG flip (+1 bull, -1 bear, 0 none): ict_ifvg(atrMult)' },
+  { label: 'ict_bpr', snippet: 'ict_bpr(0.25)', description: 'ICT Balanced Price Range formed (+1 bull, -1 bear, 0 none): ict_bpr(atrMult)' },
+  { label: 'ict_bpr_retest', snippet: 'ict_bpr_retest(0.25)', description: 'ICT active BPR retest (+1 bull, -1 bear, 0 none): ict_bpr_retest(atrMult)' },
+  { label: 'ict_vol_imb', snippet: 'ict_vol_imb()', description: 'ICT Volume Imbalance body gap (+1 bull, -1 bear, 0 none): ict_vol_imb()' },
+  { label: 'ict_liq_void', snippet: 'ict_liq_void(1.2, 3)', description: 'ICT Liquidity Void streak (+1 bull, -1 bear, 0 none): ict_liq_void(atrMult, minBars)' },
+  { label: 'ict_ob_retest', snippet: 'ict_ob_retest(5, 2, 1.2)', description: 'ICT active Order Block retest (+1/-1/0): ict_ob_retest(leftLen, rightLen, atrMult)' },
+  { label: 'ict_breaker_retest', snippet: 'ict_breaker_retest(5, 2, 1.2)', description: 'ICT active Breaker Block retest (+1/-1/0): ict_breaker_retest(leftLen, rightLen, atrMult)' },
+  { label: 'ict_mitigation_retest', snippet: 'ict_mitigation_retest(5, 2, 1.2)', description: 'ICT active Mitigation Block retest (+1/-1/0): ict_mitigation_retest(leftLen, rightLen, atrMult)' },
+  { label: 'ict_rejection_retest', snippet: 'ict_rejection_retest(5, 2, 1.5)', description: 'ICT active Rejection Block retest (+1/-1/0): ict_rejection_retest(leftLen, rightLen, wickRatio)' },
 ];
 
 /** Compiles a regime gate formula (bare boolean expression or `REGIME = ...` assignments). */

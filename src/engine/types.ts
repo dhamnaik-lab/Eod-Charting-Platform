@@ -724,6 +724,16 @@ export type ChartIndicator =
   | { id: string; kind: 'ICT_IPDA'; placement: 'overlay'; shortLen: number; midLen: number; longLen: number; color?: string }
   | { id: string; kind: 'ICT_DAILY_BIAS'; placement: 'overlay'; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'ICT_DOL'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-2) ---
+  | { id: string; kind: 'ICT_FVG'; placement: 'overlay'; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string; ceColor?: string }
+  | { id: string; kind: 'ICT_IFVG'; placement: 'overlay'; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BPR'; placement: 'overlay'; atrMult: number; maxAgeBars?: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_VOLUME_IMBALANCE'; placement: 'overlay'; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_VOID'; placement: 'overlay'; atrMult: number; minBars: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_ORDER_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BREAKER_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MITIGATION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_REJECTION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; wickRatio: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
   // --- Custom formula studies ---
   | CustomFormulaIndicator;
 

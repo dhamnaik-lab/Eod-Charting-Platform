@@ -20,7 +20,10 @@ mod forward;
 pub(crate) mod ict_core;
 mod ict_ext;
 
-use ict_ext::{IctEqLevelV1, IctIpdaSideV1, IctLiqLevelV1, IctMsOutputV1};
+use ict_ext::{
+    IctBlockRetestKindV1, IctEqLevelV1, IctImbalanceOutputV1, IctIpdaSideV1, IctLiqLevelV1,
+    IctMsOutputV1,
+};
 
 pub(crate) use backtester_ext::wilder_atr;
 pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
@@ -353,6 +356,26 @@ pub enum ChartIndicatorV1 {
     IctDol {
         left_len: usize,
         right_len: usize,
+    },
+    IctImbalance {
+        output: IctImbalanceOutputV1,
+        atr_mult: f64,
+    },
+    IctVolImb,
+    IctLiqVoid {
+        atr_mult: f64,
+        min_bars: usize,
+    },
+    IctBlockRetest {
+        kind: IctBlockRetestKindV1,
+        left_len: usize,
+        right_len: usize,
+        atr_mult: f64,
+    },
+    IctRejectionRetest {
+        left_len: usize,
+        right_len: usize,
+        wick_ratio: f64,
     },
 }
 
@@ -1647,6 +1670,132 @@ fn parse_chart_indicator(
             reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
             ChartIndicatorV1::IctDailyBias
         }
+        "ict_fvg_dir" | "ict_fvg_retest" | "ict_fvg_ce" | "ict_ifvg" | "ict_bpr"
+        | "ict_bpr_retest" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "atrMult"],
+                path,
+                &mut state.issues,
+            );
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.0,
+                10.0,
+                &mut state.issues,
+            )?;
+            let output = match name {
+                "ict_fvg_dir" => IctImbalanceOutputV1::FvgDir,
+                "ict_fvg_retest" => IctImbalanceOutputV1::FvgRetest,
+                "ict_fvg_ce" => IctImbalanceOutputV1::FvgCe,
+                "ict_ifvg" => IctImbalanceOutputV1::Ifvg,
+                "ict_bpr" => IctImbalanceOutputV1::Bpr,
+                _ => IctImbalanceOutputV1::BprRetest,
+            };
+            ChartIndicatorV1::IctImbalance { output, atr_mult }
+        }
+        "ict_vol_imb" => {
+            reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
+            ChartIndicatorV1::IctVolImb
+        }
+        "ict_liq_void" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "atrMult", "minBars"],
+                path,
+                &mut state.issues,
+            );
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            let min_bars = as_bounded_integer(
+                object.get("minBars"),
+                &format!("{path}.minBars"),
+                1,
+                20,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctLiqVoid { atr_mult, min_bars }
+        }
+        "ict_ob_retest" | "ict_breaker_retest" | "ict_mitigation_retest" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "atrMult"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            let kind = match name {
+                "ict_ob_retest" => IctBlockRetestKindV1::Ob,
+                "ict_breaker_retest" => IctBlockRetestKindV1::Breaker,
+                _ => IctBlockRetestKindV1::Mitigation,
+            };
+            ChartIndicatorV1::IctBlockRetest {
+                kind,
+                left_len,
+                right_len,
+                atr_mult,
+            }
+        }
+        "ict_rejection_retest" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "wickRatio"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let wick_ratio = parse_positive_f64(
+                object.get("wickRatio"),
+                &format!("{path}.wickRatio"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctRejectionRetest {
+                left_len,
+                right_len,
+                wick_ratio,
+            }
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.name"),
@@ -2595,6 +2744,24 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     left_len,
                     right_len,
                 } => ict_ext::dol_series(bars, *left_len, *right_len),
+                ChartIndicatorV1::IctImbalance { output, atr_mult } => {
+                    ict_ext::imbalance_output_series(bars, *atr_mult, *output)
+                }
+                ChartIndicatorV1::IctVolImb => ict_ext::vol_imb_series(bars),
+                ChartIndicatorV1::IctLiqVoid { atr_mult, min_bars } => {
+                    ict_ext::liq_void_series(bars, *atr_mult, *min_bars)
+                }
+                ChartIndicatorV1::IctBlockRetest {
+                    kind,
+                    left_len,
+                    right_len,
+                    atr_mult,
+                } => ict_ext::block_retest_series(bars, *left_len, *right_len, *atr_mult, *kind),
+                ChartIndicatorV1::IctRejectionRetest {
+                    left_len,
+                    right_len,
+                    wick_ratio,
+                } => ict_ext::rejection_retest_series(bars, *left_len, *right_len, *wick_ratio),
             };
             Ok(EvalValue::Numeric(values))
         }
@@ -2750,7 +2917,19 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
             ChartIndicatorV1::IctCisd { min_run } => min_run + 1,
             ChartIndicatorV1::IctDisp { atr_period, .. } => atr_period + 1,
             ChartIndicatorV1::IctIpda { lookback, .. } => *lookback,
-            ChartIndicatorV1::IctDailyBias => 2,
+            ChartIndicatorV1::IctDailyBias | ChartIndicatorV1::IctVolImb => 2,
+            ChartIndicatorV1::IctImbalance { .. } => 15,
+            ChartIndicatorV1::IctLiqVoid { min_bars, .. } => 15.max(14 + min_bars),
+            ChartIndicatorV1::IctBlockRetest {
+                left_len,
+                right_len,
+                ..
+            } => 15.max(left_len + right_len + 1),
+            ChartIndicatorV1::IctRejectionRetest {
+                left_len,
+                right_len,
+                ..
+            } => left_len + right_len + 1,
         },
     }
 }

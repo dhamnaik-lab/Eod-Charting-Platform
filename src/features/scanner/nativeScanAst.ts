@@ -809,6 +809,57 @@ class NativeExprParser {
         if (args.length !== 0) throw arityError('0 arguments: ict_daily_bias()');
         return { kind: 'chartIndicator', name: 'ict_daily_bias' };
       }
+      case 'ict_fvg_dir':
+      case 'ict_fvg_retest':
+      case 'ict_fvg_ce':
+      case 'ict_ifvg':
+      case 'ict_bpr':
+      case 'ict_bpr_retest': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError(`1 argument: ${name}(atrMult)`);
+        const atrMult = requireBoundedNumberLiteral(args[0]!, name, 'atrMult', 0.0, 10.0, token);
+        return { kind: 'chartIndicator', name, atrMult };
+      }
+      case 'ict_vol_imb': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 0) throw arityError('0 arguments: ict_vol_imb()');
+        return { kind: 'chartIndicator', name: 'ict_vol_imb' };
+      }
+      case 'ict_liq_void': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError('2 arguments: ict_liq_void(atrMult, minBars)');
+        const atrMult = requireBoundedNumberLiteral(args[0]!, name, 'atrMult', 0.1, 10.0, token);
+        const minBars = requireBoundedIntegerLiteral(args[1]!, name, 'minBars', 1, 20, token);
+        return { kind: 'chartIndicator', name: 'ict_liq_void', atrMult, minBars };
+      }
+      case 'ict_ob_retest':
+      case 'ict_breaker_retest':
+      case 'ict_mitigation_retest': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(leftLen, rightLen, atrMult)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const atrMult = requireBoundedNumberLiteral(args[2]!, name, 'atrMult', 0.1, 10.0, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen, atrMult };
+      }
+      case 'ict_rejection_retest': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError('3 arguments: ict_rejection_retest(leftLen, rightLen, wickRatio)');
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const wickRatio = requireBoundedNumberLiteral(args[2]!, name, 'wickRatio', 0.1, 10.0, token);
+        return { kind: 'chartIndicator', name: 'ict_rejection_retest', leftLen, rightLen, wickRatio };
+      }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
     }
@@ -1474,7 +1525,23 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
         case 'ict_ipda_low':
           return expression.lookback;
         case 'ict_daily_bias':
+        case 'ict_vol_imb':
           return 2;
+        case 'ict_fvg_dir':
+        case 'ict_fvg_retest':
+        case 'ict_fvg_ce':
+        case 'ict_ifvg':
+        case 'ict_bpr':
+        case 'ict_bpr_retest':
+          return 15;
+        case 'ict_liq_void':
+          return Math.max(15, 14 + expression.minBars);
+        case 'ict_ob_retest':
+        case 'ict_breaker_retest':
+        case 'ict_mitigation_retest':
+          return Math.max(15, expression.leftLen + expression.rightLen + 1);
+        case 'ict_rejection_retest':
+          return expression.leftLen + expression.rightLen + 1;
       }
   }
 }

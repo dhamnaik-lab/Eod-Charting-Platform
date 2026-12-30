@@ -27,6 +27,12 @@ import {
   computeIpdaSeries,
   computePremiumDiscountSeries,
 } from '@/indicators/ict/range-pricing';
+import {
+  computeImbalanceSuite,
+  computeLiquidityVoidSeries,
+  computeVolumeImbalanceSeries,
+} from '@/indicators/ict/imbalances';
+import { computeBlockSuite, computeRejectionBlockSeries } from '@/indicators/ict/blocks';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
@@ -480,6 +486,12 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
   const dailyBias = computeDailyBiasSeries(ohlc);
   const dol = computeDolSeries(ohlc, 5, 2);
 
+  const imb = computeImbalanceSuite(ohlc, 0.25, 50, 'close');
+  const vi = computeVolumeImbalanceSeries(ohlc, 'close');
+  const lv = computeLiquidityVoidSeries(ohlc, 1.2, 3, 'close');
+  const blocks = computeBlockSuite(ohlc, 5, 2, 1.2, 'close');
+  const rb = computeRejectionBlockSeries(ohlc, 5, 2, 1.5, 'close');
+
   const phase1Cases: ParityCase[] = [
     ['ict_ms_bias_5_2', 'ict_ms_bias(5, 2)', ms.msBias],
     ['ict_bos_5_2', 'ict_bos(5, 2)', ms.bos],
@@ -506,6 +518,26 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
   }));
 
+  const phase2Cases: ParityCase[] = [
+    ['ict_fvg_dir_0.25', 'ict_fvg_dir(0.25)', imb.fvgDir],
+    ['ict_fvg_retest_0.25', 'ict_fvg_retest(0.25)', imb.fvgRetest],
+    ['ict_fvg_ce_0.25', 'ict_fvg_ce(0.25)', imb.fvgCe],
+    ['ict_ifvg_0.25', 'ict_ifvg(0.25)', imb.ifvgDir],
+    ['ict_bpr_0.25', 'ict_bpr(0.25)', imb.bprDir],
+    ['ict_bpr_retest_0.25', 'ict_bpr_retest(0.25)', imb.bprRetest],
+    ['ict_vol_imb', 'ict_vol_imb()', vi.volImb],
+    ['ict_liq_void_1.2_3', 'ict_liq_void(1.2, 3)', lv.liqVoid],
+    ['ict_ob_retest_5_2_1.2', 'ict_ob_retest(5, 2, 1.2)', blocks.obRetest],
+    ['ict_breaker_retest_5_2_1.2', 'ict_breaker_retest(5, 2, 1.2)', blocks.breakerRetest],
+    ['ict_mitigation_retest_5_2_1.2', 'ict_mitigation_retest(5, 2, 1.2)', blocks.mitigationRetest],
+    ['ict_rejection_retest_5_2_1.5', 'ict_rejection_retest(5, 2, 1.5)', rb.rejectionRetest],
+  ].map(([name, formula, values]) => ({
+    name: name as string,
+    formula: formula as string,
+    expression: compileExt(formula as string),
+    values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
+  }));
+
   return {
     atr14: atr.map((v) => (v !== null && Number.isFinite(v) ? v : null)),
     swings5_2,
@@ -517,6 +549,7 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     fvgZonesClose,
     fvgZonesWick,
     phase1Cases,
+    phase2Cases,
   };
 }
 
@@ -538,7 +571,7 @@ describe('ICT-0B causal core parity fixture', () => {
     expect(JSON.parse(readFileSync(ictFixturePath, 'utf8'))).toEqual(payload);
   });
 
-  it('keeps the Scanner parser refusing all 18 Phase ICT-1 functions and validates parameter bounds', () => {
+  it('keeps the Scanner parser refusing all 30 Phase ICT-1 & ICT-2 functions and validates parameter bounds', () => {
     const ictFormulas = [
       'ict_ms_bias(5, 2) == 1',
       'ict_bos(5, 2) == 1',
@@ -558,6 +591,18 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_ipda_low(20) < close',
       'ict_daily_bias() == 1',
       'ict_dol(5, 2) > close',
+      'ict_fvg_dir(0.25) == 1',
+      'ict_fvg_retest(0.25) == 1',
+      'ict_fvg_ce(0.25) > close',
+      'ict_ifvg(0.25) == 1',
+      'ict_bpr(0.25) == 1',
+      'ict_bpr_retest(0.25) == 1',
+      'ict_vol_imb() == 1',
+      'ict_liq_void(1.2, 3) == 1',
+      'ict_ob_retest(5, 2, 1.2) == 1',
+      'ict_breaker_retest(5, 2, 1.2) == 1',
+      'ict_mitigation_retest(5, 2, 1.2) == 1',
+      'ict_rejection_retest(5, 2, 1.5) == 1',
     ];
     for (const formula of ictFormulas) {
       expect(compileNativeScannerExpression(formula).ok, `Scanner must refuse: ${formula}`).toBe(false);
@@ -577,6 +622,20 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_eql_level(5, 2, 5.1) > 0',
       'ict_ipda_high(4) > 0',
       'ict_ipda_low(201) > 0',
+      'ict_fvg_dir(-0.1) == 1',
+      'ict_fvg_retest(10.5) == 1',
+      'ict_fvg_ce(11) > 0',
+      'ict_ifvg(-1) == 1',
+      'ict_bpr(10.1) == 1',
+      'ict_bpr_retest(-0.5) == 1',
+      'ict_liq_void(0.05, 3) == 1',
+      'ict_liq_void(1.2, 0) == 1',
+      'ict_liq_void(1.2, 21) == 1',
+      'ict_ob_retest(0, 2, 1.2) == 1',
+      'ict_breaker_retest(5, 2, 0.05) == 1',
+      'ict_mitigation_retest(5, 51, 1.2) == 1',
+      'ict_rejection_retest(5, 2, 0.05) == 1',
+      'ict_rejection_retest(5, 2, 10.5) == 1',
     ];
     for (const formula of outOfBounds) {
       expect(compileNativeScannerExpression(formula, { allowBacktesterExt: true }).ok, `Must refuse OOB: ${formula}`).toBe(false);

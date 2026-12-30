@@ -172,6 +172,20 @@ import {
   buildICT_IPDA,
   buildICT_PREMIUM_DISCOUNT,
 } from './ict/range-pricing';
+// Causal ICT Indicators (Phase ICT-2)
+import {
+  buildICT_BPR,
+  buildICT_FVG,
+  buildICT_IFVG,
+  buildICT_LIQUIDITY_VOID,
+  buildICT_VOLUME_IMBALANCE,
+} from './ict/imbalances';
+import {
+  buildICT_BREAKER_BLOCK,
+  buildICT_MITIGATION_BLOCK,
+  buildICT_ORDER_BLOCK,
+  buildICT_REJECTION_BLOCK,
+} from './ict/blocks';
 
 export const INDICATOR_REGISTRY: {
   [K in ChartIndicator['kind']]: IndicatorBuilder<Extract<ChartIndicator, { kind: K }>>;
@@ -308,6 +322,15 @@ export const INDICATOR_REGISTRY: {
   ICT_IPDA: buildICT_IPDA,
   ICT_DAILY_BIAS: buildICT_DAILY_BIAS,
   ICT_DOL: buildICT_DOL,
+  ICT_FVG: buildICT_FVG,
+  ICT_IFVG: buildICT_IFVG,
+  ICT_BPR: buildICT_BPR,
+  ICT_VOLUME_IMBALANCE: buildICT_VOLUME_IMBALANCE,
+  ICT_LIQUIDITY_VOID: buildICT_LIQUIDITY_VOID,
+  ICT_ORDER_BLOCK: buildICT_ORDER_BLOCK,
+  ICT_BREAKER_BLOCK: buildICT_BREAKER_BLOCK,
+  ICT_MITIGATION_BLOCK: buildICT_MITIGATION_BLOCK,
+  ICT_REJECTION_BLOCK: buildICT_REJECTION_BLOCK,
 };
 
 interface IndicatorCacheBucket {

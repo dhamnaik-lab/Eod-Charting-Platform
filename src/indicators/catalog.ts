@@ -113,6 +113,15 @@ export function getIndicatorSubcategory(
     case 'ICT_IPDA':
     case 'ICT_DAILY_BIAS':
     case 'ICT_DOL':
+    case 'ICT_FVG':
+    case 'ICT_IFVG':
+    case 'ICT_BPR':
+    case 'ICT_VOLUME_IMBALANCE':
+    case 'ICT_LIQUIDITY_VOID':
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+    case 'ICT_REJECTION_BLOCK':
       return 'smart_money_patterns';
 
     // 5. Price & Bar Transforms (overlay)
@@ -1609,6 +1618,96 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     indicator: { kind: 'ICT_DOL', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
   },
   {
+    id: 'ict_fvg',
+    kind: 'ICT_FVG',
+    label: 'ICT Fair Value Gap (FVG + CE)',
+    shortLabel: 'ICT FVG',
+    description: 'Causal 3-bar Fair Value Gap boxes with 50% Consequent Encroachment dashed midline.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_FVG', placement: 'overlay', atrMult: 0.25, mitigationMode: 'close', bullColor: '#26a69a', bearColor: '#ef5350', ceColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_ifvg',
+    kind: 'ICT_IFVG',
+    label: 'ICT Inversion FVG (IFVG)',
+    shortLabel: 'ICT IFVG',
+    description: 'Active Fair Value Gaps closed through their opposite edge, flipping polarity causally.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_IFVG', placement: 'overlay', atrMult: 0.25, mitigationMode: 'close', bullColor: '#29b6f6', bearColor: '#ff7043' },
+  },
+  {
+    id: 'ict_bpr',
+    kind: 'ICT_BPR',
+    label: 'ICT Balanced Price Range (BPR)',
+    shortLabel: 'ICT BPR',
+    description: 'Overlap zone where a newly confirmed FVG intersects an active opposite-direction FVG.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BPR', placement: 'overlay', atrMult: 0.25, maxAgeBars: 50, mitigationMode: 'close', bullColor: '#66bb6a', bearColor: '#ec407a' },
+  },
+  {
+    id: 'ict_volume_imbalance',
+    kind: 'ICT_VOLUME_IMBALANCE',
+    label: 'ICT Volume Imbalance',
+    shortLabel: 'ICT VI',
+    description: 'Causal gap between adjacent candle real bodies where wicks still overlap.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_VOLUME_IMBALANCE', placement: 'overlay', mitigationMode: 'close', bullColor: '#4dd0e1', bearColor: '#ffb74d' },
+  },
+  {
+    id: 'ict_liquidity_void',
+    kind: 'ICT_LIQUIDITY_VOID',
+    label: 'ICT Liquidity Void',
+    shortLabel: 'ICT Void',
+    description: 'Consecutive same-direction ATR impulse bars emitted strictly on streak confirmation.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_VOID', placement: 'overlay', atrMult: 1.2, minBars: 3, mitigationMode: 'close', bullColor: '#7e57c2', bearColor: '#ab47bc' },
+  },
+  {
+    id: 'ict_order_block',
+    kind: 'ICT_ORDER_BLOCK',
+    label: 'ICT Order Block (Causal)',
+    shortLabel: 'ICT OB',
+    description: 'Last opposing candle prior to a displacement BOS/CHoCH, emitted strictly on confirmation.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_ORDER_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_breaker_block',
+    kind: 'ICT_BREAKER_BLOCK',
+    label: 'ICT Breaker Block',
+    shortLabel: 'ICT BB',
+    description: 'Failed Order Block broken with displacement after a confirmed liquidity sweep.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BREAKER_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#29b6f6', bearColor: '#ff7043' },
+  },
+  {
+    id: 'ict_mitigation_block',
+    kind: 'ICT_MITIGATION_BLOCK',
+    label: 'ICT Mitigation Block',
+    shortLabel: 'ICT MB',
+    description: 'Failed Order Block broken with displacement without a prior liquidity sweep.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MITIGATION_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#9ccc65', bearColor: '#ffa726' },
+  },
+  {
+    id: 'ict_rejection_block',
+    kind: 'ICT_REJECTION_BLOCK',
+    label: 'ICT Rejection Block',
+    shortLabel: 'ICT RB',
+    description: 'Body-edge to wick-tip zone on confirmed swing candles with dominant rejection wicks.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_REJECTION_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, wickRatio: 1.5, mitigationMode: 'close', bullColor: '#00acc1', bearColor: '#e91e63' },
+  },
+  {
     id: 'market_cipher_b',
     kind: 'MARKET_CIPHER_B',
     label: 'Market Cipher B',
@@ -1953,7 +2052,26 @@ export function getIndicatorDisplayLabel(indicator: ChartIndicator): string {
       label = `${base} (${formatIndicatorNumber(indicator.shortLen)}/${formatIndicatorNumber(indicator.midLen)}/${formatIndicatorNumber(indicator.longLen)})`;
       break;
     case 'ICT_DAILY_BIAS':
+    case 'ICT_VOLUME_IMBALANCE':
       label = base;
+      break;
+    case 'ICT_FVG':
+    case 'ICT_IFVG':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_BPR':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.maxAgeBars ?? 50)})`;
+      break;
+    case 'ICT_LIQUIDITY_VOID':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.minBars)})`;
+      break;
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_REJECTION_BLOCK':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.wickRatio)})`;
       break;
     case 'MARKET_CIPHER_B':
       label = `${base} (${formatIndicatorNumber(indicator.wtChannelLen)}, ${formatIndicatorNumber(indicator.wtAvgLen)}, ${formatIndicatorNumber(indicator.rsiMFIPeriod)})`;

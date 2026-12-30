@@ -436,7 +436,28 @@ export type NativeChartIndicatorExprV1 =
   | { kind: 'chartIndicator'; name: 'ict_cisd'; minRun: number }
   | { kind: 'chartIndicator'; name: 'ict_disp'; atrPeriod: number; atrMult: number; minBodyRatio: number }
   | { kind: 'chartIndicator'; name: 'ict_ipda_high' | 'ict_ipda_low'; lookback: number }
-  | { kind: 'chartIndicator'; name: 'ict_daily_bias' };
+  | { kind: 'chartIndicator'; name: 'ict_daily_bias' }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_fvg_dir' | 'ict_fvg_retest' | 'ict_fvg_ce' | 'ict_ifvg' | 'ict_bpr' | 'ict_bpr_retest';
+    atrMult: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_vol_imb' }
+  | { kind: 'chartIndicator'; name: 'ict_liq_void'; atrMult: number; minBars: number }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_ob_retest' | 'ict_breaker_retest' | 'ict_mitigation_retest';
+    leftLen: number;
+    rightLen: number;
+    atrMult: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_rejection_retest';
+    leftLen: number;
+    rightLen: number;
+    wickRatio: number;
+  };
 
 export type NativeExprV1 =
   | NativeNumberExprV1

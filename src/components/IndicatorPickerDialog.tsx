@@ -659,6 +659,22 @@ function describeDefaults(item: IndicatorCatalogItem): string {
       return `Lookbacks ${indicator.shortLen}/${indicator.midLen}/${indicator.longLen}.`;
     case 'ICT_DAILY_BIAS':
       return 'Prior completed session bias.';
+    case 'ICT_FVG':
+      return `Min Gap ATR ${indicator.atrMult}, CE 50% midline.`;
+    case 'ICT_IFVG':
+      return `Min Gap ATR ${indicator.atrMult}, inverted on full close-through.`;
+    case 'ICT_BPR':
+      return `Min Gap ATR ${indicator.atrMult}, max age ${indicator.maxAgeBars ?? 50} bars.`;
+    case 'ICT_VOLUME_IMBALANCE':
+      return 'Body gap with overlapping wicks.';
+    case 'ICT_LIQUIDITY_VOID':
+      return `ATR Mult ${indicator.atrMult}, min ${indicator.minBars} consecutive impulse bars.`;
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_REJECTION_BLOCK':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Wick/Body ${indicator.wickRatio}.`;
     case 'MARKET_CIPHER_B':
       return `WaveTrend (${indicator.wtChannelLen}/${indicator.wtAvgLen}), MFI (${indicator.rsiMFIPeriod}).`;
     case 'RANGE_FILTER_DW':
