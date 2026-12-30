@@ -133,7 +133,8 @@ describe('SA-1 Fix 4: compact floating-window title bar', () => {
     expect(source).toMatch(/const headerStyle[^}]*padding: '3px 8px',/);
     expect(source).toMatch(/const titleStyle[^}]*fontSize: 12,/);
     expect(source).toMatch(/const actionButtonStyle[^}]*minWidth: 22,[^}]*height: 22,/);
-    expect(source).toContain('onDoubleClick={() => (isMaximized ? restoreWindow(id) : maximizeWindow(id))}');
+    // A window that is as tall as its contents has nothing to maximize.
+    expect(source).toContain('onDoubleClick={() => (isMaximized ? restoreWindow(id) : autoHeight ? undefined : maximizeWindow(id))}');
   });
 });
 
