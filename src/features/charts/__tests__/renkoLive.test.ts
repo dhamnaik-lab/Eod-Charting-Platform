@@ -20,6 +20,7 @@ import {
   RENKO_ATR_LIMIT_MESSAGE,
   renkoNeedsOlderBars,
 } from '@/features/charts/chartTypeTransformService';
+import { hoveredBarAfterNewBars } from '@/features/charts/hoveredBar';
 import type { DesktopApi, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryResult } from '@/platform';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 
@@ -291,6 +292,30 @@ describe('Renko from every price', () => {
     const before = chart.tab();
     await chart.price([brick(0, 1, [4, 12], [100, 90]), brick(0, 2, [12, 12], [90, 90], true)]);
     expect(chart.tab()).toBe(before);
+  });
+
+  it('keeps the brick under the pointer in the title line while prices come in', async () => {
+    const chart = chartOf(EVERY_PRICE);
+    const up = (number: number, end = number + 1, close = 110 + number * 10, unfinished = false) => (
+      brick(0, number, [number, end], [100 + number * 10, close], unfinished));
+    await chart.load([...Array.from({ length: 19 }, (_, number) => up(number)), up(19, 20, 293, true)]);
+    chart.set({ ...chart.tab(), viewport: { startIndex: 10, endIndex: 21 } });
+    let pointed: number | null = 14;
+    const price = async (live: IntradayHistoryBar[]) => {
+      const shown = () => ({ key: 'BANK 5s renko', bars: chart.tab().displayBars, startIndex: chart.tab().viewport.startIndex });
+      const before = shown();
+      await chart.price(live);
+      expect(chart.tab().displayBars).not.toBe(before.bars);
+      pointed = hoveredBarAfterNewBars(pointed, before, shown());
+      return pointed === null ? null : [chart.tab().displayBars[pointed]!.open, chart.tab().displayBars[pointed]!.close];
+    };
+    // Prices that only move the last brick: the title stays with the brick, not with the newest one.
+    expect(await price([up(19, 21, 296, true)])).toEqual([240, 250]);
+    expect(await price([up(19, 22, 294, true)])).toEqual([240, 250]);
+    // A new brick moves the view by one, and so the next brick comes under the pointer.
+    const next = await price([up(19, 23), up(20, 24, 301, true)]);
+    expect(chart.tab().viewport.startIndex).toBe(11);
+    expect(next).toEqual([250, 260]);
   });
 
   it('takes in several bricks of one price, a new day, and no bricks with a hole before them', async () => {

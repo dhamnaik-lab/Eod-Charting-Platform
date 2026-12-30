@@ -1,3 +1,14 @@
+## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
+
+- **Resume point:** pull request from branch `claude/awaiting-prompt-dc5342` (off `main @ 05a188fc`).
+- **What was wrong:** found in the live Renko test of 30 December (build `20261230.101256`, T1 to T10 passed). `ChartCanvas.tsx` forgot the hovered bar each time the bars changed, so on a live chart the title line went back to the newest bar at the next price.
+- **What is different:** the title line stays with the bar under the pointer. When a new bar moves the view, it shows the bar that comes under the pointer. It goes back to the newest bar when the pointer leaves the chart, and when the symbol, time frame or chart type changes. The rule is in the new `src/features/charts/hoveredBar.ts`.
+- **Affected:** `src/components/ChartCanvas.tsx`, `src/features/charts/hoveredBar.ts`, tests `hoveredBar.test.ts` (new) and `renkoLive.test.ts`.
+- **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_113101_hovered-brick-title`, `pre_opencode_changes_20261230_113201_hovered-brick-title-tests`.
+- **Checks:** type check PASS; 86 of 87 focused test files PASS in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own.
+- **Not changed, by the owner's choice:** after the price axis was dragged, "Reset chart view" does not make the price scale automatic again. A double-click on the price axis does.
+- **Remaining:** merge decision; owner's portable rebuild, then hold the mouse still on an older brick of a live chart.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
 - **Resume point:** uncommitted on branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`, after PR #451). Full record: [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
