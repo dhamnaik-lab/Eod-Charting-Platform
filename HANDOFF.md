@@ -1,11 +1,20 @@
-## START HERE: drawing settings and data you can trust — 30 December 2026 IST
+## START HERE: small settings windows for indicators and drawings — 30 December 2026 IST
+
+- **Resume point:** the branch `claude/small-settings-windows`, on top of `claude/drawing-settings-batch1` (pull request 454). Written and tested in the cloud and looked at in a cloud browser. **Not pushed, not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
+- **What it does:** indicator settings and Drawing Properties are 360 wide, as tall as the open tab, and open at the left of the chart. The chart follows each change. OK is one undo step, Cancel puts the chart back. Every line, band, column and level of all 119 kinds of indicator has colour, width, line style and plot type that work. New: smoothing, shift, decimals, legend, price scale, time frames, a default for new indicators, templates.
+- **Affected:** new `src/components/common/CompactSettings.tsx`, `src/indicators/{indicatorPlotRows,indicatorPresentation,indicatorInputFields,indicatorSettingsDraft,indicatorTemplates}.ts`; written again `IndicatorSettingsDialog.tsx` and `ChartDrawingPropertiesDialog.tsx`; `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `FloatingWindow.tsx`, `ColorToolbox.tsx`; `drawingPropertiesForm.ts`; `chartIndicatorPaneService.ts`, `chartTabStateMutationService.ts`; `ChartEngine.ts`, `Renderer.ts`, `Signals.ts`; several indicator builders; the tests of all. No Rust file.
+- **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and pull request 454 is the state before it.
+- **Checks:** PASS: all renderer tests (6,520 passed, 1 skipped) and the type check; 118 indicator windows and 56 drawing windows opened in a real browser.
+- **Remaining:** push and pull request on the owner's word, after 454; then the six looks at the end of the record.
+
+## Drawing settings and data you can trust — 30 December 2026 IST
 
 - **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ a50a473` (with pull request 453). Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, pushed with a pull request on the owner's word, **not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **What it does:** Drawing Properties writes only what was typed, stays with its chart, and keeps what was typed when a candle comes. Fibonacci levels can be changed again and again. Delete takes off one drawing. Clear All says what it did. Copies have drawings of their own. Damaged saved drawings do not stop a chart. The last change is saved before the app closes.
 - **Affected:** new `src/features/drawings/drawingPropertiesForm.ts` and `src/features/workspace/saveOnLeave.ts`; `ChartCanvas.tsx`, `ChartDrawingPropertiesDialog.tsx`, `ChartToolDock.tsx`, `AppTitleBar.tsx`, `RootApp.tsx`; `DrawingStyleSchema.ts`; `drawingAlertLinks.ts`; `chartStore.ts`, `uiStore.ts` and four services of `src/features/charts` and `src/features/workspace`; the tests of all. No Rust file.
 - **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
 - **Checks:** PASS: all renderer tests (5,482 passed, 1 skipped) and the type check, with pull request 453 brought in.
-- **Remaining:** the owner builds it and takes the four looks at the end of the record; then the merge, on the owner's word. Smaller, classic settings windows for indicators and drawings are being built on a branch on top, `claude/small-settings-windows`, on the owner's word of 30 December.
+- **Remaining:** the owner builds it and takes the four looks at the end of the record; then the merge, on the owner's word. The small settings windows above stand on this branch.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 

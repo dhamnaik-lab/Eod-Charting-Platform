@@ -244,7 +244,7 @@ describe('DrawingStyleSchema', () => {
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:0.5').opacity).toBe(1);
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:0.618').opacity).toBe(1);
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:1').opacity).toBe(0.65);
-    expect(getDrawingStyleSchema('pitchfan').lines.map((line) => line.label)).toContain('Median (50.0%)');
+    expect(getDrawingStyleSchema('pitchfan').lines.map((line) => line.label)).toContain('50.0% Median');
   });
 
 

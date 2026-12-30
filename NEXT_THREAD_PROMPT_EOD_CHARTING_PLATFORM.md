@@ -1,7 +1,13 @@
+## Small settings windows for indicators and drawings — 30 December 2026 IST
+
+- **Completed:** written and tested on `claude/small-settings-windows`, on top of batch 1 (pull request 454). See the [change record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
+- **Running:** nothing.
+- **Next:** the owner's word for push and pull request, then the six looks in the application.
+
 ## Drawing tools audit, batch 1 of 8 — 30 December 2026 IST
 
 - **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
-- **Running:** smaller, classic settings windows for indicators and drawings, with the options that are missing, on `claude/small-settings-windows`. The owner has seen a working picture and said yes.
+- **Running:** pull request 454 waits for the owner's build and test.
 - **Next:** batches 2 to 8 of the audit wait for the owner's word.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST

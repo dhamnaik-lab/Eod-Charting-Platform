@@ -197,7 +197,7 @@ const pitchfanSlots = (): DrawingLineSlotDefinition[] =>
   PITCHFAN_LEVELS.map((value) =>
     slot(
       `ray:${value}`,
-      value === 0.5 ? 'Median (50.0%)' : `${(value * 100).toFixed(1)}% Ray`,
+      value === 0.5 ? '50.0% Median' : `${(value * 100).toFixed(1)}% Ray`,
       'level',
       { defaultOpacity: value === 0.382 || value === 0.5 || value === 0.618 ? 1 : 0.65 },
     ),
