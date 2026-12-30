@@ -24,6 +24,9 @@ export const BACKTEST_FORMULA_FUNCTIONS: readonly string[] = [
   'vwap', 'donchianupper', 'donchianmid', 'donchianlower', 'roc', 'obv',
   'highest', 'lowest', 'change', 'abs', 'min', 'max', 'ref',
   'crossover', 'crossunder',
+  'ict_ms_bias', 'ict_bos', 'ict_choch', 'ict_mss', 'ict_cisd', 'ict_disp',
+  'ict_bsl', 'ict_ssl', 'ict_eqh_level', 'ict_eql_level', 'ict_sweep', 'ict_liq_run',
+  'ict_eq', 'ict_pd_zone', 'ict_ipda_high', 'ict_ipda_low', 'ict_daily_bias', 'ict_dol',
 ];
 
 export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join(', ');
@@ -70,6 +73,24 @@ export const BACKTEST_FORMULA_CHIPS: readonly BacktestFormulaChip[] = [
   { label: 'ref', snippet: 'ref(close, 1)', description: 'Prior bar value: ref(series, barsBack)' },
   { label: 'crossover', snippet: 'crossover(close, sma(close, 20))', description: 'True when A crosses above B: crossover(a, b)' },
   { label: 'crossunder', snippet: 'crossunder(close, sma(close, 20))', description: 'True when A crosses below B: crossunder(a, b)' },
+  { label: 'ict_ms_bias', snippet: 'ict_ms_bias(5, 2)', description: 'ICT Market Structure bias (+1 bull, -1 bear, 0 none): ict_ms_bias(leftLen, rightLen)' },
+  { label: 'ict_bos', snippet: 'ict_bos(5, 2)', description: 'ICT Break of Structure (+1 bull, -1 bear, 0 none): ict_bos(leftLen, rightLen)' },
+  { label: 'ict_choch', snippet: 'ict_choch(5, 2)', description: 'ICT Change of Character (+1 bull, -1 bear, 0 none): ict_choch(leftLen, rightLen)' },
+  { label: 'ict_mss', snippet: 'ict_mss(5, 2, 1.2)', description: 'ICT Market Structure Shift with displacement (+1/-1/0): ict_mss(leftLen, rightLen, atrMult)' },
+  { label: 'ict_cisd', snippet: 'ict_cisd(2)', description: 'ICT Change in State of Delivery (+1/-1/0): ict_cisd(minRun)' },
+  { label: 'ict_disp', snippet: 'ict_disp(14, 1.2, 0.65)', description: 'ICT Displacement bar (+1/-1/0): ict_disp(atrPeriod, atrMult, minBodyRatio)' },
+  { label: 'ict_bsl', snippet: 'ict_bsl(5, 2)', description: 'ICT active Buy Side Liquidity level: ict_bsl(leftLen, rightLen)' },
+  { label: 'ict_ssl', snippet: 'ict_ssl(5, 2)', description: 'ICT active Sell Side Liquidity level: ict_ssl(leftLen, rightLen)' },
+  { label: 'ict_eqh_level', snippet: 'ict_eqh_level(5, 2, 0.25)', description: 'ICT Equal Highs level within ATR tolerance: ict_eqh_level(leftLen, rightLen, atrTol)' },
+  { label: 'ict_eql_level', snippet: 'ict_eql_level(5, 2, 0.25)', description: 'ICT Equal Lows level within ATR tolerance: ict_eql_level(leftLen, rightLen, atrTol)' },
+  { label: 'ict_sweep', snippet: 'ict_sweep(5, 2)', description: 'ICT Liquidity Sweep (+1 SSL sweep, -1 BSL sweep, 0 none): ict_sweep(leftLen, rightLen)' },
+  { label: 'ict_liq_run', snippet: 'ict_liq_run(5, 2, 1.2)', description: 'ICT Liquidity Run with displacement (+1/-1/0): ict_liq_run(leftLen, rightLen, atrMult)' },
+  { label: 'ict_eq', snippet: 'ict_eq(5, 2)', description: 'ICT dealing-range 50% Equilibrium price: ict_eq(leftLen, rightLen)' },
+  { label: 'ict_pd_zone', snippet: 'ict_pd_zone(5, 2)', description: 'ICT Premium/Discount zone (+1 Premium, -1 Discount, 0 eq): ict_pd_zone(leftLen, rightLen)' },
+  { label: 'ict_ipda_high', snippet: 'ict_ipda_high(20)', description: 'ICT rolling IPDA high over lookback bars: ict_ipda_high(lookback)' },
+  { label: 'ict_ipda_low', snippet: 'ict_ipda_low(20)', description: 'ICT rolling IPDA low over lookback bars: ict_ipda_low(lookback)' },
+  { label: 'ict_daily_bias', snippet: 'ict_daily_bias()', description: 'ICT prior-completed-session directional bias (+1/-1/0): ict_daily_bias()' },
+  { label: 'ict_dol', snippet: 'ict_dol(5, 2)', description: 'ICT Draw on Liquidity target level: ict_dol(leftLen, rightLen)' },
 ];
 
 /** Compiles a regime gate formula (bare boolean expression or `REGIME = ...` assignments). */

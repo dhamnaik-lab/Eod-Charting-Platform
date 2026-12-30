@@ -1135,6 +1135,101 @@ const INDICATOR_SETTINGS_SCHEMAS = defineIndicatorSettingsSchemas({
     ],
     style: [colorField('bullColor', 'Bullish Average Color'), colorField('bearColor', 'Bearish Average Color')],
   },
+  ICT_MARKET_STRUCTURE: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_BOS: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_CHOCH: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_MSS: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_CISD: {
+    inputs: [numberField('minRun', 'Min Delivery Run Bars', '1', 1, 20)],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_DISPLACEMENT: {
+    inputs: [
+      numberField('atrPeriod', 'ATR Period', '1', 1, 200),
+      numberField('atrMult', 'Body ATR Mult', '0.1', 0.1, 10),
+      numberField('minBodyRatio', 'Min Body Ratio', '0.05', 0.1, 1),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_LIQUIDITY: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrTol', 'EQH/EQL ATR Tolerance', '0.05', 0.01, 5),
+    ],
+    style: [colorField('bslColor', 'BSL Color'), colorField('sslColor', 'SSL Color')],
+  },
+  ICT_LIQUIDITY_SWEEP: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    ],
+    style: [colorField('bullColor', 'Bullish Sweep Color'), colorField('bearColor', 'Bearish Sweep Color')],
+  },
+  ICT_LIQUIDITY_RUN: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Run Color'), colorField('bearColor', 'Bearish Run Color')],
+  },
+  ICT_PREMIUM_DISCOUNT: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    ],
+    style: [
+      colorField('premiumColor', 'Premium Zone Fill'),
+      colorField('discountColor', 'Discount Zone Fill'),
+      colorField('eqColor', 'Equilibrium Line Color'),
+    ],
+  },
+  ICT_IPDA: {
+    inputs: [
+      numberField('shortLen', 'Short Lookback', '1', 5, 200),
+      numberField('midLen', 'Mid Lookback', '1', 5, 200),
+      numberField('longLen', 'Long Lookback', '1', 5, 200),
+    ],
+    style: [colorField('color', 'Short Range Color')],
+  },
+  ICT_DAILY_BIAS: {
+    inputs: [],
+    style: [colorField('bullColor', 'Bullish Bias Color'), colorField('bearColor', 'Bearish Bias Color')],
+  },
+  ICT_DOL: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    ],
+    style: [colorField('bullColor', 'Bullish Target Color'), colorField('bearColor', 'Bearish Target Color')],
+  },
   MARKET_CIPHER_B: {
     inputs: [
       numberField('wtChannelLen', 'Channel Length', '1', 1),

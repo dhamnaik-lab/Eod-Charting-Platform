@@ -710,6 +710,20 @@ export type ChartIndicator =
   | { id: string; kind: 'DONCHIAN_RIBBON'; placement: 'pane'; dlen: number; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'TRENDLINES_BREAKS'; placement: 'overlay'; length: number; mult: number; upperColor?: string; lowerColor?: string }
   | { id: string; kind: 'CM_VIX_FIX'; placement: 'pane'; length: number; bbLen: number; bbMult: number; lookbackPct: number; pctHighest: number; color?: string; alertColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-1) ---
+  | { id: string; kind: 'ICT_MARKET_STRUCTURE'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BOS'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_CHOCH'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MSS'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_CISD'; placement: 'overlay'; minRun: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_DISPLACEMENT'; placement: 'overlay'; atrPeriod: number; atrMult: number; minBodyRatio: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY'; placement: 'overlay'; leftLen: number; rightLen: number; atrTol: number; bslColor?: string; sslColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_SWEEP'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_RUN'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_PREMIUM_DISCOUNT'; placement: 'overlay'; leftLen: number; rightLen: number; premiumColor?: string; discountColor?: string; eqColor?: string }
+  | { id: string; kind: 'ICT_IPDA'; placement: 'overlay'; shortLen: number; midLen: number; longLen: number; color?: string }
+  | { id: string; kind: 'ICT_DAILY_BIAS'; placement: 'overlay'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_DOL'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
   // --- Custom formula studies ---
   | CustomFormulaIndicator;
 

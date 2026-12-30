@@ -563,7 +563,7 @@ mod tests {
     }
 
     #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    #[serde(rename_all = "camelCase")]
     struct FixtureSuite {
         atr14: Vec<Option<f64>>,
         #[serde(rename = "swings5_2")]

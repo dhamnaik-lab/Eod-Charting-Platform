@@ -1,3 +1,17 @@
+## ICT Indicators & Backtester Strategies (Phases ICT-0A, ICT-0B, ICT-1) — 30 December 2026 IST
+
+- **Completed:**
+  - **ICT-0A (`feat/ict-0a-starter-templates @ c61046a4`):** 4 zero-engine-change ICT Backtester starter templates (committed separately from ICT-0B/ICT-1).
+  - **ICT-0B (`feat/ict-0b-zone-renderer-core @ e11ef94f`):** `RenderableZone`, viewport-culled pre-candle `drawOverlayZones`, canonical TS/Rust causal core (`ict/core.ts`, `ast/ict_core.rs`), zone prefix-stability checks, and daily + 5m parity fixture ([ICT-0B record](docs/changes/2026-12-30_IST_ICT_0B_ZONE_RENDERER_AND_CORE.md)).
+  - **ICT-1 (uncommitted on `feat/ict-1-structure-liquidity-macro`):** 13 causal `ICT_*` chart overlays (`market-structure.ts`, `liquidity.ts`, `range-pricing.ts`), 18 Backtester-only `ict_*` AST functions gated behind `allowBacktesterExt` / `allow_backtester_ext = true`, Rust `ict_ext.rs` mirror, `1e-9` parity fixture, Scanner isolation tests, and bounds validation ([ICT-1 record](docs/changes/2026-12-30_IST_ICT_1_STRUCTURE_LIQUIDITY_MACRO.md)).
+- **Running:** nothing.
+- **Next:**
+  1. Review, commit, and merge `feat/ict-0a-starter-templates`, `feat/ict-0b-zone-renderer-core`, and `feat/ict-1-structure-liquidity-macro`.
+  2. **Phase ICT-2** (10 PD Arrays, Imbalances & Reference Blocks: `ICT_FVG`, `ICT_IFVG`, `ICT_BPR`, `ICT_VOLUME_IMBALANCE`, `ICT_LIQUIDITY_VOID`, `ICT_ORDER_BLOCK`, `ICT_BREAKER_BLOCK`, `ICT_MITIGATION_BLOCK`, `ICT_REJECTION_BLOCK` + 12 Backtester functions).
+  3. **Phase ICT-3** (7 Flagship Execution Models & starter strategies).
+  4. **Phase ICT-4** (Multi-symbol SMT Divergence).
+  5. Manual Windows portable rebuild and runtime acceptance.
+
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
 - **Completed:** fix and tests, on `claude/awaiting-prompt-dc5342`. See the top of [HANDOFF.md](HANDOFF.md).

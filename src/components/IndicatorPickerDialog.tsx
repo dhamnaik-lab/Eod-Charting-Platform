@@ -638,6 +638,27 @@ function describeDefaults(item: IndicatorCatalogItem): string {
       return `Sensitivity ${indicator.sensitivity}, Mitigation ${indicator.mitigationType ?? 'Close'}.`;
     case 'FVG':
       return `Lookback ${indicator.lookback}, ATR Mult ${indicator.atrMultiplier}.`;
+    case 'ICT_MARKET_STRUCTURE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_DOL':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}).`;
+    case 'ICT_MSS':
+    case 'ICT_LIQUIDITY_RUN':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_CISD':
+      return `Min consecutive run ${indicator.minRun}.`;
+    case 'ICT_DISPLACEMENT':
+      return `ATR ${indicator.atrPeriod}, Mult ${indicator.atrMult}, Min Body ${indicator.minBodyRatio}.`;
+    case 'ICT_LIQUIDITY':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), EQ ATR Tol ${indicator.atrTol}.`;
+    case 'ICT_IPDA':
+      return `Lookbacks ${indicator.shortLen}/${indicator.midLen}/${indicator.longLen}.`;
+    case 'ICT_DAILY_BIAS':
+      return 'Prior completed session bias.';
     case 'MARKET_CIPHER_B':
       return `WaveTrend (${indicator.wtChannelLen}/${indicator.wtAvgLen}), MFI (${indicator.rsiMFIPeriod}).`;
     case 'RANGE_FILTER_DW':

@@ -18,6 +18,9 @@ use serde_json::{Map, Value};
 mod backtester_ext;
 mod forward;
 pub(crate) mod ict_core;
+mod ict_ext;
+
+use ict_ext::{IctEqLevelV1, IctIpdaSideV1, IctLiqLevelV1, IctMsOutputV1};
 
 pub(crate) use backtester_ext::wilder_atr;
 pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};
@@ -296,6 +299,61 @@ pub enum ChartIndicatorV1 {
         input: Box<ExprV1>,
     },
     Obv,
+    IctMs {
+        output: IctMsOutputV1,
+        left_len: usize,
+        right_len: usize,
+    },
+    IctMss {
+        left_len: usize,
+        right_len: usize,
+        atr_mult: f64,
+    },
+    IctCisd {
+        min_run: usize,
+    },
+    IctDisp {
+        atr_period: usize,
+        atr_mult: f64,
+        min_body_ratio: f64,
+    },
+    IctLiqLevel {
+        side: IctLiqLevelV1,
+        left_len: usize,
+        right_len: usize,
+    },
+    IctEqLevel {
+        side: IctEqLevelV1,
+        left_len: usize,
+        right_len: usize,
+        atr_tol: f64,
+    },
+    IctSweep {
+        left_len: usize,
+        right_len: usize,
+    },
+    IctLiqRun {
+        left_len: usize,
+        right_len: usize,
+        atr_mult: f64,
+    },
+    IctEq {
+        left_len: usize,
+        right_len: usize,
+    },
+    IctPdZone {
+        left_len: usize,
+        right_len: usize,
+    },
+    IctIpda {
+        side: IctIpdaSideV1,
+        lookback: usize,
+    },
+    IctDailyBias,
+    IctDol {
+        left_len: usize,
+        right_len: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1371,6 +1429,224 @@ fn parse_chart_indicator(
             reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
             ChartIndicatorV1::Obv
         }
+        "ict_ms_bias" | "ict_bos" | "ict_choch" | "ict_bsl" | "ict_ssl" | "ict_sweep"
+        | "ict_eq" | "ict_pd_zone" | "ict_dol" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            match name {
+                "ict_ms_bias" => ChartIndicatorV1::IctMs {
+                    output: IctMsOutputV1::Bias,
+                    left_len,
+                    right_len,
+                },
+                "ict_bos" => ChartIndicatorV1::IctMs {
+                    output: IctMsOutputV1::Bos,
+                    left_len,
+                    right_len,
+                },
+                "ict_choch" => ChartIndicatorV1::IctMs {
+                    output: IctMsOutputV1::Choch,
+                    left_len,
+                    right_len,
+                },
+                "ict_bsl" => ChartIndicatorV1::IctLiqLevel {
+                    side: IctLiqLevelV1::Bsl,
+                    left_len,
+                    right_len,
+                },
+                "ict_ssl" => ChartIndicatorV1::IctLiqLevel {
+                    side: IctLiqLevelV1::Ssl,
+                    left_len,
+                    right_len,
+                },
+                "ict_sweep" => ChartIndicatorV1::IctSweep {
+                    left_len,
+                    right_len,
+                },
+                "ict_eq" => ChartIndicatorV1::IctEq {
+                    left_len,
+                    right_len,
+                },
+                "ict_pd_zone" => ChartIndicatorV1::IctPdZone {
+                    left_len,
+                    right_len,
+                },
+                _ => ChartIndicatorV1::IctDol {
+                    left_len,
+                    right_len,
+                },
+            }
+        }
+        "ict_mss" | "ict_liq_run" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "atrMult"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            if name == "ict_mss" {
+                ChartIndicatorV1::IctMss {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                }
+            } else {
+                ChartIndicatorV1::IctLiqRun {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                }
+            }
+        }
+        "ict_eqh_level" | "ict_eql_level" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "atrTol"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let atr_tol = parse_positive_f64(
+                object.get("atrTol"),
+                &format!("{path}.atrTol"),
+                0.01,
+                5.0,
+                &mut state.issues,
+            )?;
+            let side = if name == "ict_eqh_level" {
+                IctEqLevelV1::Eqh
+            } else {
+                IctEqLevelV1::Eql
+            };
+            ChartIndicatorV1::IctEqLevel {
+                side,
+                left_len,
+                right_len,
+                atr_tol,
+            }
+        }
+        "ict_cisd" => {
+            reject_unknown_keys(object, &["kind", "name", "minRun"], path, &mut state.issues);
+            let min_run = as_bounded_integer(
+                object.get("minRun"),
+                &format!("{path}.minRun"),
+                1,
+                20,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctCisd { min_run }
+        }
+        "ict_disp" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "atrPeriod", "atrMult", "minBodyRatio"],
+                path,
+                &mut state.issues,
+            );
+            let atr_period = as_bounded_integer(
+                object.get("atrPeriod"),
+                &format!("{path}.atrPeriod"),
+                1,
+                200,
+                &mut state.issues,
+            )?;
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            let min_body_ratio = parse_positive_f64(
+                object.get("minBodyRatio"),
+                &format!("{path}.minBodyRatio"),
+                0.1,
+                1.0,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctDisp {
+                atr_period,
+                atr_mult,
+                min_body_ratio,
+            }
+        }
+        "ict_ipda_high" | "ict_ipda_low" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "lookback"],
+                path,
+                &mut state.issues,
+            );
+            let lookback = as_bounded_integer(
+                object.get("lookback"),
+                &format!("{path}.lookback"),
+                5,
+                200,
+                &mut state.issues,
+            )?;
+            let side = if name == "ict_ipda_high" {
+                IctIpdaSideV1::High
+            } else {
+                IctIpdaSideV1::Low
+            };
+            ChartIndicatorV1::IctIpda { side, lookback }
+        }
+        "ict_daily_bias" => {
+            reject_unknown_keys(object, &["kind", "name"], path, &mut state.issues);
+            ChartIndicatorV1::IctDailyBias
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.name"),
@@ -2267,6 +2543,58 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     backtester_ext::roc_series(&series, *period)
                 }
                 ChartIndicatorV1::Obv => backtester_ext::obv_series(bars),
+                ChartIndicatorV1::IctMs {
+                    output,
+                    left_len,
+                    right_len,
+                } => ict_ext::ms_output_series(bars, *left_len, *right_len, *output),
+                ChartIndicatorV1::IctMss {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                } => ict_ext::mss_series(bars, *left_len, *right_len, *atr_mult),
+                ChartIndicatorV1::IctCisd { min_run } => ict_ext::cisd_series(bars, *min_run),
+                ChartIndicatorV1::IctDisp {
+                    atr_period,
+                    atr_mult,
+                    min_body_ratio,
+                } => ict_ext::disp_series(bars, *atr_period, *atr_mult, *min_body_ratio),
+                ChartIndicatorV1::IctLiqLevel {
+                    side,
+                    left_len,
+                    right_len,
+                } => ict_ext::liq_level_series(bars, *left_len, *right_len, *side),
+                ChartIndicatorV1::IctEqLevel {
+                    side,
+                    left_len,
+                    right_len,
+                    atr_tol,
+                } => ict_ext::eq_level_series(bars, *left_len, *right_len, *atr_tol, *side),
+                ChartIndicatorV1::IctSweep {
+                    left_len,
+                    right_len,
+                } => ict_ext::sweep_series(bars, *left_len, *right_len),
+                ChartIndicatorV1::IctLiqRun {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                } => ict_ext::liq_run_series(bars, *left_len, *right_len, *atr_mult),
+                ChartIndicatorV1::IctEq {
+                    left_len,
+                    right_len,
+                } => ict_ext::eq_series(bars, *left_len, *right_len),
+                ChartIndicatorV1::IctPdZone {
+                    left_len,
+                    right_len,
+                } => ict_ext::pd_zone_series(bars, *left_len, *right_len),
+                ChartIndicatorV1::IctIpda { side, lookback } => {
+                    ict_ext::ipda_series(bars, *lookback, *side)
+                }
+                ChartIndicatorV1::IctDailyBias => ict_ext::daily_bias_series(bars),
+                ChartIndicatorV1::IctDol {
+                    left_len,
+                    right_len,
+                } => ict_ext::dol_series(bars, *left_len, *right_len),
             };
             Ok(EvalValue::Numeric(values))
         }
@@ -2378,6 +2706,51 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
             ChartIndicatorV1::Donchian { period, .. } => *period,
             ChartIndicatorV1::Roc { period, input } => minimum_bars_for_expression(input) + period,
             ChartIndicatorV1::Obv => 2,
+            ChartIndicatorV1::IctMs {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctLiqLevel {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctSweep {
+                left_len,
+                right_len,
+            }
+            | ChartIndicatorV1::IctEq {
+                left_len,
+                right_len,
+            }
+            | ChartIndicatorV1::IctPdZone {
+                left_len,
+                right_len,
+            }
+            | ChartIndicatorV1::IctDol {
+                left_len,
+                right_len,
+            } => left_len + right_len + 1,
+            ChartIndicatorV1::IctMss {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctLiqRun {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctEqLevel {
+                left_len,
+                right_len,
+                ..
+            } => 15.max(left_len + right_len + 1),
+            ChartIndicatorV1::IctCisd { min_run } => min_run + 1,
+            ChartIndicatorV1::IctDisp { atr_period, .. } => atr_period + 1,
+            ChartIndicatorV1::IctIpda { lookback, .. } => *lookback,
+            ChartIndicatorV1::IctDailyBias => 2,
         },
     }
 }

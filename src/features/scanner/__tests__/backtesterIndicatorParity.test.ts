@@ -19,6 +19,14 @@ import {
   ICT_DEFAULT_MIN_BODY_RATIO,
   ICT_MAX_ACTIVE_ZONES_PER_SIDE,
 } from '@/indicators/ict/types';
+import { computeCisdSeries, computeMarketStructureSeries } from '@/indicators/ict/market-structure';
+import { computeLiquiditySeries } from '@/indicators/ict/liquidity';
+import {
+  computeDailyBiasSeries,
+  computeDolSeries,
+  computeIpdaSeries,
+  computePremiumDiscountSeries,
+} from '@/indicators/ict/range-pricing';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
@@ -463,6 +471,41 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     expect(pPdl.close).toEqual(pdl.close.slice(0, cut));
   }
 
+  const ms = computeMarketStructureSeries(ohlc, 5, 2, 1.2);
+  const cisd = computeCisdSeries(ohlc, 2);
+  const disp = displacementDirections(ohlc, atr, 1.2, 0.65);
+  const liq = computeLiquiditySeries(ohlc, 5, 2, 0.25, 1.2);
+  const pd = computePremiumDiscountSeries(ohlc, 5, 2);
+  const ipda20 = computeIpdaSeries(ohlc, 20);
+  const dailyBias = computeDailyBiasSeries(ohlc);
+  const dol = computeDolSeries(ohlc, 5, 2);
+
+  const phase1Cases: ParityCase[] = [
+    ['ict_ms_bias_5_2', 'ict_ms_bias(5, 2)', ms.msBias],
+    ['ict_bos_5_2', 'ict_bos(5, 2)', ms.bos],
+    ['ict_choch_5_2', 'ict_choch(5, 2)', ms.choch],
+    ['ict_mss_5_2_1.2', 'ict_mss(5, 2, 1.2)', ms.mss],
+    ['ict_cisd_2', 'ict_cisd(2)', cisd.cisd],
+    ['ict_disp_14_1.2_0.65', 'ict_disp(14, 1.2, 0.65)', disp],
+    ['ict_bsl_5_2', 'ict_bsl(5, 2)', liq.bsl],
+    ['ict_ssl_5_2', 'ict_ssl(5, 2)', liq.ssl],
+    ['ict_eqh_level_5_2_0.25', 'ict_eqh_level(5, 2, 0.25)', liq.eqh],
+    ['ict_eql_level_5_2_0.25', 'ict_eql_level(5, 2, 0.25)', liq.eql],
+    ['ict_sweep_5_2', 'ict_sweep(5, 2)', liq.sweep],
+    ['ict_liq_run_5_2_1.2', 'ict_liq_run(5, 2, 1.2)', liq.liqRun],
+    ['ict_eq_5_2', 'ict_eq(5, 2)', pd.eq],
+    ['ict_pd_zone_5_2', 'ict_pd_zone(5, 2)', pd.pdZone],
+    ['ict_ipda_high_20', 'ict_ipda_high(20)', ipda20.high],
+    ['ict_ipda_low_20', 'ict_ipda_low(20)', ipda20.low],
+    ['ict_daily_bias', 'ict_daily_bias()', dailyBias],
+    ['ict_dol_5_2', 'ict_dol(5, 2)', dol],
+  ].map(([name, formula, values]) => ({
+    name: name as string,
+    formula: formula as string,
+    expression: compileExt(formula as string),
+    values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
+  }));
+
   return {
     atr14: atr.map((v) => (v !== null && Number.isFinite(v) ? v : null)),
     swings5_2,
@@ -473,6 +516,7 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     priorDayClose: pdl.close,
     fvgZonesClose,
     fvgZonesWick,
+    phase1Cases,
   };
 }
 
@@ -492,5 +536,50 @@ describe('ICT-0B causal core parity fixture', () => {
       writeFileSync(ictFixturePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
     }
     expect(JSON.parse(readFileSync(ictFixturePath, 'utf8'))).toEqual(payload);
+  });
+
+  it('keeps the Scanner parser refusing all 18 Phase ICT-1 functions and validates parameter bounds', () => {
+    const ictFormulas = [
+      'ict_ms_bias(5, 2) == 1',
+      'ict_bos(5, 2) == 1',
+      'ict_choch(5, 2) == -1',
+      'ict_mss(5, 2, 1.2) == 1',
+      'ict_cisd(2) == 1',
+      'ict_disp(14, 1.2, 0.65) == 1',
+      'ict_bsl(5, 2) > close',
+      'ict_ssl(5, 2) < close',
+      'ict_eqh_level(5, 2, 0.25) > close',
+      'ict_eql_level(5, 2, 0.25) < close',
+      'ict_sweep(5, 2) == 1',
+      'ict_liq_run(5, 2, 1.2) == 1',
+      'ict_eq(5, 2) > close',
+      'ict_pd_zone(5, 2) == -1',
+      'ict_ipda_high(20) > close',
+      'ict_ipda_low(20) < close',
+      'ict_daily_bias() == 1',
+      'ict_dol(5, 2) > close',
+    ];
+    for (const formula of ictFormulas) {
+      expect(compileNativeScannerExpression(formula).ok, `Scanner must refuse: ${formula}`).toBe(false);
+      expect(compileNativeScannerExpression(formula, { allowBacktesterExt: true }).ok, `Backtester must accept: ${formula}`).toBe(true);
+    }
+
+    const outOfBounds = [
+      'ict_bos(0, 2) == 1',
+      'ict_bos(51, 2) == 1',
+      'ict_mss(5, 2, 0.05) == 1',
+      'ict_mss(5, 2, 11) == 1',
+      'ict_cisd(0) == 1',
+      'ict_cisd(21) == 1',
+      'ict_disp(201, 1.2, 0.65) == 1',
+      'ict_disp(14, 1.2, 1.1) == 1',
+      'ict_eqh_level(5, 2, 0) > 0',
+      'ict_eql_level(5, 2, 5.1) > 0',
+      'ict_ipda_high(4) > 0',
+      'ict_ipda_low(201) > 0',
+    ];
+    for (const formula of outOfBounds) {
+      expect(compileNativeScannerExpression(formula, { allowBacktesterExt: true }).ok, `Must refuse OOB: ${formula}`).toBe(false);
+    }
   });
 });

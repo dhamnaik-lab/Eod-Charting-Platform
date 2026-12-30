@@ -736,6 +736,79 @@ class NativeExprParser {
         const period = requirePositiveIntegerLiteral(args[1]!, name, token, 1);
         return { kind: 'chartIndicator', name: 'roc', input, period };
       }
+      case 'ict_ms_bias':
+      case 'ict_bos':
+      case 'ict_choch':
+      case 'ict_bsl':
+      case 'ict_ssl':
+      case 'ict_sweep':
+      case 'ict_eq':
+      case 'ict_pd_zone':
+      case 'ict_dol': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError(`2 arguments: ${name}(leftLen, rightLen)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen };
+      }
+      case 'ict_mss':
+      case 'ict_liq_run': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(leftLen, rightLen, atrMult)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const atrMult = requireBoundedNumberLiteral(args[2]!, name, 'atrMult', 0.1, 10.0, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen, atrMult };
+      }
+      case 'ict_eqh_level':
+      case 'ict_eql_level': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(leftLen, rightLen, atrTol)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const atrTol = requireBoundedNumberLiteral(args[2]!, name, 'atrTol', 0.01, 5.0, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen, atrTol };
+      }
+      case 'ict_cisd': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError('1 argument: ict_cisd(minRun)');
+        const minRun = requireBoundedIntegerLiteral(args[0]!, name, 'minRun', 1, 20, token);
+        return { kind: 'chartIndicator', name: 'ict_cisd', minRun };
+      }
+      case 'ict_disp': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError('3 arguments: ict_disp(atrPeriod, atrMult, minBodyRatio)');
+        const atrPeriod = requireBoundedIntegerLiteral(args[0]!, name, 'atrPeriod', 1, 200, token);
+        const atrMult = requireBoundedNumberLiteral(args[1]!, name, 'atrMult', 0.1, 10.0, token);
+        const minBodyRatio = requireBoundedNumberLiteral(args[2]!, name, 'minBodyRatio', 0.1, 1.0, token);
+        return { kind: 'chartIndicator', name: 'ict_disp', atrPeriod, atrMult, minBodyRatio };
+      }
+      case 'ict_ipda_high':
+      case 'ict_ipda_low': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError(`1 argument: ${name}(lookback)`);
+        const lookback = requireBoundedIntegerLiteral(args[0]!, name, 'lookback', 5, 200, token);
+        return { kind: 'chartIndicator', name, lookback };
+      }
+      case 'ict_daily_bias': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 0) throw arityError('0 arguments: ict_daily_bias()');
+        return { kind: 'chartIndicator', name: 'ict_daily_bias' };
+      }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
     }
@@ -845,6 +918,50 @@ function numericLiteralValue(expression: NativeExprV1): number | null {
     return -expression.right.value;
   }
   return null;
+}
+
+function requireBoundedIntegerLiteral(
+  expression: NativeExprV1,
+  fnName: string,
+  paramName: string,
+  minimum: number,
+  maximum: number,
+  token: Token,
+): number {
+  const value = numericLiteralValue(expression);
+  if (value === null || !Number.isInteger(value)) {
+    throw new Error(
+      `${fnName} parameter "${paramName}" must be an integer literal (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value < minimum || value > maximum) {
+    throw new Error(
+      `${fnName} parameter "${paramName}" must be between ${minimum} and ${maximum}; received ${value} (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  return value;
+}
+
+function requireBoundedNumberLiteral(
+  expression: NativeExprV1,
+  fnName: string,
+  paramName: string,
+  minimum: number,
+  maximum: number,
+  token: Token,
+): number {
+  const value = numericLiteralValue(expression);
+  if (value === null || !Number.isFinite(value)) {
+    throw new Error(
+      `${fnName} parameter "${paramName}" must be a finite number literal (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  if (value < minimum || value > maximum) {
+    throw new Error(
+      `${fnName} parameter "${paramName}" must be between ${minimum} and ${maximum}; received ${value} (line ${token.line}, col ${token.column}).`,
+    );
+  }
+  return value;
 }
 
 function requireLookbackIntegerLiteral(
@@ -1333,6 +1450,30 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
         case 'roc':
           return minimumBarsForExpression(expression.input) + expression.period;
         case 'obv':
+          return 2;
+        case 'ict_ms_bias':
+        case 'ict_bos':
+        case 'ict_choch':
+        case 'ict_bsl':
+        case 'ict_ssl':
+        case 'ict_sweep':
+        case 'ict_eq':
+        case 'ict_pd_zone':
+        case 'ict_dol':
+          return expression.leftLen + expression.rightLen + 1;
+        case 'ict_mss':
+        case 'ict_liq_run':
+        case 'ict_eqh_level':
+        case 'ict_eql_level':
+          return Math.max(15, expression.leftLen + expression.rightLen + 1);
+        case 'ict_cisd':
+          return expression.minRun + 1;
+        case 'ict_disp':
+          return expression.atrPeriod + 1;
+        case 'ict_ipda_high':
+        case 'ict_ipda_low':
+          return expression.lookback;
+        case 'ict_daily_bias':
           return 2;
       }
   }

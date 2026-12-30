@@ -100,6 +100,19 @@ export function getIndicatorSubcategory(
     case 'ZIGZAG':
     case 'ORDER_BLOCKS':
     case 'FVG':
+    case 'ICT_MARKET_STRUCTURE':
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_MSS':
+    case 'ICT_CISD':
+    case 'ICT_DISPLACEMENT':
+    case 'ICT_LIQUIDITY':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_LIQUIDITY_RUN':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_IPDA':
+    case 'ICT_DAILY_BIAS':
+    case 'ICT_DOL':
       return 'smart_money_patterns';
 
     // 5. Price & Bar Transforms (overlay)
@@ -1464,6 +1477,137 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     group: 'community',
     indicator: { kind: 'FVG', placement: 'overlay', lookback: 30, atrMultiplier: 0.25, bullColor: '#089981', bearColor: '#F23645' },
   },
+  // --- Causal ICT Indicators (Phase ICT-1) ---
+  {
+    id: 'ict_market_structure',
+    kind: 'ICT_MARKET_STRUCTURE',
+    label: 'ICT Market Structure',
+    shortLabel: 'ICT MS',
+    description: 'Causal HH/HL/LH/LL swing labels, BOS, CHoCH, and displacement MSS confirmed strictly on bar close.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MARKET_STRUCTURE', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_bos',
+    kind: 'ICT_BOS',
+    label: 'ICT Break of Structure (BOS)',
+    shortLabel: 'ICT BOS',
+    description: 'Causal continuation breaks of confirmed swing highs and lows.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BOS', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_choch',
+    kind: 'ICT_CHOCH',
+    label: 'ICT Change of Character (CHoCH)',
+    shortLabel: 'ICT CHoCH',
+    description: 'Causal first close break opposing prevailing market structure bias.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_CHOCH', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_mss',
+    kind: 'ICT_MSS',
+    label: 'ICT Market Structure Shift (MSS)',
+    shortLabel: 'ICT MSS',
+    description: 'Causal CHoCH confirmed with an ATR-scaled displacement candle.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MSS', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#22c55e', bearColor: '#ef4444' },
+  },
+  {
+    id: 'ict_cisd',
+    kind: 'ICT_CISD',
+    label: 'ICT Change in State of Delivery (CISD)',
+    shortLabel: 'ICT CISD',
+    description: 'Causal close flip through the opening price of the prior consecutive opposing delivery run.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_CISD', placement: 'overlay', minRun: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_displacement',
+    kind: 'ICT_DISPLACEMENT',
+    label: 'ICT Displacement',
+    shortLabel: 'ICT Disp',
+    description: 'Causal high-body directional candles exceeding ATR multiplier and body-to-range threshold.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DISPLACEMENT', placement: 'overlay', atrPeriod: 14, atrMult: 1.2, minBodyRatio: 0.65, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_liquidity',
+    kind: 'ICT_LIQUIDITY',
+    label: 'ICT Liquidity (BSL / SSL / EQH / EQL)',
+    shortLabel: 'ICT Liq',
+    description: 'Causal buy-side/sell-side liquidity levels and equal-high/equal-low clusters within ATR tolerance.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY', placement: 'overlay', leftLen: 5, rightLen: 2, atrTol: 0.25, bslColor: '#ef5350', sslColor: '#26a69a' },
+  },
+  {
+    id: 'ict_liquidity_sweep',
+    kind: 'ICT_LIQUIDITY_SWEEP',
+    label: 'ICT Liquidity Sweep',
+    shortLabel: 'ICT Sweep',
+    description: 'Causal wick raid beyond confirmed BSL/SSL closing back inside the range.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_SWEEP', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_liquidity_run',
+    kind: 'ICT_LIQUIDITY_RUN',
+    label: 'ICT Liquidity Run',
+    shortLabel: 'ICT LiqRun',
+    description: 'Causal displacement close-through beyond confirmed BSL/SSL pools.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_RUN', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#22c55e', bearColor: '#ef4444' },
+  },
+  {
+    id: 'ict_premium_discount',
+    kind: 'ICT_PREMIUM_DISCOUNT',
+    label: 'ICT Premium & Discount (Equilibrium)',
+    shortLabel: 'ICT P/D',
+    description: 'Causal dealing-range Premium/Discount shaded zones with 50% equilibrium line.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_PREMIUM_DISCOUNT', placement: 'overlay', leftLen: 5, rightLen: 2, premiumColor: 'rgba(239, 83, 80, 0.14)', discountColor: 'rgba(38, 166, 154, 0.14)', eqColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_ipda',
+    kind: 'ICT_IPDA',
+    label: 'ICT IPDA Data Ranges (20/40/60)',
+    shortLabel: 'ICT IPDA',
+    description: 'Causal rolling 20-, 40-, and 60-bar lookback highs and lows.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_IPDA', placement: 'overlay', shortLen: 20, midLen: 40, longLen: 60, color: '#5dafff' },
+  },
+  {
+    id: 'ict_daily_bias',
+    kind: 'ICT_DAILY_BIAS',
+    label: 'ICT Daily Bias',
+    shortLabel: 'ICT Bias',
+    description: 'Causal session bias derived strictly from prior completed sessions via tradingDayRuns.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DAILY_BIAS', placement: 'overlay', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_dol',
+    kind: 'ICT_DOL',
+    label: 'ICT Draw on Liquidity (DOL)',
+    shortLabel: 'ICT DOL',
+    description: 'Nearest causal unswept BSL/SSL target aligned with daily or structure bias.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DOL', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
   {
     id: 'market_cipher_b',
     kind: 'MARKET_CIPHER_B',
@@ -1783,6 +1927,33 @@ export function getIndicatorDisplayLabel(indicator: ChartIndicator): string {
       break;
     case 'FVG':
       label = `${base} (${formatIndicatorNumber(indicator.lookback)}, ${formatIndicatorNumber(indicator.atrMultiplier)})`;
+      break;
+    case 'ICT_MARKET_STRUCTURE':
+    case 'ICT_MSS':
+    case 'ICT_LIQUIDITY_RUN':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_DOL':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)})`;
+      break;
+    case 'ICT_CISD':
+      label = `${base} (${formatIndicatorNumber(indicator.minRun)})`;
+      break;
+    case 'ICT_DISPLACEMENT':
+      label = `${base} (${formatIndicatorNumber(indicator.atrPeriod)}, ${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.minBodyRatio)})`;
+      break;
+    case 'ICT_LIQUIDITY':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrTol)})`;
+      break;
+    case 'ICT_IPDA':
+      label = `${base} (${formatIndicatorNumber(indicator.shortLen)}/${formatIndicatorNumber(indicator.midLen)}/${formatIndicatorNumber(indicator.longLen)})`;
+      break;
+    case 'ICT_DAILY_BIAS':
+      label = base;
       break;
     case 'MARKET_CIPHER_B':
       label = `${base} (${formatIndicatorNumber(indicator.wtChannelLen)}, ${formatIndicatorNumber(indicator.wtAvgLen)}, ${formatIndicatorNumber(indicator.rsiMFIPeriod)})`;

@@ -152,6 +152,27 @@ import { buildDONCHIAN_RIBBON } from './community/donchian-trend-ribbon';
 import { buildTRENDLINES_BREAKS } from './community/trendlines-with-breaks';
 import { buildCM_VIX_FIX } from './community/cm-vix-fix';
 
+// Causal ICT Indicators (Phase ICT-1)
+import {
+  buildICT_BOS,
+  buildICT_CHOCH,
+  buildICT_CISD,
+  buildICT_DISPLACEMENT,
+  buildICT_MARKET_STRUCTURE,
+  buildICT_MSS,
+} from './ict/market-structure';
+import {
+  buildICT_LIQUIDITY,
+  buildICT_LIQUIDITY_RUN,
+  buildICT_LIQUIDITY_SWEEP,
+} from './ict/liquidity';
+import {
+  buildICT_DAILY_BIAS,
+  buildICT_DOL,
+  buildICT_IPDA,
+  buildICT_PREMIUM_DISCOUNT,
+} from './ict/range-pricing';
+
 export const INDICATOR_REGISTRY: {
   [K in ChartIndicator['kind']]: IndicatorBuilder<Extract<ChartIndicator, { kind: K }>>;
 } = {
@@ -274,6 +295,19 @@ export const INDICATOR_REGISTRY: {
   DONCHIAN_RIBBON: buildDONCHIAN_RIBBON,
   TRENDLINES_BREAKS: buildTRENDLINES_BREAKS,
   CM_VIX_FIX: buildCM_VIX_FIX,
+  ICT_MARKET_STRUCTURE: buildICT_MARKET_STRUCTURE,
+  ICT_BOS: buildICT_BOS,
+  ICT_CHOCH: buildICT_CHOCH,
+  ICT_MSS: buildICT_MSS,
+  ICT_CISD: buildICT_CISD,
+  ICT_DISPLACEMENT: buildICT_DISPLACEMENT,
+  ICT_LIQUIDITY: buildICT_LIQUIDITY,
+  ICT_LIQUIDITY_SWEEP: buildICT_LIQUIDITY_SWEEP,
+  ICT_LIQUIDITY_RUN: buildICT_LIQUIDITY_RUN,
+  ICT_PREMIUM_DISCOUNT: buildICT_PREMIUM_DISCOUNT,
+  ICT_IPDA: buildICT_IPDA,
+  ICT_DAILY_BIAS: buildICT_DAILY_BIAS,
+  ICT_DOL: buildICT_DOL,
 };
 
 interface IndicatorCacheBucket {

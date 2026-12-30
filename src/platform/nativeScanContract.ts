@@ -415,7 +415,28 @@ export type NativeChartIndicatorExprV1 =
   | { kind: 'chartIndicator'; name: 'stochk' | 'stochd'; period: number; smoothK: number; signalPeriod: number }
   | { kind: 'chartIndicator'; name: 'vwap' | 'obv' }
   | { kind: 'chartIndicator'; name: 'donchianupper' | 'donchianmid' | 'donchianlower'; period: number }
-  | { kind: 'chartIndicator'; name: 'roc'; input: NativeExprV1; period: number };
+  | { kind: 'chartIndicator'; name: 'roc'; input: NativeExprV1; period: number }
+  | {
+    kind: 'chartIndicator';
+    name:
+      | 'ict_ms_bias'
+      | 'ict_bos'
+      | 'ict_choch'
+      | 'ict_bsl'
+      | 'ict_ssl'
+      | 'ict_sweep'
+      | 'ict_eq'
+      | 'ict_pd_zone'
+      | 'ict_dol';
+    leftLen: number;
+    rightLen: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_mss' | 'ict_liq_run'; leftLen: number; rightLen: number; atrMult: number }
+  | { kind: 'chartIndicator'; name: 'ict_eqh_level' | 'ict_eql_level'; leftLen: number; rightLen: number; atrTol: number }
+  | { kind: 'chartIndicator'; name: 'ict_cisd'; minRun: number }
+  | { kind: 'chartIndicator'; name: 'ict_disp'; atrPeriod: number; atrMult: number; minBodyRatio: number }
+  | { kind: 'chartIndicator'; name: 'ict_ipda_high' | 'ict_ipda_low'; lookback: number }
+  | { kind: 'chartIndicator'; name: 'ict_daily_bias' };
 
 export type NativeExprV1 =
   | NativeNumberExprV1
