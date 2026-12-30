@@ -45,9 +45,9 @@ describe('B08: STDEV settings reflect Close-only computation', () => {
   it('hides only the ineffective STDEV Source field while retaining Period and Save', () => {
     const html = dialogHtml(stdev);
     expect(html).toContain('Standard Deviation');
-    expect(html).toMatch(/<span>Period<\/span>/);
-    expect(html).not.toMatch(/<span>Source<\/span>/);
-    expect(html).toContain('Save');
+    expect(html).toMatch(/<span[^>]*>Period<\/span>/);
+    expect(html).not.toMatch(/<span[^>]*>Source<\/span>/);
+    expect(html).toContain('OK</button>');
 
     const ema: OverlayIndicator = {
       id: 'ema-source-control',
@@ -57,7 +57,7 @@ describe('B08: STDEV settings reflect Close-only computation', () => {
       color: '#2962FF',
       source: 'high',
     };
-    expect(dialogHtml(ema)).toMatch(/<span>Source<\/span>/);
+    expect(dialogHtml(ema)).toMatch(/<span[^>]*>Source<\/span>/);
   });
 
   it('continues to compute Close-price population standard deviation with the same warmup', () => {
@@ -75,7 +75,7 @@ describe('B08: STDEV settings reflect Close-only computation', () => {
 
   it('keeps the saved but unsupported Source value inert, rather than reinterpreting it', () => {
     const legacy = { ...stdev, source: 'high' as const };
-    expect(dialogHtml(legacy)).not.toMatch(/<span>Source<\/span>/);
+    expect(dialogHtml(legacy)).not.toMatch(/<span[^>]*>Source<\/span>/);
     expect(stdevValues(legacy)).toEqual(stdevValues(stdev));
 
     const highSeries = bars.map((bar) => bar.high);
@@ -109,7 +109,7 @@ describe('B08: STDEV settings reflect Close-only computation', () => {
     expect(restored?.chartTabs[0].indicators[0]).toMatchObject(legacy);
     expect(restored?.chartTabs[0].timeframe).toBe('D');
     expect(restored?.chartTabs[0].indicators[0] && dialogHtml(restored.chartTabs[0].indicators[0]))
-      .not.toMatch(/<span>Source<\/span>/);
+      .not.toMatch(/<span[^>]*>Source<\/span>/);
   });
 
   it('preserves the all-null warmup output on histories shorter than the STDEV period', () => {

@@ -50,26 +50,25 @@ describe('Drawing Properties of the pattern drawings', () => {
       expect(html).toContain(`aria-label="${fill} opacity percent"`);
     }
     expect(html).toContain('Lock position');
-    expect(html.includes('Font Size')).toBe(kind === 'xabcdPattern');
+    expect(html.includes('aria-label="Label font size"')).toBe(kind === 'xabcdPattern');
   });
 });
 
-// The colour button (swatch, hex text and arrow) is up to 130px wide. Its column was 52px, so the
-// button lay over the Width field, which could not be read or clicked.
+// The colour button with its hex text was up to 130px wide and once lay over the Width field. In the
+// small window it is the colour alone, and the controls of a row must leave room for its name.
 describe('the rows of the Style tab', () => {
-  const columnsOf = (html: string) =>
-    [...html.matchAll(/grid-template-columns:(34px [^;"]+)/g)].map((match) => match[1].match(/minmax\([^)]*\)|\S+/g)!);
-  const least = (column: string) => Number.parseFloat(column.replace('minmax(', ''));
+  const rowOf = (html: string, name: string) => {
+    const start = html.indexOf(`title="${name}"`);
+    return html.slice(start, html.indexOf('title="', html.indexOf('opacity percent"', start) + 60));
+  };
+  const widths = (row: string) => [...row.matchAll(/<(?:button|select|input)[^>]*style="[^"]*?(?<![-\w])width:(\d+)px/g)].map((match) => Number(match[1]));
 
-  it('have room for the colour button, also in the narrowest window', () => {
-    const [header, outline, ratios, fill, ...rest] = columnsOf(openProperties('xabcdPattern'));
-    expect(rest).toEqual([]);
-    expect(outline).toEqual(header);
-    expect(ratios).toEqual(header);
-    for (const row of [header, fill]) {
-      expect(least(row[2])).toBeGreaterThanOrEqual(130);
-      // A window of 560px leaves 497px for a row when the tab scrolls. The gaps are 8px.
-      expect(row.reduce((sum, column) => sum + least(column), 8 * (row.length - 1))).toBeLessThanOrEqual(497);
-    }
+  it('leave room for the name of the line in the narrowest window', () => {
+    const row = rowOf(openProperties('xabcdPattern'), 'Pattern Lines');
+    const controls = widths(row).filter((width) => width > 14);
+    // Colour, width, line style and opacity.
+    expect(controls).toEqual([26, 48, 72, 50]);
+    // The window is 340px at least, 318px within its edges. The gaps are 5px, and "%" is about 14px.
+    expect(318 - controls.reduce((sum, width) => sum + width, 14 + 5 * 5)).toBeGreaterThanOrEqual(80);
   });
 });

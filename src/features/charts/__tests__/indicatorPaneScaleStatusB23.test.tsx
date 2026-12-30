@@ -8,14 +8,14 @@ import { setTabPaneScaleOverride, fitAllTabPanes } from '@/features/charts/chart
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import type { OverlayIndicator, PaneScaleOverrides } from '@/engine/types';
 
-// SSR cannot click Scale; use the same tab-selection state hook as the live dialog.
+// SSR cannot click Show, the tab with the scale; use the same tab-selection state hook as the live dialog.
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   return {
     ...actual,
     useState: <T,>(initial: T | (() => T)) => {
       const result = actual.useState(initial);
-      return initial === 'inputs' ? ['scale', result[1]] as unknown as typeof result : result;
+      return initial === 'inputs' ? ['show', result[1]] as unknown as typeof result : result;
     },
   };
 });
@@ -37,7 +37,7 @@ describe('B23: truthful indicator pane-scale status without changing scaling', (
   it('resolves automatic from the absence of a scale override', () => {
     expect(getIndicatorPaneScaleStatus(rsi, {})).toBe('automatic');
     expect(getIndicatorPaneScaleStatus(ema, {})).toBe('automatic');
-    expect(dialog(rsi, 'automatic')).toContain('<strong>Automatic</strong>');
+    expect(dialog(rsi, 'automatic')).toMatch(/<strong[^>]*>Automatic<\/strong>/);
   });
 
   it('reports manual only for its actual indicator pane, not an unrelated pane', () => {
@@ -47,7 +47,7 @@ describe('B23: truthful indicator pane-scale status without changing scaling', (
     };
     expect(getIndicatorPaneScaleStatus(rsi, overrides)).toBe('manual');
     expect(getIndicatorPaneScaleStatus({ ...rsi, id: 'not-rsi' }, overrides)).toBe('automatic');
-    expect(dialog(rsi, 'manual')).toContain('<strong>Manual override</strong>');
+    expect(dialog(rsi, 'manual')).toMatch(/<strong[^>]*>Manual override<\/strong>/);
     expect(dialog(rsi, 'manual')).toContain('Use Fit to return to automatic scaling.');
   });
 
@@ -62,8 +62,8 @@ describe('B23: truthful indicator pane-scale status without changing scaling', (
 
   it('does not report Automatic when scale context was not supplied', () => {
     const html = dialog(rsi);
-    expect(html).toContain('<strong>Unavailable</strong>');
-    expect(html).not.toContain('<strong>Automatic</strong>');
+    expect(html).toMatch(/<strong[^>]*>Unavailable<\/strong>/);
+    expect(html).not.toMatch(/<strong[^>]*>Automatic<\/strong>/);
   });
 
   it('follows the unchanged actual chart-store override/Fit reset contract', () => {
@@ -86,7 +86,7 @@ describe('B23: truthful indicator pane-scale status without changing scaling', (
 
   it('keeps B14 invalid-numeric Save guard active while displaying B23 manual scale status', () => {
     const html = dialog({ ...rsi, period: 0 }, 'manual');
-    expect(html).toContain('<strong>Manual override</strong>');
+    expect(html).toMatch(/<strong[^>]*>Manual override<\/strong>/);
     expect(html).toContain('Correct invalid numeric inputs before saving.');
     expect(html).toContain('disabled=""');
   });

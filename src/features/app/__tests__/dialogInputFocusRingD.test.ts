@@ -20,7 +20,9 @@ const DIALOG_FIELD_STYLES: ReadonlyArray<[string, string[]]> = [
   ['src/components/ChartSettingsDialog.tsx', ['fieldControlStyle']],
   ['src/components/CustomFormulaDialog.tsx', ['textInputStyle', 'textareaStyle']],
   ['src/components/IndicatorSettingsDialog.tsx', ['inputStyle', 'selectFieldStyle']],
-  ['src/components/ChartDrawingPropertiesDialog.tsx', ['advancedCompactInputStyle', 'propertyInputStyle']],
+  ['src/components/ChartDrawingPropertiesDialog.tsx', ['propertyInputStyle', 'priceInputStyle']],
+  // The fields of both small settings windows are made of these.
+  ['src/components/common/CompactSettings.tsx', ['compactInputStyle', 'compactSelectStyle']],
   ['src/components/ToolbarChartPatternSettingsDialog.tsx', ['selectStyle']],
 ];
 

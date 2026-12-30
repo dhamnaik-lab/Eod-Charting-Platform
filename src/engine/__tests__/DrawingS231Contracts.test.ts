@@ -22,10 +22,11 @@ describe('Settings S2.3.1 TradingView UX / visual-acceptance corrections', () =>
     expect(dialogSource).toContain('getDrawingSettingsTabs');
     expect(dialogSource).toContain("resize: 'both'");
     expect(dialogSource).toContain('ResizeObserver');
-    expect(dialogSource).toContain('eod.chart.drawing-properties.bounds.v1');
+    expect(dialogSource).toContain('eod.chart.drawing-properties.bounds.v2');
     expect(dialogSource).toContain('Handle / construction color');
     expect(dialogSource).not.toContain('>Use one color<');
-    expect(dialogSource).toContain('Each line color is always editable.');
+    // Each line has a color of its own in its row, whatever the others have.
+    expect(dialogSource).toContain('label={`Choose ${slotDefinition.label} color`}');
   });
 
   it('migrates a legacy shared-color drawing into direct per-line colors on edit', () => {

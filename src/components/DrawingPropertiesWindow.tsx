@@ -51,8 +51,7 @@ export function DrawingPropertiesWindow({ windowId, subtitle, openAt, ...props }
       autoHeight
       shownTitle={props.selectedDrawing ? `${getDrawingKindTitle(props.selectedDrawing.kind)} Properties` : undefined}
       subtitle={subtitle}
-      preserveChildrenWhenMinimized
-      onClose={props.onClose}
+      preserveChildrenWhenMinimized onClose={props.onClose}
     >
       <ChartDrawingPropertiesDialog {...props} embedded />
     </FloatingWindow>

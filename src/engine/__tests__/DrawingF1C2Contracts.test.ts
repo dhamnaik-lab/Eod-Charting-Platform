@@ -34,7 +34,7 @@ describe('F1C.2 Fib Speed Resistance Arcs contracts', () => {
     expect(schema).toContain("slot('trend', 'Trend Line'");
     expect(schema).toContain("fill('background', 'Background'");
     expect(renderer).toContain('buildF1BLabelText(entry.level, null, drawing)');
-    expect(dialog).toContain('<span>Full Circles</span>');
+    expect(dialog).toContain('label="Full circles" checked={drawingProperties.fibArcFullCircles}');
     expect(dialog).toContain("(['left', 'right', 'top', 'bottom'] as const)");
     expect(form).toContain('fullCircles: drawingProperties.fibArcFullCircles');
     expect(form).toContain('labelSides: { ...drawingProperties.fibArcLabelSides }');

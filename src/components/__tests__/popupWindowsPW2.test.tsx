@@ -61,8 +61,8 @@ describe('PW2: popups as full windows', () => {
   it('gives each chart and indicator its own window', () => {
     expect(chartSettingsWindowId('tab-1')).toBe('chart-settings:tab-1');
     expect(chartSettingsWindowId('tab-2')).not.toBe(chartSettingsWindowId('tab-1'));
-    expect(drawingPropertiesWindowId('tab-1')).toBe('drawing-properties:tab-1');
-    expect(indicatorSettingsWindowId('rsi-1')).toBe('indicator-settings:rsi-1');
+    expect(drawingPropertiesWindowId('tab-1')).toBe('drawing-window:tab-1');
+    expect(indicatorSettingsWindowId('rsi-1')).toBe('indicator-window:rsi-1');
   });
 
   it('embeds Indicator Settings without modal markup and hands the window its guarded close', () => {
@@ -74,7 +74,7 @@ describe('PW2: popups as full windows', () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-modal');
     expect(html).not.toContain('⠿ Drag');
-    for (const action of ['Save</button>', 'Cancel</button>', 'Remove</button>']) expect(html).toContain(action);
+    for (const action of ['OK</button>', 'Cancel</button>', 'Remove from the chart</option>']) expect(html).toContain(action);
     // With no unsaved changes the guarded close closes at once.
     expect(closeRequestRef.current).toBeTypeOf('function');
     closeRequestRef.current!();
@@ -96,7 +96,7 @@ describe('PW2: popups as full windows', () => {
     expect(indicatorWindow).toContain('<IndicatorSettingsDialog {...props} embedded closeRequestRef={closeRequestRef} />');
     expect(indicatorWindow).toContain('SETTINGS_DIALOG_POS_KEY');
     const drawingWindow = source('src/components/DrawingPropertiesWindow.tsx');
-    expect(drawingWindow).toContain('initialBounds: readDrawingPropertiesDialogBounds()');
+    expect(drawingWindow).toContain('const left = readDrawingPropertiesDialogBounds();');
     expect(drawingWindow).toContain('onBoundsChange: persistDrawingPropertiesDialogBounds');
     expect(source('src/components/ChartSettingsWindow.tsx')).toContain('<ChartSettingsDialog {...props} embedded />');
   });

@@ -59,7 +59,7 @@ describe('Custom frameless title bar & integrated menu bar', () => {
     const floatingWindow = read('src/components/FloatingWindow.tsx');
     expect(floatingWindow).toContain("top: isMaximized ? 'var(--app-titlebar-height, 0px)' : bounds.y");
     expect(floatingWindow).toContain(
-      "height: isMaximized ? 'calc(100vh - var(--app-titlebar-height, 0px))' : bounds.height",
+      "height: isMaximized ? 'calc(100vh - var(--app-titlebar-height, 0px))' : autoHeight ? 'auto' : bounds.height",
     );
   });
 

@@ -105,6 +105,7 @@ export function movePaneIndicator(
   const step = direction === 'up' ? -1 : 1;
   let targetIndex = currentIndex + step;
   while (paneIndicators[targetIndex] && !isShown(paneIndicators[targetIndex])) targetIndex += step;
+  if (!paneIndicators[targetIndex]) targetIndex = currentIndex + step;
   if (targetIndex < 0 || targetIndex >= paneIndicators.length) {
     return indicators;
   }
