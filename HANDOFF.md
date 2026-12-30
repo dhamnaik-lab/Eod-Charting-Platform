@@ -18,24 +18,26 @@
 
 ## Live Renko does not stand still after past prices — 30 December 2026 IST
 
-- **Resume point:** pull request from branch `claude/live-bricks-after-past-prices` (off `main @ a50a4735`).
+- **Resume point:** none, this is finished. Merged in [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455) (`main @ c0ff6abf`).
 - **What was wrong:** seen on 30 December in build `20261230.114752`. At 12:03:35 the past seconds of BANKNIFTY were stored, and its 5s Renko chart then stood still until the next save, between 12:04:14 and 12:04:23. The past prices had made 8 bricks more in the day. The live bricks kept the numbers of before, because `live_chart_bars.rs` read the files again only after a save, and the chart joins bricks by their number.
 - **What is different:** when past prices of a symbol are stored, its live charts read the files again, before the page hears of it. The page also drops the live bricks that it got before. Without that, a chart could lose its newest bricks until the next save; a test shows it.
 - **Affected:** `src-tauri-shell/src/database/{live_ticks_recent,live_feed_session,live_chart_bars,broker_backfill_command}.rs`, `src/features/charts/chartIntradayBarsService.ts`, tests `live_chart_bars_tests.rs` and `renkoLive.test.ts`.
 - **Backup (`backups/` of the worktree):** `pre_opencode_changes_20261230_122039_live-bricks-after-past-prices`.
 - **Checks:** focused Rust tests of the live feed, the broker's past prices and the intraday history: 126 passed, 0 failed, 8 ignored, no compiler warning; `rustfmt --edition 2021 --check` on the five Rust files PASS; type check PASS; chart, data source, feed and store tests of the page: 931 of 932 passed in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own. The new page test fails without the fix. Cargo ran from the worktree with `--target-dir` set to the shared project `target`, `-j 1` and `CARGO_PROFILE_DEV_DEBUG=0`. No portable build.
-- **Remaining:** merged on 30 December as pull request 455. Owner's portable rebuild. Then connect the broker with a 5s Renko chart open, and look at it for the first six minutes: past prices come after Connect and once more five minutes later.
+- **Seen in the application:** PASS, 30 December, 14:52 to 14:55, build `20261230.143650` with Definedge, BANKNIFTY 5s Renko. Past seconds were stored at 14:54:00 and made 8 bricks more in the day, as many as when the fault was seen. The chart was empty for about half a second, then went on with the current price; the next save came only at 14:54:48. No finished brick went away after that. Pictures and log: `tmp/live-renko-test-20261230/PAUSE_*` of the main folder.
+- **Not seen:** the first past prices after Connect, at 14:48:59, came before the recording began.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
-- **Resume point:** pull request from branch `claude/awaiting-prompt-dc5342` (off `main @ 05a188fc`).
+- **Resume point:** none, this is finished. Merged in [PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453) (`main @ a50a4735`).
 - **What was wrong:** found in the live Renko test of 30 December (build `20261230.101256`, T1 to T10 passed). `ChartCanvas.tsx` forgot the hovered bar each time the bars changed, so on a live chart the title line went back to the newest bar at the next price.
 - **What is different:** the title line stays with the bar under the pointer. When a new bar moves the view, it shows the bar that comes under the pointer. It goes back to the newest bar when the pointer leaves the chart, and when the symbol, time frame or chart type changes. The rule is in the new `src/features/charts/hoveredBar.ts`.
 - **Affected:** `src/components/ChartCanvas.tsx`, `src/features/charts/hoveredBar.ts`, tests `hoveredBar.test.ts` (new) and `renkoLive.test.ts`.
 - **Backups (`backups/` of the worktree):** `pre_opencode_changes_20261230_113101_hovered-brick-title`, `pre_opencode_changes_20261230_113201_hovered-brick-title-tests`.
 - **Checks:** type check PASS; 86 of 87 focused test files PASS in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own.
 - **Not changed, by the owner's choice:** after the price axis was dragged, "Reset chart view" does not make the price scale automatic again. A double-click on the price axis does.
-- **Remaining:** merged on 30 December as pull request 453. Owner's portable rebuild, then hold the mouse still on an older brick of a live chart.
+- **Seen in the application:** PASS, 30 December, 12:03 to 12:06, build `20261230.114752` with Definedge, BANKNIFTY 5s. With the pointer still, the title stayed on one Renko brick for 38 seconds, went on to the brick that came under the pointer, and back to the newest one when the pointer left the chart. On Candles too. Pictures: `tmp/live-renko-test-20261230/FIX_*` of the main folder.
+- **Known:** when the chart reloads because past prices came, the title shows the newest bar until the pointer moves.
 
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
