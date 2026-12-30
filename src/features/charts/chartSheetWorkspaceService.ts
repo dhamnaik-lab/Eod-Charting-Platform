@@ -53,13 +53,58 @@ export function serializePersistedSheetWorkspace(tab: ChartTabState): PersistedS
     chartTabs: [tab],
     activeChartTabId: tab.id,
   });
+  // A sheet holds the chart alone. The saved chart also names its sheets; kept here, each sheet
+  // would hold every other sheet, and the saved text would grow with each switch of sheet.
+  const { sheets: _sheets, activeSheetId: _activeSheetId, layoutMode: _layoutMode, ...content } = serialized.chartTabs[0];
 
   return {
     version: 1,
     activeChartTabId: tab.id,
-    chartTabs: [serialized.chartTabs[0]],
+    chartTabs: [content],
     layoutMode: tab.layoutMode,
   };
+}
+
+/** True when two values of a saved chart are the same. The order of the fields does not count. */
+function sameSavedValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right)
+      && left.length === right.length
+      && left.every((item, index) => sameSavedValue(item, right[index]));
+  }
+  const leftFields = left as Record<string, unknown>;
+  const rightFields = right as Record<string, unknown>;
+  return [...new Set([...Object.keys(leftFields), ...Object.keys(rightFields)])]
+    .every((key) => sameSavedValue(leftFields[key], rightFields[key]));
+}
+
+/** True when the chart shows only what a new sheet starts with, so that "+" takes nothing away. */
+function showsOnlyWhatNewSheetStartsWith(tab: ChartTabState): boolean {
+  const content = serializePersistedSheetWorkspace(tab).chartTabs[0];
+  // The drawings of every symbol the chart has shown, not only of the one it shows now.
+  if (Object.values(content.drawingScopes ?? {}).some((drawings) => drawings.length > 0)) return false;
+  // "+" also switches the left axis off.
+  const newSheet: PersistedChartContent = { ...createPlainCandleSheetContent(tab), showLeftAxis: false };
+  return sameSavedValue({ ...content, drawingScopes: {} }, newSheet);
+}
+
+/**
+ * True when "+" first keeps the chart as a sheet of its own. That is so for a chart without
+ * sheets that shows more than a new sheet starts with: no sheet holds it, and the new sheet
+ * would take its indicators, drawings and settings away for good.
+ */
+export function newSheetKeepsChart(tab: ChartTabState): boolean {
+  return tab.sheets.length === 0 && !showsOnlyWhatNewSheetStartsWith(tab);
+}
+
+/** The lowest number that no sheet has as its name, and that is not the name `taken`. */
+function freeSheetNumberName(sheets: readonly Sheet[], taken: string): string {
+  const used = new Set([...sheets.map((sheet) => sheet.name.trim()), taken.trim()]);
+  let number = 1;
+  while (used.has(`${number}`)) number += 1;
+  return `${number}`;
 }
 
 export function createPlainCandleSheetContent(tab: ChartTabState): PersistedChartContent {
@@ -221,12 +266,23 @@ export function buildSaveCurrentAsSheetState(
       ? { ...existingSheet, workspace: serializePersistedSheetWorkspace(targetTab) }
       : existingSheet,
   );
+  const createdAt = new Date().toISOString();
+  // A chart without sheets is held by no sheet. What it shows is kept as a sheet of its own,
+  // before the new one; else the new sheet would take it away for good.
+  if (newSheetKeepsChart(targetTab)) {
+    committedSheets.push({
+      id: crypto.randomUUID(),
+      name: freeSheetNumberName(committedSheets, name),
+      createdAt,
+      workspace: serializePersistedSheetWorkspace(targetTab),
+    });
+  }
   const committedTab = { ...targetTab, sheets: committedSheets };
   const workspace = createPlainCandleSheetWorkspace(committedTab);
   const sheet: Sheet = {
     id: crypto.randomUUID(),
     name,
-    createdAt: new Date().toISOString(),
+    createdAt,
     workspace,
   };
 

@@ -1,3 +1,13 @@
+## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
+
+- **Completed, not committed:** the correction of H2 and of the first half of H1, with tests, on `claude/new-session-80bd28` ([record](docs/changes/2026-12-30_IST_SHEETS_KEEP_CHART_FLAT_SAVE.md)). Tested with the unit tests, not seen in the application. Before it, the read-only [audit of chart tabs, sheets and tab groups](docs/audits/2026-12-30_IST_CHART_TABS_SHEETS_GROUPS_AUDIT.md), with the Rust storage of settings and named layouts. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:**
+  1. Commit and merge decision by the owner. `main` has moved on to `a9830f3d`; the top of `HANDOFF.md` and of this file must be joined by hand at the merge.
+  2. Portable rebuild by the owner, then the six checks at the end of the record.
+  3. The open findings of the audit, each on the owner's word, in this order: H3 with M1, M2 and M7 (the same file); M3 (the loading flag); M4 to M6 (`ChartTabs.tsx`); R1 (Rust, named layouts); R2 (save when the window closes).
+- **Open for the owner:** what Delete of the active sheet does. Now the chart keeps showing what the sheet held, and the next click on a sheet or on "+" discards it. Proposed: Delete shows the sheet next to it. Do not start it without a yes.
+
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
 - **Completed:** fix and tests, on `claude/awaiting-prompt-dc5342`. See the top of [HANDOFF.md](HANDOFF.md).

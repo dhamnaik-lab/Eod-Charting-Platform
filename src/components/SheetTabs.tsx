@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { moveRovingFocus } from '@/features/app/rovingFocus';
+import { newSheetKeepsChart } from '@/features/charts/chartSheetWorkspaceService';
 import { useChartStore } from '@/store/chartStore';
 import type { Sheet } from '@/store/chartStoreTypes';
 
@@ -130,7 +131,8 @@ function formatSheetLabel(name: string): string {
 }
 
   const handleNewSheet = () => {
-    const num = sheets.length + 1;
+    // A chart without sheets that shows something is kept as the first sheet; the new one is the second.
+    const num = sheets.length + (newSheetKeepsChart(activeTab) ? 2 : 1);
     setSheetDialog({
       mode: 'create',
       value: `${num}`,
