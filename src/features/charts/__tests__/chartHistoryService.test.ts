@@ -271,8 +271,9 @@ describe('other bars than the ones a step was made on', () => {
     expect([lineOf(undone).startIndex, lineOf(undone).endIndex]).toEqual([2 * 75, 5 * 75]);
     const older = undoChartStep({ ...newest, displayBars: minutes(35, 48) });
     expect([lineOf(older).startIndex, lineOf(older).endIndex]).toEqual([7 * 75, 10 * 75]);
-    // Its days are not among the loaded ones: it is hidden, as after a change of time frame.
-    expect(lineOf(undoChartStep({ ...newest, displayBars: minutes(47, 50) })).offLoadedBars).toBe(true);
+    // Its days are not among the loaded ones: it lies before them by the bars of the days between, and is not hidden.
+    const before = lineOf(undoChartStep({ ...newest, displayBars: minutes(47, 50) }));
+    expect([before.startIndex, before.endIndex, before.offLoadedBars]).toEqual([-5 * 75, -2 * 75, undefined]);
   });
 
   it('older bars were loaded in front: the drawing keeps its day', () => {

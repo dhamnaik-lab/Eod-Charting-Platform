@@ -119,7 +119,7 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
       }
       const container = panel.offsetParent as HTMLElement | null;
       const placement = computeCrosshairPanelPlacement({
-        cursorX: crosshair.x,
+        cursorX: left + crosshair.x,
         cursorY: crosshair.y,
         paneTop: crosshair.paneTop,
         paneHeight: crosshair.paneHeight,

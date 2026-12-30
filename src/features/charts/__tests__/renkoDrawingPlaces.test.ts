@@ -9,6 +9,7 @@ import {
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { bindLoadedInstrumentDrawingScope } from '@/features/charts/drawingScopeService';
+import { timeOfBarIndex } from '@/engine/barTimes';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { neutralIntradaySettings } from '@/features/intraday/intradaySettings';
 import { tradingDay } from '@/features/intraday/intradayTime';
@@ -212,7 +213,14 @@ describe('drawings and a change of the chart type to Renko', () => {
     const pattern = list('headAndShouldersPattern', 1, 4, 6, 8, 11, 14, 14);
     const onRenko = setTabChartType(candleTab([pattern]), 'renko');
     expect(barsOf(onRenko.drawings[0])).toEqual([0, 1, 4, 5, 6, 9, 9]);
-    expect(setTabChartType(onRenko, 'candles').drawings).toEqual([pattern]);
+    // The two points ahead had no time yet: they got the one of the trading day they are on, 3 days after a Friday.
+    const back = setTabChartType(onRenko, 'candles').drawings[0];
+    expect(barsOf(back)).toEqual(barsOf(pattern));
+    const ahead = 'anchors' in back ? back.anchors.slice(5).map((anchor) => anchor.timestamp) : [];
+    expect(ahead).toEqual([timeOfBarIndex(days, 14), timeOfBarIndex(days, 14)]);
+    // Read again on the bricks, they are still three bricks after the newest one.
+    const readAgain = remapDrawingsAcrossTimeframe(onRenko.drawings, onRenko.displayBars, onRenko.displayBars);
+    expect(readAgain.map(barsOf)).toEqual([[0, 1, 4, 5, 6, 9, 9]]);
 
     // After a move these points carry the time of the last bar. Here that bar has only the brick that still forms.
     const moved = {
@@ -280,11 +288,13 @@ describe('drawings and Renko on an intraday chart', () => {
     expect(remapDrawingsAcrossTimeframe(placed, bricks, hours, options).map(barsOf)).toEqual([[30], [48], [0]]);
   });
 
-  it('keeps a drawing hidden while its bars are not loaded', () => {
-    const [hidden] = remapDrawingsAcrossTimeframe([vline(8)], days, hours, options);
-    expect(hidden.offLoadedBars).toBe(true);
-    const [onBricks] = remapDrawingsAcrossTimeframe([hidden], hours, bricks, options);
+  it('hides a drawing before the loaded bars on the bricks, where nobody knows its distance', () => {
+    const friday = vline(0, { barIndex: 0, anchorTimestamp: new Date(2025, 1, 28).getTime() });
+    const [before] = remapDrawingsAcrossTimeframe([friday], [], hours, options);
+    expect([barsOf(before), before.offLoadedBars]).toEqual([[-24], undefined]);
+    const [onBricks] = remapDrawingsAcrossTimeframe([before], hours, bricks, options);
     expect(onBricks.offLoadedBars).toBe(true);
-    expect(remapDrawingsAcrossTimeframe([onBricks], bricks, hours, options)[0].offLoadedBars).toBe(true);
+    const [back] = remapDrawingsAcrossTimeframe([onBricks], bricks, hours, options);
+    expect([barsOf(back), back.offLoadedBars]).toEqual([[-24], undefined]);
   });
 });

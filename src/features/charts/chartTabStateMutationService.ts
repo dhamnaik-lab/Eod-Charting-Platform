@@ -137,7 +137,7 @@ export function regroupWeekChartOnTab(tab: ChartTabState): ChartTabState {
     tab.drawings,
     tab.displayBars,
     displayBars,
-    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe),
   );
   return {
     ...tab,
@@ -178,11 +178,11 @@ export function applyTimeframeToTab(
   // bar again when they do.
   // IEOD-01 I7: an anchor goes to the bar of its trading day, by the Intraday
   // settings of the symbol's exchange name.
-  const remapOptions = drawingRemapOptionsForExchange(tab.instrument?.exchange);
+  const exchange = tab.instrument?.exchange;
   const from = drawingBarsOf(tab).bars;
   const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
-    ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, remapOptions)
-    : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, remapOptions);
+    ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, drawingRemapOptionsForExchange(exchange, tab.timeframe))
+    : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, drawingRemapOptionsForExchange(exchange, tab.timeframe, timeframe));
   return {
     ...tab,
     ...(tab.drawingsFrom ? { drawingsFrom: null } : {}),
@@ -210,7 +210,7 @@ function drawingsOnDisplayBars(
   const from = drawingBarsOf(tab).bars;
   const isWaiting = newBars.length === 0 && instrument !== null && isIntradayChartTimeframe(tab.timeframe);
   const drawings = remapDrawingsAcrossTimeframe(tab.drawings, from, isWaiting ? from : newBars, {
-    ...drawingRemapOptionsForExchange(instrument?.exchange),
+    ...drawingRemapOptionsForExchange(instrument?.exchange, tab.timeframe),
     sameLoadedBars: true,
   });
   return {

@@ -202,7 +202,8 @@ describe('IEOD-01 I7 a market with a day session', () => {
   });
 });
 
-describe('IEOD-01 I7 a drawing whose bars are not loaded is not drawn', () => {
+// Of `newest` only one day is loaded, and it may not be whole. So nobody knows how many bars a day has.
+describe('IEOD-01 I7 a drawing before the loaded bars is not drawn while its distance is not known', () => {
   const settings = neutralIntradaySettings(0);
   const options = optionsFor(settings);
   const allBars = intradayBars(settings, Date.UTC(2026, 9, 5), 72, MS_PER_HOUR);
@@ -211,7 +212,7 @@ describe('IEOD-01 I7 a drawing whose bars are not loaded is not drawn', () => {
 
   it('hides a daily anchor of a day before the loaded bars and shows it once they are loaded', () => {
     const hidden = remapDrawingsAcrossTimeframe([line(0, 2)], daily, newest, options)[0];
-    expect(hidden).toMatchObject({ startIndex: 0, endIndex: 0, offLoadedBars: true });
+    expect(hidden).toMatchObject({ startIndex: -1, endIndex: 0, offLoadedBars: true });
     expect(isDrawingVisibleOnTimeframe(hidden, '1h')).toBe(false);
     // The older page arrives: the drawing is on its bars and is drawn.
     const shown = remapDrawingsAcrossTimeframe([hidden], newest, allBars, options)[0];
@@ -220,26 +221,25 @@ describe('IEOD-01 I7 a drawing whose bars are not loaded is not drawn', () => {
     expect(isDrawingVisibleOnTimeframe(shown, '1h')).toBe(true);
   });
 
-  it('hides a daily anchor of a day after the last intraday bar', () => {
-    const hidden = remapDrawingsAcrossTimeframe([vline(3)], daily, allBars, options)[0];
-    expect(hidden).toMatchObject({ barIndex: 71, offLoadedBars: true });
-    // On the daily chart it is where it was, and drawn.
-    const onDaily = remapDrawingsAcrossTimeframe([hidden], allBars, daily, options)[0];
-    expect(onDaily).toMatchObject({ barIndex: 3 });
-    expect(onDaily.offLoadedBars).toBeUndefined();
-    expect(isDrawingVisibleOnTimeframe(onDaily, 'D')).toBe(true);
+  it('puts a daily anchor of a day after the last intraday bar on the place of the first bar of that day', () => {
+    const ahead = remapDrawingsAcrossTimeframe([vline(3)], daily, allBars, options)[0];
+    expect(ahead).toMatchObject({ barIndex: 72 });
+    expect(isDrawingVisibleOnTimeframe(ahead, '1h')).toBe(true);
+    // On the daily chart it is where it was.
+    expect(remapDrawingsAcrossTimeframe([ahead], allBars, daily, options)[0]).toMatchObject({ barIndex: 3 });
   });
 
   it('hides an intraday anchor older than the loaded bars and keeps its time', () => {
     const stamped = remapDrawingsAcrossTimeframe([vline(10)], allBars, allBars, options)[0];
     const hidden = remapDrawingsAcrossTimeframe([stamped], allBars, newest, options)[0];
-    expect(hidden).toMatchObject({ barIndex: 0, offLoadedBars: true, anchorTimestamp: allBars[10].timestamp });
+    expect(hidden).toMatchObject({ barIndex: -1, offLoadedBars: true, anchorTimestamp: allBars[10].timestamp });
     expect(remapDrawingsAcrossTimeframe([hidden], newest, allBars, options)[0]).toMatchObject({ barIndex: 10 });
   });
 
-  it('draws a drawing that has every anchor on loaded bars', () => {
+  it('draws a drawing that has every anchor on loaded bars, or at a known distance from them', () => {
     const drawing = remapDrawingsAcrossTimeframe([line(2, 3)], daily, allBars, options)[0];
-    expect(drawing).toMatchObject({ startIndex: 48, endIndex: 71, offLoadedBars: true });
+    expect(drawing).toMatchObject({ startIndex: 48, endIndex: 72 });
+    expect(drawing.offLoadedBars).toBeUndefined();
     const inside = remapDrawingsAcrossTimeframe([line(1, 2)], daily, allBars, options)[0];
     expect(inside).toMatchObject({ startIndex: 24, endIndex: 48 });
     expect(inside.offLoadedBars).toBeUndefined();

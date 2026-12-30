@@ -338,6 +338,7 @@ export function applyEodResultToTab(
       drawings: tab.drawings,
       drawingScopes: tab.drawingScopes,
       displayBars: tab.displayBars,
+      timeframe: tab.timeframe,
     },
     requestedInstrument,
     resolvedInstrument,
@@ -461,6 +462,7 @@ export function buildInstrumentLoadStartTab(
           drawings: tab.drawings,
           drawingScopes: tab.drawingScopes,
           displayBars: tab.displayBars,
+          timeframe: tab.timeframe,
         },
         instrument,
       );

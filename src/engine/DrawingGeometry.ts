@@ -1,3 +1,4 @@
+import { dateLikeBars } from './barTimes';
 import type { OHLCBar } from './types';
 
 export interface DrawingPoint {
@@ -132,6 +133,15 @@ export function calculateSlopePerBar(
   return (endPrice - startPrice) / deltaIndex;
 }
 
+/**
+ * How far a whole drawing can move by `shift` bars and keep its shape: it stops as one when its
+ * first point is on the first bar. A drawing that began before that bar already can go on.
+ */
+export function limitDrawingShift(barIndexes: readonly number[], shift: number): number {
+  const first = Math.min(...barIndexes);
+  return first >= 0 ? Math.max(-first, shift) : shift;
+}
+
 /** Visual screen-space angle. This intentionally changes with chart scaling. */
 export function calculateVisualAngleDegrees(start: DrawingPoint, end: DrawingPoint): number {
   const dx = end.x - start.x;
@@ -148,11 +158,13 @@ export function calculateDrawingRangeMetrics(
   endIndex: number,
   endPrice: number,
   bars: readonly OHLCBar[] = [],
+  times: { start?: number; end?: number } = {},
 ): DrawingRangeMetrics {
   const startBar = bars[startIndex];
   const endBar = bars[endIndex];
-  const startTimestamp = startBar?.timestamp;
-  const endTimestamp = endBar?.timestamp;
+  // A point outside the bars goes by its own time.
+  const startTimestamp = startBar?.timestamp ?? times.start;
+  const endTimestamp = endBar?.timestamp ?? times.end;
   const calendarDays =
     typeof startTimestamp === 'number' &&
     typeof endTimestamp === 'number' &&
@@ -168,8 +180,8 @@ export function calculateDrawingRangeMetrics(
     percentChange: calculatePercentChange(startPrice, endPrice),
     barSpan: Math.abs(endIndex - startIndex),
     calendarDays,
-    startDate: startBar?.date ?? null,
-    endDate: endBar?.date ?? null,
+    startDate: startBar?.date ?? dateLikeBars(bars, times.start),
+    endDate: endBar?.date ?? dateLikeBars(bars, times.end),
   };
 }
 

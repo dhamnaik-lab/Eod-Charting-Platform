@@ -154,7 +154,7 @@ function placeOnBars(drawing: ChartDrawing, tab: ChartTabState): ChartDrawing {
     [drawing],
     tab.displayBars,
     tab.displayBars,
-    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe),
   )[0];
 }
 

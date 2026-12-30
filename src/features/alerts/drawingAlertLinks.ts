@@ -50,7 +50,7 @@ function linePatch({ drawing, tab }: MovedDrawing): Partial<EodAlertRule> | null
     tab.timeframe,
     tab.displayBars,
     tab.rawBars,
-    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe, 'D'),
   );
   return source && buildDrawingAlertGeometryPatch(source.drawing, toAlertBars(tab.instrument?.symbol ?? '', source.bars));
 }

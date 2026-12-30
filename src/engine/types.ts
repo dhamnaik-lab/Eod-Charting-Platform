@@ -373,6 +373,8 @@ export interface RenkoDrawingAnchor {
   close: number;
   direction?: RenkoBrickDirection;
   complete?: boolean;
+  /** Set for a point after the newest brick: how many bricks after this one, and the time the point has. */
+  ahead?: { bricks: number; timestamp: number };
 }
 
 export interface AnchoredDrawingBase extends ChartDrawingBase {

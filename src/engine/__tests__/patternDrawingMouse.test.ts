@@ -328,7 +328,7 @@ describe('pattern drawings and the mouse', () => {
     expect(mount([pattern(headAndShoulders, noNeckline)]).pick([48, 92])).toBeNull();
   });
 
-  it('keeps its shape at the end of the chart, with Target and Stop ahead of the last bar', () => {
+  it('keeps its shape at the end of the chart, and goes past the last bar', () => {
     const entry = PATTERNS.find((candidate) => candidate.kind === 'headAndShouldersPattern')!;
     const late = entry.points.map(([bar, price]): [number, number] => [bar + (LAST_BAR - 68), price]);
     expect(late[5][0]).toBe(LAST_BAR + 4);
@@ -342,7 +342,7 @@ describe('pattern drawings and the mouse', () => {
     const xabcd = PATTERNS[0];
     const from = middle([xabcd.points[0], xabcd.points[1]]);
     const pushed = pairs(mount([pattern(xabcd)]).drag(from, [LAST_BAR, from[1]]));
-    expect(pushed.map(([bar]) => bar)).toEqual(xabcd.points.map(([bar]) => bar + (LAST_BAR - 80)));
+    expect(pushed.map(([bar]) => bar)).toEqual(xabcd.points.map(([bar]) => bar + (LAST_BAR - from[0])));
   });
 
   describe('a pattern drawn by the Scanner or Chart Patterns', () => {

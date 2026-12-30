@@ -4157,6 +4157,7 @@ function drawInfoLine(
       drawing.endIndex,
       drawing.endPrice,
       bars,
+      { start: drawing.startTimestamp, end: drawing.endTimestamp },
     );
     const sign = metrics.priceChange > 0 ? '+' : '';
     const percentText = metrics.percentChange == null
@@ -4289,6 +4290,7 @@ function drawDateRange(
     drawing.endIndex,
     drawing.endPrice,
     bars,
+    { start: drawing.startTimestamp, end: drawing.endTimestamp },
   );
   const rangeStart = Math.max(0, Math.min(drawing.startIndex, drawing.endIndex));
   const rangeEnd = Math.min(bars.length - 1, Math.max(drawing.startIndex, drawing.endIndex));
