@@ -1,3 +1,15 @@
+## Small settings windows for indicators and drawings — 30 December 2026 IST
+
+- **Completed:** written and tested on `claude/small-settings-windows`, on top of batch 1 (pull request 454). See the [change record](docs/changes/2026-12-30_IST_SMALL_SETTINGS_WINDOWS.md).
+- **Running:** nothing.
+- **Next:** one build of this branch, which holds 454 too, and the looks of both records in the application; then the merge, on the owner's word.
+
+## Drawing tools audit, batch 1 of 8 — 30 December 2026 IST
+
+- **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **Running:** pull request 454 waits for the owner's build and test.
+- **Next:** batches 2 to 8 of the audit wait for the owner's word.
+
 ## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
 
 - **Completed, merged, built and seen in the application:** every chart shows the sheet "1" from the start, "+" adds "2", the last sheet cannot be deleted, and Delete of the sheet shown shows the sheet next to it. Merged in [PR #460](https://github.com/dhamnaik-lab/TickAnvil/pull/460) (`main @ 1061c45c`), after [PR #459](https://github.com/dhamnaik-lab/TickAnvil/pull/459); it was the branch `claude/charts-open-on-sheet-1` ([record](docs/changes/2026-12-30_IST_CHARTS_OPEN_ON_SHEET_1.md)). The owner built the portable application from `main @ 1061c45c` (EXE SHA-256 `4FA83F3B6B3598A8A5ACD9B1815605911800921457D137C8C9EE836031F3B2A8`). Seen working in it on 30 December, about 16:47 to 17:08 IST: the eight checks of the record all PASS. See the top of [HANDOFF.md](HANDOFF.md).
@@ -23,15 +35,15 @@
 
 - **Completed:** fix and tests, on `claude/live-bricks-after-past-prices`. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** merge decision, portable rebuild by the owner, look at a 5s Renko chart for the first six minutes after Connect.
+- **Next:** merged as pull request 455; portable rebuild by the owner, look at a 5s Renko chart for the first six minutes after Connect.
 
 **Since then, 30 December:** merged in [PR #455](https://github.com/dhamnaik-lab/TickAnvil/pull/455) and seen working with live prices, build `20261230.143650`. Nothing is left here.
 
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
-- **Completed:** fix and tests, on `claude/awaiting-prompt-dc5342`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed:** fix and tests, merged as pull request 453. See [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** merge decision, portable rebuild by the owner, look at it on a live chart.
+- **Next:** portable rebuild by the owner, look at it on a live chart.
 
 **Since then, 30 December:** merged in [PR #453](https://github.com/dhamnaik-lab/TickAnvil/pull/453) and seen working with live prices, build `20261230.114752`. Nothing is left here.
 

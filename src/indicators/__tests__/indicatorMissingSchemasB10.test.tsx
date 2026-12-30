@@ -64,6 +64,9 @@ const avwap: OverlayIndicator = {
   color: '#f9d423',
 };
 
+/** The label of a setting, as the window writes it. */
+const label = (text: string) => new RegExp(`<span[^>]*>${text.replace(/[%()]/g, '\\$&')}</span>`);
+
 function dialog(indicator: OverlayIndicator, tab: 'inputs' | 'style' = 'inputs'): string {
   renderStyleTab = tab === 'style';
   try {
@@ -91,39 +94,36 @@ afterEach(() => {
 describe('B10: missing indicator settings schemas reflect supported builder fields', () => {
   it('exposes only the four effective STOCHRSI calculation periods on Inputs', () => {
     const html = dialog(stochRsi);
-    for (const label of ['RSI Period', 'Stochastic Period', '%K Smoothing', '%D Smoothing']) {
-      expect(html).toContain(`<span>${label}</span>`);
+    for (const name of ['RSI Period', 'Stochastic Period', '%K Smoothing', '%D Smoothing']) {
+      expect(html).toMatch(label(name));
     }
-    expect(html).not.toMatch(/<span>Source<\/span>/);
-    expect(html).toContain('Save');
-    expect((html.match(/type="number"/g) ?? [])).toHaveLength(4);
+    // The builder takes its RSI from the Source since the compact window; the fifth number is Shift.
+    expect(html).toMatch(label('Source'));
+    expect(html).toContain('OK</button>');
+    expect((html.match(/type="number"/g) ?? [])).toHaveLength(5);
   });
 
   it('exposes only STOCHRSI %K and %D plot colors on Style', () => {
     const html = dialog(stochRsi, 'style');
-    expect(html).toContain('<span>%K Color</span>');
-    expect(html).toContain('<span>%D Color</span>');
-    expect(html).toContain('aria-label="%K Color"');
-    expect(html).toContain('aria-label="%D Color"');
+    expect([...html.matchAll(/aria-label="([^"]+ color)"/g)].map((match) => match[1])).toEqual(['%K color', '%D color']);
   });
 
-  it('exposes three CPR colors on Style without fabricating algorithm inputs', () => {
-    expect(dialog(cpr)).toContain('No editable inputs.');
+  it('exposes three CPR lines on Style without fabricating algorithm inputs', () => {
+    const inputs = dialog(cpr);
+    expect(inputs).not.toMatch(label('Period'));
+    expect(inputs).not.toMatch(label('Source'));
     const html = dialog(cpr, 'style');
-    for (const label of ['Pivot Color', 'Top Central Color', 'Bottom Central Color']) {
-      expect(html).toContain(`<span>${label}</span>`);
-      expect(html).toContain(`aria-label="${label}"`);
-    }
-    expect((html.match(/aria-label="(?:Pivot Color|Top Central Color|Bottom Central Color)"/g) ?? [])).toHaveLength(3);
+    expect([...html.matchAll(/aria-label="([^"]+ color)"/g)].map((match) => match[1])).toEqual(['Pivot color', 'Top color', 'Bottom color']);
   });
 
-  it('exposes supported AVWAP line Color only, keeping anchor editing out of scope', () => {
+  it('lets AVWAP start on a date, and has no Period or Source that it would ignore', () => {
     const inputs = dialog(avwap);
-    expect(inputs).toContain('No editable inputs.');
-    expect(inputs).not.toMatch(/<span>(?:Anchor Date|Anchor Index|Period|Source)<\/span>/);
+    expect(inputs).toMatch(label('Starts on'));
+    expect(inputs).toContain('type="date"');
+    expect(inputs).toContain('the first bar loaded');
+    for (const name of ['Anchor Index', 'Period', 'Source']) expect(inputs).not.toMatch(label(name));
     const style = dialog(avwap, 'style');
-    expect(style).toContain('<span>Color</span>');
-    expect(style).toContain('aria-label="Color"');
+    expect([...style.matchAll(/aria-label="([^"]+ color)"/g)]).toHaveLength(1);
   });
 
   it('preserves existing unrelated EMA Period and Source settings', () => {
@@ -136,8 +136,8 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
       color: '#2962FF',
     };
     const html = dialog(ema);
-    expect(html).toContain('<span>Period</span>');
-    expect(html).toContain('<span>Source</span>');
+    expect(html).toMatch(label('Period'));
+    expect(html).toMatch(label('Source'));
   });
 
   it('keeps default STOCHRSI output stable when only its two colors change', () => {
@@ -225,9 +225,9 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
     expect(restored?.chartTabs[0].indicators).toMatchObject(studies);
     const entries = restored?.chartTabs[0].indicators ?? [];
     expect(entries).toHaveLength(3);
-    expect(dialog(entries[0])).toContain('<span>RSI Period</span>');
-    expect(dialog(entries[1], 'style')).toContain('<span>Pivot Color</span>');
-    expect(dialog(entries[2], 'style')).toContain('<span>Color</span>');
+    expect(dialog(entries[0])).toMatch(label('RSI Period'));
+    expect(dialog(entries[1], 'style')).toContain('aria-label="Pivot color"');
+    expect(dialog(entries[2])).toContain(`value="${bars[10].date}"`);
     expect(rendered(entries[2]).overlays[0].lines[0].values.slice(0, 10)).toEqual(Array(10).fill(null));
   });
 });

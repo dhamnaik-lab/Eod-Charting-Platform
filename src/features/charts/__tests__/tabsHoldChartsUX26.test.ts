@@ -144,7 +144,9 @@ describe('UX-26 the tab actions work on whole tabs', () => {
     expect(h.getState().chartGroups.map((item) => item.chartIds.length)).toEqual([1, 4, 1, 1]);
     const copy = h.getState().chartTabs[5]!;
     expect(copy).toMatchObject({ timeframe: '5m', instrument: { symbol: 'NIFTY' } });
-    expect(copy.drawings.map((drawing) => drawing.id)).toEqual(['line-1', 'line-2']);
+    // The lines are copied under ids of their own, so that an alert follows the original only.
+    expect(copy.drawings).toHaveLength(2);
+    expect(copy.drawings.some((drawing) => ['line-1', 'line-2'].includes(drawing.id))).toBe(false);
     expect(h.getState().activeChartTabId).toBe(copy.id);
 
     h.session.duplicateChartGroup('n1');

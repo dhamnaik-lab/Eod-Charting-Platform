@@ -27,7 +27,19 @@ interface FloatingWindowProps {
    * the app asks for that.
    */
   preserveChildrenWhenMinimized?: boolean;
+  /**
+   * For a small settings window: it is as tall as its contents, up to the bottom of the screen,
+   * so only its width can be changed and there is nothing to maximize.
+   */
+  autoHeight?: boolean;
+  /** The title of what the window shows now, where one window serves several things in turn. */
+  shownTitle?: string;
+  /** A quieter second part of the title, such as the chart that the window belongs to. */
+  subtitle?: string;
 }
+
+/** Room for the title bar and a few lines, however low the window is dragged. */
+const MIN_AUTO_HEIGHT = 160;
 
 export function FloatingWindow({
   id,
@@ -36,6 +48,9 @@ export function FloatingWindow({
   className,
   style,
   preserveChildrenWhenMinimized = true,
+  autoHeight = false,
+  shownTitle,
+  subtitle,
 }: FloatingWindowProps) {
   const windowState = useWindowStore((state) => state.windows[id]);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -68,6 +83,8 @@ export function FloatingWindow({
   idRef.current = id;
   const windowStateRef = useRef(windowState);
   windowStateRef.current = windowState;
+  const autoHeightRef = useRef(autoHeight);
+  autoHeightRef.current = autoHeight;
 
   // Stable event handlers that use refs to access latest state and actions
   const moveWindowRef = useRef(moveWindow);
@@ -106,7 +123,7 @@ export function FloatingWindow({
       const deltaY = e.clientY - resizeRef.current.startY;
 
       let nextWidth = resizeRef.current.startWidth + deltaX;
-      let nextHeight = resizeRef.current.startHeight + deltaY;
+      let nextHeight = resizeRef.current.startHeight + (autoHeightRef.current ? 0 : deltaY);
 
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -159,7 +176,8 @@ export function FloatingWindow({
     return null;
   }
 
-  const { bounds, zIndex, title, isMaximized } = windowState;
+  const { bounds, zIndex, isMaximized } = windowState;
+  const title = shownTitle ?? windowState.title;
 
   const handleClose = () => {
     if (onClose) {
@@ -212,7 +230,7 @@ export function FloatingWindow({
     resizeWindow(
       id,
       Math.min(bounds.width + delta.x, Math.max(windowState.minWidth, window.innerWidth - bounds.x)),
-      Math.min(bounds.height + delta.y, Math.max(windowState.minHeight, window.innerHeight - bounds.y)),
+      Math.min(bounds.height + (autoHeight ? 0 : delta.y), Math.max(windowState.minHeight, window.innerHeight - bounds.y)),
     );
   };
 
@@ -235,7 +253,8 @@ export function FloatingWindow({
     left: isMaximized ? 0 : bounds.x,
     top: isMaximized ? 'var(--app-titlebar-height, 0px)' : bounds.y,
     width: isMaximized ? '100vw' : bounds.width,
-    height: isMaximized ? 'calc(100vh - var(--app-titlebar-height, 0px))' : bounds.height,
+    height: isMaximized ? 'calc(100vh - var(--app-titlebar-height, 0px))' : autoHeight ? 'auto' : bounds.height,
+    ...(autoHeight && !isMaximized ? { maxHeight: `max(${MIN_AUTO_HEIGHT}px, calc(100vh - ${Math.round(bounds.y)}px))` } : {}),
     zIndex,
     display: windowState.isMinimized ? 'none' : 'flex',
     flexDirection: 'column',
@@ -263,13 +282,16 @@ export function FloatingWindow({
       <div
         style={headerStyle}
         onMouseDown={handleTitleMouseDown}
-        onDoubleClick={() => (isMaximized ? restoreWindow(id) : maximizeWindow(id))}
+        onDoubleClick={() => (isMaximized ? restoreWindow(id) : autoHeight ? undefined : maximizeWindow(id))}
         onKeyDown={handleTitleKeyDown}
         tabIndex={0}
         role="group"
         aria-label={`Move ${title} window with arrow keys`}
       >
-        <div id={`${id}-title`} style={titleStyle}>{title}</div>
+        <div id={`${id}-title`} style={titleStyle}>
+          {title}
+          {subtitle ? <span style={subtitleStyle}>{subtitle}</span> : null}
+        </div>
         <div style={actionsStyle}>
           <button
             type="button"
@@ -280,7 +302,7 @@ export function FloatingWindow({
           >
             —
           </button>
-          <button
+          {autoHeight && !isMaximized ? null : <button
             type="button"
             style={actionButtonStyle}
             onClick={(e) => { e.stopPropagation(); isMaximized ? restoreWindow(id) : maximizeWindow(id); }}
@@ -288,7 +310,7 @@ export function FloatingWindow({
             aria-label={`${isMaximized ? "Restore" : "Maximize"} ${title}`}
           >
             {isMaximized ? '❒' : '☐'}
-          </button>
+          </button>}
           <button
             type="button"
             style={{ ...actionButtonStyle, color: 'var(--red-text)' }}
@@ -300,17 +322,17 @@ export function FloatingWindow({
           </button>
         </div>
       </div>
-      <div style={bodyStyle}>
+      <div style={autoHeight && !isMaximized ? autoHeightBodyStyle : bodyStyle}>
         {children}
       </div>
       {!isMaximized && (
         <button
           type="button"
-          style={resizeHandleStyle}
+          style={autoHeight ? widthHandleStyle : resizeHandleStyle}
           onMouseDown={handleResizeMouseDown}
           onKeyDown={handleResizeKeyDown}
           aria-label={`Resize ${title} window with arrow keys`}
-          title="Drag to resize, or use arrow keys"
+          title={autoHeight ? 'Drag to change the width, or use arrow keys' : 'Drag to resize, or use arrow keys'}
         />
       )}
     </div>
@@ -337,6 +359,12 @@ const titleStyle: React.CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   marginRight: 12,
+};
+
+const subtitleStyle: React.CSSProperties = {
+  marginLeft: 8,
+  fontWeight: 400,
+  color: 'var(--text-dim)',
 };
 
 const actionsStyle: React.CSSProperties = {
@@ -381,4 +409,14 @@ const resizeHandleStyle: React.CSSProperties = {
   height: 16,
   cursor: 'nwse-resize',
   zIndex: 10,
+};
+
+const autoHeightBodyStyle: React.CSSProperties = { ...bodyStyle, flex: '0 1 auto' };
+
+const widthHandleStyle: React.CSSProperties = {
+  ...resizeHandleStyle,
+  top: 28,
+  width: 5,
+  height: 'auto',
+  cursor: 'ew-resize',
 };

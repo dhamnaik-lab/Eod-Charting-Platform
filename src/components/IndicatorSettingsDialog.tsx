@@ -1,10 +1,49 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { DrawingLineStyle, IndicatorLevelSettings, IndicatorPlotSettings, OHLCBar, OverlayIndicator } from '@/engine/types';
+import type { IndicatorSmoothingType, OHLCBar, OverlayIndicator } from '@/engine/types';
 import { getEligibleStudySourceChoices, studySourceOptionValue } from '@/indicators/studySourceChoices';
 import type { IndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { getIndicatorNumericInputErrors, validateIndicatorNumericInput } from '@/indicators/indicatorNumericInputValidation';
-import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
+import { createIndicatorFromKind, getIndicatorCatalogItemByKind } from '@/indicators/catalog';
+import { indicatorInputFields, type IndicatorFieldDefinition } from '@/indicators/indicatorInputFields';
+import {
+  canSmoothIndicator,
+  indicatorPlotRowsWithSmoothing,
+  plotSettingsOf,
+  type IndicatorPlotRow,
+} from '@/indicators/indicatorPlotRows';
+import {
+  bandFillOpacity,
+  DEFAULT_LEVEL_COLOR,
+  DEFAULT_LEVEL_FILL_OPACITY,
+  INDICATOR_TIMEFRAME_GROUPS,
+  isPlotRowShown,
+  MAX_INDICATOR_SHIFT,
+  plotColorOf,
+} from '@/indicators/indicatorPresentation';
+import {
+  shownIndicatorLevels,
+  shownPlotColor,
+  withAddedLevel,
+  withIndicatorValue,
+  withLevelSettings,
+  withoutLevel,
+  withPlotColor,
+  withPlotSettings,
+  withPresentationPatch,
+  withTimeframeShown,
+} from '@/indicators/indicatorSettingsDraft';
+import {
+  deleteIndicatorTemplate,
+  forgetIndicatorDefault,
+  hasIndicatorDefault,
+  indicatorTemplates,
+  saveIndicatorDefault,
+  saveIndicatorTemplate,
+  withIndicatorDefault,
+  withKeptSettings,
+} from '@/indicators/indicatorTemplates';
 import { SUPPORTED_PATTERNS } from '@/engine/Patterns';
+import { parseColor } from '@/engine/colorUtils';
 import {
   defaultPatternIds,
   PATTERN_DIRECTION_FILTERS,
@@ -16,7 +55,33 @@ import {
 import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import { hasUnsavedIndicatorSettingsChanges } from '@/features/app/indicatorSettingsDraftGuard';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
-import { ColorToolbox } from './common/ColorToolbox';
+import {
+  ActionMenu,
+  type ActionMenuItem,
+  COMPACT_SETTINGS_WIDTH,
+  ColorSwatch,
+  CompactSelect,
+  compactButtonStyle,
+  compactFooterStyle,
+  compactInputGridStyle,
+  compactInputStyle,
+  compactLineStyle,
+  compactPanelStyle,
+  compactPrimaryButtonStyle,
+  compactScrollStyle,
+  compactSelectStyle,
+  InputCell,
+  LineStyleSelect,
+  LineWidthSelect,
+  OpacityInput,
+  PlotStyleSelect,
+  SettingsNote,
+  SettingsRow,
+  SettingsTabs,
+  TickName,
+  ToggleChips,
+  TypedNumberInput,
+} from './common/CompactSettings';
 import { DialogShell } from './common/DialogShell';
 
 export interface IndicatorSettingsDialogProps {
@@ -24,16 +89,35 @@ export interface IndicatorSettingsDialogProps {
   allIndicators?: OverlayIndicator[];
   sourceBars?: OHLCBar[];
   scaleMode?: IndicatorPaneScaleStatus;
+  /** False when Chart Settings keeps the last values of all such indicators off the price scale. */
+  scaleValuesShown?: boolean;
   onSave: (updated: OverlayIndicator) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
+  /** The indicator as the window shows it now, for the chart to draw; null puts the chart back. */
+  onPreview?: (indicator: OverlayIndicator | null) => void;
   /** PW2: rendered inside its FloatingWindow (`IndicatorSettingsWindow`): no backdrop, own drag or title bar. */
   embedded?: boolean;
-  /** PW2: receives the guarded close request, so the window's close button asks before discarding. */
-  closeRequestRef?: MutableRefObject<(() => void) | null>;
+  /**
+   * PW2: receives the guarded close request, so the window's close button asks before discarding.
+   * What is passed to it runs once the window has closed, and not at all when the user keeps editing.
+   */
+  closeRequestRef?: MutableRefObject<((afterClose?: () => void) => void) | null>;
+  /** Receives what the eye on the chart calls while this window is open. */
+  setVisibleRef?: MutableRefObject<((visible: boolean) => void) | null>;
 }
 
-export const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v1';
+export const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v2';
+
+type IndicatorSettingsTab = 'inputs' | 'style' | 'levels' | 'show';
+type SetDraft = Dispatch<SetStateAction<OverlayIndicator>>;
+
+const OTHER_NUMBER = 'other:';
+/** Typed text that is no good number. It keeps OK off, on whichever tab it stands. */
+interface BadNumbers {
+  textOf: (name: string) => string | undefined;
+  set: (name: string, text: string | null) => void;
+}
 
 /**
  * RF3: where focus goes after "Keep editing". The stand-alone dialog has its own close
@@ -45,21 +129,31 @@ export function keepEditingFocusTarget<T>(closeButton: T | null, panel: T | null
   return closeButton ?? panel;
 }
 
-export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, onSave, onRemove, onClose, embedded = false, closeRequestRef }: IndicatorSettingsDialogProps) {
+export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, scaleValuesShown = true, onSave, onRemove, onClose, onPreview, embedded = false, closeRequestRef, setVisibleRef }: IndicatorSettingsDialogProps) {
   const [draft, setDraft] = useState<OverlayIndicator>(() => createDraft(indicator));
   const [activeTab, setActiveTab] = useState<IndicatorSettingsTab>('inputs');
   const [numericTextOverrides, setNumericTextOverrides] = useState<Record<string, string>>({});
   const [discardRequested, setDiscardRequested] = useState(false);
+  const [templateName, setTemplateName] = useState<string | null>(null);
+  const [message, setMessage] = useState<string>('');
   const originalDraftRef = useRef<OverlayIndicator>(createDraft(indicator));
+  const afterCloseRef = useRef<(() => void) | undefined>(undefined);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
-  const schema = INDICATOR_SETTINGS_SCHEMAS[draft.kind] ?? EMPTY_SCHEMA;
-  const numericFields = schema.inputs.flatMap((field) => field.kind === 'number' && field.key
+  const inputFields = indicatorInputFields(draft.kind);
+  const numericFields = inputFields.flatMap((field) => field.kind === 'number' && field.key
     ? [{ key: field.key, label: field.label, step: field.step, min: field.min, max: field.max }]
     : []);
   const numericErrors = getIndicatorNumericInputErrors(draft, numericFields, numericTextOverrides);
-  const hasInvalidNumericInputs = Object.keys(numericErrors).length > 0;
+  // Shift, the smoothing length and the levels keep text that is no good number here, under a name of their own.
+  const badOtherNumbers = Object.keys(numericTextOverrides).filter((key) => key.startsWith(OTHER_NUMBER));
+  const hasInvalidNumericInputs = Object.keys(numericErrors).length > 0 || badOtherNumbers.length > 0;
+  const setBadNumber = (name: string, text: string | null) => setNumericTextOverrides((previous) => {
+    const { [OTHER_NUMBER + name]: before, ...others } = previous;
+    return text === null ? (before === undefined ? previous : others) : { ...previous, [OTHER_NUMBER + name]: text };
+  });
+  const badNumbers: BadNumbers = { textOf: (name) => numericTextOverrides[OTHER_NUMBER + name], set: setBadNumber };
 
   const updateNumericInput = (field: IndicatorFieldDefinition & { key: string }, text: string) => {
     const error = validateIndicatorNumericInput(draft.kind, field, text);
@@ -72,13 +166,13 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
       delete remaining[field.key];
       return remaining;
     });
-    setIndicatorValue(setDraft, field.key, Number(text));
+    setDraft((state) => withIndicatorValue(state, field.key, Number(text)));
   };
 
   const { position, handlePointerDown, isDragging, resetPosition } = useDraggableFloatingWindow({
     storageKey: SETTINGS_DIALOG_POS_KEY,
-    width: 440,
-    height: 480,
+    width: COMPACT_SETTINGS_WIDTH,
+    height: 320,
   });
 
   useEffect(() => {
@@ -100,19 +194,58 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     setActiveTab('inputs');
     setNumericTextOverrides({});
     setDiscardRequested(false);
+    setTemplateName(null);
+    setMessage('');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indicator.id]);
 
-  const hasUnsavedChanges = hasUnsavedIndicatorSettingsChanges(originalDraftRef.current, draft, numericTextOverrides);
-  const requestClose = () => {
+  // The eye on the chart can hide or show the indicator while its settings are open.
+  useEffect(() => {
+    const follow = (state: OverlayIndicator): OverlayIndicator =>
+      state.id === indicator.id && state.visible !== indicator.visible ? ({ ...state, visible: indicator.visible } as OverlayIndicator) : state;
+    originalDraftRef.current = follow(originalDraftRef.current);
+    setDraft(follow);
+  }, [indicator.id, indicator.visible]);
+  // The eye shows what the window shows, so it must also change a Visible that is not saved yet.
+  useEffect(() => {
+    if (!setVisibleRef) return undefined;
+    setVisibleRef.current = (visible) => setDraft((state) => ({ ...state, visible } as OverlayIndicator));
+    return () => {
+      setVisibleRef.current = null;
+    };
+  }, [setVisibleRef]);
+
+  const hasUnsavedChanges = hasUnsavedIndicatorSettingsChanges(
+    withFieldDefaults(originalDraftRef.current), withFieldDefaults(draft), numericTextOverrides,
+  );
+
+  // The chart follows each change, at most once per picture. Nothing is saved before OK.
+  const onPreviewRef = useRef(onPreview);
+  onPreviewRef.current = onPreview;
+  useEffect(() => {
+    if (draft.id !== indicator.id) return undefined;
+    const frame = requestAnimationFrame(() => onPreviewRef.current?.(hasUnsavedChanges ? draft : null));
+    return () => cancelAnimationFrame(frame);
+  }, [draft, hasUnsavedChanges, indicator.id]);
+  useEffect(() => () => onPreviewRef.current?.(null), []);
+
+  const closeNow = () => {
+    const afterClose = afterCloseRef.current;
+    afterCloseRef.current = undefined;
+    onClose();
+    afterClose?.();
+  };
+  const requestClose = (afterClose?: () => void) => {
+    afterCloseRef.current = typeof afterClose === 'function' ? afterClose : undefined;
     if (hasUnsavedChanges) {
       setDiscardRequested(true);
       return;
     }
-    onClose();
+    closeNow();
   };
   if (closeRequestRef) closeRequestRef.current = requestClose;
   const keepEditing = () => {
+    afterCloseRef.current = undefined;
     setDiscardRequested(false);
     keepEditingFocusTarget<HTMLElement>(closeButtonRef.current, dialogRef.current)?.focus();
   };
@@ -121,7 +254,9 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (discardRequested) {
+      if (templateName !== null) {
+        setTemplateName(null);
+      } else if (discardRequested) {
         keepEditing();
       } else {
         requestClose();
@@ -146,13 +281,39 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
   };
 
   const handleSave = () => {
-    if (hasInvalidNumericInputs) {
-      setActiveTab('inputs');
-      return;
-    }
+    if (hasInvalidNumericInputs) return;
     // PATTERN edits belong to this chart only; global legacy defaults remain untouched.
     onSave(draft);
   };
+
+  const useSettings = (next: OverlayIndicator, note: string) => {
+    setNumericTextOverrides({});
+    setDraft(withDrawnPatternIds(next));
+    setMessage(note);
+  };
+  const keep = (kept: boolean, note: string) => setMessage(kept ? note : 'This PC did not keep it.');
+  const chooseDefaultsAction = (action: string) => {
+    const freshIndicator = freshIndicatorOf(draft);
+    if (action === 'reset' && freshIndicator) useSettings(withKeptSettings(draft, freshIndicator, {}), 'Reset');
+    else if (action === 'use-default' && freshIndicator) useSettings(withKeptSettings(draft, freshIndicator, withIndicatorDefault(freshIndicator) as unknown as Record<string, unknown>), 'My default');
+    else if (action === 'save-default') keep(saveIndicatorDefault(draft), 'Saved for new ones');
+    else if (action === 'forget-default') keep(forgetIndicatorDefault(draft.kind), 'Default removed');
+    else if (action === 'save-template') { setMessage(''); setTemplateName(''); }
+    else if (action === 'remove') onRemove(draft.id);
+  };
+  const applyTemplate = (templateId: string) => {
+    const freshIndicator = freshIndicatorOf(draft);
+    const template = indicatorTemplates(draft.kind).find((item) => item.id === templateId);
+    if (template && freshIndicator) useSettings(withKeptSettings(draft, freshIndicator, template.settings), template.name);
+  };
+  const saveTemplate = () => {
+    if (!templateName?.trim()) return;
+    keep(saveIndicatorTemplate(templateName, draft), 'Template saved');
+    setTemplateName(null);
+  };
+
+  const tabs = settingsTabsOf(draft);
+  const shownTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : tabs[0].id;
 
   const header = (
         <div
@@ -160,29 +321,14 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
           onPointerDown={handlePointerDown}
           title="Click and drag to move window anywhere over chart"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, userSelect: 'none' }}>
-            <strong id="indicator-settings-title" style={{ fontSize: 13, color: 'var(--text)' }}>
-              {getIndicatorCatalogItemByKind(draft.kind)?.label ?? draft.kind}
-            </strong>
-            <span style={dragHandleBadgeStyle}>⠿ Drag</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              style={headerIconButtonStyle}
-              onClick={resetPosition}
-              title="Reset window position to center"
-            >
+          <strong id="indicator-settings-title" style={dialogTitleStyle}>
+            {getIndicatorCatalogItemByKind(draft.kind)?.label ?? draft.kind}
+          </strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }} onPointerDown={(e) => e.stopPropagation()}>
+            <button type="button" style={headerButtonStyle} onClick={resetPosition} title="Reset window position to center" aria-label="Center">
               ⤢
             </button>
-            <button
-              type="button"
-              ref={closeButtonRef}
-              style={dialogCloseStyle}
-              onClick={requestClose}
-              title="Close (Escape)"
-              aria-label="Close"
-            >
+            <button type="button" ref={closeButtonRef} style={headerButtonStyle} onClick={() => requestClose()} title="Close (Escape)" aria-label="Close">
               ✕
             </button>
           </div>
@@ -191,65 +337,82 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
 
   const content = (
     <>
-        <div style={dialogBodyStyle}>
-          <div style={dialogPlacementStyle}>
-            {draft.placement === 'overlay' ? 'Overlay on price chart' : 'Separate indicator pane'}
-          </div>
-          <IndicatorFields
+      <SettingsTabs tabs={tabs} active={shownTab} onChange={setActiveTab} label="Indicator settings" />
+      <div style={compactScrollStyle}>
+        {shownTab === 'inputs' ? (
+          <InputsPanel
+            fields={inputFields}
             draft={draft}
             setDraft={setDraft}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
             allIndicators={allIndicators}
             sourceBars={sourceBars}
-            scaleMode={scaleMode}
             numericTextOverrides={numericTextOverrides}
             numericErrors={numericErrors}
             onNumericInputChange={updateNumericInput}
+            badNumbers={badNumbers}
           />
+        ) : shownTab === 'style' ? (
+          <StylePanel draft={draft} setDraft={setDraft} />
+        ) : shownTab === 'levels' ? (
+          <LevelsPanel draft={draft} setDraft={setDraft} badNumbers={badNumbers} />
+        ) : (
+          <ShowPanel draft={draft} setDraft={setDraft} scaleMode={scaleMode} scaleValuesShown={scaleValuesShown} />
+        )}
+      </div>
+      {discardRequested ? (
+        <div style={{ ...compactFooterStyle, flexWrap: 'wrap' }}>
+          <span id="indicator-settings-discard-warning" role="alert" style={{ flex: '1 1 100%', color: 'var(--text)' }}>
+            Discard unsaved indicator changes?
+          </span>
+          <button ref={keepEditingButtonRef} type="button" style={compactButtonStyle} onClick={keepEditing}>
+            Keep editing
+          </button>
+          <button type="button" style={compactButtonStyle} onClick={closeNow}>
+            Discard changes
+          </button>
         </div>
-        <div style={{ ...dialogFooterStyle, flexWrap: discardRequested ? 'wrap' : undefined }}>
-          {discardRequested ? (
-            <>
-              <span id="indicator-settings-discard-warning" role="alert" style={{ flex: '1 1 100%', color: 'var(--text)', fontSize: 11 }}>
-                Discard unsaved indicator changes?
-              </span>
-              <button
-                ref={keepEditingButtonRef}
-                type="button"
-                style={{ ...actionButtonStyle, minWidth: 88 }}
-                onClick={keepEditing}
-              >
-                Keep editing
-              </button>
-              <button type="button" style={{ ...actionButtonStyle, minWidth: 100 }} onClick={onClose}>
-                Discard changes
-              </button>
-            </>
-          ) : (
-            <>
-              {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>Correct invalid numeric inputs before saving.</span> : null}
-              <button
-                type="button"
-                style={{ ...actionButtonStyle, minWidth: 88 }}
-                onClick={() => onRemove(draft.id)}
-              >
-                Remove
-              </button>
-              <button type="button" style={{ ...actionButtonStyle, minWidth: 88 }} onClick={requestClose}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                style={{ ...actionButtonStyle, minWidth: 88, borderColor: 'var(--accent)', color: 'var(--text)' }}
-                onClick={handleSave}
-                disabled={hasInvalidNumericInputs}
-              >
-                Save
-              </button>
-            </>
-          )}
+      ) : templateName !== null ? (
+        <form
+          style={compactFooterStyle}
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveTemplate();
+          }}
+        >
+          <input
+            autoFocus
+            type="text"
+            value={templateName}
+            maxLength={40}
+            placeholder="Name of the template"
+            aria-label="Name of the template"
+            onChange={(event) => setTemplateName(event.target.value)}
+            style={{ ...compactInputStyle, flex: 1 }}
+          />
+          <button type="button" style={compactButtonStyle} onClick={() => setTemplateName(null)}>Back</button>
+          <button type="submit" style={compactPrimaryButtonStyle} disabled={!templateName.trim()}>Keep</button>
+        </form>
+      ) : (
+        <div style={compactFooterStyle}>
+          <ActionMenu
+            label="Defaults"
+            title="Defaults and templates"
+            items={defaultsMenuItems(draft.kind, freshIndicatorOf(draft) !== null)}
+            onAction={chooseDefaultsAction}
+            onUseTemplate={applyTemplate}
+            onDeleteTemplate={(templateId) => keep(deleteIndicatorTemplate(templateId), 'Template deleted')}
+          />
+          <span aria-live="polite" style={footerMessageStyle}>
+            {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--danger)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
+          </span>
+          <button type="button" style={compactButtonStyle} onClick={closeNow} title="Close and put the chart back">
+            Cancel
+          </button>
+          <button type="button" style={{ ...compactPrimaryButtonStyle, opacity: hasInvalidNumericInputs ? 0.5 : 1 }} onClick={handleSave} disabled={hasInvalidNumericInputs}>
+            OK
+          </button>
         </div>
+      )}
     </>
   );
 
@@ -263,14 +426,14 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
         onKeyDown={handleDialogKeyDown}
         style={embeddedPanelStyle}
       >
-        <DialogShell>{content}</DialogShell>
+        <DialogShell scroll={false} bodyStyle={shellBodyStyle}>{content}</DialogShell>
       </div>
     );
   }
 
   return (
     <>
-      <div style={clearBackdropStyle} onMouseDown={requestClose} aria-hidden="true" />
+      <div style={clearBackdropStyle} onMouseDown={() => requestClose()} aria-hidden="true" />
       <div
         ref={dialogRef}
         className="floating-indicator-settings-dialog"
@@ -295,1128 +458,435 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
   );
 }
 
-type IndicatorSettingsTab = 'inputs' | 'style' | 'levels' | 'scale' | 'visibility';
-type IndicatorKind = OverlayIndicator['kind'];
-
-type IndicatorVariant<K extends IndicatorKind> = Extract<OverlayIndicator, { kind: K }>;
-type IndicatorValueKey<K extends IndicatorKind, V> = {
-  [P in keyof IndicatorVariant<K>]-?: NonNullable<IndicatorVariant<K>[P]> extends V ? P : never;
-}[keyof IndicatorVariant<K>] & string;
-
-type ValidSchemaField<K extends IndicatorKind, F> =
-  F extends { kind: 'number'; key: infer Key }
-    ? Key extends IndicatorValueKey<K, number> ? F : never
-    : F extends { kind: 'color'; key: infer Key }
-      ? Key extends IndicatorValueKey<K, string> ? F : never
-      : F extends { kind: 'source'; key: 'source' }
-        ? 'source' extends keyof IndicatorVariant<K> ? F : never
-        : F extends { kind: 'patterns' }
-          ? K extends 'PATTERN' ? F : never
-          : never;
-
-type ValidSchemaFieldList<K extends IndicatorKind, Fields> =
-  Fields extends readonly (infer F)[]
-    ? Exclude<F, ValidSchemaField<K, F>> extends never ? Fields : never
-    : never;
-
-type CheckedIndicatorSchema<K extends IndicatorKind, Schema> =
-  Schema extends { inputs: infer Inputs; style: infer Style }
-    ? ValidSchemaFieldList<K, Inputs> extends never ? never
-      : ValidSchemaFieldList<K, Style> extends never ? never : Schema
-    : never;
-
-// Compile-time only guard: schema keys must belong to the exact indicator variant.
-// This function returns the original registry unchanged at runtime.
-type ValidIndicatorFieldForKind<K extends IndicatorKind> =
-  | (IndicatorFieldDefinition & { kind: 'number'; key: IndicatorValueKey<K, number> })
-  | (IndicatorFieldDefinition & { kind: 'color'; key: IndicatorValueKey<K, string> })
-  | ('source' extends keyof IndicatorVariant<K>
-      ? IndicatorFieldDefinition & { kind: 'source'; key: 'source' }
-      : never)
-  | (K extends 'PATTERN'
-      ? IndicatorFieldDefinition & { kind: 'patterns' }
-      : never);
-
-type ValidIndicatorSettingsSchemaForKind<K extends IndicatorKind> = {
-  inputs: ValidIndicatorFieldForKind<K>[];
-  style: ValidIndicatorFieldForKind<K>[];
-  plots?: IndicatorPlotControlDefinition[];
-  levels?: IndicatorLevelDefinition[];
-};
-
-type ValidIndicatorSettingsSchemaMap = {
-  [K in IndicatorKind]?: ValidIndicatorSettingsSchemaForKind<K>;
-};
-
-function defineIndicatorSettingsSchemas(
-  schemas: ValidIndicatorSettingsSchemaMap,
-): Partial<Record<IndicatorKind, IndicatorSettingsSchema>> {
-  return schemas;
+/** A new indicator of the same kind, for Reset. Null for one that has no factory settings here. */
+function freshIndicatorOf(indicator: OverlayIndicator): OverlayIndicator | null {
+  return getIndicatorCatalogItemByKind(indicator.kind) ? (createIndicatorFromKind(indicator.kind) as OverlayIndicator) : null;
 }
 
-// Type-only regression checks. A misleading field must fail even when its
-// name exists on some *other* indicator or has the wrong value type.
-type AssertSchemaCondition<Condition extends true> = Condition;
-type SchemaFieldContractChecks = [
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'STDEV', {
-      inputs: [{ kind: 'source'; key: 'source' }]; style: [];
-    }> extends never ? true : false
-  >,
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'TWAP', {
-      inputs: [{ kind: 'number'; key: 'period' }]; style: [];
-    }> extends never ? true : false
-  >,
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'CPR', {
-      inputs: [{ kind: 'number'; key: 'pivotColor' }]; style: [];
-    }> extends never ? true : false
-  >,
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'AVWAP', {
-      inputs: [{ kind: 'source'; key: 'source' }]; style: [];
-    }> extends never ? true : false
-  >,
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'STOCHRSI', {
-      inputs: [{ kind: 'number'; key: 'rsiPeriod' }];
-      style: [{ kind: 'color'; key: 'signalColor' }];
-    }> extends never ? false : true
-  >,
-  AssertSchemaCondition<
-    CheckedIndicatorSchema<'TWAP', {
-      inputs: [{ kind: 'source'; key: 'source' }];
-      style: [{ kind: 'color'; key: 'color' }];
-    }> extends never ? false : true
-  >,
-];
-
-interface IndicatorFieldDefinition {
-  id: string;
-  label: string;
-  key?: string;
-  kind: 'number' | 'source' | 'color' | 'patterns';
-  step?: string;
-  min?: number;
-  max?: number;
-  toInputValue?: (value: string) => string;
-  fromInputValue?: (value: string) => string;
+/** Only the tabs that have something in them. */
+function settingsTabsOf(indicator: OverlayIndicator): Array<{ id: IndicatorSettingsTab; label: string }> {
+  return [
+    ...(indicatorInputFields(indicator.kind).length > 0 || hasDrawnValues(indicator) ? [{ id: 'inputs' as const, label: 'Inputs' }] : []),
+    { id: 'style' as const, label: 'Style' },
+    ...(indicator.placement === 'pane' ? [{ id: 'levels' as const, label: 'Levels' }] : []),
+    { id: 'show' as const, label: 'Show' },
+  ];
 }
 
-interface IndicatorSettingsSchema {
-  inputs: IndicatorFieldDefinition[];
-  style: IndicatorFieldDefinition[];
-  plots?: IndicatorPlotControlDefinition[];
-  levels?: IndicatorLevelDefinition[];
+/** False for marks on candles, which have no line that could be moved or read. */
+function hasDrawnValues(indicator: OverlayIndicator): boolean {
+  return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers');
 }
 
-interface IndicatorPlotControlDefinition {
-  id: string;
-  label: string;
-  kind: 'line' | 'histogram' | 'band';
-  // Defaults to visible for existing supported plot controls.
-  plotStyleEditable?: boolean;
-  opacityEditable?: boolean;
-  colorFallbackKey?: string;
-  secondaryColorFallbackKey?: string;
-  secondaryColorLabel?: string;
-  positiveColorFallbackKey?: string;
-  negativeColorFallbackKey?: string;
-  defaultColor?: string;
-  defaultLineWidth?: number;
-  defaultVisible?: boolean;
+function defaultsMenuItems(kind: string, canReset: boolean): ActionMenuItem[] {
+  const templates = indicatorTemplates(kind);
+  const hasDefault = hasIndicatorDefault(kind);
+  return [
+    ...(canReset ? [{ kind: 'action' as const, id: 'reset', label: 'Reset to default' }] : []),
+    { kind: 'heading', label: 'My default, for new ones' },
+    ...(hasDefault && canReset ? [{ kind: 'action' as const, id: 'use-default', label: 'Use my default' }] : []),
+    { kind: 'action', id: 'save-default', label: 'Save as my default' },
+    ...(hasDefault ? [{ kind: 'action' as const, id: 'forget-default', label: 'Remove my default' }] : []),
+    { kind: 'heading', label: 'Templates' },
+    ...templates.map((template) => ({ kind: 'template' as const, id: template.id, name: template.name })),
+    { kind: 'action', id: 'save-template', label: 'Save as template…' },
+    { kind: 'heading', label: 'This indicator' },
+    { kind: 'action', id: 'remove', label: 'Remove from the chart', tone: 'danger' },
+  ];
 }
 
-interface IndicatorLevelDefinition {
-  id: string;
-  label: string;
-  value: number;
-}
+/** A name that leaves room for its field in one of the two columns. */
+const SHORT_LABEL_LENGTH = 14;
 
-const INDICATOR_SETTINGS_TABS: Array<{ id: IndicatorSettingsTab; label: string }> = [
-  { id: 'inputs', label: 'Inputs' },
-  { id: 'style', label: 'Style' },
-  { id: 'levels', label: 'Levels' },
-  { id: 'scale', label: 'Scale' },
-  { id: 'visibility', label: 'Visibility' },
-];
-
-const numberField = <Key extends string>(
-  key: Key, label: string, step = '1', min?: number, max?: number,
-): IndicatorFieldDefinition & { key: Key; kind: 'number' } => ({
-  id: key,
-  key,
-  label,
-  kind: 'number',
-  step,
-  min,
-  max,
-});
-
-const sourceField = (): IndicatorFieldDefinition & { key: 'source'; kind: 'source' } => ({
-  id: 'source',
-  key: 'source',
-  label: 'Source',
-  kind: 'source',
-});
-
-const colorField = <Key extends string>(
-  key: Key,
-  label: string,
-  valueTransforms?: Pick<IndicatorFieldDefinition, 'toInputValue' | 'fromInputValue'>,
-): IndicatorFieldDefinition & { key: Key; kind: 'color' } => ({
-  id: key,
-  key,
-  label,
-  kind: 'color',
-  ...valueTransforms,
-});
-
-const patternsField = (): IndicatorFieldDefinition & { kind: 'patterns' } => ({
-  id: 'patterns',
-  label: 'Patterns',
-  kind: 'patterns',
-});
-
-const periodInput = numberField('period', 'Period');
-const supertrendPeriodInput = numberField('period', 'ATR Period', '1', 1, 500);
-const supertrendMultiplierInput = numberField('multiplier', 'Factor', '0.1', 0.1, 20);
-const fastSlowInputs = [numberField('fastPeriod', 'Fast Period'), numberField('slowPeriod', 'Slow Period')];
-const standardStyle = [colorField('color', 'Color')];
-const standardPeriodSchema = { inputs: [periodInput], style: standardStyle };
-const standardSourceSchema = { inputs: [periodInput, sourceField()], style: standardStyle };
-const periodStdDevSchema = { inputs: [periodInput, numberField('stdDev', 'StdDev', '0.1')], style: standardStyle };
-const histogramColorTransforms = {
-  toInputValue: toHexColor,
-  fromInputValue: (value: string) => toRgbaColor(value, 0.75),
-};
-
-const macdPlotControls: IndicatorPlotControlDefinition[] = [
-  {
-    id: 'macd',
-    label: 'MACD',
-    kind: 'line',
-    plotStyleEditable: false,
-    opacityEditable: false,
-    colorFallbackKey: 'color',
-    defaultLineWidth: 1.8,
-  },
-  {
-    id: 'signal',
-    label: 'Signal',
-    kind: 'line',
-    plotStyleEditable: false,
-    opacityEditable: false,
-    colorFallbackKey: 'signalColor',
-    defaultLineWidth: 1.4,
-  },
-  {
-    id: 'histogram',
-    label: 'Histogram',
-    kind: 'histogram',
-    opacityEditable: false,
-    positiveColorFallbackKey: 'histogramPositiveColor',
-    negativeColorFallbackKey: 'histogramNegativeColor',
-  },
-];
-
-const adxPlotControls: IndicatorPlotControlDefinition[] = [
-  {
-    id: 'adx',
-    label: 'ADX',
-    kind: 'line',
-    colorFallbackKey: 'color',
-    defaultLineWidth: 1.8,
-  },
-  {
-    id: 'plusDI',
-    label: '+DI',
-    kind: 'line',
-    colorFallbackKey: 'plusColor',
-    defaultLineWidth: 1.4,
-  },
-  {
-    id: 'minusDI',
-    label: '-DI',
-    kind: 'line',
-    colorFallbackKey: 'minusColor',
-    defaultLineWidth: 1.4,
-  },
-];
-
-const bollingerPlotControls: IndicatorPlotControlDefinition[] = [
-  {
-    id: 'basis',
-    label: 'Basis',
-    kind: 'line',
-    colorFallbackKey: 'color',
-    defaultLineWidth: 1,
-  },
-  {
-    id: 'upper',
-    label: 'Upper Band Line',
-    kind: 'line',
-    colorFallbackKey: 'color',
-    defaultLineWidth: 1,
-    defaultVisible: false,
-  },
-  {
-    id: 'lower',
-    label: 'Lower Band Line',
-    kind: 'line',
-    colorFallbackKey: 'color',
-    defaultLineWidth: 1,
-    defaultVisible: false,
-  },
-  {
-    id: 'band',
-    label: 'Band Fill',
-    kind: 'band',
-    colorFallbackKey: 'color',
-  },
-];
-
-const supertrendPlotControls: IndicatorPlotControlDefinition[] = [
-  {
-    id: 'line',
-    label: 'Supertrend Line',
-    kind: 'line',
-    colorFallbackKey: 'upColor',
-    secondaryColorFallbackKey: 'downColor',
-    secondaryColorLabel: 'Down Color',
-    defaultLineWidth: 2,
-  },
-];
-
-const ichimokuPlotControls: IndicatorPlotControlDefinition[] = [
-  {
-    id: 'conversion',
-    label: 'Conversion',
-    kind: 'line',
-    colorFallbackKey: 'conversionColor',
-    defaultLineWidth: 1.2,
-  },
-  {
-    id: 'base',
-    label: 'Base',
-    kind: 'line',
-    colorFallbackKey: 'baseColor',
-    defaultLineWidth: 1.2,
-  },
-  {
-    id: 'spanA',
-    label: 'Span A',
-    kind: 'line',
-    defaultColor: '#00b4d8',
-    defaultLineWidth: 0.8,
-  },
-  {
-    id: 'spanB',
-    label: 'Span B',
-    kind: 'line',
-    defaultColor: '#ff4d6d',
-    defaultLineWidth: 0.8,
-  },
-  {
-    id: 'lagging',
-    label: 'Lagging',
-    kind: 'line',
-    colorFallbackKey: 'laggingColor',
-    defaultLineWidth: 1,
-  },
-  {
-    id: 'cloud',
-    label: 'Cloud Fill',
-    kind: 'band',
-    defaultColor: '#26a69a',
-  },
-];
-
-const rsiLevels: IndicatorLevelDefinition[] = [
-  { id: 'oversold', label: 'Oversold', value: 30 },
-  { id: 'overbought', label: 'Overbought', value: 70 },
-];
-
-const stochasticLevels: IndicatorLevelDefinition[] = [
-  { id: 'oversold', label: 'Oversold', value: 20 },
-  { id: 'overbought', label: 'Overbought', value: 80 },
-];
-
-const cciLevels: IndicatorLevelDefinition[] = [
-  { id: 'lower', label: 'Lower', value: -100 },
-  { id: 'upper', label: 'Upper', value: 100 },
-];
-
-const INDICATOR_SETTINGS_SCHEMAS = defineIndicatorSettingsSchemas({
-  STOCHRSI: {
-    inputs: [
-      numberField('rsiPeriod', 'RSI Period', '1', 1),
-      numberField('stochPeriod', 'Stochastic Period', '1', 1),
-      numberField('kPeriod', '%K Smoothing', '1', 1),
-      numberField('dPeriod', '%D Smoothing', '1', 1),
-    ],
-    style: [colorField('color', '%K Color'), colorField('signalColor', '%D Color')],
-  },
-  CPR: {
-    inputs: [],
-    style: [
-      colorField('pivotColor', 'Pivot Color'),
-      colorField('tcColor', 'Top Central Color'),
-      colorField('bcColor', 'Bottom Central Color'),
-    ],
-  },
-  // Anchor editing needs its own date/index validation and UX contract.
-  // Keep AVWAP anchor selection unchanged; only expose the supported line color.
-  AVWAP: { inputs: [], style: standardStyle },
-  SMA: standardSourceSchema,
-  EMA: standardSourceSchema,
-  WMA: standardSourceSchema,
-  WEMA: standardSourceSchema,
-  DEMA: standardSourceSchema,
-  TEMA: standardSourceSchema,
-  RSI: { ...standardSourceSchema, levels: rsiLevels },
-  ROC: standardSourceSchema,
-  MOM: standardSourceSchema,
-  CCI: { ...standardPeriodSchema, levels: cciLevels },
-  WILLR: standardPeriodSchema,
-  ATR: standardPeriodSchema,
-  MFI: standardPeriodSchema,
-  CMF: standardPeriodSchema,
-  KAMA: standardPeriodSchema,
-  HMA: standardPeriodSchema,
-  CMO: standardPeriodSchema,
-  TRIX: standardPeriodSchema,
-  DPO: standardPeriodSchema,
-  DONCHIAN: standardPeriodSchema,
-  FORCE_INDEX: standardPeriodSchema,
-  LSMA: { inputs: [periodInput, numberField('offset', 'Offset', '1'), sourceField()], style: standardStyle },
-  VWMA: { inputs: [periodInput, sourceField()], style: standardStyle },
-  MCGINLEY: { inputs: [periodInput, numberField('k', 'K Factor', '0.1'), sourceField()], style: standardStyle },
-  ALLIGATOR: {
-    inputs: [
-      numberField('jawPeriod', 'Jaw Period'),
-      numberField('jawOffset', 'Jaw Offset'),
-      numberField('teethPeriod', 'Teeth Period'),
-      numberField('teethOffset', 'Teeth Offset'),
-      numberField('lipsPeriod', 'Lips Period'),
-      numberField('lipsOffset', 'Lips Offset'),
-    ],
-    style: [
-      colorField('jawColor', 'Jaw Color'),
-      colorField('teethColor', 'Teeth Color'),
-      colorField('lipsColor', 'Lips Color'),
-    ],
-  },
-  MA_CROSS: {
-    inputs: [numberField('fastPeriod', 'Fast Period'), numberField('slowPeriod', 'Slow Period')],
-    style: [
-      colorField('fastColor', 'Fast MA Color'),
-      colorField('slowColor', 'Slow MA Color'),
-      colorField('crossColor', 'Cross Signal Color'),
-    ],
-  },
-  MA_RIBBON: {
-    inputs: [
-      numberField('period1', 'MA 1 Period'),
-      numberField('period2', 'MA 2 Period'),
-      numberField('period3', 'MA 3 Period'),
-      numberField('period4', 'MA 4 Period'),
-    ],
-    style: [
-      colorField('color1', 'MA 1 Color'),
-      colorField('color2', 'MA 2 Color'),
-      colorField('color3', 'MA 3 Color'),
-      colorField('color4', 'MA 4 Color'),
-    ],
-  },
-  AO: {
-    inputs: fastSlowInputs,
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  TSI: {
-    inputs: [numberField('longLength', 'Long Length'), numberField('shortLength', 'Short Length'), numberField('signalLength', 'Signal Length')],
-    style: [colorField('color', 'TSI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  CRSI: {
-    inputs: [numberField('rsiLength', 'RSI Length'), numberField('upDownLength', 'UpDown Length'), numberField('rocLength', 'ROC Length')],
-    style: standardStyle,
-    levels: rsiLevels,
-  },
-  RVI: {
-    inputs: [numberField('length', 'Length')],
-    style: [colorField('color', 'RVI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  FISHER: {
-    inputs: [periodInput],
-    style: [colorField('color', 'Fisher Color'), colorField('signalColor', 'Trigger Color')],
-  },
-  SMI_ERGODIC: {
-    inputs: [numberField('longLength', 'Long Length'), numberField('shortLength', 'Short Length'), numberField('signalLength', 'Signal Length')],
-    style: [colorField('color', 'SMI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  SMI_ERGODIC_OSC: {
-    inputs: [numberField('longLength', 'Long Length'), numberField('shortLength', 'Short Length'), numberField('signalLength', 'Signal Length')],
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  PRING_SPECIAL_K: { inputs: [], style: standardStyle },
-  RCI: {
-    inputs: [periodInput, numberField('signalPeriod', 'Signal Period')],
-    style: [colorField('color', 'RCI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  WOODIES_CCI: {
-    inputs: [numberField('cciPeriod', 'CCI Period'), numberField('turboPeriod', 'Turbo Period')],
-    style: [
-      colorField('cciColor', 'CCI Color'),
-      colorField('turboColor', 'Turbo Color'),
-      colorField('histogramPositiveColor', 'Histogram Up Color'),
-      colorField('histogramNegativeColor', 'Histogram Down Color'),
-    ],
-    levels: cciLevels,
-  },
-  ENVELOPE: {
-    inputs: [periodInput, numberField('percent', 'Percent (%)', '0.5'), sourceField()],
-    style: [
-      colorField('basisColor', 'Basis Color'),
-      colorField('upperColor', 'Upper Band Color'),
-      colorField('lowerColor', 'Lower Band Color'),
-    ],
-  },
-  HV: { inputs: [periodInput, numberField('annual', 'Annual Days')], style: standardStyle },
-  // STDEV currently calculates from Close only; do not expose an ineffective Source selector.
-  STDEV: standardPeriodSchema,
-  RVI_VOL: {
-    inputs: [periodInput, numberField('signalPeriod', 'Signal Period')],
-    style: [colorField('color', 'RVI Color'), colorField('signalColor', 'Signal Color')],
-    levels: rsiLevels,
-  },
-  CHANDE_KROLL: {
-    inputs: [
-      numberField('atrPeriod', 'ATR Period (p)'),
-      numberField('atrMultiplier', 'ATR Multiplier (x)', '0.5'),
-      numberField('stopPeriod', 'Stop Length (q)'),
-    ],
-    style: [colorField('longColor', 'Long Stop Color'), colorField('shortColor', 'Short Stop Color')],
-  },
-  VOLATILITY_STOP: {
-    inputs: [periodInput, numberField('multiplier', 'ATR Factor', '0.25')],
-    style: [colorField('longColor', 'Long Stop Color'), colorField('shortColor', 'Short Stop Color')],
-  },
-  ULCER_INDEX: standardPeriodSchema,
-  CHOP: {
-    inputs: [periodInput],
-    style: standardStyle,
-    levels: [
-      { id: 'lower', label: 'Trending (<38.2)', value: 38.2 },
-      { id: 'upper', label: 'Choppy (>61.8)', value: 61.8 },
-    ],
-  },
-  CHOP_ZONE: { inputs: [numberField('period', 'Period')], style: [] },
-  BBTREND: {
-    inputs: [
-      numberField('shortPeriod', 'Short BB Length'),
-      numberField('longPeriod', 'Long BB Length'),
-      numberField('stdDev', 'StdDev Multiplier', '0.1'),
-    ],
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  VOL_OSC: { inputs: fastSlowInputs, style: standardStyle },
-  CHAIKIN_OSC: { inputs: fastSlowInputs, style: standardStyle },
-  KVO: {
-    inputs: [...fastSlowInputs, numberField('signalPeriod', 'Signal Period')],
-    style: [colorField('color', 'KVO Color'), colorField('signalColor', 'Signal Color')],
-  },
-  PVT: { inputs: [], style: standardStyle },
-  PVI: {
-    inputs: [numberField('signalPeriod', 'Signal Period')],
-    style: [colorField('color', 'PVI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  NVI: {
-    inputs: [numberField('signalPeriod', 'Signal Period')],
-    style: [colorField('color', 'NVI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  CVD: {
-    inputs: [],
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  VOLUME_DELTA: {
-    inputs: [],
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  RVOL: { inputs: [periodInput], style: standardStyle },
-  UP_DOWN_VOL: {
-    inputs: [],
-    style: [colorField('upColor', 'Up Color'), colorField('downColor', 'Down Color'), colorField('deltaColor', 'Delta Color')],
-  },
-  NET_VOLUME: {
-    inputs: [],
-    style: [colorField('positiveColor', 'Up Color'), colorField('negativeColor', 'Down Color')],
-  },
-  EOM: {
-    inputs: [periodInput, numberField('divisor', 'Divisor', '1000')],
-    style: standardStyle,
-  },
-  // TWAP is cumulative; its builder does not use a rolling Period.
-  TWAP: { inputs: [sourceField()], style: standardStyle },
-  ADR: standardPeriodSchema,
-  AUTO_KEY_LEVELS: {
-    inputs: [numberField('pivotLength', 'Pivot Length'), numberField('maxLevels', 'Max Levels')],
-    style: [colorField('supportColor', 'Support Color'), colorField('resistanceColor', 'Resistance Color')],
-  },
-  AUTO_TREND: {
-    inputs: [numberField('pivotLength', 'Pivot Length')],
-    style: [colorField('supportColor', 'Support Trend Color'), colorField('resistanceColor', 'Resistance Trend Color')],
-  },
-  FRACTALS: {
-    inputs: [numberField('periods', 'Periods (n)')],
-    style: [colorField('upColor', 'Up Fractal Color'), colorField('downColor', 'Down Fractal Color')],
-  },
-  TREND_STRENGTH: standardPeriodSchema,
-  RCI_RIBBON: {
-    inputs: [
-      numberField('shortLength', 'Short Length'),
-      numberField('middleLength', 'Middle Length'),
-      numberField('longLength', 'Long Length'),
-    ],
-    style: [
-      colorField('shortColor', 'Short Color'),
-      colorField('middleColor', 'Middle Color'),
-      colorField('longColor', 'Long Color'),
-    ],
-    levels: rsiLevels,
-  },
-  BB_WIDTH: periodStdDevSchema,
-  BB_PCT_B: periodStdDevSchema,
-  PATTERN: {
-    inputs: [patternsField()],
-    style: [
-      colorField('bullColor', 'Bullish Pattern Color'),
-      colorField('bearColor', 'Bearish Pattern Color'),
-      colorField('neutralColor', 'Neutral Pattern Color'),
-    ],
-  },
-  SUPERTREND: {
-    inputs: [supertrendPeriodInput, supertrendMultiplierInput],
-    style: [],
-    plots: supertrendPlotControls,
-  },
-  VORTEX: {
-    inputs: [periodInput],
-    style: [colorField('plusColor', 'VI+ Color'), colorField('minusColor', 'VI- Color')],
-  },
-  KELTNER: {
-    inputs: [periodInput, numberField('multiplier', 'Multiplier', '0.1')],
-    style: standardStyle,
-  },
-  ZIGZAG: {
-    inputs: [numberField('deviation', 'Deviation (%)', '0.5')],
-    style: standardStyle,
-  },
-  ICHIMOKU: {
-    inputs: [
-      numberField('conversionPeriod', 'Conversion Period'),
-      numberField('basePeriod', 'Base Period'),
-      numberField('spanBPeriod', 'Span B Period'),
-      numberField('laggingPeriod', 'Lagging Period'),
-    ],
-    style: [],
-    plots: ichimokuPlotControls,
-  },
-  ELDER_RAY: {
-    inputs: [periodInput],
-    style: [colorField('bullColor', 'Bull Color'), colorField('bearColor', 'Bear Color')],
-  },
-  COPPOCK: {
-    inputs: [
-      numberField('wmaPeriod', 'WMA Period'),
-      numberField('rocFast', 'ROC Fast'),
-      numberField('rocSlow', 'ROC Slow'),
-    ],
-    style: standardStyle,
-  },
-  MASS_INDEX: {
-    inputs: [numberField('emaPeriod', 'EMA Period'), numberField('sumPeriod', 'Sum Period')],
-    style: standardStyle,
-  },
-  KST: {
-    inputs: [
-      numberField('roc1', 'ROC 1'),
-      numberField('s1', 'SM 1'),
-      numberField('roc2', 'ROC 2'),
-      numberField('s2', 'SM 2'),
-      numberField('roc3', 'ROC 3'),
-      numberField('s3', 'SM 3'),
-      numberField('roc4', 'ROC 4'),
-      numberField('s4', 'SM 4'),
-      numberField('sig', 'Signal Period'),
-    ],
-    style: [colorField('color', 'KST Color'), colorField('signalColor', 'Signal Color')],
-  },
-  VWAP: { inputs: [], style: standardStyle },
-  OBV: { inputs: [], style: standardStyle },
-  BOP: { inputs: [], style: standardStyle },
-  AVGPRICE: { inputs: [], style: standardStyle },
-  MEDPRICE: { inputs: [], style: standardStyle },
-  TYPPRICE: { inputs: [], style: standardStyle },
-  WCLPRICE: { inputs: [], style: standardStyle },
-  AROON: {
-    inputs: [periodInput],
-    style: [colorField('upColor', 'Aroon Up Color'), colorField('downColor', 'Aroon Down Color')],
-  },
-  BOLL: {
-    inputs: [periodInput, numberField('stdDev', 'Std Dev', '0.1'), sourceField()],
-    style: [],
-    plots: bollingerPlotControls,
-  },
-  PSAR: {
-    inputs: [numberField('step', 'Step', '0.01'), numberField('max', 'Max', '0.01')],
-    style: [colorField('color', 'Dot Color')],
-  },
-  MACD: {
-    inputs: [...fastSlowInputs, numberField('signalPeriod', 'Signal Period'), sourceField()],
-    style: [],
-    plots: macdPlotControls,
-  },
-  STOCH: {
-    inputs: [
-      numberField('period', '%K Length', '1', 1),
-      numberField('smoothK', '%K Smoothing', '1', 1),
-      numberField('signalPeriod', '%D Smoothing', '1', 1),
-    ],
-    style: [colorField('color', '%K Color'), colorField('signalColor', '%D Color')],
-    levels: stochasticLevels,
-  },
-  ADX: {
-    inputs: [periodInput],
-    style: [],
-    plots: adxPlotControls,
-  },
-  ALMA: {
-    inputs: [periodInput, numberField('sigma', 'Sigma', '0.1'), numberField('offset', 'Offset', '0.05')],
-    style: standardStyle,
-  },
-  APO: { inputs: fastSlowInputs, style: standardStyle },
-  PPO: { inputs: fastSlowInputs, style: standardStyle },
-  ULTIMATE: {
-    inputs: [
-      numberField('shortPeriod', 'Short Period'),
-      numberField('medPeriod', 'Medium Period'),
-      numberField('longPeriod', 'Long Period'),
-    ],
-    style: standardStyle,
-  },
-  // Community Indicators
-  UT_BOT: {
-    inputs: [numberField('keyValue', 'Key Value (Sensitivity)', '0.1', 0.1), numberField('atrPeriod', 'ATR Period', '1', 1)],
-    style: [colorField('color', 'Trailing Stop Color')],
-  },
-  WADDAH_ATTAR: {
-    inputs: [
-      numberField('sensitivity', 'Sensitivity', '1', 1),
-      numberField('fastLength', 'Fast EMA Length', '1', 1),
-      numberField('slowLength', 'Slow EMA Length', '1', 1),
-      numberField('channelLength', 'BB Channel Length', '1', 1),
-      numberField('bbMult', 'BB Stdev Multiplier', '0.1', 0.1),
-    ],
-    style: [
-      colorField('upColor', 'Up Trend Color'),
-      colorField('downColor', 'Down Trend Color'),
-      colorField('explosionColor', 'Explosion Line Color'),
-      colorField('deadZoneColor', 'Dead Zone Color'),
-    ],
-  },
-  SQUEEZE_MOMENTUM: {
-    inputs: [
-      numberField('bbLength', 'BB Length', '1', 1),
-      numberField('bbMult', 'BB Multiplier', '0.1', 0.1),
-      numberField('kcLength', 'KC Length', '1', 1),
-      numberField('kcMult', 'KC Multiplier', '0.1', 0.1),
-    ],
-    style: [],
-  },
-  WAVETREND: {
-    inputs: [
-      numberField('channelLength', 'Channel Length', '1', 1),
-      numberField('averageLength', 'Average Length', '1', 1),
-      numberField('obLevel1', 'Overbought Level', '1'),
-      numberField('osLevel1', 'Oversold Level', '1'),
-    ],
-    style: [colorField('wt1Color', 'WT1 Color'), colorField('wt2Color', 'WT2 Color')],
-  },
-  QQE_MOD: {
-    inputs: [
-      numberField('rsiLengthPrimary', 'Primary RSI Length', '1', 1),
-      numberField('rsiSmoothingPrimary', 'Primary RSI Smoothing', '1', 1),
-      numberField('qqeFactorPrimary', 'Primary QQE Factor', '0.01', 0.01),
-      numberField('rsiLengthSecondary', 'Secondary RSI Length', '1', 1),
-      numberField('rsiSmoothingSecondary', 'Secondary RSI Smoothing', '1', 1),
-      numberField('qqeFactorSecondary', 'Secondary QQE Factor', '0.01', 0.01),
-      numberField('bollingerLength', 'BB Length', '1', 1),
-      numberField('bollingerMultiplier', 'BB Multiplier', '0.01', 0.01),
-    ],
-    style: [],
-  },
-  CHANDELIER_EXIT: {
-    inputs: [
-      numberField('atrPeriod', 'ATR Period', '1', 1),
-      numberField('atrMult', 'ATR Multiplier', '0.1', 0.1),
-    ],
-    style: [colorField('longColor', 'Long Stop Color'), colorField('shortColor', 'Short Stop Color')],
-  },
-  SSL_CHANNEL: {
-    inputs: [numberField('period', 'Period', '1', 1)],
-    style: [colorField('upColor', 'SSL Up Color'), colorField('downColor', 'SSL Down Color')],
-  },
-  RIPSTER_EMA_CLOUDS: {
-    inputs: [
-      sourceField(),
-      numberField('shortLen1', 'Short EMA 1', '1', 1),
-      numberField('longLen1', 'Long EMA 1', '1', 1),
-      numberField('shortLen2', 'Short EMA 2', '1', 1),
-      numberField('longLen2', 'Long EMA 2', '1', 1),
-      numberField('shortLen3', 'Short EMA 3', '1', 1),
-      numberField('longLen3', 'Long EMA 3', '1', 1),
-    ],
-    style: [],
-  },
-  ALPHA_TREND: {
-    inputs: [
-      numberField('coeff', 'Multiplier', '0.1', 0.1),
-      numberField('period', 'Common Period', '1', 1),
-    ],
-    style: [colorField('color', 'AlphaTrend Color'), colorField('lagColor', 'Lagged Color')],
-  },
-  VFI: {
-    inputs: [
-      numberField('length', 'VFI Length', '1', 1),
-      numberField('coef', 'Coefficient', '0.01', 0.01),
-      numberField('vcoef', 'Max Vol Cutoff', '0.1', 0.1),
-      numberField('signalLength', 'Signal Length', '1', 1),
-    ],
-    style: [colorField('color', 'VFI Color'), colorField('signalColor', 'Signal Color')],
-  },
-  HALF_TREND: {
-    inputs: [
-      numberField('amplitude', 'Amplitude', '1', 1),
-      numberField('channelDeviation', 'Channel Deviation', '1', 0),
-    ],
-    style: [
-      colorField('color', 'HalfTrend Color'),
-      colorField('atrHighColor', 'ATR High Color'),
-      colorField('atrLowColor', 'ATR Low Color'),
-    ],
-  },
-  LINREG_CHANNEL: {
-    inputs: [numberField('length', 'Length', '1', 1)],
-    style: [
-      colorField('upperColor', 'Upper Band Color'),
-      colorField('middleColor', 'Middle Line Color'),
-      colorField('lowerColor', 'Lower Band Color'),
-    ],
-  },
-  SUPERTREND_AI: {
-    inputs: [
-      numberField('atrLen', 'ATR Length', '1', 1),
-      numberField('minFactor', 'Min Factor', '0.1', 0.1),
-      numberField('maxFactor', 'Max Factor', '0.1', 0.1),
-      numberField('factorStep', 'Factor Step', '0.1', 0.1),
-      numberField('perfAlpha', 'Performance Memory', '1', 2),
-    ],
-    style: [colorField('upColor', 'Up Trend Color'), colorField('downColor', 'Down Trend Color')],
-  },
-  ORDER_BLOCKS: {
-    inputs: [numberField('sensitivity', 'Sensitivity', '1', 1)],
-    style: [colorField('bullColor', 'Bullish OB Color'), colorField('bearColor', 'Bearish OB Color')],
-  },
-  FVG: {
-    inputs: [
-      numberField('lookback', 'FVG Lookback', '1', 1),
-      numberField('atrMultiplier', 'ATR Multiplier', '0.05', 0.05),
-    ],
-    style: [colorField('bullColor', 'Bullish Average Color'), colorField('bearColor', 'Bearish Average Color')],
-  },
-  MARKET_CIPHER_B: {
-    inputs: [
-      numberField('wtChannelLen', 'Channel Length', '1', 1),
-      numberField('wtAvgLen', 'Average Length', '1', 1),
-      numberField('wtMALen', 'MA Length', '1', 1),
-      numberField('rsiMFIPeriod', 'MFI Period', '1', 1),
-      numberField('rsiMFIMult', 'MFI Multiplier', '1', 1),
-    ],
-    style: [
-      colorField('wt1Color', 'WaveTrend 1 Color'),
-      colorField('wt2Color', 'WaveTrend 2 Color'),
-      colorField('mfiColor', 'MFI Area Color'),
-    ],
-  },
-  RANGE_FILTER_DW: {
-    inputs: [
-      numberField('period', 'Period', '1', 1),
-      numberField('mult', 'Multiplier', '0.1', 0.1),
-    ],
-    style: [
-      colorField('color', 'Filter Line Color'),
-      colorField('upperColor', 'Upper Band Color'),
-      colorField('lowerColor', 'Lower Band Color'),
-    ],
-  },
-  DONCHIAN_RIBBON: {
-    inputs: [numberField('dlen', 'Donchian Length', '1', 10)],
-    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
-  },
-  TRENDLINES_BREAKS: {
-    inputs: [
-      numberField('length', 'Swing Lookback', '1', 1),
-      numberField('mult', 'Slope Multiplier', '0.1', 0.1),
-    ],
-    style: [colorField('upperColor', 'Upper Trendline Color'), colorField('lowerColor', 'Lower Trendline Color')],
-  },
-  CM_VIX_FIX: {
-    inputs: [
-      numberField('length', 'WVF Length', '1', 1),
-      numberField('bbLen', 'Bollinger Length', '1', 1),
-      numberField('bbMult', 'Bollinger Multiplier', '0.1', 0.1),
-      numberField('lookbackPct', 'Percentile Lookback', '1', 1),
-      numberField('pctHighest', 'Percentile Multiplier', '0.01', 0.01, 1.0),
-    ],
-    style: [colorField('color', 'Base Histogram Color'), colorField('alertColor', 'Alert Color')],
-  },
-  CUSTOM: { inputs: [], style: standardStyle },
-});
-
-const EMPTY_SCHEMA: IndicatorSettingsSchema = { inputs: [], style: [] };
-
-function IndicatorFields({
-  draft,
-  setDraft,
-  activeTab,
-  onTabChange,
-  allIndicators = [],
-  sourceBars = [],
-  scaleMode,
-  numericTextOverrides,
-  numericErrors,
-  onNumericInputChange,
-}: {
+function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange, badNumbers }: {
+  fields: IndicatorFieldDefinition[];
   draft: OverlayIndicator;
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>;
-  activeTab: IndicatorSettingsTab;
-  onTabChange: (tab: IndicatorSettingsTab) => void;
-  allIndicators?: OverlayIndicator[];
-  sourceBars?: OHLCBar[];
-  scaleMode?: IndicatorPaneScaleStatus;
+  setDraft: SetDraft;
+  allIndicators: OverlayIndicator[];
+  sourceBars: OHLCBar[];
   numericTextOverrides: Readonly<Record<string, string>>;
   numericErrors: Readonly<Record<string, string>>;
   onNumericInputChange: (field: IndicatorFieldDefinition & { key: string }, text: string) => void;
+  badNumbers: BadNumbers;
 }) {
-  const schema = INDICATOR_SETTINGS_SCHEMAS[draft.kind] ?? EMPTY_SCHEMA;
-
+  const smoothing = draft.presentation?.smoothing;
+  const hasPatterns = fields.some((field) => field.kind === 'patterns');
   return (
-    <>
-      <div style={tabListStyle}>
-        {INDICATOR_SETTINGS_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            style={tabButtonStyle(activeTab === tab.id)}
-            onClick={() => onTabChange(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      <div style={tabPanelStyle}>{renderTabPanel(activeTab, draft, setDraft, schema, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange, scaleMode)}</div>
-    </>
-  );
-}
-
-function renderTabPanel(
-  activeTab: IndicatorSettingsTab,
-  draft: OverlayIndicator,
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  schema: IndicatorSettingsSchema,
-  allIndicators: OverlayIndicator[] = [],
-  sourceBars: OHLCBar[] = [],
-  numericTextOverrides: Readonly<Record<string, string>> = {},
-  numericErrors: Readonly<Record<string, string>> = {},
-  onNumericInputChange?: (field: IndicatorFieldDefinition & { key: string }, text: string) => void,
-  scaleMode?: IndicatorPaneScaleStatus,
-) {
-  if (activeTab === 'inputs') {
-    // Only schema-defined algorithm parameters are editable here.
-    // The generic offset field is not a supported visual bar shift.
-    return renderSchemaFields(schema.inputs, draft, setDraft, 'No editable inputs.', allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange);
-  }
-
-  if (activeTab === 'style') {
-    return renderStylePanel(schema, draft, setDraft);
-  }
-
-  if (activeTab === 'levels') {
-    return renderLevelsPanel(schema, draft, setDraft);
-  }
-
-  if (activeTab === 'scale') {
-    return (
-      <div style={readonlyGridStyle}>
-        <ReadonlyField label="Placement" value={draft.placement === 'overlay' ? 'Price pane' : 'Indicator pane'} />
-        <ReadonlyField label="Scale" value={scaleMode === 'manual' ? 'Manual override' : scaleMode === 'automatic' ? 'Automatic' : 'Unavailable'} />
-        <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
-          Use the chart scale axis to adjust the range. Use Fit to return to automatic scaling.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <label style={checkboxFieldStyle}>
-      <input
-        type="checkbox"
-        checked={draft.visible !== false}
-        onChange={(event) => {
-          const visible = event.target.checked;
-          setDraft((state) => ({ ...state, visible } as OverlayIndicator));
-        }}
-      />
-      <span>Visible</span>
-    </label>
-  );
-}
-
-function renderLevelsPanel(
-  schema: IndicatorSettingsSchema,
-  draft: OverlayIndicator,
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-) {
-  if (!schema.levels?.length) {
-    return <div style={emptyStateStyle}>No editable levels.</div>;
-  }
-
-  return (
-    <>
-      {schema.levels.map((level) => (
-        <LevelControl key={level.id} level={level} draft={draft} setDraft={setDraft} />
-      ))}
-    </>
-  );
-}
-
-function renderStylePanel(
-  schema: IndicatorSettingsSchema,
-  draft: OverlayIndicator,
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-) {
-  const hasFields = schema.style.length > 0;
-  const hasPlots = Boolean(schema.plots?.length);
-
-  if (!hasFields && !hasPlots) {
-    return <div style={emptyStateStyle}>No editable style fields.</div>;
-  }
-
-  return (
-    <>
-      {hasFields ? renderSchemaFields(schema.style, draft, setDraft, '') : null}
-      {schema.plots?.map((plot) => (
-        <PlotControl key={plot.id} plot={plot} draft={draft} setDraft={setDraft} />
-      ))}
-    </>
-  );
-}
-
-function renderSchemaFields(
-  fields: IndicatorFieldDefinition[],
-  draft: OverlayIndicator,
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  emptyLabel: string,
-  allIndicators: OverlayIndicator[] = [],
-  sourceBars: OHLCBar[] = [],
-  numericTextOverrides: Readonly<Record<string, string>> = {},
-  numericErrors: Readonly<Record<string, string>> = {},
-  onNumericInputChange?: (field: IndicatorFieldDefinition & { key: string }, text: string) => void,
-) {
-  if (!fields.length) {
-    return <div style={emptyStateStyle}>{emptyLabel}</div>;
-  }
-
-  return fields.map((field) => renderSchemaField(field, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange));
-}
-
-function renderSchemaField(
-  field: IndicatorFieldDefinition,
-  draft: OverlayIndicator,
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  allIndicators: OverlayIndicator[] = [],
-  sourceBars: OHLCBar[] = [],
-  numericTextOverrides: Readonly<Record<string, string>> = {},
-  numericErrors: Readonly<Record<string, string>> = {},
-  onNumericInputChange?: (field: IndicatorFieldDefinition & { key: string }, text: string) => void,
-) {
-  if (field.kind === 'patterns') {
-    return <PatternField key={field.id} draft={draft} setDraft={setDraft} />;
-  }
-
-  if (!field.key) {
-    return null;
-  }
-
-  const fieldKey = field.key;
-
-  if (field.kind === 'number') {
-    return (
-      <NumberField
-        key={field.id}
-        label={field.label}
-        value={Object.prototype.hasOwnProperty.call(numericTextOverrides, fieldKey)
-          ? numericTextOverrides[fieldKey]
-          : (Number.isFinite(readIndicatorValue(draft, fieldKey))
-            ? Number(readIndicatorValue(draft, fieldKey))
-            : (readIndicatorValue(draft, fieldKey) === undefined && draft.kind === 'LSMA' && fieldKey === 'offset' ? 0 : ''))}
-        step={field.step}
-        min={field.min}
-        max={field.max}
-        error={numericErrors[fieldKey]}
-        onChange={(value) => {
-          if (onNumericInputChange) {
-            onNumericInputChange({ ...field, key: fieldKey }, value);
+    <div style={compactPanelStyle}>
+      {hasPatterns ? <PatternField draft={draft} setDraft={setDraft} /> : null}
+      <div style={compactInputGridStyle}>
+        {fields.map((field) => {
+          if (!field.key || field.kind === 'patterns') return null;
+          const key = field.key;
+          const value = readIndicatorValue(draft, key);
+          if (field.kind === 'source') {
+            return (
+              <SourceField
+                key={field.id}
+                value={String(value ?? 'close')}
+                sourceIndicatorId={draft.sourceIndicatorId}
+                sourcePlotKey={draft.sourcePlotKey}
+                allIndicators={allIndicators}
+                sourceBars={sourceBars}
+                currentIndicator={draft}
+                onChange={(source, sourceIndicatorId, sourcePlotKey) => {
+                  setDraft((prev) => ({
+                    ...prev,
+                    source: source as import('@/engine/types').IndicatorSource,
+                    sourceIndicatorId,
+                    sourcePlotKey,
+                  } as OverlayIndicator));
+                }}
+              />
+            );
           }
-        }}
-      />
-    );
-  }
-
-  if (field.kind === 'source') {
-    return (
-      <SourceField
-        key={field.id}
-        value={String(readIndicatorValue(draft, fieldKey) ?? 'close')}
-        sourceIndicatorId={draft.sourceIndicatorId}
-        sourcePlotKey={draft.sourcePlotKey}
-        allIndicators={allIndicators}
-        sourceBars={sourceBars}
-        currentIndicator={draft}
-        onChange={(source, sourceIndicatorId, sourcePlotKey) => {
-          setDraft((prev) => ({
-            ...prev,
-            source: source as import('@/engine/types').IndicatorSource,
-            sourceIndicatorId,
-            sourcePlotKey,
-          }));
-        }}
-      />
-    );
-  }
-
-  const rawValue = String(readIndicatorValue(draft, fieldKey) ?? '#6a9bcc');
-  const colorValue = field.toInputValue ? field.toInputValue(rawValue) : rawValue;
-
-  return (
-    <ColorField
-      key={field.id}
-      label={field.label}
-      value={colorValue}
-      onChange={(value) => setIndicatorValue(setDraft, fieldKey, field.fromInputValue ? field.fromInputValue(value) : value)}
-    />
+          if (field.kind === 'choice') {
+            return (
+              <InputCell key={field.id} label={field.label} wide={false}>
+                {({ fieldId }) => (
+                  <select id={fieldId} value={String(value ?? field.defaultValue)} style={{ ...compactSelectStyle, width: 72 }} onChange={(event) => {
+                    const chosen = event.target.value;
+                    setDraft((state) => withIndicatorValue(state, key, chosen));
+                  }}>
+                    {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                )}
+              </InputCell>
+            );
+          }
+          if (field.kind === 'date') {
+            return (
+              <InputCell key={field.id} label={field.label} wide fieldGrows>
+                {({ fieldId }) => (
+                  <>
+                    <input
+                      id={fieldId}
+                      type="date"
+                      value={typeof value === 'string' ? value.slice(0, 10) : ''}
+                      onChange={(event) => {
+                        const date = event.target.value;
+                        setDraft((state) => withIndicatorValue(state, key, date === '' ? undefined : date));
+                      }}
+                      style={{ ...inputStyle, width: 124 }}
+                    />
+                    <span style={{ color: 'var(--text-dim)' }}>{value ? '' : 'the first bar loaded'}</span>
+                  </>
+                )}
+              </InputCell>
+            );
+          }
+          if (field.kind === 'toggle') {
+            return (
+              <TickName
+                key={field.id}
+                checked={Boolean(value ?? field.defaultValue)}
+                label={field.label}
+                onChange={(checked) => setDraft((state) => withIndicatorValue(state, key, checked))}
+              />
+            );
+          }
+          return (
+            <NumberField
+              key={field.id}
+              label={field.label}
+              value={Object.prototype.hasOwnProperty.call(numericTextOverrides, key)
+                ? numericTextOverrides[key]
+                : (Number.isFinite(value) ? Number(value) : (value === undefined && draft.kind === 'LSMA' && key === 'offset' ? 0 : ''))}
+              step={field.step}
+              min={field.min}
+              max={field.max}
+              error={numericErrors[key]}
+              onChange={(text) => onNumericInputChange({ ...field, key }, text)}
+            />
+          );
+        })}
+      </div>
+      {canSmoothIndicator(draft) ? (
+        <SettingsRow label="Smoothing" title="An average drawn with the line">
+          <CompactSelect<IndicatorSmoothingType | 'none'>
+            value={smoothing?.type ?? 'none'}
+            label="Smoothing"
+            width={72}
+            options={[{ value: 'none', label: 'None' }, { value: 'SMA', label: 'SMA' }, { value: 'EMA', label: 'EMA' }, { value: 'WMA', label: 'WMA' }]}
+            onChange={(type) => {
+              if (type === 'none') badNumbers.set('smoothing', null);
+              setDraft((state) => withPresentationPatch(state, {
+                smoothing: type === 'none' ? undefined : { type, length: state.presentation?.smoothing?.length ?? 9 },
+              }));
+            }}
+          />
+          {smoothing ? (
+            <WholeNumberInput
+              name="smoothing"
+              badNumbers={badNumbers}
+              value={smoothing.length}
+              min={1}
+              max={1000}
+              label="Smoothing length"
+              onChange={(length) => setDraft((state) => withPresentationPatch(state, {
+                smoothing: { type: state.presentation?.smoothing?.type ?? 'SMA', length },
+              }))}
+            />
+          ) : null}
+        </SettingsRow>
+      ) : null}
+      {hasDrawnValues(draft) ? (
+        <SettingsRow label="Shift" title="Moves the drawn lines to the right, or to the left below 0">
+          <WholeNumberInput
+            name="shift"
+            badNumbers={badNumbers}
+            value={draft.presentation?.shift ?? 0}
+            min={-MAX_INDICATOR_SHIFT}
+            max={MAX_INDICATOR_SHIFT}
+            label="Shift in bars"
+            onChange={(shift) => setDraft((state) => withPresentationPatch(state, { shift: shift === 0 ? undefined : shift }))}
+          />
+          <span style={{ color: 'var(--text-dim)' }}>bars</span>
+        </SettingsRow>
+      ) : null}
+    </div>
   );
+}
+
+function StylePanel({ draft, setDraft }: { draft: OverlayIndicator; setDraft: SetDraft }) {
+  const rows = indicatorPlotRowsWithSmoothing(draft);
+  const levelFill = draft.presentation?.levelFill;
+  const canFillLevels = shownIndicatorLevels(draft).filter((level) => level.visible !== false).length > 1;
+  const levelFillColor = levelFill?.color ?? (rows[0] ? parseColor(plotColorOf(draft, rows[0])).hex : DEFAULT_LEVEL_COLOR);
+  return (
+    <div style={compactPanelStyle}>
+      {rows.map((row) => <PlotRow key={row.id} row={row} draft={draft} setDraft={setDraft} />)}
+      {canFillLevels ? (
+        <div style={compactLineStyle}>
+          <TickName
+            checked={levelFill?.visible === true}
+            label="Fill between levels"
+            onChange={(visible) => setDraft((state) => withPresentationPatch(state, {
+              levelFill: visible ? { ...state.presentation?.levelFill, visible } : undefined,
+            }))}
+          />
+          {levelFill?.visible ? (
+            <>
+              <ColorSwatch
+                value={levelFillColor}
+                allowAlpha={false}
+                label="Color of the fill between levels"
+                onChange={(color) => setDraft((state) => withPresentationPatch(state, { levelFill: { ...state.presentation?.levelFill, visible: true, color } }))}
+              />
+              <OpacityInput
+                value={levelFill.opacity ?? DEFAULT_LEVEL_FILL_OPACITY}
+                label="Opacity of the fill between levels"
+                onChange={(opacity) => setDraft((state) => withPresentationPatch(state, { levelFill: { ...state.presentation?.levelFill, visible: true, opacity } }))}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** One drawn part of the indicator in one line: shown or not, its colors, width, line style and plot type. */
+function PlotRow({ row, draft, setDraft }: { row: IndicatorPlotRow; draft: OverlayIndicator; setDraft: SetDraft }) {
+  const settings = plotSettingsOf(draft, row);
+  const set = (patch: Parameters<typeof withPlotSettings>[2]) => setDraft((state) => withPlotSettings(state, row, patch));
+  const swatches = row.colors.map((color) => (
+    <ColorSwatch
+      key={color.id}
+      value={shownPlotColor(draft, row, color)}
+      allowAlpha={row.type !== 'band'}
+      label={row.colors.length > 1 ? `${row.label}: ${color.label}` : `${row.label} color`}
+      onChange={(value) => setDraft((state) => withPlotColor(state, row, color, value))}
+    />
+  ));
+  const manyColors = row.colors.length > 4;
+  return (
+    <>
+      <div style={compactLineStyle}>
+        <TickName checked={isPlotRowShown(draft, row)} label={row.label} onChange={(visible) => set({ visible })} />
+        {manyColors ? null : swatches}
+        {row.type === 'line' || row.type === 'points' ? (
+          <LineWidthSelect
+            value={settings?.lineWidth ?? row.lineWidth ?? 1.5}
+            label={row.type === 'points' ? `${row.label} size` : `${row.label} width`}
+            onChange={(lineWidth) => set({ lineWidth })}
+          />
+        ) : null}
+        {row.type === 'line' ? (
+          <>
+            <LineStyleSelect value={settings?.lineStyle ?? row.lineStyle ?? 'solid'} label={`${row.label} line style`} onChange={(lineStyle) => set({ lineStyle })} />
+            <PlotStyleSelect value={settings?.plotStyle ?? row.plotStyle ?? 'line'} label={`${row.label} plot type`} onChange={(plotStyle) => set({ plotStyle })} />
+          </>
+        ) : null}
+        {row.type === 'band' ? (
+          <OpacityInput
+            value={bandFillOpacity(settings, plotColorOf(draft, row))}
+            label={`${row.label} opacity`}
+            onChange={(fillOpacity) => set({ fillOpacity })}
+          />
+        ) : null}
+      </div>
+      {manyColors ? <div style={{ ...compactLineStyle, flexWrap: 'wrap', paddingLeft: 20 }}>{swatches}</div> : null}
+    </>
+  );
+}
+
+/** A whole number within its ends, which are named when the typed one is not. */
+function WholeNumberInput({ name, badNumbers, value, onChange, label, min, max }: {
+  name: string;
+  badNumbers: BadNumbers;
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  min: number;
+  max: number;
+}) {
+  const badText = badNumbers.textOf(name);
+  const rule = `a whole number from ${min} to ${max}`;
+  return (
+    <>
+      <TypedNumberInput
+        value={value}
+        onChange={onChange}
+        label={label}
+        step={1}
+        min={min}
+        max={max}
+        accept={(next) => Number.isInteger(next) && next >= min && next <= max}
+        rule={rule}
+        badText={badText}
+        onBadText={(text) => badNumbers.set(name, text)}
+      />
+      {badText !== undefined ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{min} to {max}</span> : null}
+    </>
+  );
+}
+
+function LevelsPanel({ draft, setDraft, badNumbers }: { draft: OverlayIndicator; setDraft: SetDraft; badNumbers: BadNumbers }) {
+  const levels = shownIndicatorLevels(draft);
+  // The lines keep their places while a value is typed, and are sorted when the panel opens again.
+  const [order, setOrder] = useState(() => levels.map((level) => level.id));
+  const placed = [...levels].sort((a, b) => {
+    const placeOf = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+    return placeOf(a.id) - placeOf(b.id);
+  });
+  const set = (id: string, patch: Parameters<typeof withLevelSettings>[2]) => setDraft((state) => withLevelSettings(state, id, patch));
+  return (
+    <div style={compactPanelStyle}>
+      {placed.length === 0 ? <SettingsNote>No level is drawn.</SettingsNote> : null}
+      {placed.map((level) => {
+        const name = level.label || 'Level';
+        return (
+          <div key={level.id} style={compactLineStyle}>
+            <TickName checked={level.visible !== false} label={name} onChange={(visible) => set(level.id, { visible })} />
+            <TypedNumberInput
+              value={level.value}
+              label={`${name} value`}
+              step="any"
+              accept={() => true}
+              rule="a number"
+              width={54}
+              badText={badNumbers.textOf(level.id)}
+              onBadText={(text) => badNumbers.set(level.id, text)}
+              onChange={(value) => set(level.id, { value })}
+            />
+            <ColorSwatch value={level.color ?? DEFAULT_LEVEL_COLOR} label={`${name} color`} onChange={(color) => set(level.id, { color })} />
+            <LineWidthSelect value={level.lineWidth ?? 1} label={`${name} width`} widths={[1, 2, 3, 4]} onChange={(lineWidth) => set(level.id, { lineWidth })} />
+            <LineStyleSelect value={level.lineStyle ?? 'dashed'} label={`${name} line style`} onChange={(lineStyle) => set(level.id, { lineStyle })} />
+            <button type="button" style={{ ...compactButtonStyle, padding: 0, width: 22, minWidth: 22 }} aria-label={`Remove level ${level.value}`} title="Remove"
+              onClick={() => {
+                badNumbers.set(level.id, null);
+                setDraft((state) => withoutLevel(state, level.id));
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        );
+      })}
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button
+          type="button"
+          style={compactButtonStyle}
+          onClick={() => {
+            setOrder(placed.map((level) => level.id));
+            setDraft(withAddedLevel);
+          }}
+        >
+          + Add level
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const DECIMAL_OPTIONS = [
+  { value: 'auto', label: 'Auto' },
+  ...['0', '1', '2', '3', '4', '5'].map((value) => ({ value, label: value })),
+];
+
+function ShowPanel({ draft, setDraft, scaleMode, scaleValuesShown }: {
+  draft: OverlayIndicator;
+  setDraft: SetDraft;
+  scaleMode?: IndicatorPaneScaleStatus;
+  scaleValuesShown: boolean;
+}) {
+  const presentation = draft.presentation;
+  const readable = hasDrawnValues(draft);
+  return (
+    <div style={compactPanelStyle}>
+      <SettingsRow label="On the chart">
+        <TickName
+          grow={false}
+          checked={draft.visible !== false}
+          label="Visible"
+          onChange={(visible) => setDraft((state) => ({ ...state, visible } as OverlayIndicator))}
+        />
+      </SettingsRow>
+      {readable ? (
+        <SettingsRow label="Price scale">
+          <TickName
+            grow={false}
+            checked={scaleValuesShown && presentation?.scaleValue !== false}
+            disabled={!scaleValuesShown}
+            label={scaleValuesShown ? 'Last value' : 'Last value (off for all in Chart Settings)'}
+            onChange={(shown) => setDraft((state) => withPresentationPatch(state, { scaleValue: shown ? undefined : false }))}
+          />
+        </SettingsRow>
+      ) : null}
+      <SettingsRow label="Legend">
+        <TickName grow={false} checked={presentation?.legendName !== false} label="Name" onChange={(shown) => setDraft((state) => withPresentationPatch(state, { legendName: shown ? undefined : false }))} />
+        <TickName grow={false} checked={presentation?.legendInputs !== false} label="Inputs" onChange={(shown) => setDraft((state) => withPresentationPatch(state, { legendInputs: shown ? undefined : false }))} />
+        {readable ? (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', color: 'var(--text-dim)' }}>
+            <span>Decimals</span>
+            <CompactSelect
+              value={presentation?.decimals === undefined ? 'auto' : String(presentation.decimals)}
+              label="Decimals"
+              width={56}
+              options={DECIMAL_OPTIONS}
+              onChange={(value) => setDraft((state) => withPresentationPatch(state, { decimals: value === 'auto' ? undefined : Number(value) }))}
+            />
+          </label>
+        ) : null}
+      </SettingsRow>
+      <SettingsRow label="Scale" title="Drag the scale of the chart to set it by hand. Use Fit to return to automatic scaling.">
+        <strong style={{ fontWeight: 500 }}>{scaleMode === 'manual' ? 'Manual override' : scaleMode === 'automatic' ? 'Automatic' : 'Unavailable'}</strong>
+      </SettingsRow>
+      <SettingsRow label="Time frames" alignTop>
+        <ToggleChips
+          items={INDICATOR_TIMEFRAME_GROUPS}
+          label="Time frames that show this indicator"
+          isOn={(group) => presentation?.timeframes?.[group] !== false}
+          onToggle={(group, shown) => setDraft((state) => withTimeframeShown(state, group, shown))}
+        />
+      </SettingsRow>
+    </div>
+  );
+}
+
+function readIndicatorValue(indicator: OverlayIndicator, key: string): unknown {
+  return (indicator as unknown as Record<string, unknown>)[key];
 }
 
 const PATTERN_FIELD_CATEGORIES: { id: 'single' | 'double' | 'multi'; label: string }[] = [
@@ -1430,7 +900,7 @@ function PatternField({
   setDraft,
 }: {
   draft: OverlayIndicator;
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>;
+  setDraft: SetDraft;
 }) {
   const [direction, setDirection] = useState<PatternDirectionFilter>('all');
   const selectedPatterns =
@@ -1530,268 +1000,6 @@ function PatternField({
   );
 }
 
-function ReadonlyField({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={readonlyFieldStyle}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function PlotControl({
-  plot,
-  draft,
-  setDraft,
-}: {
-  plot: IndicatorPlotControlDefinition;
-  draft: OverlayIndicator;
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>;
-}) {
-  const settings = getDraftPlotSettings(draft, plot.id);
-  const visible = settings.visible ?? plot.defaultVisible ?? true;
-
-  return (
-    <div style={plotControlStyle}>
-      <label style={checkboxFieldStyle}>
-        <input
-          type="checkbox"
-          checked={visible}
-          onChange={(event) => updateDraftPlotSettings(setDraft, plot.id, { visible: event.target.checked })}
-        />
-        <strong>{plot.label}</strong>
-      </label>
-      {plot.kind === 'line' ? (
-        <div style={plotFieldGridStyle}>
-          <ColorField
-            label="Color"
-            value={settings.color ?? getFallbackColor(draft, plot.colorFallbackKey, plot.defaultColor)}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { color: value })}
-          />
-          {plot.secondaryColorFallbackKey ? (
-            <ColorField
-              label={plot.secondaryColorLabel ?? 'Secondary Color'}
-              value={settings.secondaryColor ?? getFallbackColor(draft, plot.secondaryColorFallbackKey, plot.defaultColor)}
-              onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { secondaryColor: value })}
-            />
-          ) : null}
-          <NumberField
-            label="Width"
-            value={settings.lineWidth ?? plot.defaultLineWidth ?? 1.5}
-            step="0.1"
-            onChange={(value) => updateDraftPlotNumber(setDraft, plot.id, 'lineWidth', value)}
-          />
-          <LineStyleField
-            value={settings.lineStyle ?? 'solid'}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { lineStyle: value })}
-          />
-          {plot.plotStyleEditable !== false ? (
-            <PlotStyleField
-              value={settings.plotStyle}
-              onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { plotStyle: value })}
-            />
-          ) : null}
-          {plot.opacityEditable !== false ? (
-            <OpacityField
-              value={settings.opacity}
-              onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { opacity: value })}
-            />
-          ) : null}
-        </div>
-      ) : plot.kind === 'histogram' ? (
-        <div style={plotFieldGridStyle}>
-          <ColorField
-            label="Up"
-            value={toHexColor(settings.positiveColor ?? getFallbackColor(draft, plot.positiveColorFallbackKey))}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { positiveColor: toRgbaColor(value, 0.75) })}
-          />
-          <ColorField
-            label="Down"
-            value={toHexColor(settings.negativeColor ?? getFallbackColor(draft, plot.negativeColorFallbackKey))}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { negativeColor: toRgbaColor(value, 0.75) })}
-          />
-          {plot.opacityEditable !== false ? (
-            <OpacityField
-              value={settings.opacity}
-              onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { opacity: value })}
-            />
-          ) : null}
-        </div>
-      ) : (
-        <div style={plotFieldGridStyle}>
-          <ColorField
-            label="Fill"
-            value={settings.color ?? getFallbackColor(draft, plot.colorFallbackKey, plot.defaultColor)}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { color: value })}
-          />
-          <OpacityField
-            value={settings.opacity}
-            onChange={(value) => updateDraftPlotSettings(setDraft, plot.id, { opacity: value })}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LevelControl({
-  level,
-  draft,
-  setDraft,
-}: {
-  level: IndicatorLevelDefinition;
-  draft: OverlayIndicator;
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>;
-}) {
-  const settings = getDraftLevelSettings(draft, level);
-
-  return (
-    <div style={plotControlStyle}>
-      <label style={checkboxFieldStyle}>
-        <input
-          type="checkbox"
-          checked={settings.visible !== false}
-          onChange={(event) => updateDraftLevelSettings(setDraft, level, { visible: event.target.checked })}
-        />
-        <strong>{level.label}</strong>
-      </label>
-      <div style={plotFieldGridStyle}>
-        <NumberField
-          label="Value"
-          value={settings.value}
-          step="1"
-          onChange={(value) => updateDraftLevelNumber(setDraft, level, 'value', value)}
-        />
-        <ColorField
-          label="Color"
-          value={settings.color ?? '#94a3b8'}
-          onChange={(value) => updateDraftLevelSettings(setDraft, level, { color: value })}
-        />
-        <NumberField
-          label="Width"
-          value={settings.lineWidth ?? 1}
-          step="0.1"
-          onChange={(value) => updateDraftLevelNumber(setDraft, level, 'lineWidth', value)}
-        />
-        <LineStyleField
-          value={settings.lineStyle ?? 'dashed'}
-          onChange={(value) => updateDraftLevelSettings(setDraft, level, { lineStyle: value })}
-        />
-      </div>
-    </div>
-  );
-}
-
-function readIndicatorValue(indicator: OverlayIndicator, key: string): unknown {
-  return (indicator as unknown as Record<string, unknown>)[key];
-}
-
-function setIndicatorValue(
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  key: string,
-  value: unknown,
-) {
-  setDraft((state) => ({ ...state, [key]: value } as OverlayIndicator));
-}
-
-function getDraftPlotSettings(indicator: OverlayIndicator, plotId: string): IndicatorPlotSettings {
-  return indicator.presentation?.plots?.[plotId] ?? {};
-}
-
-function getDraftLevelSettings(indicator: OverlayIndicator, level: IndicatorLevelDefinition): IndicatorLevelSettings {
-  return indicator.presentation?.levels?.find((item) => item.id === level.id) ?? {
-    id: level.id,
-    label: level.label,
-    value: level.value,
-  };
-}
-
-function updateDraftPlotNumber(
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  plotId: string,
-  key: keyof IndicatorPlotSettings,
-  value: string,
-) {
-  const nextValue = Number(value);
-  if (!Number.isFinite(nextValue)) {
-    return;
-  }
-
-  updateDraftPlotSettings(setDraft, plotId, { [key]: nextValue } as IndicatorPlotSettings);
-}
-
-function updateDraftPlotSettings(
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  plotId: string,
-  patch: IndicatorPlotSettings,
-) {
-  setDraft((state) => ({
-    ...state,
-    presentation: {
-      ...state.presentation,
-      plots: {
-        ...state.presentation?.plots,
-        [plotId]: {
-          ...state.presentation?.plots?.[plotId],
-          ...patch,
-        },
-      },
-    },
-  } as OverlayIndicator));
-}
-
-function updateDraftLevelNumber(
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  level: IndicatorLevelDefinition,
-  key: keyof IndicatorLevelSettings,
-  value: string,
-) {
-  const nextValue = Number(value);
-  if (!Number.isFinite(nextValue)) {
-    return;
-  }
-
-  updateDraftLevelSettings(setDraft, level, { [key]: nextValue } as Partial<IndicatorLevelSettings>);
-}
-
-function updateDraftLevelSettings(
-  setDraft: Dispatch<SetStateAction<OverlayIndicator>>,
-  level: IndicatorLevelDefinition,
-  patch: Partial<IndicatorLevelSettings>,
-) {
-  setDraft((state) => {
-    const levels = state.presentation?.levels ?? [];
-    const existing = levels.find((item) => item.id === level.id);
-    const nextLevel: IndicatorLevelSettings = {
-      id: level.id,
-      label: level.label,
-      value: level.value,
-      ...existing,
-      ...patch,
-    };
-    const nextLevels = existing
-      ? levels.map((item) => (item.id === level.id ? nextLevel : item))
-      : [...levels, nextLevel];
-
-    return {
-      ...state,
-      presentation: {
-        ...state.presentation,
-        levels: nextLevels,
-      },
-    } as OverlayIndicator;
-  });
-}
-
-function getFallbackColor(indicator: OverlayIndicator, key: string | undefined, defaultColor = '#6a9bcc'): string {
-  if (!key) {
-    return defaultColor;
-  }
-
-  const value = readIndicatorValue(indicator, key);
-  return typeof value === 'string' ? value : defaultColor;
-}
-
 function NumberField({
   label,
   value,
@@ -1810,37 +1018,22 @@ function NumberField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label style={fieldStyle}>
-      <span>{label}</span>
-      <input
-        type="number"
-        value={value}
-        step={step}
-        min={min}
-        max={max}
-        aria-invalid={Boolean(error)}
-        onChange={(event) => onChange(event.target.value)}
-        style={inputStyle}
-      />
-      {error ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{error}</span> : null}
-    </label>
-  );
-}
-
-function ColorField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div style={fieldStyle}>
-      <span>{label}</span>
-      <ColorToolbox value={value} onChange={onChange} allowAlpha={true} ariaLabel={label} />
-    </div>
+    <InputCell label={label} wide={label.length > SHORT_LABEL_LENGTH} error={error}>
+      {({ fieldId, errorId }) => (
+        <input
+          id={fieldId}
+          type="number"
+          value={value}
+          step={step}
+          min={min}
+          max={max}
+          aria-invalid={Boolean(error)}
+          aria-describedby={errorId}
+          onChange={(event) => onChange(event.target.value)}
+          style={inputStyle}
+        />
+      )}
+    </InputCell>
   );
 }
 
@@ -1888,9 +1081,9 @@ function SourceField({
     : (value ?? 'close');
 
   return (
-    <label style={fieldStyle}>
-      <span>Source</span>
-      <select
+    <InputCell label="Source" wide fieldGrows>
+      {({ fieldId }) => <select
+        id={fieldId}
         value={currentVal}
         onChange={(event) => {
           const selected = event.target.value;
@@ -1926,81 +1119,20 @@ function SourceField({
             ))}
           </optgroup>
         ) : null}
-      </select>
-    </label>
+      </select>}
+    </InputCell>
   );
 }
 
-function LineStyleField({
-  value,
-  onChange,
-}: {
-  value: DrawingLineStyle;
-  onChange: (value: DrawingLineStyle) => void;
-}) {
-  return (
-    <label style={fieldStyle}>
-      <span>Line Style</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value as DrawingLineStyle)}
-        style={selectFieldStyle}
-      >
-        <option value="solid">Solid</option>
-        <option value="dashed">Dashed</option>
-        <option value="dotted">Dotted</option>
-      </select>
-    </label>
-  );
-}
-
-function PlotStyleField({
-  value,
-  onChange,
-}: {
-  value: import('@/engine/types').PlotStyle | undefined;
-  onChange: (value: import('@/engine/types').PlotStyle) => void;
-}) {
-  return (
-    <label style={fieldStyle}>
-      <span>Plot Type</span>
-      <select
-        value={value ?? 'line'}
-        onChange={(event) => onChange(event.target.value as import('@/engine/types').PlotStyle)}
-        style={selectFieldStyle}
-      >
-        <option value="line">Line</option>
-        <option value="stepline">Step Line</option>
-        <option value="histogram">Histogram</option>
-        <option value="area">Area</option>
-        <option value="cross">Cross (+)</option>
-        <option value="circles">Circles (â€¢)</option>
-      </select>
-    </label>
-  );
-}
-
-function OpacityField({
-  value,
-  onChange,
-}: {
-  value: number | undefined;
-  onChange: (value: number) => void;
-}) {
-  const currentOpacity = typeof value === 'number' ? Math.round(value * 100) : 100;
-  return (
-    <label style={fieldStyle}>
-      <span>Opacity ({currentOpacity}%)</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={currentOpacity}
-        onChange={(event) => onChange(Number(event.target.value) / 100)}
-        style={{ width: '100%', accentColor: 'var(--accent)' }}
-      />
-    </label>
-  );
+/** With the values that the fields show where none was ever set: choosing the shown value is no edit. */
+function withFieldDefaults(indicator: OverlayIndicator): OverlayIndicator {
+  const shown: Record<string, unknown> = { visible: true };
+  for (const field of indicatorInputFields(indicator.kind)) {
+    if (field.kind === 'source') shown.source = 'close';
+    else if (field.key && field.defaultValue !== undefined) shown[field.key] = field.defaultValue;
+  }
+  const set = Object.fromEntries(Object.entries(indicator).filter(([, value]) => value !== undefined));
+  return { ...shown, ...set } as OverlayIndicator;
 }
 
 /** A copy to edit. A pattern list gets the names the tick boxes use, so opening it is not an edit. */
@@ -2012,29 +1144,8 @@ function cloneIndicator(indicator: OverlayIndicator): OverlayIndicator {
   return JSON.parse(JSON.stringify(indicator)) as OverlayIndicator;
 }
 
-function toHexColor(value: string): string {
-  const rgbaMatch = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  if (!rgbaMatch) {
-    return value;
-  }
-
-  return `#${rgbaMatch
-    .slice(1, 4)
-    .map((item) => Number(item).toString(16).padStart(2, '0'))
-    .join('')}`;
-}
-
-function toRgbaColor(hex: string, alpha: number): string {
-  const normalized = hex.replace('#', '');
-  const red = parseInt(normalized.slice(0, 2), 16);
-  const green = parseInt(normalized.slice(2, 4), 16);
-  const blue = parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-}
-
-// PW2: fills the FloatingWindow body.
+// PW2: inside the FloatingWindow, which is as tall as this panel.
 const embeddedPanelStyle: React.CSSProperties = {
-  height: '100%',
   minHeight: 0,
   display: 'flex',
   flexDirection: 'column',
@@ -2042,20 +1153,32 @@ const embeddedPanelStyle: React.CSSProperties = {
   overflow: 'hidden',
 };
 
+const shellBodyStyle: React.CSSProperties = { padding: 0, display: 'flex', flexDirection: 'column', gap: 0 };
+
+const footerMessageStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  color: 'var(--text-dim)',
+  fontSize: 11,
+};
+
 const clearBackdropStyle: React.CSSProperties = {
   position: 'fixed',
   inset: 0,
-  background: 'rgba(0, 0, 0, 0.15)', // Ultra-light tint without blur
+  background: 'transparent',
   zIndex: 900,
 };
 
 const dialogPanelStyle: React.CSSProperties = {
   position: 'fixed',
-  width: 440,
+  width: COMPACT_SETTINGS_WIDTH,
   border: '1px solid var(--border2)',
-  borderRadius: 10,
+  borderRadius: 6,
   background: 'var(--bg2)',
-  boxShadow: '0 20px 35px -5px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border2)',
+  boxShadow: 'var(--shadow-lg)',
   overflow: 'hidden',
   zIndex: 910,
 };
@@ -2064,195 +1187,30 @@ const dialogHeaderStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  padding: '8px 12px',
+  height: 28,
+  padding: '0 4px 0 10px',
   borderBottom: '1px solid var(--border)',
-  background: 'var(--bg)',
-  color: 'var(--text)',
-  fontSize: 13,
+  background: 'var(--bg2)',
   cursor: 'grab',
   touchAction: 'none',
 };
 
-const dragHandleBadgeStyle: React.CSSProperties = {
-  fontSize: 9.5,
-  color: 'var(--text-dim)',
-  padding: '1px 4px',
+const dialogTitleStyle: React.CSSProperties = { fontSize: 12, fontWeight: 600, color: 'var(--text)', userSelect: 'none' };
+
+const headerButtonStyle: React.CSSProperties = {
+  width: 22,
+  height: 22,
+  border: 'none',
   borderRadius: 4,
-  background: 'var(--bg3)',
-  border: '1px solid var(--border2)',
-  fontWeight: 600,
-};
-
-const headerIconButtonStyle: React.CSSProperties = {
-  border: '1px solid var(--border2)',
-  background: 'var(--bg3)',
-  color: 'var(--text-dim)',
-  borderRadius: 5,
-  cursor: 'pointer',
-  fontSize: 11,
-  width: 24,
-  height: 24,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-};
-
-const dialogCloseStyle: React.CSSProperties = {
-  width: 24,
-  height: 24,
-  border: '1px solid var(--border2)',
-  borderRadius: 5,
   background: 'transparent',
-  color: 'var(--text)',
+  color: 'var(--text-dim)',
   cursor: 'pointer',
   fontSize: 12,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
 };
 
-const dialogBodyStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: 12,
-};
+const inputStyle: React.CSSProperties = { ...compactInputStyle, width: 62, flex: 'none' };
 
-const dialogPlacementStyle: React.CSSProperties = {
-  color: 'var(--text-dim)',
-  fontSize: 11,
-  paddingBottom: 2,
-};
-
-const dialogFooterStyle: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'flex-end',
-  gap: 8,
-  padding: '0 12px 12px',
-};
-
-const actionButtonStyle: React.CSSProperties = {
-  height: 22,
-  minWidth: 24,
-  padding: '0 8px',
-  border: '1px solid var(--border2)',
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  borderRadius: 5,
-  cursor: 'pointer',
-  fontSize: 10.5,
-  fontWeight: 700,
-};
-
-const fieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-const tabListStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-  gap: 4,
-  padding: 3,
-  border: '1px solid var(--border)',
-  borderRadius: 6,
-  background: 'var(--bg3)',
-};
-
-function tabButtonStyle(active: boolean): React.CSSProperties {
-  return {
-    height: 26,
-    border: `1px solid ${active ? 'var(--accent)' : 'transparent'}`,
-    borderRadius: 4,
-    background: active ? 'var(--control-bg)' : 'transparent',
-    color: active ? 'var(--text)' : 'var(--text-dim)',
-    cursor: 'pointer',
-    fontSize: 10.5,
-    fontWeight: 700,
-  };
-}
-
-const tabPanelStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  minHeight: 72,
-  maxHeight: 260,
-  overflowY: 'auto',
-};
-
-const readonlyGridStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: 8,
-};
-
-const readonlyFieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  padding: '8px 10px',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg3)',
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-const checkboxFieldStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  color: 'var(--text)',
-  fontSize: 11,
-};
-
-const plotControlStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: '8px 10px',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg3)',
-};
-
-const plotFieldGridStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-  gap: 8,
-};
-
-const emptyStateStyle: React.CSSProperties = {
-  padding: '8px 10px',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg3)',
-  color: 'var(--text-dim)',
-  fontSize: 11,
-};
-
-const inputStyle: React.CSSProperties = {
-  height: 30,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  padding: '0 8px',
-};
-
-const selectFieldStyle: React.CSSProperties = {
-  height: 30,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  padding: '0 8px',
-  fontSize: 11,
-};
+const selectFieldStyle: React.CSSProperties = { ...compactSelectStyle, flex: '1 1 0' };
 
 const patternFilterRowStyle: React.CSSProperties = {
   display: 'flex',
@@ -2298,9 +1256,9 @@ const patternListStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 6,
-  maxHeight: 180,
+  maxHeight: 220,
   overflowY: 'auto',
-  padding: '8px 10px',
+  padding: '6px 8px',
   background: 'var(--bg3)',
   border: '1px solid var(--border2)',
   borderRadius: 4,

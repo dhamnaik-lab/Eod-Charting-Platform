@@ -1,5 +1,5 @@
 import { ATR, BollingerBands, EMA, SMA } from 'technicalindicators';
-import { padSeries, slidingWindowMax, slidingWindowMin, type IndicatorBuilder } from '../base';
+import { buildLineSeries, padSeries, slidingWindowMax, slidingWindowMin, type IndicatorBuilder } from '../base';
 import { getCompactIndicatorDisplayLabel } from '../catalog';
 import type { ChartIndicator, OHLCBar } from '@/engine/types';
 
@@ -113,7 +113,7 @@ export const buildSQUEEZE_MOMENTUM: IndicatorBuilder<Extract<ChartIndicator, { k
   const kcLength = indicator.kcLength ?? 20;
   const kcMult = indicator.kcMult ?? 1.5;
 
-  const { momentum, colorValues } = calculateSqueezeMomentum(
+  const { momentum, squeezeOn, colorValues } = calculateSqueezeMomentum(
     bars,
     bbLength,
     bbMult,
@@ -124,7 +124,14 @@ export const buildSQUEEZE_MOMENTUM: IndicatorBuilder<Extract<ChartIndicator, { k
   return {
     indicator,
     title,
-    lines: [],
+    lines: [
+      {
+        // A dot on the zero line for each bar: the squeeze is on while the bands lie inside the channel.
+        ...buildLineSeries('sqz_state', 'Squeeze', squeezeOn.map((on) => (on === null ? null : 0)), bars.length, '#FF9800', 1.2, undefined, 'circles'),
+        colorValues: squeezeOn.map((on) => (on === null ? null : on ? '#FF9800' : '#787B86')),
+        readout: false,
+      },
+    ],
     histogram: {
       key: 'sqz_hist',
       label: 'Squeeze Momentum',

@@ -56,6 +56,6 @@ export const buildZIGZAG: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ZIGZ
   return {
     indicator,
     title,
-    lines: [buildLineSeries('zigzag', title, values, bars.length, indicator.color, 2)],
+    lines: [{ ...buildLineSeries('zigzag', title, values, bars.length, indicator.color, 2), connectGaps: true }],
   };
 };

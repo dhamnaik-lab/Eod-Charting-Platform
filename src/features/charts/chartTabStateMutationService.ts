@@ -35,6 +35,8 @@ import {
   createIndicatorFromKind,
   type IndicatorCatalogId,
 } from '@/indicators/catalog';
+import { withIndicatorDefault } from '@/indicators/indicatorTemplates';
+import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import {
   createCustomFormulaIndicator,
   type CustomFormulaIndicatorInput,
@@ -658,7 +660,7 @@ export function addTabIndicator(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromKind(kind),
+    withIndicatorDefault(createIndicatorFromKind(kind)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -669,7 +671,7 @@ export function addTabIndicatorCatalog(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromCatalogId(catalogId),
+    withIndicatorDefault(createIndicatorFromCatalogId(catalogId)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -726,7 +728,8 @@ export function moveTabIndicatorPane(
   indicatorId: string,
   direction: 'up' | 'down',
 ): ChartTabState {
-  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction);
+  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction,
+    (indicator) => isIndicatorOnChart(indicator, tab.timeframe));
   if (nextIndicators === tab.indicators) {
     return tab;
   }
@@ -794,6 +797,7 @@ export function toggleTabDrawingLock(
   };
 }
 
+/** Takes off the selected drawing. Nothing is selected after it, so Delete pressed twice, or held, takes off one. */
 export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
   if (!tab.selectedDrawingId) {
     return tab;
@@ -811,7 +815,7 @@ export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
     ...tab,
     drawings,
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
-    selectedDrawingId: drawings[drawings.length - 1]?.id ?? null,
+    selectedDrawingId: null,
   };
 }
 
@@ -823,6 +827,6 @@ export function clearTabDrawings(tab: ChartTabState): ChartTabState {
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
     selectedDrawingId: drawings.some((drawing) => drawing.id === tab.selectedDrawingId)
       ? tab.selectedDrawingId
-      : drawings[drawings.length - 1]?.id ?? null,
+      : null,
   };
 }

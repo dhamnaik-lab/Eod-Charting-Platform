@@ -43,6 +43,8 @@ export type DrawingStyleSemantic = 'primary' | 'secondary' | 'center' | 'upper' 
 
 export interface DrawingLineSlotDefinition {
   id: string;
+  /** The older name of the same line: of a Fibonacci level, by its number. It is read, never written. */
+  legacyId?: string;
   label: string;
   semantic?: DrawingStyleSemantic;
   defaultVisible?: boolean;
@@ -54,6 +56,8 @@ export interface DrawingLineSlotDefinition {
 
 export interface DrawingFillSlotDefinition {
   id: string;
+  /** The older name of the same fill. It is read, never written. */
+  legacyId?: string;
   label: string;
   defaultVisible?: boolean;
   defaultOpacity?: number;
@@ -101,7 +105,7 @@ const slot = (
   id: string,
   label: string,
   semantic: DrawingStyleSemantic = 'primary',
-  defaults: Pick<DrawingLineSlotDefinition, 'defaultVisible' | 'defaultLineStyle' | 'defaultLineWidth' | 'defaultOpacity' | 'defaultColor'> = {},
+  defaults: Pick<DrawingLineSlotDefinition, 'legacyId' | 'defaultVisible' | 'defaultLineStyle' | 'defaultLineWidth' | 'defaultOpacity' | 'defaultColor'> = {},
 ): DrawingLineSlotDefinition => ({
   id,
   label,
@@ -111,7 +115,7 @@ const slot = (
 const fill = (
   id: string,
   label: string,
-  defaults: Pick<DrawingFillSlotDefinition, 'defaultVisible' | 'defaultOpacity' | 'defaultColor' | 'usesLineColors'> = {},
+  defaults: Pick<DrawingFillSlotDefinition, 'legacyId' | 'defaultVisible' | 'defaultOpacity' | 'defaultColor' | 'usesLineColors'> = {},
 ): DrawingFillSlotDefinition => ({ id, label, ...defaults });
 const formatLevel = (value: number): string => (Number.isInteger(value) ? value.toFixed(3) : String(value).replace(/^0\./, '0.'));
 
@@ -193,7 +197,7 @@ const pitchfanSlots = (): DrawingLineSlotDefinition[] =>
   PITCHFAN_LEVELS.map((value) =>
     slot(
       `ray:${value}`,
-      value === 0.5 ? 'Median (50.0%)' : `${(value * 100).toFixed(1)}% Ray`,
+      value === 0.5 ? '50.0% Median' : `${(value * 100).toFixed(1)}% Ray`,
       'level',
       { defaultOpacity: value === 0.382 || value === 0.5 || value === 0.618 ? 1 : 0.65 },
     ),
@@ -280,7 +284,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     'fibWedge',
     'multi-anchor',
     [
-      trendGuideSlot('Trend Line', 0.42),
+      { ...trendGuideSlot('Trend Line', 0.42), legacyId: 'guide' },
       ...levelSlots(
         FIB_WEDGE_LEVELS,
         'level',
@@ -290,7 +294,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
         }),
       ),
     ],
-    [fill('background', 'Background', { defaultVisible: true, defaultOpacity: 0.08, usesLineColors: true })],
+    [fill('background', 'Background', { legacyId: 'wedge', defaultVisible: true, defaultOpacity: 0.08, usesLineColors: true })],
     { supportsLabelStyle: true },
   ),
   pitchfan: baseSchema('pitchfan', 'multi-anchor', pitchfanSlots(), [], { supportsLabelStyle: true }),
@@ -528,28 +532,35 @@ export function getDrawingStyleSchema(kind: DrawingKind): DrawingStyleSchema {
   return schemas[kind];
 }
 
+/** The older name of a level: `level:0.618`, or `circle:`, `arc:` and `ray:` for three of the tools. */
+function legacyLevelSlotId(kind: DrawingKind, value: number): string {
+  const prefix = kind === 'fibCircles' ? 'circle' : kind === 'fibArcs' ? 'arc' : kind === 'fibFan' ? 'ray' : 'level';
+  return `${prefix}:${value}`;
+}
+
 function stableFibonacciLevelSlots(
+  drawing: ChartDrawing,
   levels: readonly FibonacciLevelDefinition[],
-  prefix: 'level' | 'price' | 'time' = 'level',
+  family: 'level' | 'price' | 'time' = 'level',
 ): DrawingLineSlotDefinition[] {
-  return levels.map((level, index) =>
-    slot(`${prefix}:${level.id}`, formatLevel(level.value), 'level', {
+  const label = family === 'price' ? 'Price ' : family === 'time' ? 'Time ' : '';
+  return levels.map((level) =>
+    slot(`${family}:${level.id}`, `${label}${formatLevel(level.value)}`, 'level', {
       defaultVisible: level.enabled !== false,
-      defaultColor: fibLevelColor(index),
+      ...(family === 'time' ? {} : { legacyId: legacyLevelSlotId(drawing.kind, level.value) }),
     }),
   );
 }
 
 /**
- * F1A instance-aware schema. This is intentionally separate from the legacy
- * kind-only schema until each renderer migrates to stable level IDs in F1B-F1D.
- * It lets the upcoming shared Fibonacci editor use editable coefficients without
- * changing current renderer output in the foundation patch.
+ * The style rows of one drawing. A Fibonacci tool has a row for each of its own levels, by the
+ * name that the renderer reads. The rows of every other kind, and of the old two-point
+ * projection, are those of the kind.
  */
 export function getDrawingStyleSchemaForDrawing(drawing: ChartDrawing): DrawingStyleSchema {
   const base = getDrawingStyleSchema(drawing.kind);
   const settings = getNormalizedFibonacciSettings(drawing);
-  if (!settings) return base;
+  if (!settings || settings.kind === 'fibExtension') return base;
 
   const nonLevelLines = base.lines.filter((line) => line.semantic !== 'level');
   if (settings.kind === 'fibFan') {
@@ -557,8 +568,8 @@ export function getDrawingStyleSchemaForDrawing(drawing: ChartDrawing): DrawingS
       ...base,
       lines: [
         ...nonLevelLines,
-        ...stableFibonacciLevelSlots(settings.priceLevels, 'price'),
-        ...stableFibonacciLevelSlots(settings.timeLevels, 'time'),
+        ...stableFibonacciLevelSlots(drawing, settings.priceLevels, 'price'),
+        ...stableFibonacciLevelSlots(drawing, settings.timeLevels, 'time'),
       ],
     };
   }
@@ -566,11 +577,25 @@ export function getDrawingStyleSchemaForDrawing(drawing: ChartDrawing): DrawingS
   if ('levels' in settings) {
     return {
       ...base,
-      lines: [...nonLevelLines, ...stableFibonacciLevelSlots(settings.levels)],
+      lines: [...nonLevelLines, ...stableFibonacciLevelSlots(drawing, settings.levels)],
     };
   }
 
   return base;
+}
+
+/** The style that the renderer gives a row now. A level that is switched off shows as hidden. */
+function resolveStyleRow(drawing: ChartDrawing, row: DrawingLineSlotDefinition): ResolvedDrawingLinePresentation {
+  if (row.semantic !== 'level' || row.defaultVisible === undefined) {
+    const saved = drawing.presentation?.lines;
+    const name = row.legacyId && !saved?.[row.id] && saved?.[row.legacyId] ? row.legacyId : row.id;
+    return resolveDrawingLinePresentation(drawing, name, getDrawingLinePresentationDefaults(drawing, row.id));
+  }
+  const older = row.legacyId && drawing.kind !== 'fibFan'
+    ? resolveDrawingLinePresentationForSlot(drawing, row.legacyId)
+    : getDrawingLinePresentationDefaults(drawing, row.id);
+  const resolved = resolveDrawingLinePresentation(drawing, row.id, older);
+  return { ...resolved, visible: row.defaultVisible && resolved.visible };
 }
 
 export function getDrawingStyleSchemas(): readonly DrawingStyleSchema[] {
@@ -633,7 +658,7 @@ export function resolveDrawingFillPresentationForSlot(
 }
 
 export function createDrawingPresentationDraft(drawing: ChartDrawing): DrawingPresentationSettings {
-  const schema = getDrawingStyleSchema(drawing.kind);
+  const schema = getDrawingStyleSchemaForDrawing(drawing);
   return {
     ...drawing.presentation,
     // S2.3.1 removes the visible shared-color gate. Persisted shared-color drawings
@@ -643,7 +668,7 @@ export function createDrawingPresentationDraft(drawing: ChartDrawing): DrawingPr
       ...drawing.presentation?.lines,
       ...Object.fromEntries(
         schema.lines.map((slotDefinition) => {
-          const resolved = resolveDrawingLinePresentationForSlot(drawing, slotDefinition.id);
+          const resolved = resolveStyleRow(drawing, slotDefinition);
           const saved = drawing.presentation?.lines?.[slotDefinition.id];
           const color = drawing.presentation?.useOneColor === true ? resolved.color : saved?.color ?? resolved.color;
           return [slotDefinition.id, { ...resolved, color }];
@@ -655,7 +680,14 @@ export function createDrawingPresentationDraft(drawing: ChartDrawing): DrawingPr
       ...Object.fromEntries(
         schema.fills.map((slotDefinition) => [
           slotDefinition.id,
-          resolveDrawingFillPresentationForSlot(drawing, slotDefinition.id),
+          // The renderer takes the older name first, when a drawing has both.
+          resolveDrawingFillPresentation(
+            drawing,
+            slotDefinition.legacyId && drawing.presentation?.fills?.[slotDefinition.legacyId]
+              ? slotDefinition.legacyId
+              : slotDefinition.id,
+            getDrawingFillPresentationDefaults(drawing, slotDefinition.id),
+          ),
         ]),
       ),
     },

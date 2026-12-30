@@ -167,11 +167,13 @@ describe('undo and redo in the chart store', () => {
     const firstId = store().activeChartTabId;
     store().duplicateChartTab(firstId);
     expect(store().activeChartTabId).not.toBe(firstId);
-    // The copy has the drawing but not the steps of the original.
-    expect(ids()).toEqual(['first']);
+    // The copy has the drawing, under an id of its own, but not the steps of the original.
+    const copied = ids();
+    expect(copied).toHaveLength(1);
+    expect(copied).not.toEqual(['first']);
     expect(undoStepLabel(tab())).toBeNull();
     store().undoChartChange();
-    expect(ids()).toEqual(['first']);
+    expect(ids()).toEqual(copied);
     store().activateChartTab(firstId);
     store().undoChartChange();
     expect(ids()).toEqual([]);

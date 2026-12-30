@@ -8,6 +8,7 @@ import {
   type RenderableOverlay,
   type RenderablePane,
 } from './base';
+import { calculationIndicatorOf, isIndicatorShownOnTimeframe, presentIndicator } from './indicatorPresentation';
 import { pluginHost } from '@/plugins/hostRuntime';
 import {
   buildSegmentedChainedIndicator,
@@ -456,16 +457,55 @@ function describeIndicatorFailure(cause: unknown): string {
   return concise ? `Calculation failed: ${concise}` : 'Calculation failed';
 }
 
+const presentedRenderables = new WeakMap<
+  RenderableOverlay | RenderablePane,
+  Map<string, RenderableOverlay | RenderablePane>
+>();
+
+/** The chart, its legend and its data panel ask for the same styles; a style that is being tried adds a few more. */
+const MAX_PRESENTED_FORMS = 6;
+
+/** The drawn form of a calculated result, kept while the settings it was made from stay the same. */
+function presentedRenderable(
+  renderable: RenderableOverlay | RenderablePane,
+  indicator: OverlayIndicator,
+): RenderableOverlay | RenderablePane {
+  let forms = presentedRenderables.get(renderable);
+  if (!forms) {
+    forms = new Map();
+    presentedRenderables.set(renderable, forms);
+  }
+  const signature = getIndicatorSettingsSignature(indicator);
+  const presented = forms.get(signature) ?? presentIndicator(renderable, indicator);
+  forms.delete(signature);
+  forms.set(signature, presented);
+  if (forms.size > MAX_PRESENTED_FORMS) forms.delete(forms.keys().next().value as string);
+  return presented;
+}
+
+export interface BuildRenderableIndicatorsOptions {
+  /**
+   * False gives the calculated results without the user's style: every line, also the hidden ones,
+   * at its own bar. Signal rules and the lists of sources read these.
+   */
+  presented?: boolean;
+  /** The chart's time frame. Indicators that are set to stay away from it are left out. */
+  timeframe?: string;
+}
+
 export function buildRenderableIndicators(
   bars: OHLCBar[],
-  indicators: OverlayIndicator[],
+  chartIndicators: OverlayIndicator[],
+  { presented = true, timeframe }: BuildRenderableIndicatorsOptions = {},
 ): RenderableIndicatorBundle {
+  // Calculated without colors and style, so that a change of those needs no new calculation.
+  const indicators = chartIndicators.map(calculationIndicatorOf);
   const visibleIndicators = indicators.filter((i) => i.visible !== false);
   if (!visibleIndicators.length) {
     return { overlays: [], panes: [] };
   }
 
-  const cacheBucket = getIndicatorCacheBucket(bars, indicators);
+  const cacheBucket = getIndicatorCacheBucket(bars, chartIndicators);
   const byId = new Map<string, OverlayIndicator>(indicators.map((ind) => [ind.id, ind]));
   const duplicateIds = new Set<string>();
   const seenIds = new Set<string>();
@@ -604,10 +644,12 @@ export function buildRenderableIndicators(
 
   const bundle: RenderableIndicatorBundle = { overlays: [], panes: [] };
   const diagnosedIds = new Set<string>();
-  for (const indicator of indicators) {
+  for (let index = 0; index < indicators.length; index += 1) {
+    const indicator = indicators[index];
     if (indicator.visible === false) continue;
-    const result = compute(indicator);
-    if (result) {
+    const calculated = compute(indicator);
+    const result = calculated && presented ? presentedRenderable(calculated, chartIndicators[index]) : calculated;
+    if (result && !(presented && !isIndicatorShownOnTimeframe(chartIndicators[index], timeframe))) {
       if (indicator.placement === 'overlay') {
         bundle.overlays.push(result as RenderableOverlay);
       } else {

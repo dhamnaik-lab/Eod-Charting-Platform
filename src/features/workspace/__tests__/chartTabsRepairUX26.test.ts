@@ -325,7 +325,7 @@ describe('UX-26 what can be done with tabs', () => {
     expect(copied.activeChartTabId).toBe(copy.id);
     expect(copy.id).not.toBe('b');
     expect(copy.instrument).toEqual({ symbol: 'B', exchange: 'NSE' });
-    expect(copy.drawings).toEqual([line('line-1')]);
+    expect(copy.drawings).toEqual([{ ...line('line-1'), id: expect.not.stringMatching(/^line-1$/) }]);
     expect(copy.drawings).not.toBe(state.chartTabs[1]!.drawings);
   });
 

@@ -246,6 +246,10 @@ interface UiStoreState {
   customFormulaDialogOpen: boolean;
   chartScreenshotRequest: ChartScreenshotRequest | null;
   drawingPropertiesDrawingId: string | null;
+  /** The chart whose drawing it is. Only that chart shows, saves and closes the window. */
+  drawingPropertiesTabId: string | null;
+  /** Goes up each time Drawing Properties is asked for, so that an open window comes to the front. */
+  drawingPropertiesOpenCount: number;
   quoteEditorOpen: boolean;
   quoteEditorOpenRequestCount: number;
   mergeSymbolsOpen: boolean;
@@ -406,10 +410,14 @@ interface UiStoreState {
   releaseDrawingTool: () => void;
   setMagnetEnabled: (enabled: boolean) => void;
   toggleMagnet: () => void;
-  openDrawingProperties: (drawingId: string | null) => void;
+  /** `tabId` is the chart of the drawing. */
+  openDrawingProperties: (drawingId: string | null, tabId?: string | null) => void;
   closeDrawingProperties: () => void;
-  resetDrawingInteraction: () => void;
+  /** Puts the pointer back. Drawing Properties closes too, unless it is asked to stay with its chart. */
+  resetDrawingInteraction: (keepDrawingProperties?: boolean) => void;
 }
+
+const NO_DRAWING_PROPERTIES = { drawingPropertiesDrawingId: null, drawingPropertiesTabId: null } as const;
 
 function createInitialUiFlags(): UiFlagsState {
   return {
@@ -453,6 +461,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   customFormulaDialogOpen: false,
   chartScreenshotRequest: null,
   drawingPropertiesDrawingId: null,
+  drawingPropertiesTabId: null,
+  drawingPropertiesOpenCount: 0,
   quoteEditorOpen: false,
   quoteEditorOpenRequestCount: 0,
   mergeSymbolsOpen: false,
@@ -762,7 +772,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set({
       activeDrawingTool: tool,
       ...(tool === 'cursor' || tool === 'crosshair' ? { pointerTool: tool } : {}),
-      drawingPropertiesDrawingId: null,
+      ...NO_DRAWING_PROPERTIES,
     }),
   releaseDrawingTool: () => get().setDrawingTool(get().pointerTool),
   setMagnetEnabled: (enabled) => {
@@ -802,15 +812,17 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     writeStoredFavoriteToolbarOrientation(orientation);
     set({ favoriteToolbarOrientation: orientation });
   },
-  openDrawingProperties: (drawingId) =>
-    set({
+  openDrawingProperties: (drawingId, tabId = null) =>
+    set((state) => ({
       drawingPropertiesDrawingId: drawingId,
-    }),
-  closeDrawingProperties: () => set({ drawingPropertiesDrawingId: null }),
-  resetDrawingInteraction: () =>
+      drawingPropertiesTabId: drawingId ? tabId : null,
+      drawingPropertiesOpenCount: state.drawingPropertiesOpenCount + 1,
+    })),
+  closeDrawingProperties: () => set(NO_DRAWING_PROPERTIES),
+  resetDrawingInteraction: (keepDrawingProperties = false) =>
     set((state) => ({
       activeDrawingTool: state.pointerTool,
-      drawingPropertiesDrawingId: null,
+      ...(keepDrawingProperties ? {} : NO_DRAWING_PROPERTIES),
     })),
 }));
 

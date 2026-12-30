@@ -48,9 +48,9 @@ describe('B09: TWAP is cumulative and has no Period setting', () => {
   it('shows Source, hides unsupported Period, and retains Save for TWAP', () => {
     const html = dialogHtml(twap);
     expect(html).toContain('Time Weighted Average Price');
-    expect(html).toMatch(/<span>Source<\/span>/);
-    expect(html).not.toMatch(/<span>Period<\/span>/);
-    expect(html).toContain('Save');
+    expect(html).toMatch(/<span[^>]*>Source<\/span>/);
+    expect(html).not.toMatch(/<span[^>]*>Period<\/span>/);
+    expect(html).toContain('OK</button>');
 
     const ema: OverlayIndicator = {
       id: 'ema-b09-control',
@@ -60,8 +60,8 @@ describe('B09: TWAP is cumulative and has no Period setting', () => {
       source: 'close',
       color: '#2962FF',
     };
-    expect(dialogHtml(ema)).toMatch(/<span>Period<\/span>/);
-    expect(dialogHtml(ema)).toMatch(/<span>Source<\/span>/);
+    expect(dialogHtml(ema)).toMatch(/<span[^>]*>Period<\/span>/);
+    expect(dialogHtml(ema)).toMatch(/<span[^>]*>Source<\/span>/);
   });
 
   it('matches an independent golden cumulative OHLC4 TWAP series from the first bar', () => {
@@ -84,7 +84,7 @@ describe('B09: TWAP is cumulative and has no Period setting', () => {
     (period) => {
       // Period was never part of the supported TWAP type or builder.
       const legacy = { ...twap, period } as unknown as OverlayIndicator;
-      expect(dialogHtml(legacy)).not.toMatch(/<span>Period<\/span>/);
+      expect(dialogHtml(legacy)).not.toMatch(/<span[^>]*>Period<\/span>/);
       expect(twapValues(legacy)).toEqual(twapValues(twap));
       expect(getCompactIndicatorDisplayLabel(legacy)).toBe(getCompactIndicatorDisplayLabel(twap));
     },
@@ -115,8 +115,8 @@ describe('B09: TWAP is cumulative and has no Period setting', () => {
     const recovered = restored?.chartTabs[0].indicators[0];
     expect(restored?.chartTabs[0].timeframe).toBe('W');
     expect(recovered).toMatchObject(legacy);
-    expect(recovered && dialogHtml(recovered)).toMatch(/<span>Source<\/span>/);
-    expect(recovered && dialogHtml(recovered)).not.toMatch(/<span>Period<\/span>/);
+    expect(recovered && dialogHtml(recovered)).toMatch(/<span[^>]*>Source<\/span>/);
+    expect(recovered && dialogHtml(recovered)).not.toMatch(/<span[^>]*>Period<\/span>/);
     expect(recovered && twapValues(recovered)).toEqual([6, 7, 26 / 3, 8.25, 9.4]);
   });
 
@@ -129,7 +129,7 @@ describe('B09: TWAP is cumulative and has no Period setting', () => {
       for (let index = 0; index < expected.length; index += 1) {
         expect(actual[index]).toBeCloseTo(expected[index], 10);
       }
-      expect(dialogHtml(legacy)).not.toMatch(/<span>Period<\/span>/);
+      expect(dialogHtml(legacy)).not.toMatch(/<span[^>]*>Period<\/span>/);
     }
   });
 });

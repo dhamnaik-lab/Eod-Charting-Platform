@@ -2,11 +2,14 @@ import React, {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   useMemo,
   type CSSProperties,
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import {
   isValidHex,
   parseColor,
@@ -27,6 +30,31 @@ export interface ColorToolboxProps {
   className?: string;
   style?: CSSProperties;
   buttonStyle?: CSSProperties;
+  /**
+   * Only the color itself, for a row with several settings. The palette then lies over everything
+   * and stays inside the screen, so a small window does not cut it off.
+   */
+  compact?: boolean;
+  title?: string;
+}
+
+const POPOVER_WIDTH = 254;
+const POPOVER_GAP = 6;
+const SCREEN_MARGIN = 6;
+
+/** Where the palette fits next to its button: below it, else above it, and always inside the screen. */
+export function placeColorPopover(
+  button: { left: number; top: number; bottom: number },
+  popover: { width: number; height: number },
+  screen: { width: number; height: number },
+): { left: number; top: number } {
+  const below = button.bottom + POPOVER_GAP;
+  const above = button.top - POPOVER_GAP - popover.height;
+  const lowest = screen.height - popover.height - SCREEN_MARGIN;
+  return {
+    left: Math.max(SCREEN_MARGIN, Math.min(button.left, screen.width - popover.width - SCREEN_MARGIN)),
+    top: Math.max(SCREEN_MARGIN, below <= lowest ? below : above >= SCREEN_MARGIN ? above : lowest),
+  };
 }
 
 export function ColorToolbox({
@@ -40,10 +68,42 @@ export function ColorToolbox({
   className,
   style,
   buttonStyle,
+  compact = false,
+  title,
 }: ColorToolboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const nativeInputRef = useRef<HTMLInputElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverPlace, setPopoverPlace] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!compact || !isOpen || !containerRef.current || !popoverRef.current) {
+      setPopoverPlace(null);
+      return;
+    }
+    const button = containerRef.current.getBoundingClientRect();
+    const popover = popoverRef.current.getBoundingClientRect();
+    setPopoverPlace(placeColorPopover(button, popover, { width: window.innerWidth, height: window.innerHeight }));
+  }, [compact, isOpen]);
+
+  // Lying over everything, the palette is not next to its button for the keyboard, so the focus goes into it.
+  const isPlaced = popoverPlace !== null;
+  useEffect(() => {
+    if (compact && isOpen && isPlaced) popoverRef.current?.focus();
+  }, [compact, isOpen, isPlaced]);
+
+  const keepTabInside = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!compact || event.key !== 'Tab' || !popoverRef.current) return;
+    const stops = Array.from(popoverRef.current.querySelectorAll<HTMLElement>('button, input:not([tabindex="-1"])'));
+    const next = event.target === popoverRef.current
+      ? stops[event.shiftKey ? stops.length - 1 : 0]
+      : getModalTabWrapTarget(stops, document.activeElement as HTMLElement | null, event.shiftKey);
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
 
   // Parse incoming value
   const parsed = useMemo(() => parseColor(value), [value]);
@@ -63,14 +123,20 @@ export function ColorToolbox({
     if (!isOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!containerRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
         setIsOpen(false);
       }
     };
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Escape closes the palette only, not the window under it.
+        event.preventDefault();
+        event.stopPropagation();
         setIsOpen(false);
+        // Back to its button, so that the keyboard stays in the window.
+        if (compact) triggerRef.current?.focus();
       }
     };
 
@@ -80,7 +146,7 @@ export function ColorToolbox({
       window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen]);
+  }, [compact, isOpen]);
 
   const commitColor = (nextHex: string, nextAlpha: number) => {
     const formattedHex = toHex6(nextHex);
@@ -139,6 +205,7 @@ export function ColorToolbox({
       style={{ ...wrapperStyle, ...style }}
     >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => {
@@ -148,12 +215,14 @@ export function ColorToolbox({
           ...triggerButtonStyle,
           opacity: disabled ? 0.45 : 1,
           cursor: disabled ? 'not-allowed' : 'pointer',
+          ...(compact ? compactTriggerStyle : {}),
           ...buttonStyle,
         }}
+        title={title}
         aria-label={ariaLabel ?? label ?? `Color ${currentDisplayColor}`}
         aria-expanded={isOpen}
       >
-        <span style={swatchBoxStyle}>
+        <span style={compact ? compactSwatchBoxStyle : swatchBoxStyle}>
           <span
             style={{
               ...swatchColorStyle,
@@ -161,20 +230,31 @@ export function ColorToolbox({
             }}
           />
         </span>
-        <span style={triggerTextStyle}>
-          {draftHex.toUpperCase()}
-          {allowAlpha && draftAlpha < 1 ? ` (${Math.round(draftAlpha * 100)}%)` : ''}
-        </span>
-        <span style={chevronStyle}>▾</span>
+        {compact ? null : (
+          <>
+            <span style={triggerTextStyle}>
+              {draftHex.toUpperCase()}
+              {allowAlpha && draftAlpha < 1 ? ` (${Math.round(draftAlpha * 100)}%)` : ''}
+            </span>
+            <span style={chevronStyle}>▾</span>
+          </>
+        )}
       </button>
 
-      {isOpen && (
+      {isOpen && inFrontOfAll(compact,
         <div
+          ref={popoverRef}
+          // A window of its own for the keyboard: Ctrl+Z in it is not for the chart.
+          {...(compact ? { role: 'dialog', 'aria-label': `${ariaLabel ?? label ?? 'Color'}: palette`, tabIndex: -1, onKeyDown: keepTabInside } : {})}
           style={{
+            ...(compact ? { outline: 'none' } : {}),
             ...popoverStyle,
-            ...(align === 'right' ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
+            ...(compact
+              ? { position: 'fixed', zIndex: 1200, left: popoverPlace?.left ?? 0, top: popoverPlace?.top ?? 0, visibility: popoverPlace ? 'visible' : 'hidden' }
+              : align === 'right' ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
           }}
           onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => { if (compact) e.stopPropagation(); }}
         >
           {/* Top Bar: Preview swatch, Hex input, and native picker button */}
           <div style={topBarStyle}>
@@ -291,6 +371,10 @@ export function ColorToolbox({
   );
 }
 
+function inFrontOfAll(compact: boolean, popover: React.ReactElement): React.ReactNode {
+  return compact && typeof document !== 'undefined' ? createPortal(popover, document.body) : popover;
+}
+
 /**
  * Standard settings dialog row with label on the left and ColorToolbox on the right.
  */
@@ -346,6 +430,15 @@ const triggerButtonStyle: CSSProperties = {
   transition: 'border-color 0.15s, background 0.15s',
 };
 
+const compactTriggerStyle: CSSProperties = {
+  width: 26,
+  height: 24,
+  padding: 2,
+  gap: 0,
+  boxSizing: 'border-box',
+  justifyContent: 'center',
+};
+
 const swatchBoxStyle: CSSProperties = {
   width: 22,
   height: 22,
@@ -355,6 +448,14 @@ const swatchBoxStyle: CSSProperties = {
   display: 'inline-block',
   background: 'repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%) 50% / 8px 8px',
   flexShrink: 0,
+};
+
+const compactSwatchBoxStyle: CSSProperties = {
+  ...swatchBoxStyle,
+  width: 20,
+  height: 18,
+  border: 'none',
+  borderRadius: 2,
 };
 
 const swatchColorStyle: CSSProperties = {
@@ -377,7 +478,8 @@ const chevronStyle: CSSProperties = {
 const popoverStyle: CSSProperties = {
   position: 'absolute',
   top: 'calc(100% + 6px)',
-  width: 254,
+  width: POPOVER_WIDTH,
+  boxSizing: 'border-box',
   background: 'var(--bg2)',
   border: '1px solid var(--border2)',
   borderRadius: 6,

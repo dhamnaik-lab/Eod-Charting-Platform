@@ -28,7 +28,11 @@ export const buildKELTNER: IndicatorBuilder<Extract<ChartIndicator, { kind: 'KEL
   return {
     indicator,
     title,
-    lines: [buildLineSeries('mid', 'Basis', ema, bars.length, indicator.color, 1)],
+    lines: [
+      buildLineSeries('mid', 'Basis', ema, bars.length, indicator.color, 1),
+      buildLineSeries('upper', 'Upper', upper, bars.length, indicator.color, 1),
+      buildLineSeries('lower', 'Lower', lower, bars.length, indicator.color, 1),
+    ],
     band: { upper, lower, color: indicator.color },
   };
 };

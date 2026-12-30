@@ -84,11 +84,51 @@ function copyableIntraday(intraday: ChartTabState['intraday']): ChartTabState['i
   return intraday.loadingOlder ? { ...intraday, loadingOlder: false } : intraday;
 }
 
-/** A copy of a chart with an id of its own. The ids of its drawings stay as they are. */
+/** What a chart, and each chart of a sheet saved with it, holds of its drawings. */
+type DrawingsHolder = Partial<Pick<ChartTabState, 'drawings' | 'drawingScopes' | 'selectedDrawingId' | 'sheets'>>;
+
+/**
+ * Gives the drawings of a copy ids of their own, the same new id wherever a drawing is held: on the
+ * chart, under its symbol and in its sheets. With the old ids, a line moved on the copy would move
+ * the alert of the original.
+ */
+function renewDrawingIds<T extends DrawingsHolder>(holder: T, newIds: Map<string, string>): T {
+  const newIdOf = (id: string): string => {
+    const known = newIds.get(id);
+    if (known) return known;
+    const created = crypto.randomUUID();
+    newIds.set(id, created);
+    return created;
+  };
+  const renew = <D extends { id: string }>(drawings: readonly D[]): D[] =>
+    drawings.map((drawing) => ({ ...drawing, id: newIdOf(drawing.id) }));
+  return {
+    ...holder,
+    ...(holder.drawings ? { drawings: renew(holder.drawings) } : {}),
+    ...(holder.drawingScopes
+      ? { drawingScopes: Object.fromEntries(Object.entries(holder.drawingScopes).map(([key, drawings]) => [key, renew(drawings)])) }
+      : {}),
+    // Something else can be selected, such as a Scanner result, which has an id of its own.
+    ...(holder.selectedDrawingId ? { selectedDrawingId: newIds.get(holder.selectedDrawingId) ?? holder.selectedDrawingId } : {}),
+    ...(holder.sheets
+      ? {
+          sheets: holder.sheets.map((sheet) => ({
+            ...sheet,
+            workspace: { ...sheet.workspace, chartTabs: sheet.workspace.chartTabs.map((chart) => renewDrawingIds(chart, newIds)) },
+          })),
+        }
+      : {}),
+  };
+}
+
+/** A copy of a chart with an id of its own, and with drawings of its own. */
 export function copyChartTab(sourceTab: ChartTabState): ChartTabState {
   return {
     // Undo on the copy must not take back what was done on the original.
-    ...structuredClone({ ...sourceTab, history: undefined, intraday: copyableIntraday(sourceTab.intraday) }),
+    ...renewDrawingIds(
+      structuredClone({ ...sourceTab, history: undefined, intraday: copyableIntraday(sourceTab.intraday) }),
+      new Map(),
+    ),
     id: crypto.randomUUID(),
     title: sourceTab.title,
   };

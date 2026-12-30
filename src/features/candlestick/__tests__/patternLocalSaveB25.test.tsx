@@ -75,7 +75,7 @@ describe('B25 PATTERN chart-local save and preserved global defaults', () => {
       indicator: edited, onSave: () => undefined, onRemove: () => undefined, onClose: () => undefined,
     }));
     expect(markup).toContain('Candlestick Patterns');
-    expect(markup).toContain('Save</button>');
+    expect(markup).toContain('OK</button>');
     expect(JSON.stringify(edited)).toBe(original);
   });
   it('keeps new PATTERN indicators independent of a chart-local saved indicator', () => {

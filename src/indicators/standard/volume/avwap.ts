@@ -11,7 +11,8 @@ export const buildAVWAP: IndicatorBuilder<Extract<ChartIndicator, { kind: 'AVWAP
   let anchorIndex = indicator.anchorIndex ?? 0;
   if (indicator.anchorDate) {
     const found = bars.findIndex((b) => b.date >= indicator.anchorDate!);
-    if (found !== -1) anchorIndex = found;
+    // A date after the last bar has nothing to add up yet, so no line is drawn.
+    anchorIndex = found === -1 ? bars.length : found;
   }
 
   let cumTPV = 0;

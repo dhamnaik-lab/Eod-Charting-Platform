@@ -59,10 +59,11 @@ export function getDrawingAnchorTimestamp(
 }
 
 /**
- * The points of a drawing after its coordinates were saved in Drawing Properties, with the
- * times of the bars they are on now. A new bar number is kept within the bars. A point whose
- * bar was not changed stays where it is, also when that is ahead of the last bar (the Target
- * and Stop of a Head and Shoulders).
+ * The points of a drawing after its coordinates were saved in Drawing Properties. A new bar
+ * number is kept within the bars, and gives the point the time of that bar. A point whose bar was
+ * not changed keeps its own time, which can be more exact than that of the bar shown now, and
+ * stays where it is, also when that is ahead of the last bar (the Target and Stop of a Head and
+ * Shoulders).
  */
 export function applyAnchorCoordinates(
   anchors: readonly DrawingAnchor[],
@@ -71,7 +72,8 @@ export function applyAnchorCoordinates(
 ): DrawingAnchor[] {
   return anchors.map((anchor, index) => {
     const { barIndex: typedIndex, price } = coordinates[index];
-    const barIndex = typedIndex === anchor.barIndex ? typedIndex : clampIndex(typedIndex, bars);
+    if (typedIndex === anchor.barIndex) return { ...anchor, price };
+    const barIndex = clampIndex(typedIndex, bars);
     return { ...anchor, barIndex, price, timestamp: bars[barIndex]?.timestamp, renkoAnchor: undefined };
   });
 }

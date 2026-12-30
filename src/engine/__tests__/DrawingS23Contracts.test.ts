@@ -115,13 +115,13 @@ describe('Settings S2.3 Fibonacci / Gann advanced Style contracts', () => {
 
   it('reuses the generic advanced Properties UI instead of creating Fib/Gann-specific dialogs', () => {
     const dialogSource = readSource('components/ChartDrawingPropertiesDialog.tsx');
-    const chartCanvasSource = readSource('components/ChartCanvas.tsx');
+    const formSource = readSource('features/drawings/drawingPropertiesForm.ts');
     expect(dialogSource).toContain('advancedStyleSchema.lines.map');
     expect(dialogSource).toContain('advancedStyleSchema.fills.map');
     expect(dialogSource).not.toContain('>Use one color<');
-    expect(chartCanvasSource).toContain('const normalizedDrawing = normalizeFibonacciDrawing(drawing);');
-    expect(chartCanvasSource).toContain('createDrawingPresentationDraft(normalizedDrawing)');
-    expect(chartCanvasSource).toContain('presentation: drawingProperties.presentation');
+    expect(formSource).toContain('const normalizedDrawing = normalizeFibonacciDrawing(drawing);');
+    expect(formSource).toContain('createDrawingPresentationDraft(normalizedDrawing)');
+    expect(formSource).toContain('presentation: presentationToSave(drawing, drawingProperties.presentation)');
     expect(dialogSource).not.toContain('FibStyleDialog');
     expect(dialogSource).not.toContain('GannStyleDialog');
   });

@@ -6,7 +6,7 @@ import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { createPortal } from "react-dom";
 import { buildRenderableIndicators } from "@/engine/Indicators";
 import { formatVolume } from "@/engine/Crosshair";
-import { formatPrice, formatSignedValue } from "@/engine/Renderer";
+import { formatIndicatorValue, formatPrice, formatSignedValue } from "@/engine/Renderer";
 import type {
   ChartCompareOverlay,
   ChartTimeframe,
@@ -19,6 +19,7 @@ import type {
 } from "@/engine/types";
 import type { ChartLayout } from "@/engine/ChartEngine";
 import { getCompactIndicatorDisplayLabel } from "@/indicators/catalog";
+import { indicatorLegendTitle, indicatorMainColor, isIndicatorShownOnTimeframe } from "@/indicators/indicatorPresentation";
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { resolveExchangeProfile } from "@/plugins/exchangeProfiles";
 import { CustomFormulaWindow } from "./CustomFormulaWindow";
@@ -123,9 +124,9 @@ export function buildChartPriceLegendSnapshot({
     bars,
     valueIndex,
   );
-  const renderableOverlays = buildRenderableIndicators(bars, overlays).overlays;
+  const renderableOverlays = buildRenderableIndicators(bars, overlays, { timeframe }).overlays;
   const legendItems = [
-    ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex),
+    ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex, timeframe),
     ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex),
   ];
 
@@ -194,14 +195,14 @@ export function ChartPriceLegendOverlay({
     [bars, chartType, instrument, instrumentName, renkoSettings, timeframe, valueIndex],
   );
   const indicatorBundle = useMemo(
-    () => buildRenderableIndicators(bars, overlays),
-    [bars, overlays],
+    () => buildRenderableIndicators(bars, overlays, { timeframe }),
+    [bars, overlays, timeframe],
   );
   const renderableOverlays = indicatorBundle.overlays;
   const indicatorDiagnostics = indicatorBundle.diagnostics ?? [];
   const legendItems = useMemo(
     () => [
-      ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex),
+      ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex, timeframe),
       ...buildCompareLegendItems(
         bars,
         compareOverlays,
@@ -216,6 +217,7 @@ export function ChartPriceLegendOverlay({
       compareOverlays,
       overlays,
       renderableOverlays,
+      timeframe,
       valueIndex,
       viewport,
     ],
@@ -690,6 +692,7 @@ function buildIndicatorLegendItems(
   overlays: OverlayIndicator[],
   renderableOverlays: ReturnType<typeof buildRenderableIndicators>["overlays"],
   valueIndex: number,
+  timeframe: ChartTimeframe,
 ): IndicatorLegendItem[] {
   const renderableById = new Map(
     renderableOverlays.map((renderable) => [
@@ -703,18 +706,19 @@ function buildIndicatorLegendItems(
       const renderable = renderableById.get(indicator.id);
       const label = getCompactIndicatorLabel(indicator);
       const color = getPrimaryIndicatorColor(indicator);
-      const hidden = indicator.visible === false;
+      const shownHere = isIndicatorShownOnTimeframe(indicator, timeframe);
+      const hidden = indicator.visible === false || !shownHere;
       const segments: LegendSegment[] = [];
       if (hidden) {
         segments.push({
-          text: "hidden",
+          text: shownHere ? "hidden" : "hidden on this time frame",
           color: "var(--legend-muted)",
           muted: true,
         });
       } else if (renderable && valueIndex >= 0) {
         renderable.lines.forEach((line) => {
           const value = line.values[valueIndex];
-          if (typeof value !== "number") {
+          if (typeof value !== "number" || line.readout === false) {
             return;
           }
           if (line.label !== renderable.title) {
@@ -724,7 +728,10 @@ function buildIndicatorLegendItems(
               muted: true,
             });
           }
-          segments.push({ text: formatPrice(value), color: line.color });
+          segments.push({
+            text: formatIndicatorValue(renderable, value),
+            color: line.colorValues?.[valueIndex] ?? line.color,
+          });
         });
         if (segments.length === 0 && (indicator.kind === "VWAP" || indicator.kind === "AVWAP" || indicator.kind === "VWMA")) {
           segments.push({ text: "—", color: "var(--legend-muted)", tooltip: "Volume-weighted value unavailable for this bar" });
@@ -733,7 +740,7 @@ function buildIndicatorLegendItems(
           const pointValue = renderable.points.values[valueIndex];
           if (typeof pointValue === "number") {
             segments.push({
-              text: formatPrice(pointValue),
+              text: formatIndicatorValue(renderable, pointValue),
               color: renderable.points.color,
             });
           }
@@ -819,7 +826,7 @@ function buildCompareLegendItems(
   });
 }
 function getCompactIndicatorLabel(indicator: OverlayIndicator): string {
-  return getCompactIndicatorDisplayLabel(indicator);
+  return indicatorLegendTitle(indicator);
 }
 function normalizeLegendColor(color: string | undefined): string {
   if (
@@ -835,13 +842,7 @@ function normalizeLegendColor(color: string | undefined): string {
   return color;
 }
 function getPrimaryIndicatorColor(indicator: OverlayIndicator): string {
-  let color = "var(--legend-text)";
-  if ("color" in indicator && indicator.color) {
-    color = indicator.color;
-  } else if ("upColor" in indicator && indicator.upColor) {
-    color = indicator.upColor;
-  }
-  return normalizeLegendColor(color);
+  return normalizeLegendColor(indicatorMainColor(indicator));
 }
 const priceLegendShellStyle = (
   leftAxisWidth: number,
@@ -938,7 +939,7 @@ const legendItemStyle = (hidden = false): CSSProperties => ({
   alignItems: "center",
   gap: 4,
   minWidth: 0,
-  maxWidth: 260,
+  maxWidth: "100%",
   minHeight: 16,
   opacity: hidden ? 0.62 : 1,
   overflow: "hidden",
@@ -955,7 +956,9 @@ const legendLabelStyle = (color: string): CSSProperties => ({
   color: normalizeLegendColor(color),
   overflow: "hidden",
   textOverflow: "ellipsis",
-  flex: "0 1 auto",
+  // The name stays when the values of many lines need the room.
+  flex: "0 0 auto",
+  maxWidth: 220,
 });
 const segmentStyle = (segment: LegendSegment): CSSProperties => ({
   color: normalizeLegendColor(segment.color),

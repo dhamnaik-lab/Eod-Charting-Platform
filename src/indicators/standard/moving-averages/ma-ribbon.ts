@@ -31,7 +31,7 @@ export const buildMA_RIBBON: IndicatorBuilder<Extract<ChartIndicator, { kind: 'M
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', undefined, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', undefined, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const maType = indicator.maType ?? 'SMA';
 

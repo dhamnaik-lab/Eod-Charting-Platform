@@ -842,3 +842,12 @@ button:disabled {
     animation-name: none;
   }
 }
+
+/* The lines of the small menus in the settings windows. */
+.compact-menu-item {
+  background: transparent;
+}
+.compact-menu-item:hover,
+.compact-menu-item:focus-visible {
+  background: var(--control-bg-hover);
+}

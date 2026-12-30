@@ -80,7 +80,7 @@ import type {
   Viewport,
   AnchoredDrawingBase,
 } from './types';
-import type { RenderableReferenceLine } from './Indicators';
+import type { RenderableLineSeries, RenderableReferenceLine } from './Indicators';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import { resolveDrawingFillPresentationForSlot, resolveDrawingLinePresentationForSlot, resolveDrawingLinePresentation } from './DrawingStyleSchema';
 import {
@@ -764,6 +764,7 @@ export function drawLine(
   plotStyle: import('./types').PlotStyle = 'line',
   opacity?: number,
   colorValues?: Array<string | null>,
+  connectGaps = false,
 ): void {
   if (!values.length) return;
 
@@ -776,8 +777,13 @@ export function drawLine(
   ctx.lineWidth = lineWidth;
   ctx.setLineDash(getLineDash(lineStyle));
 
-  const start = Math.max(Math.floor(viewport.startIndex), 0);
-  const end = Math.min(Math.ceil(viewport.endIndex), values.length - 1);
+  let start = Math.max(Math.floor(viewport.startIndex), 0);
+  let end = Math.min(Math.ceil(viewport.endIndex), values.length - 1);
+  if (connectGaps) {
+    // The line comes from the last value before the view and goes on to the first one after it.
+    while (start > 0 && values[start] === null) start -= 1;
+    while (end < values.length - 1 && values[end] === null) end += 1;
+  }
 
   if (plotStyle === 'circles' || plotStyle === 'cross') {
     for (let index = start; index <= end; index += 1) {
@@ -813,6 +819,7 @@ export function drawLine(
   for (let index = start; index <= end; index += 1) {
     const value = values[index];
     if (value === null) {
+      if (connectGaps) continue;
       if (hasPoint) ctx.stroke();
       ctx.beginPath();
       hasPoint = false;
@@ -851,6 +858,111 @@ export function drawLine(
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** Where columns and areas stand: on zero, or on the edge of the plot when zero is out of view. */
+function plotBaseline(scaleY: ScaleY, plotHeight: number): number {
+  const zero = scaleY.toPixel(0);
+  return Number.isFinite(zero) ? Math.max(0, Math.min(plotHeight, zero)) : plotHeight;
+}
+
+const AREA_FILL_OPACITY = 0.18;
+
+/** One line of an indicator in the plot type that was chosen for it. */
+export function drawIndicatorLine(
+  ctx: CanvasRenderingContext2D,
+  line: RenderableLineSeries,
+  viewport: Viewport,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  plotHeight: number,
+  defaultLineWidth: number,
+): void {
+  let start = Math.max(Math.floor(viewport.startIndex), 0);
+  let end = Math.min(Math.ceil(viewport.endIndex), line.values.length - 1);
+
+  if (line.plotStyle === 'histogram') {
+    const baseline = plotBaseline(scaleY, plotHeight);
+    ctx.save();
+    if (typeof line.opacity === 'number') ctx.globalAlpha = line.opacity;
+    for (let index = start; index <= end; index += 1) {
+      const value = line.values[index];
+      if (value === null) continue;
+      const y = scaleY.toPixel(value);
+      ctx.fillStyle = line.colorValues?.[index] ?? line.color;
+      ctx.fillRect(
+        scaleX.toPixel(index) - scaleX.bodyWidth / 2,
+        Math.min(y, baseline),
+        scaleX.bodyWidth,
+        Math.max(Math.abs(baseline - y), 1),
+      );
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (line.plotStyle === 'area') {
+    const baseline = plotBaseline(scaleY, plotHeight);
+    if (line.connectGaps) {
+      // From the last value before the view to the first one after it, as the line itself.
+      while (start > 0 && line.values[start] === null) start -= 1;
+      while (end < line.values.length - 1 && line.values[end] === null) end += 1;
+    }
+    ctx.save();
+    ctx.globalAlpha = (line.opacity ?? 1) * AREA_FILL_OPACITY;
+    let lastDrawn = start;
+    let runStart = -1;
+    let runColor = line.color;
+    const closeRun = (last: number) => {
+      if (runStart < 0) return;
+      ctx.lineTo(scaleX.toPixel(last), baseline);
+      ctx.lineTo(scaleX.toPixel(runStart), baseline);
+      ctx.closePath();
+      ctx.fillStyle = runColor;
+      ctx.fill();
+      runStart = -1;
+    };
+    for (let index = start; index <= end; index += 1) {
+      const value = line.values[index];
+      if (value === null) {
+        if (!line.connectGaps) closeRun(index - 1);
+        continue;
+      }
+      lastDrawn = index;
+      const x = scaleX.toPixel(index);
+      const y = scaleY.toPixel(value);
+      const color = line.colorValues?.[index] ?? line.color;
+      if (runStart >= 0 && color !== runColor) {
+        ctx.lineTo(x, y);
+        closeRun(index);
+      }
+      if (runStart < 0) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        runStart = index;
+        runColor = color;
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    closeRun(lastDrawn);
+    ctx.restore();
+  }
+
+  drawLine(
+    ctx,
+    line.values,
+    viewport,
+    scaleX,
+    scaleY,
+    line.color,
+    line.lineWidth ?? defaultLineWidth,
+    line.lineStyle,
+    line.plotStyle,
+    line.opacity,
+    line.colorValues,
+    line.connectGaps,
+  );
 }
 
 export function drawBandFills(
@@ -1117,8 +1229,11 @@ export function drawHistogram(
   positiveColor: string,
   negativeColor: string,
   colorValues?: Array<string | null>,
+  opacity?: number,
 ): void {
   const baselineY = scaleY.toPixel(0);
+  const alphaBefore = ctx.globalAlpha;
+  if (typeof opacity === 'number') ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
   for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), values.length - 1); index += 1) {
     const value = values[index];
     if (value === null) {
@@ -1132,6 +1247,7 @@ export function drawHistogram(
     ctx.fillStyle = colorValues?.[index] ?? (value >= 0 ? positiveColor : negativeColor);
     ctx.fillRect(x - scaleX.bodyWidth / 2, top, scaleX.bodyWidth, height);
   }
+  if (typeof opacity === 'number') ctx.globalAlpha = alphaBefore;
 }
 
 export function drawPoints(
@@ -4525,6 +4641,20 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+const DEFAULT_BAND_OPACITY = 0x22 / 0xff;
+
+/** The band's color at the band's opacity. Any color text is good here, also one with an opacity of its own. */
+function bandFillStyle(color: string, opacity: number | undefined): string {
+  const { hex, alpha } = parseColor(color);
+  const { r, g, b } = hexToRgb(hex);
+  const strength = opacity ?? (alpha < 1 ? alpha : DEFAULT_BAND_OPACITY);
+  return `rgba(${r}, ${g}, ${b}, ${Math.round(strength * 1000) / 1000})`;
+}
+
+/**
+ * The fill between two lines. With `downColor`, the parts where `lower` is above `upper` get that
+ * color, as in the cloud of Ichimoku; the colors change where the two lines cross.
+ */
 export function drawBollingerBand(
   ctx: CanvasRenderingContext2D,
   upper: Array<number | null>,
@@ -4533,28 +4663,61 @@ export function drawBollingerBand(
   scaleX: ScaleX,
   scaleY: ScaleY,
   color: string,
+  opacity?: number,
+  downColor?: string,
+  downOpacity?: number,
 ): void {
-  ctx.fillStyle = `${color}22`;
-  ctx.beginPath();
-  const points: Array<{ x: number; y: number }> = [];
-  for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), upper.length - 1); index += 1) {
-    if (upper[index] !== null) {
-      points.push({ x: scaleX.toPixel(index), y: scaleY.toPixel(upper[index] as number) });
+  const start = Math.max(Math.floor(viewport.startIndex), 0);
+  const end = Math.min(Math.ceil(viewport.endIndex), upper.length - 1, lower.length - 1);
+  const upStyle = bandFillStyle(color, opacity);
+  const downStyle = downColor === undefined ? upStyle : bandFillStyle(downColor, downOpacity);
+  let top: Array<{ x: number; y: number }> = [];
+  let bottom: Array<{ x: number; y: number }> = [];
+  let isUp = true;
+
+  const fillRun = () => {
+    if (top.length > 1) {
+      ctx.fillStyle = isUp ? upStyle : downStyle;
+      ctx.beginPath();
+      ctx.moveTo(top[0].x, top[0].y);
+      for (let i = 1; i < top.length; i += 1) ctx.lineTo(top[i].x, top[i].y);
+      for (let i = bottom.length - 1; i >= 0; i -= 1) ctx.lineTo(bottom[i].x, bottom[i].y);
+      ctx.closePath();
+      ctx.fill();
     }
-  }
-  points.forEach((point, pointIndex) => {
-    if (pointIndex === 0) ctx.moveTo(point.x, point.y);
-    else ctx.lineTo(point.x, point.y);
-  });
-  for (let index = Math.min(Math.ceil(viewport.endIndex), lower.length - 1); index >= Math.max(Math.floor(viewport.startIndex), 0); index -= 1) {
-    if (lower[index] !== null) {
-      ctx.lineTo(scaleX.toPixel(index), scaleY.toPixel(lower[index] as number));
+    top = [];
+    bottom = [];
+  };
+
+  for (let index = start; index <= end; index += 1) {
+    const upperValue = upper[index];
+    const lowerValue = lower[index];
+    if (upperValue === null || lowerValue === null) {
+      fillRun();
+      continue;
     }
+    const x = scaleX.toPixel(index);
+    const upperY = scaleY.toPixel(upperValue);
+    const lowerY = scaleY.toPixel(lowerValue);
+    const nowUp = downColor === undefined || upperValue >= lowerValue;
+    if (top.length > 0 && nowUp !== isUp) {
+      const lastTop = top[top.length - 1];
+      const lastBottom = bottom[bottom.length - 1];
+      const gapBefore = lastBottom.y - lastTop.y;
+      const gapNow = lowerY - upperY;
+      const part = gapBefore === gapNow ? 0 : gapBefore / (gapBefore - gapNow);
+      const crossing = { x: lastTop.x + (x - lastTop.x) * part, y: lastTop.y + (upperY - lastTop.y) * part };
+      top.push(crossing);
+      bottom.push(crossing);
+      fillRun();
+      top.push(crossing);
+      bottom.push(crossing);
+    }
+    isUp = nowUp;
+    top.push({ x, y: upperY });
+    bottom.push({ x, y: lowerY });
   }
-  if (points.length > 0) {
-    ctx.closePath();
-    ctx.fill();
-  }
+  fillRun();
 }
 
 export function drawLastPriceMarker(
@@ -4804,6 +4967,12 @@ export function formatPrice(
 ): string {
   const [resolvedMinimum, resolvedMaximum] = resolveFractionDigits(price, minimumFractionDigits, maximumFractionDigits);
   return getFormatter(resolvedMinimum, resolvedMaximum).format(price);
+}
+
+/** An indicator's value with the decimals that were chosen for it, or with automatic ones. */
+export function formatIndicatorValue(readout: { decimals?: number }, value: number): string {
+  const { decimals } = readout;
+  return typeof decimals === 'number' ? formatPrice(value, decimals, decimals) : formatPrice(value);
 }
 
 export function getPrecisionFromStep(step: number): number {

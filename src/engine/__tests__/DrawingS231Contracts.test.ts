@@ -22,10 +22,11 @@ describe('Settings S2.3.1 TradingView UX / visual-acceptance corrections', () =>
     expect(dialogSource).toContain('getDrawingSettingsTabs');
     expect(dialogSource).toContain("resize: 'both'");
     expect(dialogSource).toContain('ResizeObserver');
-    expect(dialogSource).toContain('eod.chart.drawing-properties.bounds.v1');
+    expect(dialogSource).toContain('eod.chart.drawing-properties.bounds.v2');
     expect(dialogSource).toContain('Handle / construction color');
     expect(dialogSource).not.toContain('>Use one color<');
-    expect(dialogSource).toContain('Each line color is always editable.');
+    // Each line has a color of its own in its row, whatever the others have.
+    expect(dialogSource).toContain('label={`Choose ${slotDefinition.label} color`}');
   });
 
   it('migrates a legacy shared-color drawing into direct per-line colors on edit', () => {
@@ -49,8 +50,8 @@ describe('Settings S2.3.1 TradingView UX / visual-acceptance corrections', () =>
 
     const draft = createDrawingPresentationDraft(drawing);
     expect(draft.useOneColor).toBe(false);
-    expect(draft.lines?.['level:0.236']?.color).toBe('#2962ff');
-    expect(draft.lines?.['level:0.236']?.lineWidth).toBe(2);
+    // The row of 0.236, by the name of the level and no longer by its number.
+    expect(draft.lines?.['level:retracement-02']).toMatchObject({ color: '#2962ff', lineWidth: 2 });
   });
 
   it('uses TradingView-inspired per-level defaults and background composition for Fib Retracement', () => {

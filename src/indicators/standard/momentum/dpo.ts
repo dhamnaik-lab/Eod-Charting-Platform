@@ -9,7 +9,7 @@ export const buildDPO: IndicatorBuilder<Extract<ChartIndicator, { kind: 'DPO' }>
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const period = indicator.period;
   const offset = Math.floor(period / 2 + 1);

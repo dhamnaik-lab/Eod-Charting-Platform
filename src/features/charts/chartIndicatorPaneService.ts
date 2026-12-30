@@ -93,6 +93,7 @@ export function movePaneIndicator(
   indicators: OverlayIndicator[],
   indicatorId: string,
   direction: 'up' | 'down',
+  isShown: (indicator: OverlayIndicator) => boolean = () => true,
 ): OverlayIndicator[] {
   const paneIndicators = indicators.filter((indicator) => indicator.placement === 'pane');
   const currentIndex = paneIndicators.findIndex((indicator) => indicator.id === indicatorId);
@@ -100,7 +101,11 @@ export function movePaneIndicator(
     return indicators;
   }
 
-  const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+  // The next pane that is on the chart: changing places with a hidden one would show nothing.
+  const step = direction === 'up' ? -1 : 1;
+  let targetIndex = currentIndex + step;
+  while (paneIndicators[targetIndex] && !isShown(paneIndicators[targetIndex])) targetIndex += step;
+  if (!paneIndicators[targetIndex]) targetIndex = currentIndex + step;
   if (targetIndex < 0 || targetIndex >= paneIndicators.length) {
     return indicators;
   }

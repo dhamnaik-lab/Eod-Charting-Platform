@@ -32,7 +32,7 @@ export const buildMA_CROSS: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MA
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', undefined, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', undefined, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const fastPeriod = indicator.fastPeriod ?? 9;
   const slowPeriod = indicator.slowPeriod ?? 21;
