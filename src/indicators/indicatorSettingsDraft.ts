@@ -12,7 +12,7 @@ import {
   type IndicatorPlotRow,
   type IndicatorPlotRowColor,
 } from './indicatorPlotRows';
-import { isCustomLevelId, nextCustomLevelId, plotColorOf } from './indicatorPresentation';
+import { bandFillOpacity, isCustomLevelId, nextCustomLevelId, plotColorOf } from './indicatorPresentation';
 
 /**
  * The changes the settings window makes to its copy of an indicator. A setting that goes back to
@@ -57,6 +57,10 @@ export function withPlotSettings(
     if ((settings as Values)[key] === value) delete (settings as Values)[key];
   }
   if (settings.colors) settings.colors = without(settings.colors);
+  if (settings.plotStyle !== undefined) {
+    settings.plotType = settings.plotStyle;
+    delete settings.plotStyle;
+  }
   const plots: Record<string, IndicatorPlotSettings | undefined> = { ...indicator.presentation?.plots, [row.id]: without(settings) };
   if (indicator.kind === 'SUPERTREND' && row.id === 'line') {
     // The oldest settings of the line move to its row with the first change.
@@ -96,6 +100,11 @@ export function withPlotColor(
     }
   }
   const settings = plotSettingsOf(next, row);
+  if (row.type === 'band' && settings?.fillOpacity === undefined) {
+    // The opacity may come from the color that goes, so it is kept beside the new one.
+    const before = bandFillOpacity(settings, plotColorOf(indicator, row, color));
+    if (bandFillOpacity(settings, value) !== before) patch.fillOpacity = before;
+  }
   const colors = { ...settings?.colors };
   delete colors[color.id];
   if (color.slot) patch[color.slot] = undefined;

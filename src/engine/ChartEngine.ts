@@ -1464,9 +1464,9 @@ export class ChartEngine {
     });
 
     if (this.signalRules.length > 0) {
-      // Rules read the calculated values, so hiding or moving a line does not change a signal.
+      // Rules read the calculated values, so moving or smoothing a line does not change a signal.
       const bundle = this.getIndicatorBundle(renderBars, false);
-      const signalMarkers = evaluateSignalRules(renderBars, bundle, this.signalRules);
+      const signalMarkers = evaluateSignalRules(renderBars, bundle, this.signalRules, this.overlays);
       if (signalMarkers.length > 0) {
         drawSignalMarkers(
           this.baseCtx,

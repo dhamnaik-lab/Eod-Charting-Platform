@@ -85,6 +85,15 @@ describe('drawing the plots of an indicator', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
+  it('fills the area under a line that joins its swings, also from a swing outside the view', () => {
+    const { ctx, drawn } = recorder();
+    const line = { key: 'z', label: 'z', values: [5, null, null, 9, null, null, 3], color: '#0f0', plotStyle: 'area' as const, connectGaps: true };
+    drawIndicatorLine(ctx, line, view(1, 5), scaleX, scaleY, 120, 1.5);
+    const fills = drawn.filter((item) => item.kind === 'fill');
+    expect(fills).toHaveLength(1);
+    expect(fills[0].points).toEqual([[0, 95], [30, 91], [60, 97], [60, 100], [0, 100]]);
+  });
+
   it('fills a band in its own color, whatever form the color has', () => {
     const fillOf = (color: string, opacity?: number) => {
       const { ctx, drawn } = recorder();

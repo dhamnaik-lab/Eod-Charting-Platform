@@ -5,11 +5,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChartPaneControlsOverlay } from '@/components/ChartPaneControlsOverlay';
 import { placeColorPopover } from '@/components/common/ColorToolbox';
-import { COMPACT_SETTINGS_WIDTH, LineWidthSelect } from '@/components/common/CompactSettings';
+import { ActionMenu, COMPACT_SETTINGS_WIDTH, LineWidthSelect, TypedNumberInput } from '@/components/common/CompactSettings';
 import { FloatingWindow } from '@/components/FloatingWindow';
 import type { ChartDrawing, OverlayIndicator } from '@/engine/types';
 import { movePaneIndicator } from '@/features/charts/chartIndicatorPaneService';
-import { withoutPreviewEdits } from '@/features/drawings/drawingPropertiesForm';
+import {
+  createDrawingPropertiesState,
+  previewDrawingProperties,
+  withDraggedPlace,
+  withoutPreviewEdits,
+} from '@/features/drawings/drawingPropertiesForm';
 import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import { useWindowStore } from '@/store/windowStore';
 
@@ -99,6 +104,11 @@ describe('the chart while settings are open', () => {
     expect(dialog.split('onSave(draft)').length - 1).toBe(1);
   });
 
+  it('gives a screenshot the names and values of what it shows', () => {
+    const start = chart.indexOf('buildChartPriceLegendSnapshot({');
+    expect(chart.slice(start, chart.indexOf('})', start))).toContain('overlays: chartOverlays,');
+  });
+
   it('asks before another indicator\'s settings take the place of unsaved ones', () => {
     expect(chart).toContain('paneSettingsCloseRequestRef.current(open);');
   });
@@ -138,7 +148,63 @@ describe('a drag while Drawing Properties shows other values', () => {
   });
 
   it('is used for every move that the chart reports', () => {
-    expect(source('src/components/ChartCanvas.tsx')).toContain('? withoutPreviewEdits(preview.stored, preview.shown, event.drawing)');
+    expect(source('src/components/ChartCanvas.tsx')).toContain('withoutPreviewEdits(preview.stored, preview.shown, dragged) : dragged;');
+  });
+});
+
+describe('what the chart draws while Drawing Properties is open', () => {
+  const line = { id: 'h', kind: 'hline', color: '#00ff00', lineWidth: 1, lineStyle: 'solid', locked: true, price: 100 } as ChartDrawing;
+  const opened = createDrawingPropertiesState(line);
+
+  it('keeps a new color in view while the price is typed again', () => {
+    expect(previewDrawingProperties(line, opened, { ...opened, locked: false, color: '#ff0000', price: '120' }, [])).toMatchObject({ color: '#ff0000', price: 120 });
+    expect(previewDrawingProperties(line, opened, { ...opened, locked: false, color: '#ff0000', price: '' }, [])).toMatchObject({ color: '#ff0000', price: 100 });
+  });
+
+  it('holds a locked drawing until its lock is taken off with OK', () => {
+    expect(previewDrawingProperties(line, opened, { ...opened, locked: false }, [])?.locked).toBe(true);
+    expect(previewDrawingProperties({ ...line, locked: false }, { ...opened, locked: false }, opened, [])?.locked).toBe(false);
+  });
+
+  it('takes a typed place along with the hand', () => {
+    const typed = { ...opened, color: '#ff0000', price: '120' };
+    const shown = { ...line, price: 120 } as ChartDrawing;
+    expect(withDraggedPlace(typed, shown, { ...shown, price: 111 } as ChartDrawing)).toMatchObject({ price: '111', color: '#ff0000' });
+    const pattern = { id: 'p', kind: 'abcdPattern', color: '#fff', lineWidth: 1, anchors: [{ barIndex: 1, price: 101 }, { barIndex: 5, price: 125 }] } as unknown as ChartDrawing;
+    const moved = { ...pattern, anchors: [{ barIndex: 1, price: 101 }, { barIndex: 6, price: 125 }] } as unknown as ChartDrawing;
+    const edited = { ...createDrawingPropertiesState(pattern), anchorCoordinates: [{ barIndex: '1', price: '' }, { barIndex: '5', price: '125' }] };
+    expect(withDraggedPlace(edited, pattern, moved).anchorCoordinates).toEqual([{ barIndex: '1', price: '' }, { barIndex: '6', price: '125' }]);
+  });
+});
+
+describe('the parts of a settings window', () => {
+  it('mark a number that cannot be kept, and show it as it was typed', () => {
+    const html = renderToStaticMarkup(<TypedNumberInput value={100} badText="1000" label="Shift in bars" step={1} accept={() => false} rule="a whole number from -500 to 500" onChange={() => undefined} />);
+    expect(html).toContain('value="1000"');
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('title="Shift in bars: a whole number from -500 to 500"');
+    const dialog = source('src/components/IndicatorSettingsDialog.tsx');
+    expect(dialog).toContain('Object.keys(numericErrors).length > 0 || badOtherNumbers.length > 0;');
+  });
+
+  it('open a list of actions with a button, and delete a template only after a second press', () => {
+    const html = renderToStaticMarkup(<ActionMenu label="Defaults" title="Defaults and templates" items={[]} onAction={() => undefined} onUseTemplate={() => undefined} onDeleteTemplate={() => undefined} />);
+    expect(html).toMatch(/^<button type="button" aria-haspopup="menu" aria-expanded="false"/);
+    const menu = source('src/components/common/CompactSettings.tsx');
+    expect(menu).toContain('onClick={() => setAskedId(item.id)}');
+    expect(menu.split('onDeleteTemplate(item.id)').length - 1).toBe(1);
+  });
+
+  it('are windows of their own for the keyboard where they lie over everything', () => {
+    // Ctrl+Z belongs to the chart unless the focus is in a dialog, and these are not in the window's element.
+    expect(source('src/components/common/ColorToolbox.tsx')).toContain("compact ? { role: 'dialog', 'aria-label':");
+    expect(source('src/components/common/CompactSettings.tsx')).toContain('role="dialog"');
+  });
+
+  it('give a drawing no second opacity in the palette, since each line and fill has one in its row', () => {
+    const dialog = source('src/components/ChartDrawingPropertiesDialog.tsx');
+    expect(dialog.split('<ColorSwatch').length - 1).toBe(4);
+    expect(dialog.split('allowAlpha={false}').length - 1).toBe(4);
   });
 });
 

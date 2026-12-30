@@ -271,6 +271,11 @@ export interface IndicatorPlotSettings extends UnifiedPlotPresentationSettings {
   colors?: Record<string, string>;
   /** 0..1, for a fill between two lines. */
   fillOpacity?: number;
+  /**
+   * How the line is drawn. `plotStyle` is the older name. An older window offered it, and `opacity`,
+   * where neither changed the chart, so those are not read there (`plotSettingsOf`).
+   */
+  plotType?: PlotStyle;
   legendVisible?: boolean;
   valueLabelVisible?: boolean;
 }

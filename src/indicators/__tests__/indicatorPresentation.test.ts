@@ -1,13 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IndicatorPresentationSettings, OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { RenderableOverlay, RenderablePane } from '@/indicators/base';
-import { createIndicatorFromKind } from '@/indicators/catalog';
+import { evaluateSignalRules } from '@/engine/Signals';
+import { createIndicatorFromCatalogId, createIndicatorFromKind, INDICATOR_CATALOG } from '@/indicators/catalog';
+import { indicatorPlotRows } from '@/indicators/indicatorPlotRows';
+import { bandFillOpacity } from '@/indicators/indicatorPresentation';
+import { withPlotColor } from '@/indicators/indicatorSettingsDraft';
 import {
   indicatorLegendTitle,
   indicatorMainColor,
   isIndicatorShownOnTimeframe,
   movingAverageOf,
   nextCustomLevelId,
+  signalLineKeyOf,
 } from '@/indicators/indicatorPresentation';
 import { buildRenderableIndicators, INDICATOR_REGISTRY } from '@/indicators/registry';
 import { getEligibleStudySourceChoices } from '@/indicators/studySourceChoices';
@@ -121,6 +126,23 @@ describe('how an indicator is drawn', () => {
     expect(rsi.lines[0].label).toBe('RSI');
   });
 
+  it('reads an old plot type and opacity only where the chart followed them', () => {
+    const old = { plotStyle: 'histogram' as const, opacity: 0.2, lineWidth: 3 };
+    const lineOf = (kind: Parameters<typeof createIndicatorFromKind>[0], id: string, settings: object) =>
+      [...draw([indicatorOf(kind, { plots: { [id]: settings } })])][0].lines.find((line) => line.key === id || id === 'line')!;
+    for (const [kind, id] of [['ADX', 'adx'], ['BOLL', 'boll-mid'], ['ICHIMOKU', indicatorPlotRows('ICHIMOKU')![0].key], ['MACD', 'macd-main']] as const) {
+      const row = indicatorPlotRows(kind)!.find((item) => item.key === id)!;
+      const line = [...draw([indicatorOf(kind, { plots: { [row.id]: old } })])][0].lines.find((item) => item.key === id)!;
+      expect([line.lineWidth, line.plotStyle, line.opacity], kind).toEqual([3, undefined, undefined]);
+      const chosen = [...draw([indicatorOf(kind, { plots: { [row.id]: { ...old, plotType: 'area' } } })])][0].lines.find((item) => item.key === id)!;
+      expect(chosen.plotStyle, kind).toBe('area');
+    }
+    // Supertrend followed both, but drew columns and areas as a line.
+    expect(lineOf('SUPERTREND', 'line', old)).toMatchObject({ opacity: 0.2, lineWidth: 3 });
+    expect(lineOf('SUPERTREND', 'line', old).plotStyle).not.toBe('histogram');
+    expect(lineOf('SUPERTREND', 'line', { plotStyle: 'stepline' }).plotStyle).toBe('stepline');
+  });
+
   it('gives fills their real opacity, also with a color that has one of its own', () => {
     expect(draw([indicatorOf('BOLL')])[0].band).toMatchObject({ color: '#ef5350', opacity: 0.13, visible: true });
     expect(draw([indicatorOf('BOLL', undefined, { color: 'rgba(1, 2, 3, 0.4)' })])[0].band).toMatchObject({ opacity: 0.4 });
@@ -222,4 +244,60 @@ describe('inputs that changed nothing before', () => {
       const last = (source: string) => draw([indicatorOf(kind, undefined, { source, period4: 60 })])[0].lines[0].values.slice(-20);
       expect(last('high')).not.toEqual(last('close'));
     });
+});
+
+describe('a signal rule that names an indicator and no line of it', () => {
+  // The Signals window saves only the indicator. The rule read the last line that the chart showed.
+  const LAST_SHOWN_LINE: Record<string, string | null> = {'sma': 'sma', 'ema': 'ema', 'wma': 'wma', 'wema': 'wema', 'dema': 'dema', 'tema': 'tema', 'lsma': 'lsma', 'vwma': 'vwma', 'mcginley': 'mcginley', 'alligator': 'lips', 'ma_cross': 'slow', 'ma_ribbon': 'ma4', 'vwap': 'vwap', 'boll': 'boll-mid', 'psar': null, 'supertrend': 'st', 'rsi': 'rsi', 'macd': 'macd-sig', 'stoch': 'stoch-d', 'roc': 'roc', 'cci': 'cci', 'willr': 'willr', 'mom': 'mom', 'atr': 'atr', 'adx': 'adx-minus', 'aroon': 'aroon-down', 'mfi': 'mfi', 'obv': 'obv', 'cmf': 'cmf', 'kama': 'kama', 'ultimate': 'ultimate', 'hma': 'hma', 'alma': 'alma', 'bop': 'bop', 'cmo': 'cmo', 'avgprice': 'avgprice', 'medprice': 'medprice', 'typprice': 'typprice', 'wclprice': 'wclprice', 'trix': 'trix', 'apo': 'apo', 'ppo': 'ppo', 'dpo': 'dpo', 'ao': null, 'tsi': 'signal', 'crsi': 'crsi', 'rvi': 'signal', 'fisher': 'trigger', 'smi_ergodic': 'signal', 'smi_ergodic_osc': null, 'pring_special_k': 'special_k', 'rci': 'signal', 'woodies_cci': 'wcci-turbo', 'ichimoku': 'chikou', 'keltner': 'mid', 'envelope': 'lower', 'hv': 'hv', 'stdev': 'stdev', 'rvi_vol': 'signal', 'chande_kroll': 'stopShort', 'volatility_stop': 'shortStop', 'ulcer_index': 'ulcer', 'chop': 'chop', 'chop_zone': null, 'bbtrend': null, 'donchian': 'mid', 'zigzag': 'zigzag', 'elder_ray': 'bear', 'coppock': 'coppock', 'force_index': 'fi', 'vol_osc': 'vol_osc', 'chaikin_osc': 'chaikin_osc', 'kvo': 'signal', 'pvt': 'pvt', 'pvi': 'signal', 'nvi': 'signal', 'cvd': 'cvd_line', 'volume_delta': null, 'rvol': null, 'up_down_vol': 'delta', 'net_volume': null, 'eom': 'eom', 'mass_index': 'mass', 'twap': 'twap', 'adr': 'adr', 'auto_key_levels': 'lvl_5', 'auto_trend': 'sup_trend', 'fractals': 'down_fractal', 'trend_strength': 'trend_strength', 'rci_ribbon': 'long_rci', 'bb_width': 'bb_width', 'bb_pct_b': 'bb_pct_b', 'kst': 'kst-sig', 'vortex': 'vminus', 'patterns': null, 'cpr': 'bc', 'stochrsi': 'd', 'avwap': 'avwap', 'ut_bot': 'ut_bot', 'waddah_attar': 'dead_zone', 'squeeze_momentum': null, 'wavetrend': 'wt2', 'qqe_mod': 'secondary_trend', 'chandelier_exit': 'short_stop', 'ssl_channel': 'ssl_down', 'ripster_ema_clouds': 'ema_l3', 'alpha_trend': 'alpha_lag', 'vfi': 'signal', 'half_trend': 'atr_low', 'linreg_channel': 'lower', 'supertrend_ai': 'st_ama', 'order_blocks': 'bear_bot', 'fvg': 'bear_avg', 'market_cipher_b': 'vwap', 'range_filter_dw': 'lower', 'donchian_ribbon': null, 'trendlines_breaks': 'lower', 'cm_vix_fix': 'range_high'};
+
+  /** The line whose values the rule compares: a rule with that line by name gives the same marks. */
+  const lineOfRule = (indicator: OverlayIndicator): string | undefined => {
+    const bundle = buildRenderableIndicators(BARS, [indicator], { presented: false });
+    const marksOf = (plotKey?: string) => JSON.stringify(evaluateSignalRules(BARS, bundle, [{
+      id: 'r', name: 'r', enabled: true, conditionType: 'crosses_above',
+      seriesA: { type: 'price', source: 'close' }, seriesB: { type: 'indicator', indicatorId: indicator.id, ...(plotKey ? { plotKey } : {}) },
+    } as never], [indicator]));
+    const lines = [...bundle.overlays, ...bundle.panes][0].lines;
+    const marks = marksOf();
+    // The last of the lines with these marks, since lines far from the price give none.
+    return lines.filter((line) => marksOf(line.key) === marks).at(-1)?.key;
+  };
+
+  it.each([['BOLL', 'boll-mid'], ['KELTNER', 'mid'], ['DONCHIAN', 'mid']] as const)('reads the middle line of %s, not a band that starts hidden', (kind, key) => {
+    expect(lineOfRule(indicatorOf(kind))).toBe(key);
+  });
+
+  it('reads the line that the version before read, for every indicator', () => {
+    const read = Object.fromEntries(INDICATOR_CATALOG.map((item) => {
+      const indicator = { ...createIndicatorFromCatalogId(item.id), id: 'x' } as OverlayIndicator;
+      const bundle = buildRenderableIndicators(BARS, [indicator], { presented: false });
+      return [item.id, signalLineKeyOf(indicator, [...bundle.overlays, ...bundle.panes][0].lines) ?? null];
+    }));
+    expect(read).toEqual(LAST_SHOWN_LINE);
+  });
+
+  it('passes over a line that the user hid, unless every line is hidden', () => {
+    const hide = (...ids: string[]) => ({ plots: Object.fromEntries(ids.map((id) => [id, { visible: false }])) });
+    const keyOf = (indicator: OverlayIndicator) => {
+      const bundle = buildRenderableIndicators(BARS, [indicator], { presented: false });
+      return signalLineKeyOf(indicator, [...bundle.overlays, ...bundle.panes][0].lines);
+    };
+    expect(keyOf(indicatorOf('MACD'))).toBe('macd-sig');
+    expect(keyOf(indicatorOf('MACD', hide('signal')))).toBe('macd-main');
+    expect(keyOf(indicatorOf('ADX', hide('plusDI', 'minusDI')))).toBe('adx');
+    expect(keyOf(indicatorOf('MACD', hide('macd', 'signal', 'histogram')))).toBe('macd-sig');
+  });
+});
+
+describe('a new color for a fill', () => {
+  it('leaves its opacity, also when that came from the color before', () => {
+    const cloud = indicatorPlotRows('ICHIMOKU')!.find((row) => row.type === 'band')!;
+    const blue = withPlotColor(indicatorOf('ICHIMOKU'), cloud, cloud.colors[0], '#0000ff');
+    expect(draw([blue])[0].band).toMatchObject({ color: '#0000ff', opacity: 0.2, downOpacity: 0.2 });
+    // Nothing is written where the opacity stays by itself.
+    const band = indicatorPlotRows('BOLL')!.find((row) => row.type === 'band')!;
+    const red = withPlotColor(indicatorOf('BOLL'), band, band.colors[0], '#ff0000');
+    expect(red.presentation?.plots?.[band.id]).not.toHaveProperty('fillOpacity');
+    expect(bandFillOpacity(undefined, '#ff0000')).toBe(0.13);
+  });
 });

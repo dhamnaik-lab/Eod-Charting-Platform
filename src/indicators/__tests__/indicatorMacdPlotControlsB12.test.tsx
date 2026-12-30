@@ -148,8 +148,12 @@ describe('B12: MACD settings reflect actual supported plot rendering', () => {
     const restored = parsePersistedWorkspace(saved);
     const indicator = restored?.chartTabs[0].indicators[0];
     expect(indicator).toMatchObject(legacy);
-    // The saved plot type works now: the window shows it, and the chart draws it.
-    expect(indicator && styleMarkup(indicator)).toMatch(/aria-label="MACD plot type"[^>]*>(?:<option[^>]*>[^<]*<\/option>)*<option value="area" selected="">/);
+    // This plot type and opacity were saved by a window whose choice the chart did not follow, so
+    // the chart still draws a full line, and the window says so.
+    expect(indicator && styleMarkup(indicator)).toMatch(/aria-label="MACD plot type"[^>]*><option value="line" selected="">/);
+    expect(indicator && pane(indicator).lines[0].plotStyle).toBeUndefined();
+    expect(indicator && pane(indicator).lines[0].opacity).toBeUndefined();
+    expect(indicator && pane(indicator).histogram?.opacity).toBeUndefined();
     expect(indicator && pane(indicator).lines[0]).toMatchObject({
       color: '#aabbcc', lineWidth: 2.5, lineStyle: 'dotted',
     });

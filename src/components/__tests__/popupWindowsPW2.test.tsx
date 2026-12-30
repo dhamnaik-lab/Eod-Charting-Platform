@@ -74,7 +74,7 @@ describe('PW2: popups as full windows', () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-modal');
     expect(html).not.toContain('⠿ Drag');
-    for (const action of ['OK</button>', 'Cancel</button>', 'Remove from the chart</option>']) expect(html).toContain(action);
+    for (const action of ['OK</button>', 'Cancel</button>', 'Defaults ▾</button>']) expect(html).toContain(action);
     // With no unsaved changes the guarded close closes at once.
     expect(closeRequestRef.current).toBeTypeOf('function');
     closeRequestRef.current!();

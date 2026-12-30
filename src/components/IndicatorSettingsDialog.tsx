@@ -56,6 +56,8 @@ import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import { hasUnsavedIndicatorSettingsChanges } from '@/features/app/indicatorSettingsDraftGuard';
 import { useDraggableFloatingWindow } from './common/useDraggableFloatingWindow';
 import {
+  ActionMenu,
+  type ActionMenuItem,
   COMPACT_SETTINGS_WIDTH,
   ColorSwatch,
   CompactSelect,
@@ -78,6 +80,7 @@ import {
   SettingsTabs,
   TickName,
   ToggleChips,
+  TypedNumberInput,
 } from './common/CompactSettings';
 import { DialogShell } from './common/DialogShell';
 
@@ -100,12 +103,21 @@ export interface IndicatorSettingsDialogProps {
    * What is passed to it runs once the window has closed, and not at all when the user keeps editing.
    */
   closeRequestRef?: MutableRefObject<((afterClose?: () => void) => void) | null>;
+  /** Receives what the eye on the chart calls while this window is open. */
+  setVisibleRef?: MutableRefObject<((visible: boolean) => void) | null>;
 }
 
 export const SETTINGS_DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-settings.v2';
 
 type IndicatorSettingsTab = 'inputs' | 'style' | 'levels' | 'show';
 type SetDraft = Dispatch<SetStateAction<OverlayIndicator>>;
+
+const OTHER_NUMBER = 'other:';
+/** Typed text that is no good number. It keeps OK off, on whichever tab it stands. */
+interface BadNumbers {
+  textOf: (name: string) => string | undefined;
+  set: (name: string, text: string | null) => void;
+}
 
 /**
  * RF3: where focus goes after "Keep editing". The stand-alone dialog has its own close
@@ -117,7 +129,7 @@ export function keepEditingFocusTarget<T>(closeButton: T | null, panel: T | null
   return closeButton ?? panel;
 }
 
-export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, scaleValuesShown = true, onSave, onRemove, onClose, onPreview, embedded = false, closeRequestRef }: IndicatorSettingsDialogProps) {
+export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceBars = [], scaleMode, scaleValuesShown = true, onSave, onRemove, onClose, onPreview, embedded = false, closeRequestRef, setVisibleRef }: IndicatorSettingsDialogProps) {
   const [draft, setDraft] = useState<OverlayIndicator>(() => createDraft(indicator));
   const [activeTab, setActiveTab] = useState<IndicatorSettingsTab>('inputs');
   const [numericTextOverrides, setNumericTextOverrides] = useState<Record<string, string>>({});
@@ -134,7 +146,14 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     ? [{ key: field.key, label: field.label, step: field.step, min: field.min, max: field.max }]
     : []);
   const numericErrors = getIndicatorNumericInputErrors(draft, numericFields, numericTextOverrides);
-  const hasInvalidNumericInputs = Object.keys(numericErrors).length > 0;
+  // Shift, the smoothing length and the levels keep text that is no good number here, under a name of their own.
+  const badOtherNumbers = Object.keys(numericTextOverrides).filter((key) => key.startsWith(OTHER_NUMBER));
+  const hasInvalidNumericInputs = Object.keys(numericErrors).length > 0 || badOtherNumbers.length > 0;
+  const setBadNumber = (name: string, text: string | null) => setNumericTextOverrides((previous) => {
+    const { [OTHER_NUMBER + name]: before, ...others } = previous;
+    return text === null ? (before === undefined ? previous : others) : { ...previous, [OTHER_NUMBER + name]: text };
+  });
+  const badNumbers: BadNumbers = { textOf: (name) => numericTextOverrides[OTHER_NUMBER + name], set: setBadNumber };
 
   const updateNumericInput = (field: IndicatorFieldDefinition & { key: string }, text: string) => {
     const error = validateIndicatorNumericInput(draft.kind, field, text);
@@ -180,15 +199,25 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indicator.id]);
 
-  // The legend's eye can hide or show the indicator while its settings are open.
+  // The eye on the chart can hide or show the indicator while its settings are open.
   useEffect(() => {
     const follow = (state: OverlayIndicator): OverlayIndicator =>
       state.id === indicator.id && state.visible !== indicator.visible ? ({ ...state, visible: indicator.visible } as OverlayIndicator) : state;
     originalDraftRef.current = follow(originalDraftRef.current);
     setDraft(follow);
   }, [indicator.id, indicator.visible]);
+  // The eye shows what the window shows, so it must also change a Visible that is not saved yet.
+  useEffect(() => {
+    if (!setVisibleRef) return undefined;
+    setVisibleRef.current = (visible) => setDraft((state) => ({ ...state, visible } as OverlayIndicator));
+    return () => {
+      setVisibleRef.current = null;
+    };
+  }, [setVisibleRef]);
 
-  const hasUnsavedChanges = hasUnsavedIndicatorSettingsChanges(originalDraftRef.current, draft, numericTextOverrides);
+  const hasUnsavedChanges = hasUnsavedIndicatorSettingsChanges(
+    withFieldDefaults(originalDraftRef.current), withFieldDefaults(draft), numericTextOverrides,
+  );
 
   // The chart follows each change, at most once per picture. Nothing is saved before OK.
   const onPreviewRef = useRef(onPreview);
@@ -252,10 +281,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
   };
 
   const handleSave = () => {
-    if (hasInvalidNumericInputs) {
-      setActiveTab('inputs');
-      return;
-    }
+    if (hasInvalidNumericInputs) return;
     // PATTERN edits belong to this chart only; global legacy defaults remain untouched.
     onSave(draft);
   };
@@ -274,10 +300,11 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
     else if (action === 'forget-default') keep(forgetIndicatorDefault(draft.kind), 'Default removed');
     else if (action === 'save-template') { setMessage(''); setTemplateName(''); }
     else if (action === 'remove') onRemove(draft.id);
-    else if (action.startsWith('use:')) {
-      const template = indicatorTemplates(draft.kind).find((item) => item.id === action.slice(4));
-      if (template && freshIndicator) useSettings(withKeptSettings(draft, freshIndicator, template.settings), template.name);
-    } else if (action.startsWith('delete:')) keep(deleteIndicatorTemplate(action.slice(7)), 'Template deleted');
+  };
+  const applyTemplate = (templateId: string) => {
+    const freshIndicator = freshIndicatorOf(draft);
+    const template = indicatorTemplates(draft.kind).find((item) => item.id === templateId);
+    if (template && freshIndicator) useSettings(withKeptSettings(draft, freshIndicator, template.settings), template.name);
   };
   const saveTemplate = () => {
     if (!templateName?.trim()) return;
@@ -322,11 +349,12 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             numericTextOverrides={numericTextOverrides}
             numericErrors={numericErrors}
             onNumericInputChange={updateNumericInput}
+            badNumbers={badNumbers}
           />
         ) : shownTab === 'style' ? (
           <StylePanel draft={draft} setDraft={setDraft} />
         ) : shownTab === 'levels' ? (
-          <LevelsPanel draft={draft} setDraft={setDraft} />
+          <LevelsPanel draft={draft} setDraft={setDraft} badNumbers={badNumbers} />
         ) : (
           <ShowPanel draft={draft} setDraft={setDraft} scaleMode={scaleMode} scaleValuesShown={scaleValuesShown} />
         )}
@@ -366,7 +394,14 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
         </form>
       ) : (
         <div style={compactFooterStyle}>
-          <DefaultsMenu kind={draft.kind} onChoose={chooseDefaultsAction} canReset={freshIndicatorOf(draft) !== null} />
+          <ActionMenu
+            label="Defaults"
+            title="Defaults and templates"
+            items={defaultsMenuItems(draft.kind, freshIndicatorOf(draft) !== null)}
+            onAction={chooseDefaultsAction}
+            onUseTemplate={applyTemplate}
+            onDeleteTemplate={(templateId) => keep(deleteIndicatorTemplate(templateId), 'Template deleted')}
+          />
           <span aria-live="polite" style={footerMessageStyle}>
             {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--danger)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
           </span>
@@ -443,38 +478,27 @@ function hasDrawnValues(indicator: OverlayIndicator): boolean {
   return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers');
 }
 
-function DefaultsMenu({ kind, onChoose, canReset }: { kind: string; onChoose: (action: string) => void; canReset: boolean }) {
+function defaultsMenuItems(kind: string, canReset: boolean): ActionMenuItem[] {
   const templates = indicatorTemplates(kind);
   const hasDefault = hasIndicatorDefault(kind);
-  return (
-    <select value="" aria-label="Defaults and templates" title="Defaults and templates" onChange={(event) => onChoose(event.target.value)} style={{ ...compactSelectStyle, width: 84 }}>
-      <option value="" disabled hidden>Defaults</option>
-      {canReset ? <option value="reset">Reset to default</option> : null}
-      {hasDefault && canReset ? <option value="use-default">Use my default</option> : null}
-      <option value="save-default">Save as my default</option>
-      {hasDefault ? <option value="forget-default">Remove my default</option> : null}
-      <option value="save-template">Save as template…</option>
-      {templates.length > 0 ? (
-        <optgroup label="Use a template">
-          {templates.map((template) => <option key={template.id} value={`use:${template.id}`}>{template.name}</option>)}
-        </optgroup>
-      ) : null}
-      {templates.length > 0 ? (
-        <optgroup label="Delete a template">
-          {templates.map((template) => <option key={template.id} value={`delete:${template.id}`}>{template.name}</option>)}
-        </optgroup>
-      ) : null}
-      <optgroup label="This indicator">
-        <option value="remove">Remove from the chart</option>
-      </optgroup>
-    </select>
-  );
+  return [
+    ...(canReset ? [{ kind: 'action' as const, id: 'reset', label: 'Reset to default' }] : []),
+    { kind: 'heading', label: 'My default, for new ones' },
+    ...(hasDefault && canReset ? [{ kind: 'action' as const, id: 'use-default', label: 'Use my default' }] : []),
+    { kind: 'action', id: 'save-default', label: 'Save as my default' },
+    ...(hasDefault ? [{ kind: 'action' as const, id: 'forget-default', label: 'Remove my default' }] : []),
+    { kind: 'heading', label: 'Templates' },
+    ...templates.map((template) => ({ kind: 'template' as const, id: template.id, name: template.name })),
+    { kind: 'action', id: 'save-template', label: 'Save as template…' },
+    { kind: 'heading', label: 'This indicator' },
+    { kind: 'action', id: 'remove', label: 'Remove from the chart', tone: 'danger' },
+  ];
 }
 
 /** A name that leaves room for its field in one of the two columns. */
 const SHORT_LABEL_LENGTH = 14;
 
-function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange }: {
+function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange, badNumbers }: {
   fields: IndicatorFieldDefinition[];
   draft: OverlayIndicator;
   setDraft: SetDraft;
@@ -483,6 +507,7 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
   numericTextOverrides: Readonly<Record<string, string>>;
   numericErrors: Readonly<Record<string, string>>;
   onNumericInputChange: (field: IndicatorFieldDefinition & { key: string }, text: string) => void;
+  badNumbers: BadNumbers;
 }) {
   const smoothing = draft.presentation?.smoothing;
   const hasPatterns = fields.some((field) => field.kind === 'patterns');
@@ -583,12 +608,17 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
             label="Smoothing"
             width={72}
             options={[{ value: 'none', label: 'None' }, { value: 'SMA', label: 'SMA' }, { value: 'EMA', label: 'EMA' }, { value: 'WMA', label: 'WMA' }]}
-            onChange={(type) => setDraft((state) => withPresentationPatch(state, {
-              smoothing: type === 'none' ? undefined : { type, length: state.presentation?.smoothing?.length ?? 9 },
-            }))}
+            onChange={(type) => {
+              if (type === 'none') badNumbers.set('smoothing', null);
+              setDraft((state) => withPresentationPatch(state, {
+                smoothing: type === 'none' ? undefined : { type, length: state.presentation?.smoothing?.length ?? 9 },
+              }));
+            }}
           />
           {smoothing ? (
             <WholeNumberInput
+              name="smoothing"
+              badNumbers={badNumbers}
               value={smoothing.length}
               min={1}
               max={1000}
@@ -603,6 +633,8 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
       {hasDrawnValues(draft) ? (
         <SettingsRow label="Shift" title="Moves the drawn lines to the right, or to the left below 0">
           <WholeNumberInput
+            name="shift"
+            badNumbers={badNumbers}
             value={draft.presentation?.shift ?? 0}
             min={-MAX_INDICATOR_SHIFT}
             max={MAX_INDICATOR_SHIFT}
@@ -699,7 +731,38 @@ function PlotRow({ row, draft, setDraft }: { row: IndicatorPlotRow; draft: Overl
   );
 }
 
-function LevelsPanel({ draft, setDraft }: { draft: OverlayIndicator; setDraft: SetDraft }) {
+/** A whole number within its ends, which are named when the typed one is not. */
+function WholeNumberInput({ name, badNumbers, value, onChange, label, min, max }: {
+  name: string;
+  badNumbers: BadNumbers;
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  min: number;
+  max: number;
+}) {
+  const badText = badNumbers.textOf(name);
+  const rule = `a whole number from ${min} to ${max}`;
+  return (
+    <>
+      <TypedNumberInput
+        value={value}
+        onChange={onChange}
+        label={label}
+        step={1}
+        min={min}
+        max={max}
+        accept={(next) => Number.isInteger(next) && next >= min && next <= max}
+        rule={rule}
+        badText={badText}
+        onBadText={(text) => badNumbers.set(name, text)}
+      />
+      {badText !== undefined ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{min} to {max}</span> : null}
+    </>
+  );
+}
+
+function LevelsPanel({ draft, setDraft, badNumbers }: { draft: OverlayIndicator; setDraft: SetDraft; badNumbers: BadNumbers }) {
   const levels = shownIndicatorLevels(draft);
   // The lines keep their places while a value is typed, and are sorted when the panel opens again.
   const [order, setOrder] = useState(() => levels.map((level) => level.id));
@@ -716,11 +779,26 @@ function LevelsPanel({ draft, setDraft }: { draft: OverlayIndicator; setDraft: S
         return (
           <div key={level.id} style={compactLineStyle}>
             <TickName checked={level.visible !== false} label={name} onChange={(visible) => set(level.id, { visible })} />
-            <LevelValueInput value={level.value} label={`${name} value`} onChange={(value) => set(level.id, { value })} />
+            <TypedNumberInput
+              value={level.value}
+              label={`${name} value`}
+              step="any"
+              accept={() => true}
+              rule="a number"
+              width={54}
+              badText={badNumbers.textOf(level.id)}
+              onBadText={(text) => badNumbers.set(level.id, text)}
+              onChange={(value) => set(level.id, { value })}
+            />
             <ColorSwatch value={level.color ?? DEFAULT_LEVEL_COLOR} label={`${name} color`} onChange={(color) => set(level.id, { color })} />
             <LineWidthSelect value={level.lineWidth ?? 1} label={`${name} width`} widths={[1, 2, 3, 4]} onChange={(lineWidth) => set(level.id, { lineWidth })} />
             <LineStyleSelect value={level.lineStyle ?? 'dashed'} label={`${name} line style`} onChange={(lineStyle) => set(level.id, { lineStyle })} />
-            <button type="button" style={{ ...compactButtonStyle, padding: 0, width: 22, minWidth: 22 }} aria-label={`Remove level ${level.value}`} title="Remove" onClick={() => setDraft((state) => withoutLevel(state, level.id))}>
+            <button type="button" style={{ ...compactButtonStyle, padding: 0, width: 22, minWidth: 22 }} aria-label={`Remove level ${level.value}`} title="Remove"
+              onClick={() => {
+                badNumbers.set(level.id, null);
+                setDraft((state) => withoutLevel(state, level.id));
+              }}
+            >
               ✕
             </button>
           </div>
@@ -959,47 +1037,6 @@ function NumberField({
   );
 }
 
-/** Keeps what is typed, also while it is not a number yet, and passes on the good values. */
-function WholeNumberInput({ value, onChange, label, min, max }: { value: number; onChange: (value: number) => void; label: string; min: number; max: number }) {
-  return <TypedNumberInput value={value} onChange={onChange} label={label} step={1} accept={(next) => Number.isInteger(next) && next >= min && next <= max} />;
-}
-
-function LevelValueInput({ value, onChange, label }: { value: number; onChange: (value: number) => void; label: string }) {
-  return <TypedNumberInput value={value} onChange={onChange} label={label} step="any" accept={() => true} width={54} />;
-}
-
-function TypedNumberInput({ value, onChange, label, step, accept, width }: {
-  value: number;
-  onChange: (value: number) => void;
-  label: string;
-  step: number | 'any';
-  accept: (value: number) => boolean;
-  width?: number;
-}) {
-  const [text, setText] = useState<string | null>(null);
-  return (
-    <input
-      type="number"
-      step={step}
-      value={text ?? value}
-      aria-label={label}
-      title={label}
-      onChange={(event) => {
-        const typed = event.target.value;
-        const next = Number(typed);
-        if (typed.trim() !== '' && Number.isFinite(next) && accept(next)) {
-          setText(typed);
-          onChange(next);
-        } else {
-          setText(typed);
-        }
-      }}
-      onBlur={() => setText(null)}
-      style={width ? { ...inputStyle, width } : inputStyle}
-    />
-  );
-}
-
 const SOURCE_OPTIONS = [
   { value: 'close', label: 'Close' },
   { value: 'open', label: 'Open' },
@@ -1085,6 +1122,17 @@ function SourceField({
       </select>}
     </InputCell>
   );
+}
+
+/** With the values that the fields show where none was ever set: choosing the shown value is no edit. */
+function withFieldDefaults(indicator: OverlayIndicator): OverlayIndicator {
+  const shown: Record<string, unknown> = { visible: true };
+  for (const field of indicatorInputFields(indicator.kind)) {
+    if (field.kind === 'source') shown.source = 'close';
+    else if (field.key && field.defaultValue !== undefined) shown[field.key] = field.defaultValue;
+  }
+  const set = Object.fromEntries(Object.entries(indicator).filter(([, value]) => value !== undefined));
+  return { ...shown, ...set } as OverlayIndicator;
 }
 
 /** A copy to edit. A pattern list gets the names the tick boxes use, so opening it is not an edit. */

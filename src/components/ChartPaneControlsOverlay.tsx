@@ -58,6 +58,7 @@ interface ChartPaneControlsOverlayProps {
   onClosePaneSettings: () => void;
   onPreviewSettingsIndicator?: IndicatorSettingsWindowProps['onPreview'];
   paneSettingsCloseRequestRef?: IndicatorSettingsWindowProps['closeRequestRef'];
+  paneSettingsSetVisibleRef?: IndicatorSettingsWindowProps['setVisibleRef'];
   paneSettingsScaleValuesShown?: boolean;
   paneSettingsSubtitle?: string;
   paneSettingsOpenAt?: IndicatorSettingsWindowProps['openAt'];
@@ -93,6 +94,7 @@ export function ChartPaneControlsOverlay({
   onClosePaneSettings,
   onPreviewSettingsIndicator,
   paneSettingsCloseRequestRef,
+  paneSettingsSetVisibleRef,
   paneSettingsScaleValuesShown,
   paneSettingsSubtitle,
   paneSettingsOpenAt,
@@ -125,6 +127,7 @@ export function ChartPaneControlsOverlay({
         onClose={onClosePaneSettings}
         onPreview={onPreviewSettingsIndicator}
         closeRequestRef={paneSettingsCloseRequestRef}
+        setVisibleRef={paneSettingsSetVisibleRef}
         scaleValuesShown={paneSettingsScaleValuesShown}
         subtitle={paneSettingsSubtitle}
         openAt={paneSettingsOpenAt}

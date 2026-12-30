@@ -5,6 +5,8 @@ import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
 import {
   applyDrawingPropertiesToDrawing,
+  previewDrawingProperties,
+  withDraggedPlace,
   withoutPreviewEdits,
   createDrawingPropertiesState,
   isDrawingPropertiesOfChart,
@@ -752,8 +754,8 @@ export function ChartCanvas({
     if (!drawingProperties || !opened || opened.drawingId !== drawingProperties.drawingId) return null;
     const stored = drawings.find((drawing) => drawing.id === drawingProperties.drawingId);
     if (!stored || JSON.stringify(opened) === JSON.stringify(drawingProperties)) return null;
-    const result = applyDrawingPropertiesToDrawing(stored, opened, drawingProperties, bars);
-    return 'error' in result ? null : { stored, shown: result.drawing };
+    const shown = previewDrawingProperties(stored, opened, drawingProperties, bars);
+    return shown && { stored, shown };
   }, [bars, drawingProperties, drawings]);
   const drawingPreviewRef = useRef(drawingPreview);
   drawingPreviewRef.current = drawingPreview;
@@ -818,6 +820,7 @@ export function ChartCanvas({
   );
   const paneSettingsTabId = paneSettingsTarget?.tabKey ?? tabId ?? null;
   const paneSettingsCloseRequestRef = useRef<((afterClose?: () => void) => void) | null>(null);
+  const paneSettingsSetVisibleRef = useRef<((visible: boolean) => void) | null>(null);
   const [paneSettingsOpenAt, setPaneSettingsOpenAt] = useState<{ x: number; y: number } | null>(null);
   const paneSettingsTab = paneSettingsOnShownTab ? chartTab : paneSettingsOwnerTab;
   const paneSettingsLabels = paneSettingsTab?.valueLabelSettings ?? DEFAULT_CHART_VALUE_LABEL_SETTINGS;
@@ -1054,7 +1057,7 @@ export function ChartCanvas({
         bars,
         viewport,
         compareOverlays,
-        overlays,
+        overlays: chartOverlays,
         hoverBarIndex: legendBarIndex,
         showPriceSummary,
       }),
@@ -1283,9 +1286,11 @@ export function ChartCanvas({
       }
       if (event.type === 'drawingUpdate' && event.drawing) {
         const preview = drawingPreviewRef.current;
-        const moved = preview?.stored.id === event.drawing.id
-          ? withoutPreviewEdits(preview.stored, preview.shown, event.drawing)
-          : event.drawing;
+        const dragged = event.drawing;
+        const moved = preview?.stored.id === dragged.id ? withoutPreviewEdits(preview.stored, preview.shown, dragged) : dragged;
+        if (preview?.stored.id === dragged.id) {
+          setDrawingProperties((edited) => (edited?.drawingId === dragged.id ? withDraggedPlace(edited, preview.shown, dragged) : edited));
+        }
         updateDrawing(moved, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
       }
       if (event.type === 'drawingSelect') {
@@ -1702,6 +1707,8 @@ export function ChartCanvas({
     const indicator = overlays.find((o) => o.id === indicatorId);
     if (indicator) {
       updateIndicator({ ...indicator, visible });
+      // The eye shows what the open settings show, so a Visible that waits there for OK changes too.
+      if (paneSettingsOnShownTab && paneSettingsTarget?.indicatorId === indicatorId) paneSettingsSetVisibleRef.current?.(visible);
     }
   };
 
@@ -2348,6 +2355,7 @@ export function ChartCanvas({
           onPreviewSettingsIndicator={(indicator) =>
             setIndicatorPreview(indicator ? { tabKey: paneSettingsTarget?.tabKey ?? null, indicator } : null)}
           paneSettingsCloseRequestRef={paneSettingsCloseRequestRef}
+          paneSettingsSetVisibleRef={paneSettingsSetVisibleRef}
           paneSettingsScaleValuesShown={paneSettingsIndicator?.placement === 'pane'
             ? paneSettingsLabels.showIndicatorPaneValues
             : paneSettingsLabels.showOverlayIndicatorValues}

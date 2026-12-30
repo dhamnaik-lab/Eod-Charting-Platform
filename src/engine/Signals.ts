@@ -1,16 +1,23 @@
+import { signalLineKeyOf } from '@/indicators/indicatorPresentation';
 import type { RenderableIndicatorBundle } from './Indicators';
 import type {
   ChartSignalRule,
   IndicatorSource,
   OHLCBar,
+  OverlayIndicator,
   RenderableSignalMarker,
   SignalTarget,
 } from './types';
 
+/**
+ * `indicators` are those of the chart, with their settings: a rule that names an indicator and no
+ * line of it means the last line that is shown.
+ */
 export function evaluateSignalRules(
   bars: OHLCBar[],
   bundle: RenderableIndicatorBundle,
   rules: ChartSignalRule[],
+  indicators: readonly OverlayIndicator[] = [],
 ): RenderableSignalMarker[] {
   if (!bars.length || !rules.length) {
     return [];
@@ -27,8 +34,10 @@ export function evaluateSignalRules(
 
   for (const renderable of allRenderables) {
     const indId = renderable.indicator.id;
+    const chartIndicator = indicators.find((indicator) => indicator.id === indId) ?? renderable.indicator;
+    const lineOfIndicator = signalLineKeyOf(chartIndicator, renderable.lines);
     for (const line of renderable.lines) {
-      indicatorSeriesMap.set(indId, line.values);
+      if (line.key === lineOfIndicator) indicatorSeriesMap.set(indId, line.values);
       indicatorSeriesMap.set(`${indId}:${line.key}`, line.values);
     }
   }

@@ -878,8 +878,8 @@ export function drawIndicatorLine(
   plotHeight: number,
   defaultLineWidth: number,
 ): void {
-  const start = Math.max(Math.floor(viewport.startIndex), 0);
-  const end = Math.min(Math.ceil(viewport.endIndex), line.values.length - 1);
+  let start = Math.max(Math.floor(viewport.startIndex), 0);
+  let end = Math.min(Math.ceil(viewport.endIndex), line.values.length - 1);
 
   if (line.plotStyle === 'histogram') {
     const baseline = plotBaseline(scaleY, plotHeight);
@@ -903,8 +903,14 @@ export function drawIndicatorLine(
 
   if (line.plotStyle === 'area') {
     const baseline = plotBaseline(scaleY, plotHeight);
+    if (line.connectGaps) {
+      // From the last value before the view to the first one after it, as the line itself.
+      while (start > 0 && line.values[start] === null) start -= 1;
+      while (end < line.values.length - 1 && line.values[end] === null) end += 1;
+    }
     ctx.save();
     ctx.globalAlpha = (line.opacity ?? 1) * AREA_FILL_OPACITY;
+    let lastDrawn = start;
     let runStart = -1;
     let runColor = line.color;
     const closeRun = (last: number) => {
@@ -919,9 +925,10 @@ export function drawIndicatorLine(
     for (let index = start; index <= end; index += 1) {
       const value = line.values[index];
       if (value === null) {
-        closeRun(index - 1);
+        if (!line.connectGaps) closeRun(index - 1);
         continue;
       }
+      lastDrawn = index;
       const x = scaleX.toPixel(index);
       const y = scaleY.toPixel(value);
       const color = line.colorValues?.[index] ?? line.color;
@@ -938,7 +945,7 @@ export function drawIndicatorLine(
         ctx.lineTo(x, y);
       }
     }
-    closeRun(end);
+    closeRun(lastDrawn);
     ctx.restore();
   }
 

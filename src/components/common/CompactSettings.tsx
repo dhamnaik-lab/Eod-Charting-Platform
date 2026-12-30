@@ -1,6 +1,16 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import type { DrawingLineStyle, PlotStyle } from '@/engine/types';
-import { ColorToolbox } from './ColorToolbox';
+import { ColorToolbox, placeColorPopover } from './ColorToolbox';
 
 /**
  * The parts of a small, classic settings window: one line per setting, the label on the left, the
@@ -163,6 +173,51 @@ export function PlotStyleSelect({ value, onChange, label = 'Plot type' }: {
   return <CompactSelect value={value} onChange={onChange} options={PLOT_STYLE_OPTIONS} label={label} width={54} />;
 }
 
+/**
+ * Keeps what is typed while it is not a good number yet, and passes on each good one. Text that is
+ * still not good when the field is left stays, is marked, and is told to `onBadText`, so that the
+ * window does not save a shorter number than the one it shows.
+ */
+export function TypedNumberInput({ value, onChange, label, step, accept, rule, badText, onBadText, width = 62, min, max }: {
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  step: number | 'any';
+  accept: (value: number) => boolean;
+  /** What a good number is, in a few words. */
+  rule?: string;
+  badText?: string;
+  onBadText?: (text: string | null) => void;
+  width?: number;
+  min?: number;
+  max?: number;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = badText ?? text ?? value;
+  return (
+    <input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      value={shown}
+      aria-label={label}
+      aria-invalid={badText !== undefined}
+      title={badText !== undefined && rule ? `${label}: ${rule}` : label}
+      onChange={(event) => {
+        const typed = event.target.value;
+        const next = Number(typed);
+        const isGood = typed.trim() !== '' && Number.isFinite(next) && accept(next);
+        setText(typed);
+        onBadText?.(isGood ? null : typed);
+        if (isGood) onChange(next);
+      }}
+      onBlur={() => setText(null)}
+      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { borderColor: 'var(--danger)' } : {}) }}
+    />
+  );
+}
+
 /** A number of 0 to 100 with its sign, for a value kept as 0 to 1. */
 export function OpacityInput({ value, onChange, label, short = false }: {
   value: number;
@@ -174,21 +229,198 @@ export function OpacityInput({ value, onChange, label, short = false }: {
   return (
     <label style={opacityLabelStyle} title={label}>
       {short ? null : <span>Opacity</span>}
-      <input
-        type="number"
+      <TypedNumberInput
+        value={Math.round(value * 100)}
         min={0}
         max={100}
         step={5}
-        value={Math.round(value * 100)}
-        aria-label={label}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (event.target.value !== '' && Number.isFinite(next)) onChange(Math.max(0, Math.min(100, next)) / 100);
-        }}
-        style={{ ...compactInputStyle, width: 50 }}
+        accept={(next) => next >= 0}
+        label={label}
+        width={50}
+        onChange={(next) => onChange(Math.min(next, 100) / 100)}
       />
       <span>%</span>
     </label>
+  );
+}
+
+export type ActionMenuItem =
+  | { kind: 'action'; id: string; label: string; tone?: 'danger' }
+  | { kind: 'heading'; label: string }
+  /** A kept template: press its name to use it, or the cross to delete it, which asks once more. */
+  | { kind: 'template'; id: string; name: string; note?: string; more?: { label: string; onChoose: () => void } };
+
+/**
+ * A button with a list of actions. Nothing happens until one is pressed: the arrow keys only move
+ * through the list. The list lies over everything, so a small window does not cut it off.
+ */
+export function ActionMenu({ label, title, items, onAction, onUseTemplate, onDeleteTemplate }: {
+  label: string;
+  title: string;
+  items: ActionMenuItem[];
+  onAction: (id: string) => void;
+  onUseTemplate: (id: string) => void;
+  onDeleteTemplate: (id: string) => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [askedId, setAskedId] = useState<string | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !buttonRef.current || !menuRef.current) {
+      setPlace(null);
+      return;
+    }
+    const menu = menuRef.current.getBoundingClientRect();
+    setPlace(placeColorPopover(buttonRef.current.getBoundingClientRect(), menu, { width: window.innerWidth, height: window.innerHeight }));
+  }, [isOpen, items.length]);
+  const isPlaced = place !== null;
+  useEffect(() => {
+    if (isOpen && isPlaced) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [isOpen, isPlaced]);
+  useEffect(() => {
+    if (askedId !== null) menuRef.current?.querySelector<HTMLElement>('[data-keep]')?.focus();
+  }, [askedId]);
+
+  const close = (toButton = true) => {
+    setIsOpen(false);
+    setAskedId(null);
+    if (toButton) buttonRef.current?.focus();
+  };
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
+        setIsOpen(false);
+        setAskedId(null);
+      }
+    };
+    window.addEventListener('pointerdown', outside, true);
+    return () => window.removeEventListener('pointerdown', outside, true);
+  }, [isOpen]);
+
+  const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (askedId !== null) setAskedId(null);
+      else close();
+      return;
+    }
+    const steps: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Tab: event.shiftKey ? -1 : 1 };
+    const stops = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button') ?? []);
+    if (!stops.length || !(event.key in steps || event.key === 'Home' || event.key === 'End')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? stops.length - 1 : (at + steps[event.key] + stops.length) % stops.length;
+    stops[next].focus();
+  };
+
+  const menu = isOpen ? (
+    <div
+      ref={menuRef}
+      role="dialog"
+      aria-label={title}
+      onKeyDown={moveFocus}
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      style={{ ...menuStyle, left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
+    >
+      <div role="menu" aria-label={title}>
+        {items.map((item) => {
+          if (item.kind === 'heading') return <div key={`heading:${item.label}`} role="presentation" style={menuHeadingStyle}>{item.label}</div>;
+          if (item.kind === 'action') {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className="compact-menu-item"
+                style={{ ...menuItemStyle, ...(item.tone === 'danger' ? { color: 'var(--red-text)' } : {}) }}
+                onClick={() => {
+                  close();
+                  onAction(item.id);
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          }
+          if (askedId === item.id) {
+            return (
+              <div key={item.id} role="alert" style={menuLineStyle}>
+                <span style={{ ...tickTextStyle, flex: 1, paddingLeft: 8 }}>Delete {item.name}?</span>
+                <button
+                  type="button"
+                  style={{ ...compactButtonStyle, color: 'var(--red-text)' }}
+                  onClick={() => {
+                    setAskedId(null);
+                    onDeleteTemplate(item.id);
+                    buttonRef.current?.focus();
+                    setIsOpen(false);
+                  }}
+                >
+                  Delete
+                </button>
+                <button type="button" data-keep style={compactButtonStyle} onClick={() => setAskedId(null)}>Keep</button>
+              </div>
+            );
+          }
+          return (
+            <div key={item.id} style={menuLineStyle}>
+              <button
+                type="button"
+                role="menuitem"
+                className="compact-menu-item"
+                style={{ ...menuItemStyle, flex: 1 }}
+                title={`Use ${item.name}`}
+                onClick={() => {
+                  close();
+                  onUseTemplate(item.id);
+                }}
+              >
+                {item.name}
+                {item.note ? <span style={{ color: 'var(--text-dim)' }}> {item.note}</span> : null}
+              </button>
+              {item.more ? (
+                <button type="button" className="compact-menu-item" style={menuSmallButtonStyle} onClick={() => { close(); item.more?.onChoose(); }}>
+                  {item.more.label}
+                </button>
+              ) : null}
+              <button type="button" className="compact-menu-item" style={menuSmallButtonStyle} aria-label={`Delete ${item.name}`} title={`Delete ${item.name}`} onClick={() => setAskedId(item.id)}>
+                ✕
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        title={title}
+        style={compactButtonStyle}
+        onClick={() => (isOpen ? close() : setIsOpen(true))}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          setIsOpen(true);
+        }}
+      >
+        {label} ▾
+      </button>
+      {menu && typeof document !== 'undefined' ? createPortal(menu, document.body) : menu}
+    </>
   );
 }
 
@@ -320,6 +552,42 @@ export const compactLineStyle: CSSProperties = {
   minHeight: 24,
   minWidth: 0,
 };
+
+const menuStyle: CSSProperties = {
+  position: 'fixed',
+  zIndex: 1200,
+  minWidth: 190,
+  maxWidth: 320,
+  maxHeight: 'min(420px, calc(100vh - 12px))',
+  overflowY: 'auto',
+  boxSizing: 'border-box',
+  padding: 4,
+  border: '1px solid var(--border2)',
+  borderRadius: 6,
+  background: 'var(--bg2)',
+  color: 'var(--text)',
+  boxShadow: 'var(--shadow-lg)',
+  fontSize: 12,
+};
+const menuHeadingStyle: CSSProperties = { padding: '6px 8px 2px', color: 'var(--text-dim)', fontSize: 11 };
+const menuLineStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 2, minHeight: 26 };
+const menuItemStyle: CSSProperties = {
+  display: 'block',
+  width: '100%',
+  minWidth: 0,
+  height: 26,
+  padding: '0 8px',
+  border: 'none',
+  borderRadius: 4,
+  color: 'var(--text)',
+  fontSize: 12,
+  textAlign: 'left',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  cursor: 'pointer',
+};
+const menuSmallButtonStyle: CSSProperties = { ...menuItemStyle, width: 'auto', flex: 'none', padding: '0 6px', color: 'var(--text-dim)', fontSize: 11 };
 
 const tabListStyle: CSSProperties = {
   display: 'flex',

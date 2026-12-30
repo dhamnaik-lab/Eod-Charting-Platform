@@ -149,6 +149,45 @@ export function withoutPreviewEdits<T>(stored: T, previewed: T, moved: T): T {
   return !isSame(stored, previewed) && isSame(moved, previewed) ? stored : moved;
 }
 
+/** The fields of the window that say where the drawing is. */
+const PLACE_FIELDS = [
+  'price', 'barIndex', 'startIndex', 'endIndex', 'startPrice', 'endPrice', 'anchorCoordinates', 'offset',
+  'positionEntry', 'positionTarget', 'positionStop',
+] as const satisfies ReadonlyArray<keyof DrawingPropertiesState>;
+
+const placeFieldsOf = (state: DrawingPropertiesState): Partial<DrawingPropertiesState> =>
+  Object.fromEntries(PLACE_FIELDS.map((field) => [field, state[field]]));
+
+/**
+ * What the chart draws while the window is open: the stored drawing with the open edits. While a
+ * typed coordinate is no number yet, the other edits stay in view. The lock is the stored one: it
+ * holds the drawing, and taking it off counts with OK.
+ */
+export function previewDrawingProperties(
+  stored: ChartDrawing,
+  opened: DrawingPropertiesState,
+  edited: DrawingPropertiesState,
+  bars: readonly OHLCBar[],
+): ChartDrawing | null {
+  let result = applyDrawingPropertiesToDrawing(stored, opened, edited, bars);
+  if ('error' in result) result = applyDrawingPropertiesToDrawing(stored, opened, { ...edited, ...placeFieldsOf(opened) }, bars);
+  return 'error' in result ? null : { ...result.drawing, locked: stored.locked };
+}
+
+/** The window after its drawing was dragged: a place that was typed goes along with the hand. */
+export function withDraggedPlace(edited: DrawingPropertiesState, before: ChartDrawing, moved: ChartDrawing): DrawingPropertiesState {
+  const [from, to] = [createDrawingPropertiesState(before), createDrawingPropertiesState(moved)];
+  const dragged = PLACE_FIELDS.filter((field) => field !== 'anchorCoordinates' && !isSame(from[field], to[field]));
+  return {
+    ...edited,
+    ...Object.fromEntries(dragged.map((field) => [field, to[field]])),
+    anchorCoordinates: edited.anchorCoordinates.map((anchor, index) => ({
+      barIndex: from.anchorCoordinates[index]?.barIndex === to.anchorCoordinates[index]?.barIndex ? anchor.barIndex : to.anchorCoordinates[index].barIndex,
+      price: from.anchorCoordinates[index]?.price === to.anchorCoordinates[index]?.price ? anchor.price : to.anchorCoordinates[index].price,
+    })),
+  };
+}
+
 const barNumbersOf = ({ barIndex, startIndex, endIndex, anchorCoordinates }: DrawingPropertiesState) =>
   ({ barIndex, startIndex, endIndex, anchors: anchorCoordinates.map((anchor) => anchor.barIndex) });
 

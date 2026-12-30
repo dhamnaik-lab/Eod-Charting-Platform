@@ -9,6 +9,7 @@ import React, {
   type KeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { getModalTabWrapTarget } from '@/features/app/modalFocusNavigation';
 import {
   isValidHex,
   parseColor,
@@ -72,6 +73,7 @@ export function ColorToolbox({
 }: ColorToolboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const nativeInputRef = useRef<HTMLInputElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [popoverPlace, setPopoverPlace] = useState<{ left: number; top: number } | null>(null);
@@ -85,6 +87,23 @@ export function ColorToolbox({
     const popover = popoverRef.current.getBoundingClientRect();
     setPopoverPlace(placeColorPopover(button, popover, { width: window.innerWidth, height: window.innerHeight }));
   }, [compact, isOpen]);
+
+  // Lying over everything, the palette is not next to its button for the keyboard, so the focus goes into it.
+  const isPlaced = popoverPlace !== null;
+  useEffect(() => {
+    if (compact && isOpen && isPlaced) popoverRef.current?.focus();
+  }, [compact, isOpen, isPlaced]);
+
+  const keepTabInside = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!compact || event.key !== 'Tab' || !popoverRef.current) return;
+    const stops = Array.from(popoverRef.current.querySelectorAll<HTMLElement>('button, input:not([tabindex="-1"])'));
+    const next = event.target === popoverRef.current
+      ? stops[event.shiftKey ? stops.length - 1 : 0]
+      : getModalTabWrapTarget(stops, document.activeElement as HTMLElement | null, event.shiftKey);
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
 
   // Parse incoming value
   const parsed = useMemo(() => parseColor(value), [value]);
@@ -116,6 +135,8 @@ export function ColorToolbox({
         event.preventDefault();
         event.stopPropagation();
         setIsOpen(false);
+        // Back to its button, so that the keyboard stays in the window.
+        if (compact) triggerRef.current?.focus();
       }
     };
 
@@ -125,7 +146,7 @@ export function ColorToolbox({
       window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen]);
+  }, [compact, isOpen]);
 
   const commitColor = (nextHex: string, nextAlpha: number) => {
     const formattedHex = toHex6(nextHex);
@@ -184,6 +205,7 @@ export function ColorToolbox({
       style={{ ...wrapperStyle, ...style }}
     >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => {
@@ -222,7 +244,10 @@ export function ColorToolbox({
       {isOpen && inFrontOfAll(compact,
         <div
           ref={popoverRef}
+          // A window of its own for the keyboard: Ctrl+Z in it is not for the chart.
+          {...(compact ? { role: 'dialog', 'aria-label': `${ariaLabel ?? label ?? 'Color'}: palette`, tabIndex: -1, onKeyDown: keepTabInside } : {})}
           style={{
+            ...(compact ? { outline: 'none' } : {}),
             ...popoverStyle,
             ...(compact
               ? { position: 'fixed', zIndex: 1200, left: popoverPlace?.left ?? 0, top: popoverPlace?.top ?? 0, visibility: popoverPlace ? 'visible' : 'hidden' }

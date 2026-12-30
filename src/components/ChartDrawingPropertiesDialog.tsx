@@ -15,6 +15,8 @@ import {
 } from '@/features/drawings/drawingTemplates';
 import { adaptTemplatePresentation, presentationToSave } from '@/features/drawings/drawingPropertiesForm';
 import {
+  ActionMenu,
+  type ActionMenuItem,
   COMPACT_SETTINGS_WIDTH,
   ColorSwatch,
   CompactSelect,
@@ -25,7 +27,6 @@ import {
   compactPanelStyle,
   compactPrimaryButtonStyle,
   compactScrollStyle,
-  compactSelectStyle,
   LineStyleSelect,
   LineWidthSelect,
   OpacityInput,
@@ -359,6 +360,7 @@ export function ChartDrawingPropertiesDialog({
                 value={line.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
                 onChange={(color) => updateLinePresentation(slotDefinition.id, { color })}
                 label={`Choose ${slotDefinition.label} color`}
+                allowAlpha={false}
               />
               <LineWidthSelect
                 value={line.lineWidth ?? Number(drawingProperties.lineWidth)}
@@ -396,6 +398,7 @@ export function ChartDrawingPropertiesDialog({
                   value={fillState.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
                   onChange={(color) => updateFillPresentation(slotDefinition.id, { color })}
                   label={`Choose ${slotDefinition.label} color`}
+                  allowAlpha={false}
                 />
               )}
               <OpacityInput
@@ -411,6 +414,7 @@ export function ChartDrawingPropertiesDialog({
             value={drawingProperties.color}
             onChange={(color) => update({ color })}
             label="Choose handle and construction color"
+            allowAlpha={false}
           />
         </SettingsRow>
       </>
@@ -430,7 +434,7 @@ export function ChartDrawingPropertiesDialog({
     <>
       {advancedStyleSchema ? renderAdvancedStyle() : (
         <SettingsRow label="Line">
-          <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose drawing color" />
+          <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose drawing color" allowAlpha={false} />
           <LineWidthSelect
             value={Number(drawingProperties.lineWidth)}
             widths={DRAWING_LINE_WIDTHS}
@@ -671,12 +675,17 @@ export function ChartDrawingPropertiesDialog({
     );
   };
 
-  const templateAction = (action: string) => {
-    if (action === 'save') setIsSavingTemplate(true);
-    else if (action.startsWith('use:')) handleApplyTemplate(action.slice(4));
-    else if (action.startsWith('default:')) handleToggleDefaultTemplate(action.slice(8));
-    else if (action.startsWith('delete:')) handleDeleteTemplate(action.slice(7));
-  };
+  const templateItems: ActionMenuItem[] = [
+    ...(templates.length > 0 ? [{ kind: 'heading' as const, label: 'Use a template' }] : []),
+    ...templates.map((template) => ({
+      kind: 'template' as const,
+      id: template.id,
+      name: template.name,
+      note: template.isDefault ? '(default)' : undefined,
+      more: template.isDefault ? undefined : { label: 'Make default', onChoose: () => handleToggleDefaultTemplate(template.id) },
+    })),
+    { kind: 'action', id: 'save', label: 'Save as template…' },
+  ];
   const usedTemplate = templates.find((template) => template.id === selectedTemplateId);
 
   return (
@@ -730,29 +739,14 @@ export function ChartDrawingPropertiesDialog({
           </form>
         ) : (
           <div style={compactFooterStyle}>
-            <select
-              value=""
-              aria-label="Templates"
+            <ActionMenu
+              label="Templates"
               title={usedTemplate ? `Templates. Now: ${usedTemplate.name}` : 'Templates'}
-              onChange={(event) => templateAction(event.target.value)}
-              style={{ ...compactSelectStyle, width: 88 }}
-            >
-              <option value="" disabled hidden>Templates</option>
-              <option value="save">Save as template…</option>
-              {templates.length > 0 ? (
-                <>
-                  <optgroup label="Use a template">
-                    {templates.map((t) => <option key={t.id} value={`use:${t.id}`}>{t.name}</option>)}
-                  </optgroup>
-                  <optgroup label="Default for new drawings">
-                    {templates.map((t) => <option key={t.id} value={`default:${t.id}`}>{t.isDefault ? `${t.name} (now the default)` : t.name}</option>)}
-                  </optgroup>
-                  <optgroup label="Delete a template">
-                    {templates.map((t) => <option key={t.id} value={`delete:${t.id}`}>{t.name}</option>)}
-                  </optgroup>
-                </>
-              ) : null}
-            </select>
+              items={templateItems}
+              onAction={() => setIsSavingTemplate(true)}
+              onUseTemplate={handleApplyTemplate}
+              onDeleteTemplate={handleDeleteTemplate}
+            />
             <button
               type="button"
               disabled={Boolean(selectedDrawing?.locked)}

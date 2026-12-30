@@ -571,8 +571,30 @@ export function indicatorPlotRowsWithSmoothing(indicator: OverlayIndicator): Ind
   return canSmoothIndicator(indicator) && indicator.presentation?.smoothing ? [...rows, SMOOTHING_ROW] : rows;
 }
 
+/** Here an older window offered a plot type and an opacity that the chart did not follow. */
+const KINDS_WITH_IDLE_SETTINGS = new Set<string>(['ADX', 'BOLL', 'ICHIMOKU', 'MACD']);
+
+/** Saved settings without those that never changed the chart: they must not change it now. */
+function readPlotSettings(kind: string, saved: IndicatorPlotSettings | undefined): IndicatorPlotSettings | undefined {
+  if (!saved || (saved.plotType === undefined && saved.plotStyle === undefined && saved.opacity === undefined)) return saved;
+  const { plotType, plotStyle, opacity, ...rest } = saved;
+  const wasIdle = KINDS_WITH_IDLE_SETTINGS.has(kind);
+  // Columns and areas were drawn as a plain line everywhere.
+  const older = wasIdle || plotStyle === 'histogram' || plotStyle === 'area' ? undefined : plotStyle;
+  const style = plotType ?? older;
+  return {
+    ...rest,
+    ...(style === undefined ? {} : { plotStyle: style }),
+    ...(opacity === undefined || wasIdle ? {} : { opacity }),
+  };
+}
+
 /** The plot settings of a row. The oldest Supertrend settings were kept under `up` and `down`. */
 export function plotSettingsOf(indicator: OverlayIndicator, row: IndicatorPlotRow): IndicatorPlotSettings | undefined {
+  return readPlotSettings(indicator.kind, savedPlotSettingsOf(indicator, row));
+}
+
+function savedPlotSettingsOf(indicator: OverlayIndicator, row: IndicatorPlotRow): IndicatorPlotSettings | undefined {
   const plots = indicator.presentation?.plots;
   const own = plots?.[row.id];
   if (indicator.kind !== 'SUPERTREND' || row.id !== 'line' || (!plots?.up && !plots?.down)) return own;

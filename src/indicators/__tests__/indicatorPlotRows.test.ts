@@ -141,7 +141,7 @@ describe('the rows of the settings window and what is drawn', () => {
       if (row.type === 'line') {
         const otherStyle = row.lineStyle === 'dotted' ? 'dashed' : 'dotted';
         expect(drawing(build(withPlot(indicator, row.id, { lineStyle: otherStyle }))), `${kind} ${row.id} style`).not.toBe(shown);
-        expect(drawing(build(withPlot(indicator, row.id, { plotStyle: 'stepline' }))), `${kind} ${row.id} type`).not.toBe(shown);
+        expect(drawing(build(withPlot(indicator, row.id, { plotType: 'stepline' }))), `${kind} ${row.id} type`).not.toBe(shown);
       }
       if (row.type === 'band') {
         expect(drawing(build(withPlot(indicator, row.id, { fillOpacity: 0.55 }))), `${kind} ${row.id} opacity`).not.toBe(shown);

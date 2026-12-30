@@ -204,6 +204,20 @@ function rowOfLine(rows: IndicatorPlotRow[], line: RenderableLineSeries): Indica
     : row.key === line.key));
 }
 
+/**
+ * The line that a signal rule means when it names an indicator and no line of it: the last one that
+ * the chart shows. A line that starts hidden never takes its place, nor do dots without a value.
+ */
+export function signalLineKeyOf(indicator: OverlayIndicator, lines: readonly RenderableLineSeries[]): string | undefined {
+  const rows = indicatorPlotRows(indicator.kind) ?? [];
+  const readable = lines.filter((line) => line.readout !== false);
+  const last = (isShown: (row: IndicatorPlotRow) => boolean) => readable.filter((line) => {
+    const row = rowOfLine(rows, line);
+    return !row || isShown(row);
+  }).at(-1)?.key;
+  return last((row) => isPlotRowShown(indicator, row)) ?? last((row) => !row.hidden) ?? readable.at(-1)?.key;
+}
+
 function recolored(
   indicator: OverlayIndicator,
   row: IndicatorPlotRow,

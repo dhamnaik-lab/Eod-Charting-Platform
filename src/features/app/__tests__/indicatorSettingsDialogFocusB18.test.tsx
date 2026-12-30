@@ -39,7 +39,11 @@ describe('B18 indicator settings modal and dirty-draft protection', () => {
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain('aria-labelledby="indicator-settings-title"');
     expect(html).toContain('id="indicator-settings-title"');
-    for (const action of ['OK</button>', 'Cancel</button>', 'Remove from the chart</option>']) expect(html).toContain(action);
+    for (const action of ['OK</button>', 'Cancel</button>']) expect(html).toContain(action);
+    // Remove is in the Defaults menu, which does nothing before one of its lines is pressed.
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*>Defaults/);
+    expect(code).toContain("{ kind: 'action', id: 'remove', label: 'Remove from the chart', tone: 'danger' }");
+    expect(code).toContain("else if (action === 'remove') onRemove(draft.id);");
   });
   it('routes clean close, dirty Escape, backdrop and Close through one guarded request', () => {
     expect(code).toContain('const requestClose = (afterClose?: () => void) =>');

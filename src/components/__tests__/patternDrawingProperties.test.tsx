@@ -59,7 +59,7 @@ describe('Drawing Properties of the pattern drawings', () => {
 describe('the rows of the Style tab', () => {
   const rowOf = (html: string, name: string) => {
     const start = html.indexOf(`title="${name}"`);
-    return html.slice(start, html.indexOf('title="', html.indexOf('opacity percent"', start) + 60));
+    return html.slice(start, html.indexOf('</label>', html.indexOf(`aria-label="${name} opacity percent"`, start)));
   };
   const widths = (row: string) => [...row.matchAll(/<(?:button|select|input)[^>]*style="[^"]*?(?<![-\w])width:(\d+)px/g)].map((match) => Number(match[1]));
 
