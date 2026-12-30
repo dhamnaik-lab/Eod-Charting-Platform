@@ -22,6 +22,7 @@ export interface ChartDisplaySyncProps {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   magnetEnabled: boolean;
+  barCompression: boolean;
 }
 
 /**
@@ -75,4 +76,8 @@ export function useChartDisplaySync(
   useEffect(() => {
     engine?.setMagnetEnabled(props.magnetEnabled);
   }, [engine, props.magnetEnabled]);
+
+  useEffect(() => {
+    engine?.setBarCompression(props.barCompression);
+  }, [engine, props.barCompression]);
 }
