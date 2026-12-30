@@ -381,6 +381,16 @@ describe('F-01 price legend volume', () => {
     expect(renderToStaticMarkup(<ChartPriceLegendOverlay {...invalidProps} />)).toContain('Volume unavailable');
   });
 
+  it('keeps the name of an indicator when each of its lines shows a value', () => {
+    const boll = { id: 'boll', kind: 'BOLL', placement: 'overlay', period: 2, stdDev: 2, color: '#ff0000', presentation: { plots: { upper: { visible: true }, lower: { visible: true } } } } as unknown as OverlayIndicator;
+    const markup = renderToStaticMarkup(<ChartPriceLegendOverlay {...buildProps({ overlays: [boll] })} />);
+    const row = markup.slice(markup.indexOf('price-legend-item'));
+
+    expect(row).toMatch(/^price-legend-item" style="[^"]*max-width:100%/);
+    expect(row).toMatch(/<span style="[^"]*flex:0 0 auto;max-width:220px">BOLL\(2,2\)<\/span>/);
+    for (const name of ['Basis', 'Upper', 'Lower']) expect(row).toContain(name);
+  });
+
   it('does not invent a volume for an empty chart', () => {
     const props = buildProps({ bars: [], viewport: { startIndex: 0, endIndex: 0 } });
     expect(buildChartPriceLegendSnapshot(props).segments).toEqual([]);

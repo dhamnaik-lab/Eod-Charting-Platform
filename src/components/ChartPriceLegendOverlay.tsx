@@ -939,7 +939,7 @@ const legendItemStyle = (hidden = false): CSSProperties => ({
   alignItems: "center",
   gap: 4,
   minWidth: 0,
-  maxWidth: 260,
+  maxWidth: "100%",
   minHeight: 16,
   opacity: hidden ? 0.62 : 1,
   overflow: "hidden",
@@ -956,7 +956,9 @@ const legendLabelStyle = (color: string): CSSProperties => ({
   color: normalizeLegendColor(color),
   overflow: "hidden",
   textOverflow: "ellipsis",
-  flex: "0 1 auto",
+  // The name stays when the values of many lines need the room.
+  flex: "0 0 auto",
+  maxWidth: 220,
 });
 const segmentStyle = (segment: LegendSegment): CSSProperties => ({
   color: normalizeLegendColor(segment.color),
