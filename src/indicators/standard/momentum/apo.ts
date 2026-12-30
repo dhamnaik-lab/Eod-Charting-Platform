@@ -9,7 +9,7 @@ export const buildAPO: IndicatorBuilder<Extract<ChartIndicator, { kind: 'APO' }>
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const fast = EMA.calculate({ values: srcValues, period: indicator.fastPeriod });
   const slow = EMA.calculate({ values: srcValues, period: indicator.slowPeriod });

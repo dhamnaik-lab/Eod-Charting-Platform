@@ -9,7 +9,7 @@ export const buildSTOCHRSI: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ST
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const rsiRaw = RSI.calculate({ values: srcValues, period: indicator.rsiPeriod ?? 14 });
   const rsiPadded = padSeries(rsiRaw, bars.length);

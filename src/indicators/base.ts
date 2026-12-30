@@ -13,6 +13,10 @@ export interface RenderableLineSeries {
   plotStyle?: PlotStyle;
   opacity?: number;
   offset?: number;
+  /** False for a line that has no value to read, such as dots on the zero line. */
+  readout?: false;
+  /** Joins the values across bars that have none, as a line from swing to swing does. */
+  connectGaps?: boolean;
 }
 
 export interface RenderableHistogramSeries {
@@ -25,6 +29,7 @@ export interface RenderableHistogramSeries {
   readoutDuplicateOf?: string;
   /** Per-bar fill colors. When present, overrides positiveColor/negativeColor per bar. */
   colorValues?: Array<string | null>;
+  opacity?: number;
 }
 
 export interface RenderableMarker {
@@ -36,7 +41,15 @@ export interface RenderableMarker {
   title?: string;
 }
 
-export interface RenderableOverlay {
+/** What `indicatorPresentation.ts` adds to a calculated result. */
+export interface RenderableReadoutSettings {
+  /** Fixed decimals for the values that are shown. Omitted means automatic. */
+  decimals?: number;
+  /** False keeps the last value off the price scale. */
+  scaleValue?: boolean;
+}
+
+export interface RenderableOverlay extends RenderableReadoutSettings {
   indicator: OverlayIndicator;
   title: string;
   lines: RenderableLineSeries[];
@@ -45,6 +58,11 @@ export interface RenderableOverlay {
     upper: Array<number | null>;
     lower: Array<number | null>;
     color: string;
+    /** 0..1. Omitted means the renderer's own light fill. */
+    opacity?: number;
+    /** Where `lower` is above `upper`, as in a cloud. Omitted means one color for both. */
+    downColor?: string;
+    downOpacity?: number;
     visible?: boolean;
   };
   points?: {
@@ -54,12 +72,14 @@ export interface RenderableOverlay {
   };
 }
 
-export interface RenderablePane {
+export interface RenderablePane extends RenderableReadoutSettings {
   indicator: OverlayIndicator;
   title: string;
   lines: RenderableLineSeries[];
   histogram?: RenderableHistogramSeries;
   referenceLines?: Array<number | RenderableReferenceLine>;
+  /** A fill between two of the pane's levels. `color` holds its opacity. */
+  levelFill?: { from: number; to: number; color: string };
   fixedRange?: {
     min: number;
     max: number;

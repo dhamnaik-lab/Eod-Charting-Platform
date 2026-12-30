@@ -97,12 +97,6 @@ export const buildENVELOPE: IndicatorBuilder<Extract<ChartIndicator, { kind: 'EN
     indicator,
     title,
     lines: lines.filter((l): l is RenderableLineSeries => Boolean(l)),
-    bands: [
-      {
-        upperLineKey: 'upper',
-        lowerLineKey: 'lower',
-        fillColor: 'rgba(33, 150, 243, 0.08)',
-      },
-    ],
+    band: { upper, lower, color: '#2196F3', visible: false },
   };
 };

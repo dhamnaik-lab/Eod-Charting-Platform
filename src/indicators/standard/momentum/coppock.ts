@@ -9,7 +9,7 @@ export const buildCOPPOCK: IndicatorBuilder<Extract<ChartIndicator, { kind: 'COP
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const rf = indicator.rocFast;
   const rs = indicator.rocSlow;

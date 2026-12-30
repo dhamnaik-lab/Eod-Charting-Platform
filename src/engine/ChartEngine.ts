@@ -17,6 +17,7 @@ import {
   drawArea,
   drawBackgroundZones,
   drawBollingerBand,
+  drawIndicatorLine,
   drawBaseline,
   drawBars,
   drawCandles,
@@ -47,6 +48,7 @@ import {
   getPrecisionFromStep,
   getTextBoxBounds,
   formatSignedValue,
+  formatIndicatorValue,
   formatPrice,
   resolveHighContrastText,
   resolveMutedChartText,
@@ -176,11 +178,17 @@ function getPaneReadoutHistogram(pane: RenderablePane, index: number): Renderabl
 }
 
 function formatPaneValue(pane: RenderablePane, value: number, precision?: number): string {
+  if (precision === undefined && typeof pane.decimals === 'number') return formatIndicatorValue(pane, value);
   const absolute = Math.abs(value);
   if (COMPACT_VOLUME_PANES.has(pane.indicator.kind) && absolute >= 1000) {
     return `${value < 0 ? '-' : ''}${formatVolume(absolute)}`;
   }
   return formatPrice(value, precision, precision);
+}
+
+/** A line that changes color by state shows its value in the color it has at that bar. */
+function lineColorAt(line: RenderablePane['lines'][number], index: number): string {
+  return line.colorValues?.[index] ?? line.color;
 }
 const INDICATOR_PANE_SCALE_PADDING = 0.12;
 export const SHARED_AXIS_WIDTH = 80;
@@ -348,6 +356,8 @@ export class ChartEngine {
     signature: string;
     bundle: ReturnType<typeof buildRenderableIndicators>;
   }>();
+  /** The same without hidden lines left out or lines moved, for the signal rules. */
+  private calculatedIndicatorBundles: typeof this.indicatorBundles = new WeakMap();
   private axisWidth: number;
   private leftAxisWidth: number;
   private leftAxisMode: 'percentage' | 'absolute' | 'custom';
@@ -481,6 +491,7 @@ export class ChartEngine {
     this.renderLoopActive = false;
     this.pendingViewportEmit = false;
     this.indicatorBundles = new WeakMap();
+    this.calculatedIndicatorBundles = new WeakMap();
     this.invalidateDrawingHitTestCandidateIndex();
     this.cleanupFns.splice(0).forEach((cleanup) => cleanup());
     if (this.rafId !== null) {
@@ -515,6 +526,7 @@ export class ChartEngine {
 
   loadBars(bars: OHLCBar[]): void {
     this.indicatorBundles = new WeakMap();
+    this.calculatedIndicatorBundles = new WeakMap();
     this.bars = bars;
     this.invalidateDrawingHitTestCandidateIndex();
     this.conflationLevels = this.dataConflationEnabled ? precomputeConflation(bars, [2, 4, 8]) : [];
@@ -572,6 +584,7 @@ export class ChartEngine {
 
   setOverlays(overlays: OverlayIndicator[]): void {
     this.indicatorBundles = new WeakMap();
+    this.calculatedIndicatorBundles = new WeakMap();
     this.overlays = overlays;
     this.markDirty();
   }
@@ -1417,22 +1430,13 @@ export class ChartEngine {
           scaleX,
           priceScaleY,
           band.color,
+          band.opacity,
+          band.downColor,
+          band.downOpacity,
         );
       }
       overlay.lines.forEach((line) => {
-        drawLine(
-          this.baseCtx,
-          line.values,
-          this.viewport,
-          scaleX,
-          priceScaleY,
-          line.color,
-          line.lineWidth ?? 1.5,
-          line.lineStyle,
-          line.plotStyle,
-          line.opacity,
-          line.colorValues,
-        );
+        drawIndicatorLine(this.baseCtx, line, this.viewport, scaleX, priceScaleY, pricePane.plotHeight, 1.5);
       });
       if (overlay.points) {
         drawPoints(
@@ -1460,7 +1464,8 @@ export class ChartEngine {
     });
 
     if (this.signalRules.length > 0) {
-      const bundle = this.getIndicatorBundle(renderBars);
+      // Rules read the calculated values, so hiding or moving a line does not change a signal.
+      const bundle = this.getIndicatorBundle(renderBars, false);
       const signalMarkers = evaluateSignalRules(renderBars, bundle, this.signalRules);
       if (signalMarkers.length > 0) {
         drawSignalMarkers(
@@ -1596,6 +1601,12 @@ export class ChartEngine {
       drawGrid(this.baseCtx, layout.chartWidth, context.plotHeight, context.scaleY, this.theme);
       drawVerticalGrid(this.baseCtx, xTicks, scaleX, context.plotHeight, this.theme);
       drawIntradaySeparators(this.baseCtx, separators, scaleX, context.plotHeight, this.theme);
+      if (pane.levelFill) {
+        const top = context.scaleY.toPixel(pane.levelFill.to);
+        const bottom = context.scaleY.toPixel(pane.levelFill.from);
+        this.baseCtx.fillStyle = pane.levelFill.color;
+        this.baseCtx.fillRect(0, Math.min(top, bottom), layout.chartWidth, Math.abs(bottom - top));
+      }
       if (pane.referenceLines?.length) {
         drawReferenceLines(this.baseCtx, pane.referenceLines, layout.chartWidth, context.scaleY, 'rgba(147, 163, 182, 0.35)');
       }
@@ -1609,22 +1620,11 @@ export class ChartEngine {
           pane.histogram.positiveColor,
           pane.histogram.negativeColor,
           pane.histogram.colorValues,
+          pane.histogram.opacity,
         );
       }
       pane.lines.forEach((line) => {
-        drawLine(
-          this.baseCtx,
-          line.values,
-          this.viewport,
-          scaleX,
-          context.scaleY,
-          line.color,
-          line.lineWidth ?? 1.4,
-          line.lineStyle,
-          line.plotStyle,
-          line.opacity,
-          line.colorValues,
-        );
+        drawIndicatorLine(this.baseCtx, line, this.viewport, scaleX, context.scaleY, context.plotHeight, 1.4);
       });
       this.prepareScannerLabelBoxes(context.id, scaleX, context.scaleY, layout.chartWidth, context.plotHeight);
       this.drawings
@@ -2020,13 +2020,15 @@ export class ChartEngine {
     return renderState;
   }
 
-  private getIndicatorBundle(bars: OHLCBar[]): ReturnType<typeof buildRenderableIndicators> {
+  private getIndicatorBundle(bars: OHLCBar[], presented = true): ReturnType<typeof buildRenderableIndicators> {
     // Reuse the registry's mutation signatures rather than assuming immutable input arrays.
     const bucket = getIndicatorCacheBucket(bars, this.overlays);
-    const cached = this.indicatorBundles.get(bars);
-    if (cached?.bucket === bucket && cached.signature === bucket.indicatorSetSignature) return cached.bundle;
-    const bundle = buildRenderableIndicators(bars, this.overlays);
-    this.indicatorBundles.set(bars, { bucket, signature: bucket.indicatorSetSignature, bundle });
+    const bundles = presented ? this.indicatorBundles : this.calculatedIndicatorBundles;
+    const cached = bundles.get(bars);
+    const signature = `${this.timeframe}:${bucket.indicatorSetSignature}`;
+    if (cached?.bucket === bucket && cached.signature === signature) return cached.bundle;
+    const bundle = buildRenderableIndicators(bars, this.overlays, { presented, timeframe: this.timeframe });
+    bundles.set(bars, { bucket, signature, bundle });
     return bundle;
   }
 
@@ -2853,7 +2855,7 @@ export class ChartEngine {
   ): LegendToken[][] {
     const rows: LegendToken[][] = [];
     overlays.forEach((overlay) => {
-      const row: LegendToken[] = [{ text: overlay.title, color: '#91aac2', gapAfter: 8 }];
+      const row: LegendToken[] = [{ text: overlay.title, color: '#91aac2', gapAfter: overlay.title ? 8 : 0 }];
       overlay.lines.forEach((line) => {
         const value = line.values[valueIndex];
         if (typeof value !== 'number') {
@@ -2862,12 +2864,12 @@ export class ChartEngine {
         if (line.label !== overlay.title) {
           row.push({ text: line.label, color: '#748da6', gapAfter: 4 });
         }
-        row.push({ text: formatPrice(value), color: line.color, gapAfter: 10 });
+        row.push({ text: formatIndicatorValue(overlay, value), color: lineColorAt(line, valueIndex), gapAfter: 10 });
       });
       if (overlay.points) {
         const pointValue = overlay.points.values[valueIndex];
         if (typeof pointValue === 'number') {
-          row.push({ text: formatPrice(pointValue), color: overlay.points.color, gapAfter: 10 });
+          row.push({ text: formatIndicatorValue(overlay, pointValue), color: overlay.points.color, gapAfter: 10 });
         }
       }
       if (row.length > 1) {
@@ -2955,13 +2957,14 @@ export class ChartEngine {
 
     if (this.valueLabelSettings.showOverlayIndicatorValues) {
       renderState.overlayRenderables.forEach((overlay) => {
+        if (overlay.scaleValue === false) return;
         overlay.lines.forEach((line) => {
           const value = line.values[lastBarIndex];
           if (typeof value === 'number') {
             tags.push({
               y: renderState.priceScaleY.toPixel(value),
-              text: this.formatIndicatorScaleLabel(line.label, formatPrice(value)),
-              color: line.color,
+              text: this.formatIndicatorScaleLabel(line.label, formatIndicatorValue(overlay, value)),
+              color: lineColorAt(line, lastBarIndex),
               role: 'overlay',
             });
           }
@@ -2972,7 +2975,7 @@ export class ChartEngine {
           if (typeof value === 'number') {
             tags.push({
               y: renderState.priceScaleY.toPixel(value),
-              text: this.formatIndicatorScaleLabel(overlay.title, formatPrice(value)),
+              text: this.formatIndicatorScaleLabel(overlay.title, formatIndicatorValue(overlay, value)),
               color: overlay.points.color,
               role: 'overlay',
             });
@@ -3088,11 +3091,11 @@ export class ChartEngine {
 
     pane.lines.forEach((line) => {
       const value = line.values[valueIndex];
-      if (typeof value !== 'number') {
+      if (typeof value !== 'number' || line.readout === false) {
         return;
       }
-      tokens.push({ text: line.label, color: labelColor, gapAfter: 4 });
-      tokens.push({ text: formatPaneValue(pane, value), color: line.color, gapAfter: 10 });
+      if (line.label) tokens.push({ text: line.label, color: labelColor, gapAfter: 4 });
+      tokens.push({ text: formatPaneValue(pane, value), color: lineColorAt(line, valueIndex), gapAfter: 10 });
     });
 
     const histogram = getPaneReadoutHistogram(pane, valueIndex);
@@ -3119,18 +3122,18 @@ export class ChartEngine {
     context: PaneContext,
     valueIndex: number,
   ): AxisValueTag[] {
-    if (valueIndex < 0) {
+    if (valueIndex < 0 || pane.scaleValue === false) {
       return [];
     }
 
     const tags: AxisValueTag[] = [];
     pane.lines.forEach((line) => {
       const value = line.values[valueIndex];
-      if (typeof value === 'number') {
+      if (typeof value === 'number' && line.readout !== false) {
         tags.push({
           y: context.scaleY.toPixel(value),
           text: this.formatIndicatorScaleLabel(line.label, formatPaneValue(pane, value)),
-          color: line.color,
+          color: lineColorAt(line, valueIndex),
           role: 'indicator',
         });
       }

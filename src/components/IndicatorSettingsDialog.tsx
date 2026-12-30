@@ -1658,7 +1658,7 @@ function LevelControl({
       <div style={plotFieldGridStyle}>
         <NumberField
           label="Value"
-          value={settings.value}
+          value={settings.value ?? level.value}
           step="1"
           onChange={(value) => updateDraftLevelNumber(setDraft, level, 'value', value)}
         />

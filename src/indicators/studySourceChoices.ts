@@ -56,7 +56,7 @@ export function getEligibleStudySourceChoices(
     counts.set(indicator.id, (counts.get(indicator.id) ?? 0) + 1);
   }
 
-  const renderable = buildRenderableIndicators(bars, allIndicators);
+  const renderable = buildRenderableIndicators(bars, allIndicators, { presented: false });
   const byRenderedId = new Map(
     [...renderable.overlays, ...renderable.panes].map((item) => [item.indicator.id, item]),
   );
@@ -76,7 +76,7 @@ export function getEligibleStudySourceChoices(
 
     const kindLabel = getIndicatorCatalogItemByKind(indicator.kind)?.label ?? indicator.kind;
     const plots = [
-      ...output.lines.map((line) => ({ key: line.key, label: line.label, values: line.values })),
+      ...output.lines.filter((line) => line.readout !== false).map((line) => ({ key: line.key, label: line.label, values: line.values })),
       ...('histogram' in output && output.histogram
         ? [{
             key: output.histogram.key,

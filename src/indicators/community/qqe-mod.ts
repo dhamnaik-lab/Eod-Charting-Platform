@@ -1,5 +1,6 @@
 import { EMA, RSI } from 'technicalindicators';
 import { buildLineSeries, padSeries, type IndicatorBuilder } from '../base';
+import { bollingerBandAt } from '../bollingerBandAt';
 import { getCompactIndicatorDisplayLabel } from '../catalog';
 import type { ChartIndicator } from '@/engine/types';
 
@@ -92,6 +93,8 @@ export function calculateQQEMod(
   rsiLengthSecondary = 6,
   rsiSmoothingSecondary = 5,
   qqeFactorSecondary = 1.61,
+  bollingerLength = 50,
+  bollingerMultiplier = 0.35,
 ): {
   primaryTrend: Array<number | null>;
   primaryRsi: Array<number | null>;
@@ -113,6 +116,18 @@ export function calculateQQEMod(
   );
 
   const n = closes.length;
+  // The first QQE says when the second one's columns are strong: its average must be outside the
+  // band around its own trend line. Before the band has its bars, no column is strong.
+  const firstTrend = primaryTrend.findIndex((value) => value !== null);
+  const trendFromFifty = primaryTrend.map((value) => (value ?? 50) - 50);
+  const bandLength = Math.max(1, Math.round(bollingerLength));
+  const isOutsideBand = (index: number, up: boolean): boolean => {
+    const average = primaryRsi[index];
+    if (average === null || firstTrend < 0 || index < firstTrend + bandLength - 1) return false;
+    const band = bollingerBandAt(trendFromFifty, index, bandLength, bollingerMultiplier);
+    return up ? average - 50 > band.upper : average - 50 < band.lower;
+  };
+
   const histogram: Array<number | null> = new Array(n).fill(null);
   const colorValues: Array<string | null> = new Array(n).fill(null);
 
@@ -122,7 +137,9 @@ export function calculateQQEMod(
     if (sRsi !== null && sTrend !== null) {
       const diff = sRsi - 50;
       histogram[i] = diff;
-      colorValues[i] = diff >= 0 ? (sRsi > sTrend ? '#00E676' : '#26A69A') : (sRsi < sTrend ? '#FF5252' : '#EF5350');
+      colorValues[i] = diff >= 0
+        ? (isOutsideBand(i, true) ? '#00E676' : '#26A69A')
+        : (isOutsideBand(i, false) ? '#FF5252' : '#EF5350');
     }
   }
 
@@ -150,6 +167,8 @@ export const buildQQE_MOD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'QQE
     rsiS,
     smoothS,
     factS,
+    indicator.bollingerLength ?? 50,
+    indicator.bollingerMultiplier ?? 0.35,
   );
 
   return {

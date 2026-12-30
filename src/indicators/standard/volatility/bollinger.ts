@@ -1,4 +1,4 @@
-import { BollingerBands } from 'technicalindicators';
+import { BollingerBands, EMA, WMA } from 'technicalindicators';
 import { bollingerBandAt } from '../../bollingerBandAt';
 import {
   buildLineSeries,
@@ -28,6 +28,21 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
   const values = indicator.sourceIndicatorId
     ? srcValues.slice(period - 1).map((_, index) => bollingerBandAt(srcValues, index + period - 1, period, stdDev))
     : BollingerBands.calculate({ values: srcValues, period, stdDev });
+  // Another average moves the middle; the distance to the bands stays the deviation of the period.
+  const maType = indicator.maType ?? 'SMA';
+  if (maType !== 'SMA') {
+    const averages = (maType === 'EMA' ? EMA : WMA).calculate({ values: srcValues, period });
+    averages.forEach((average, index) => {
+      const value = values[index];
+      if (!value) return;
+      values[index] = {
+        ...value,
+        middle: average,
+        upper: average + (value.upper - value.middle),
+        lower: average - (value.middle - value.lower),
+      };
+    });
+  }
   const basisValues = values.map((v) => v.middle ?? null);
   const upperValues = values.map((v) => v.upper ?? null);
   const lowerValues = values.map((v) => v.lower ?? null);
@@ -43,7 +58,7 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
           getPlotLineStyle(indicator, 'basis'),
         )
       : null,
-    isPlotVisible(indicator, 'upper', false)
+    isPlotVisible(indicator, 'upper')
       ? buildLineSeries(
           'boll-upper',
           'Upper',
@@ -54,7 +69,7 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
           getPlotLineStyle(indicator, 'upper'),
         )
       : null,
-    isPlotVisible(indicator, 'lower', false)
+    isPlotVisible(indicator, 'lower')
       ? buildLineSeries(
           'boll-lower',
           'Lower',
