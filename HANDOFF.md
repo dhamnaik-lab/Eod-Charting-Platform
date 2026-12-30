@@ -1,3 +1,13 @@
+## Live Renko does not stand still after past prices — 30 December 2026 IST
+
+- **Resume point:** pull request from branch `claude/live-bricks-after-past-prices` (off `main @ a50a4735`).
+- **What was wrong:** seen on 30 December in build `20261230.114752`. At 12:03:35 the past seconds of BANKNIFTY were stored, and its 5s Renko chart then stood still until the next save, between 12:04:14 and 12:04:23. The past prices had made 8 bricks more in the day. The live bricks kept the numbers of before, because `live_chart_bars.rs` read the files again only after a save, and the chart joins bricks by their number.
+- **What is different:** when past prices of a symbol are stored, its live charts read the files again, before the page hears of it. The page also drops the live bricks that it got before. Without that, a chart could lose its newest bricks until the next save; a test shows it.
+- **Affected:** `src-tauri-shell/src/database/{live_ticks_recent,live_feed_session,live_chart_bars,broker_backfill_command}.rs`, `src/features/charts/chartIntradayBarsService.ts`, tests `live_chart_bars_tests.rs` and `renkoLive.test.ts`.
+- **Backup (`backups/` of the worktree):** `pre_opencode_changes_20261230_122039_live-bricks-after-past-prices`.
+- **Checks:** focused Rust tests of the live feed, the broker's past prices and the intraday history: 126 passed, 0 failed, 8 ignored, no compiler warning; `rustfmt --edition 2021 --check` on the five Rust files PASS; type check PASS; chart, data source, feed and store tests of the page: 931 of 932 passed in one run, and `renkoLive.test.ts`, where one older test ran out of time in that run, PASS on its own. The new page test fails without the fix. Cargo ran from the worktree with `--target-dir` set to the shared project `target`, `-j 1` and `CARGO_PROFILE_DEV_DEBUG=0`. No portable build.
+- **Remaining:** merge decision; owner's portable rebuild. Then connect the broker with a 5s Renko chart open, and look at it for the first six minutes: past prices come after Connect and once more five minutes later.
+
 ## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
 
 - **Resume point:** pull request from branch `claude/awaiting-prompt-dc5342` (off `main @ 05a188fc`).
