@@ -4,6 +4,12 @@
 - **Running:** smaller, classic settings windows for indicators and drawings, with the options that are missing, on `claude/small-settings-windows`. The owner has seen a working picture and said yes.
 - **Next:** batches 2 to 8 of the audit wait for the owner's word.
 
+## Title line keeps the bar under the pointer on live charts — 30 December 2026 IST
+
+- **Completed:** fix and tests, merged as pull request 453. See [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** portable rebuild by the owner, look at it on a live chart.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
 - **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record on uncommitted branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).
