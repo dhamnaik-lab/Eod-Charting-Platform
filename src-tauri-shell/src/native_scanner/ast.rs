@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 
 mod backtester_ext;
 mod forward;
+pub(crate) mod ict_core;
 
 pub(crate) use backtester_ext::wilder_atr;
 pub(super) use forward::{ForwardRuleEvaluator, ForwardRuleSet};

@@ -36,11 +36,28 @@ export interface RenderableMarker {
   title?: string;
 }
 
+export type RenderableZoneState = 'active' | 'mitigated' | 'inverted';
+
+export interface RenderableZone {
+  id: string;
+  startIndex: number;
+  endIndex: number;
+  top: number;
+  bottom: number;
+  fillColor: string;
+  borderColor?: string;
+  midlinePrice?: number;
+  midlineColor?: string;
+  label?: string;
+  state: RenderableZoneState;
+}
+
 export interface RenderableOverlay {
   indicator: OverlayIndicator;
   title: string;
   lines: RenderableLineSeries[];
   markers?: RenderableMarker[];
+  zones?: RenderableZone[];
   band?: {
     upper: Array<number | null>;
     lower: Array<number | null>;

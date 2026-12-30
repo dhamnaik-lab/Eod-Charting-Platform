@@ -6,6 +6,19 @@ import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { formulaExpression } from '@/features/backtester/strategyFormula';
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { calculateSupertrend } from '@/indicators/standard/trend/supertrend';
+import {
+  computeWilderAtr,
+  detectSwings,
+  displacementDirections,
+  priorDayLevelsPerBar,
+  simulateFvgZoneLifecycle,
+} from '@/indicators/ict/core';
+import {
+  ICT_DEFAULT_ATR_PERIOD,
+  ICT_DEFAULT_BODY_ATR_MULT,
+  ICT_DEFAULT_MIN_BODY_RATIO,
+  ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+} from '@/indicators/ict/types';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
@@ -333,5 +346,151 @@ describe('backtester B7 indicator and formula parity fixture', () => {
     const backtesterAtr = compileNativeScannerExpression('atr(14) > 2', { allowBacktesterExt: true });
     expect(backtesterAtr.ok).toBe(true);
     expect(backtesterAtr.expression).toMatchObject({ left: { kind: 'chartIndicator', name: 'wilderAtr', period: 14 } });
+  });
+});
+
+const ictFixturePath = resolve(
+  process.cwd(),
+  'src/features/scanner/fixtures/backtesterIctParityFixtures.v1.json',
+);
+
+interface IctFixtureBar {
+  date: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+function makeIctDailyBars(count: number): IctFixtureBar[] {
+  let seed = 30_122_026;
+  const rand = () => {
+    seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const day = new Date(Date.UTC(2024, 0, 2));
+  let close = 200;
+  return Array.from({ length: count }, (_, i) => {
+    while (day.getUTCDay() % 6 === 0) day.setUTCDate(day.getUTCDate() + 1);
+    const date = Number(day.toISOString().slice(0, 10).replaceAll('-', ''));
+    day.setUTCDate(day.getUTCDate() + 1);
+    // Inject flat range + tie peaks to exercise swing tie-breaking and zero-range guards.
+    if (i >= 40 && i < 46) {
+      return { date, open: close, high: close, low: close, close, volume: 10_000 };
+    }
+    const open = Number((close + (rand() - 0.5) * 4).toFixed(2));
+    const delta = i % 15 === 0 ? 12 : i % 17 === 0 ? -12 : (rand() - 0.49) * 8;
+    close = Number(Math.max(50, open + delta).toFixed(2));
+    const wickUp = i === 61 || i === 62 ? 6 : rand() * 3;
+    const high = Number((Math.max(open, close) + wickUp).toFixed(2));
+    const low = Number((Math.min(open, close) - rand() * 3).toFixed(2));
+    return { date, open, high, low, close, volume: 10_000 + (i % 19) * 500 };
+  });
+}
+
+function makeIctIntradayBars(days: number, barsPerDay: number): IctFixtureBar[] {
+  let seed = 55_122_026;
+  const rand = () => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const out: IctFixtureBar[] = [];
+  let close = 500;
+  const startDay = new Date(Date.UTC(2026, 0, 5));
+  for (let d = 0; d < days; d += 1) {
+    const day = new Date(startDay.getTime() + d * 86_400_000);
+    const date = Number(day.toISOString().slice(0, 10).replaceAll('-', ''));
+    for (let b = 0; b < barsPerDay; b += 1) {
+      const open = Number((close + (rand() - 0.5) * 1.5).toFixed(2));
+      const jump = b === 12 ? 7 : b === 38 ? -7 : (rand() - 0.495) * 3.5;
+      close = Number(Math.max(100, open + jump).toFixed(2));
+      const high = Number((Math.max(open, close) + rand() * 1.2).toFixed(2));
+      const low = Number((Math.min(open, close) - rand() * 1.2).toFixed(2));
+      out.push({ date, open, high, low, close, volume: 5_000 + (b % 11) * 300 });
+    }
+  }
+  return out;
+}
+
+function toIctOhlc(raw: IctFixtureBar[], intraday: boolean): OHLCBar[] {
+  return raw.map((bar, index) => {
+    const y = Math.floor(bar.date / 10_000);
+    const m = Math.floor((bar.date % 10_000) / 100);
+    const d = bar.date % 100;
+    const dayMs = Date.UTC(y, m - 1, d);
+    const dayKey = Math.floor(dayMs / 86_400_000);
+    const isoDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return {
+      date: intraday ? `${isoDate}T03:45:00` : isoDate,
+      timestamp: dayMs + index * 300_000,
+      open: bar.open,
+      high: bar.high,
+      low: bar.low,
+      close: bar.close,
+      volume: bar.volume,
+      ...(intraday ? { dayKey, sessionKey: 555 } : {}),
+    };
+  });
+}
+
+function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
+  const ohlc = toIctOhlc(raw, intraday);
+  const atr = computeWilderAtr(ohlc, ICT_DEFAULT_ATR_PERIOD);
+  const swings5_2 = detectSwings(ohlc, 5, 2);
+  const swings2_2 = detectSwings(ohlc, 2, 2);
+  const displacement = displacementDirections(
+    ohlc,
+    atr,
+    ICT_DEFAULT_BODY_ATR_MULT,
+    ICT_DEFAULT_MIN_BODY_RATIO,
+  );
+  const pdl = priorDayLevelsPerBar(ohlc);
+  const fvgZonesClose = simulateFvgZoneLifecycle(ohlc, atr, 0.25, 'close', ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+  const fvgZonesWick = simulateFvgZoneLifecycle(ohlc, atr, 0.25, 'wick', ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+
+  // Prefix-cut invariance sanity across 10+ cuts
+  for (let cut = 30; cut < ohlc.length; cut += 19) {
+    const prefix = ohlc.slice(0, cut);
+    const pAtr = computeWilderAtr(prefix, ICT_DEFAULT_ATR_PERIOD);
+    expect(pAtr).toEqual(atr.slice(0, cut));
+    expect(detectSwings(prefix, 5, 2)).toEqual(swings5_2.filter((p) => p.confirmIndex < cut));
+    expect(displacementDirections(prefix, pAtr, ICT_DEFAULT_BODY_ATR_MULT, ICT_DEFAULT_MIN_BODY_RATIO))
+      .toEqual(displacement.slice(0, cut));
+    const pPdl = priorDayLevelsPerBar(prefix);
+    expect(pPdl.high).toEqual(pdl.high.slice(0, cut));
+    expect(pPdl.low).toEqual(pdl.low.slice(0, cut));
+    expect(pPdl.close).toEqual(pdl.close.slice(0, cut));
+  }
+
+  return {
+    atr14: atr.map((v) => (v !== null && Number.isFinite(v) ? v : null)),
+    swings5_2,
+    swings2_2,
+    displacement,
+    priorDayHigh: pdl.high,
+    priorDayLow: pdl.low,
+    priorDayClose: pdl.close,
+    fvgZonesClose,
+    fvgZonesWick,
+  };
+}
+
+describe('ICT-0B causal core parity fixture', () => {
+  it('writes and verifies daily and 5m intraday causal core outputs shared with Rust ict_core.rs', () => {
+    const dailyBars = makeIctDailyBars(240);
+    const intraday5mBars = makeIctIntradayBars(3, 75);
+    const payload = {
+      version: 1,
+      dailyBars,
+      daily: computeIctSuite(dailyBars, false),
+      intraday5mBars,
+      intraday5m: computeIctSuite(intraday5mBars, true),
+    };
+
+    if (process.env.GENERATE_BACKTESTER_FIXTURES === '1' || !existsSync(ictFixturePath)) {
+      writeFileSync(ictFixturePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    }
+    expect(JSON.parse(readFileSync(ictFixturePath, 'utf8'))).toEqual(payload);
   });
 });

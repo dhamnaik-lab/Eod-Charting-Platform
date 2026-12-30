@@ -90,6 +90,27 @@ function seriesOf(renderable: RenderableOverlay | RenderablePane, length: number
     }
     series.set('markers', labels);
   }
+  if ('zones' in renderable && renderable.zones) {
+    const createdBuckets: string[][] = Array.from({ length }, () => []);
+    const endedBuckets: string[][] = Array.from({ length }, () => []);
+    for (const zone of renderable.zones) {
+      if (zone.startIndex >= 0 && zone.startIndex < length) {
+        const mid = zone.midlinePrice !== undefined ? zone.midlinePrice.toFixed(9) : '';
+        createdBuckets[zone.startIndex].push(`${zone.id}|${zone.top.toFixed(9)}|${zone.bottom.toFixed(9)}|${mid}`);
+      }
+      if (zone.state !== 'active' && zone.endIndex >= 0 && zone.endIndex < length) {
+        endedBuckets[zone.endIndex].push(`${zone.id}|${zone.state}`);
+      }
+    }
+    series.set(
+      'zones created',
+      createdBuckets.map((items) => (items.length ? items.sort().join(', ') : null)),
+    );
+    series.set(
+      'zones ended',
+      endedBuckets.map((items) => (items.length ? items.sort().join(', ') : null)),
+    );
+  }
   return series;
 }
 
@@ -137,4 +158,63 @@ describe.each([
 it('names only indicators that exist as exceptions', () => {
   const kinds = new Set<string>(catalog.map((item) => item.kind));
   expect(Object.keys(CHANGES_PAST_VALUES).filter((kind) => !kinds.has(kind))).toEqual([]);
+});
+
+describe('zone prefix stability checks', () => {
+  const dummyIndicator = createIndicatorFromCatalogId(catalog[0].id) as OverlayIndicator;
+  const makeOverlay = (zones: NonNullable<RenderableOverlay['zones']>): RenderableOverlay => ({
+    indicator: dummyIndicator,
+    title: 'Zone Test',
+    lines: [],
+    zones,
+  });
+
+  function firstZoneMismatch(
+    known: RenderableOverlay,
+    whole: RenderableOverlay,
+    cut: number,
+    wholeLen: number,
+  ): string | null {
+    const sKnown = seriesOf(known, cut);
+    const sWhole = seriesOf(whole, wholeLen);
+    for (const name of ['zones created', 'zones ended']) {
+      for (let i = cut - 1; i >= 0; i -= 1) {
+        const before = sKnown.get(name)?.[i];
+        const after = sWhole.get(name)?.[i];
+        if (!isSame(before, after)) return `${name} at ${i}: ${before} vs ${after}`;
+      }
+    }
+    return null;
+  }
+
+  it('accepts a causal zone active at cut and mitigated later', () => {
+    const known = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 19, top: 105, bottom: 100, midlinePrice: 102.5, fillColor: '#0f03', state: 'active' },
+    ]);
+    const whole = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 25, top: 105, bottom: 100, midlinePrice: 102.5, fillColor: '#0f03', state: 'mitigated' },
+    ]);
+    expect(firstZoneMismatch(known, whole, 20, 40)).toBeNull();
+  });
+
+  it('catches retroactive zone creation, price change, and mitigation', () => {
+    const empty = makeOverlay([]);
+    const retroCreated = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 39, top: 105, bottom: 100, fillColor: '#0f03', state: 'active' },
+    ]);
+    expect(firstZoneMismatch(empty, retroCreated, 20, 40)).toContain('zones created at 10');
+
+    const known = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 19, top: 105, bottom: 100, fillColor: '#0f03', state: 'active' },
+    ]);
+    const alteredBounds = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 19, top: 106, bottom: 100, fillColor: '#0f03', state: 'active' },
+    ]);
+    expect(firstZoneMismatch(known, alteredBounds, 20, 40)).toContain('zones created at 10');
+
+    const retroMitigated = makeOverlay([
+      { id: 'fvg-bull-10', startIndex: 10, endIndex: 15, top: 105, bottom: 100, fillColor: '#0f03', state: 'mitigated' },
+    ]);
+    expect(firstZoneMismatch(known, retroMitigated, 20, 40)).toContain('zones ended at 15');
+  });
 });

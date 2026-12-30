@@ -32,6 +32,7 @@ import {
   drawLastPriceMarker,
   drawLine,
   drawMarkers,
+  drawOverlayZones,
   drawVolumeProfile,
   type LegendToken,
   measureAxisLabelWidth,
@@ -1349,6 +1350,19 @@ export class ChartEngine {
     if (volumeOverlayHeight > 0) {
       drawVolume(this.baseCtx, renderBars, renderViewport, renderScaleX, volumeOverlayHeight, volumeOverlayTop, this.theme);
     }
+    overlayRenderables.forEach((overlay) => {
+      if (overlay.zones?.length) {
+        drawOverlayZones(
+          this.baseCtx,
+          overlay.zones,
+          this.viewport,
+          scaleX,
+          priceScaleY,
+          layout.chartWidth,
+          pricePane.plotHeight,
+        );
+      }
+    });
     if (this.chartType === 'line') {
       drawLine(
         this.baseCtx,
