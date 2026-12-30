@@ -1,8 +1,8 @@
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
-- **Completed:** on the branch `claude/feed-status-other-database` from `main @ e402ebf8`: with another database open, the status reads "Definedge: connected, saving into Intraday Database Test (not open)" on an amber of its own, in place of "connected > Intraday Database Test" in a colour that looked red in the theme "Light". The feed still goes on, as before. See the top of [HANDOFF.md](HANDOFF.md).
-- **Running:** the pull request waits for the owner's merge and build.
-- **Next:** one look in the application with a broker connected and another database open.
+- **Completed, merged, built and seen in the application:** with another database open, the status reads "Definedge: connected, saving into Intraday Database Test (not open)" on an amber of its own, in place of "connected > Intraday Database Test" in a colour that looked red in the theme "Light". The feed still goes on, as before. Merged in [PR #464](https://github.com/dhamnaik-lab/TickAnvil/pull/464) (`main @ 5909d66a`); it was the branch `claude/feed-status-other-database`. Built on the owner's word (build 20261230.222450). 8 of 8 tests pass in it on the owner's two databases with Definedge connected, in the theme "Light" and in a dark theme, on 30 December, 23:02 to 23:17 IST. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** nothing for this change. Not started, and waiting for the owner's word: whether the broker connected by itself about two minutes after the start of the app in that test, or the owner pressed Connect.
 
 ## Drawing Properties stays open when a drawing tool is picked — 30 December 2026 IST
 
