@@ -911,11 +911,16 @@ export function ChartCanvas({
     () => resolveChartSettingsMenuWidth(layout.axisWidth, layout.chartWidth),
     [layout.axisWidth, layout.chartWidth],
   );
-  const clearTransientDrawingUi = () => {
+  /** Takes off the selection and the open menus. A tool that is picked by a key needs no more than this. */
+  const clearDrawingSelectionAndMenus = () => {
     selectDrawing(null);
     setChartContextMenu(null);
     setDrawingContextMenu(null);
-    closeDrawingProperties();
+  };
+  /** The same, and Drawing Properties of this chart too. The window of another chart stays open. */
+  const clearTransientDrawingUi = () => {
+    clearDrawingSelectionAndMenus();
+    if (ownsDrawingProperties) closeDrawingProperties();
   };
 
   useEffect(() => {
@@ -1188,7 +1193,7 @@ export function ChartCanvas({
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
     if (activeDrawingTool === tool) releaseDrawingTool();
     else setDrawingTool(tool);
-    clearTransientDrawingUi();
+    clearDrawingSelectionAndMenus();
   };
 
   useEffect(() => {
@@ -1760,7 +1765,7 @@ export function ChartCanvas({
         if (lowerKey === 'x') {
           event.preventDefault();
           setDrawingTool(activeDrawingTool === 'crosshair' ? 'cursor' : 'crosshair');
-          clearTransientDrawingUi();
+          clearDrawingSelectionAndMenus();
           return;
         }
         if (lowerKey === 'h') {
@@ -1781,7 +1786,7 @@ export function ChartCanvas({
         if (lowerKey === 'c') {
           event.preventDefault();
           setDrawingTool('cursor');
-          clearTransientDrawingUi();
+          clearDrawingSelectionAndMenus();
           return;
         }
       }
@@ -1865,6 +1870,7 @@ export function ChartCanvas({
       activeDrawingTool,
       releaseDrawingTool,
       setDrawingTool,
+      clearDrawingSelectionAndMenus,
       clearTransientDrawingUi,
       togglePrimaryDrawingTool,
       navigateSymbol,

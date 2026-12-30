@@ -405,6 +405,7 @@ interface UiStoreState {
   requestChartScreenshot: (action: ChartScreenshotAction) => void;
   setCommandPaletteOpen: (open: boolean, mode?: 'all' | 'symbol') => void;
   toggleCommandPalette: (mode?: 'all' | 'symbol') => void;
+  /** Picks a tool. Drawing Properties stays open with what was typed in it, also while another chart is drawn on. */
   setDrawingTool: (tool: DrawingTool) => void;
   /** Puts a drawing tool down, back to the cursor or the crosshair. */
   releaseDrawingTool: () => void;
@@ -772,7 +773,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set({
       activeDrawingTool: tool,
       ...(tool === 'cursor' || tool === 'crosshair' ? { pointerTool: tool } : {}),
-      ...NO_DRAWING_PROPERTIES,
     }),
   releaseDrawingTool: () => get().setDrawingTool(get().pointerTool),
   setMagnetEnabled: (enabled) => {
