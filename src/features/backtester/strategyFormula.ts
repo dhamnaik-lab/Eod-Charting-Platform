@@ -30,6 +30,8 @@ export const BACKTEST_FORMULA_FUNCTIONS: readonly string[] = [
   'ict_fvg_dir', 'ict_fvg_retest', 'ict_fvg_ce', 'ict_ifvg', 'ict_bpr', 'ict_bpr_retest',
   'ict_vol_imb', 'ict_liq_void',
   'ict_ob_retest', 'ict_breaker_retest', 'ict_mitigation_retest', 'ict_rejection_retest',
+  'ict_2022_signal', 'ict_turtle_soup', 'ict_po3_signal', 'ict_ote_signal',
+  'ict_unicorn_signal', 'ict_mmbm_signal', 'ict_mmsm_signal',
 ];
 
 export const BACKTEST_FORMULA_FUNCTIONS_LIST = BACKTEST_FORMULA_FUNCTIONS.join(', ');
@@ -106,6 +108,13 @@ export const BACKTEST_FORMULA_CHIPS: readonly BacktestFormulaChip[] = [
   { label: 'ict_breaker_retest', snippet: 'ict_breaker_retest(5, 2, 1.2)', description: 'ICT active Breaker Block retest (+1/-1/0): ict_breaker_retest(leftLen, rightLen, atrMult)' },
   { label: 'ict_mitigation_retest', snippet: 'ict_mitigation_retest(5, 2, 1.2)', description: 'ICT active Mitigation Block retest (+1/-1/0): ict_mitigation_retest(leftLen, rightLen, atrMult)' },
   { label: 'ict_rejection_retest', snippet: 'ict_rejection_retest(5, 2, 1.5)', description: 'ICT active Rejection Block retest (+1/-1/0): ict_rejection_retest(leftLen, rightLen, wickRatio)' },
+  { label: 'ict_2022_signal', snippet: 'ict_2022_signal(5, 2, 1.2)', description: 'ICT 2022 sweep -> MSS -> FVG Discount/Premium entry (+1/-1/0): ict_2022_signal(leftLen, rightLen, atrMult)' },
+  { label: 'ict_turtle_soup', snippet: 'ict_turtle_soup(20, 3)', description: 'ICT Turtle Soup N-bar sweep & reclaim (+1/-1/0): ict_turtle_soup(lookback, maxBars)' },
+  { label: 'ict_po3_signal', snippet: 'ict_po3_signal(6)', description: 'ICT Power of Three (AMD) distribution reclaim (+1/-1/0): ict_po3_signal(accumBars)' },
+  { label: 'ict_ote_signal', snippet: 'ict_ote_signal(5, 2, 0.62, 0.79)', description: 'ICT OTE Fib pullback entry (+1/-1/0): ict_ote_signal(leftLen, rightLen, fibLow, fibHigh)' },
+  { label: 'ict_unicorn_signal', snippet: 'ict_unicorn_signal(5, 2, 1.2)', description: 'ICT Unicorn Breaker+FVG overlap mitigation (+1/-1/0): ict_unicorn_signal(leftLen, rightLen, atrMult)' },
+  { label: 'ict_mmbm_signal', snippet: 'ict_mmbm_signal(5, 2, 4)', description: 'ICT Market Maker Buy Model entry (1/0): ict_mmbm_signal(leftLen, rightLen, htfMult)' },
+  { label: 'ict_mmsm_signal', snippet: 'ict_mmsm_signal(5, 2, 4)', description: 'ICT Market Maker Sell Model entry (-1/0): ict_mmsm_signal(leftLen, rightLen, htfMult)' },
 ];
 
 /** Compiles a regime gate formula (bare boolean expression or `REGIME = ...` assignments). */

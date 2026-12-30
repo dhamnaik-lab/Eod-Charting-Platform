@@ -457,6 +457,30 @@ export type NativeChartIndicatorExprV1 =
     leftLen: number;
     rightLen: number;
     wickRatio: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_2022_signal' | 'ict_unicorn_signal';
+    leftLen: number;
+    rightLen: number;
+    atrMult: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_turtle_soup'; lookback: number; maxBars: number }
+  | { kind: 'chartIndicator'; name: 'ict_po3_signal'; accumBars: number }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_ote_signal';
+    leftLen: number;
+    rightLen: number;
+    fibLow: number;
+    fibHigh: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_mmbm_signal' | 'ict_mmsm_signal';
+    leftLen: number;
+    rightLen: number;
+    htfMult: number;
   };
 
 export type NativeExprV1 =

@@ -122,6 +122,13 @@ export function getIndicatorSubcategory(
     case 'ICT_BREAKER_BLOCK':
     case 'ICT_MITIGATION_BLOCK':
     case 'ICT_REJECTION_BLOCK':
+    case 'ICT_MODEL_2022':
+    case 'ICT_TURTLE_SOUP':
+    case 'ICT_POWER_OF_THREE':
+    case 'ICT_OTE':
+    case 'ICT_UNICORN':
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
       return 'smart_money_patterns';
 
     // 5. Price & Bar Transforms (overlay)
@@ -1708,6 +1715,76 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     indicator: { kind: 'ICT_REJECTION_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, wickRatio: 1.5, mitigationMode: 'close', bullColor: '#00acc1', bearColor: '#e91e63' },
   },
   {
+    id: 'ict_model_2022',
+    kind: 'ICT_MODEL_2022',
+    label: 'ICT 2022 Model',
+    shortLabel: 'ICT 2022',
+    description: 'Causal pipeline: liquidity sweep, opposing displacement MSS, fresh FVG, and Discount/Premium retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MODEL_2022', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_turtle_soup',
+    kind: 'ICT_TURTLE_SOUP',
+    label: 'ICT Turtle Soup',
+    shortLabel: 'ICT TS',
+    description: 'Sweeps a prior N-bar high/low and reclaims back inside the range within maxBars.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_TURTLE_SOUP', placement: 'overlay', lookback: 20, maxBars: 3, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_power_of_three',
+    kind: 'ICT_POWER_OF_THREE',
+    label: 'ICT Power of Three (PO3 / AMD)',
+    shortLabel: 'ICT PO3',
+    description: 'Session Accumulation box, Manipulation stop-sweep, and Distribution reclaim (daily tight-range fallback).',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_POWER_OF_THREE', placement: 'overlay', accumBars: 6, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_ote',
+    kind: 'ICT_OTE',
+    label: 'ICT Optimal Trade Entry (OTE)',
+    shortLabel: 'ICT OTE',
+    description: 'Displacement leg 62%–79% Fibonacci retracement zone with 70.5% sweet-spot line and pullback trigger.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_OTE', placement: 'overlay', leftLen: 5, rightLen: 2, fibLow: 0.62, fibHigh: 0.79, bullColor: '#26a69a', bearColor: '#ef5350', sweetSpotColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_unicorn',
+    kind: 'ICT_UNICORN',
+    label: 'ICT Unicorn Model',
+    shortLabel: 'ICT Uni',
+    description: 'Geometric overlap between an active Breaker Block and active same-direction FVG.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_UNICORN', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#ab47bc', bearColor: '#ec407a' },
+  },
+  {
+    id: 'ict_mmbm',
+    kind: 'ICT_MMBM',
+    label: 'ICT Market Maker Buy Model (MMBM)',
+    shortLabel: 'ICT MMBM',
+    description: 'Closed HTF Discount arrival, Smart Money Reversal, and buy-curve FVG/OB retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MMBM', placement: 'overlay', leftLen: 5, rightLen: 2, htfMult: 4, bullColor: '#26a69a' },
+  },
+  {
+    id: 'ict_mmsm',
+    kind: 'ICT_MMSM',
+    label: 'ICT Market Maker Sell Model (MMSM)',
+    shortLabel: 'ICT MMSM',
+    description: 'Closed HTF Premium arrival, Smart Money Reversal, and sell-curve FVG/OB retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MMSM', placement: 'overlay', leftLen: 5, rightLen: 2, htfMult: 4, bearColor: '#ef5350' },
+  },
+  {
     id: 'market_cipher_b',
     kind: 'MARKET_CIPHER_B',
     label: 'Market Cipher B',
@@ -2072,6 +2149,23 @@ export function getIndicatorDisplayLabel(indicator: ChartIndicator): string {
       break;
     case 'ICT_REJECTION_BLOCK':
       label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.wickRatio)})`;
+      break;
+    case 'ICT_MODEL_2022':
+    case 'ICT_UNICORN':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_TURTLE_SOUP':
+      label = `${base} (${formatIndicatorNumber(indicator.lookback)}, ${formatIndicatorNumber(indicator.maxBars)})`;
+      break;
+    case 'ICT_POWER_OF_THREE':
+      label = `${base} (${formatIndicatorNumber(indicator.accumBars)})`;
+      break;
+    case 'ICT_OTE':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.fibLow)}-${formatIndicatorNumber(indicator.fibHigh)})`;
+      break;
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.htfMult)}x)`;
       break;
     case 'MARKET_CIPHER_B':
       label = `${base} (${formatIndicatorNumber(indicator.wtChannelLen)}, ${formatIndicatorNumber(indicator.wtAvgLen)}, ${formatIndicatorNumber(indicator.rsiMFIPeriod)})`;

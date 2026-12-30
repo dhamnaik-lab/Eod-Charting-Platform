@@ -1292,6 +1292,62 @@ const INDICATOR_SETTINGS_SCHEMAS = defineIndicatorSettingsSchemas({
     ],
     style: [colorField('bullColor', 'Bullish Rejection Color'), colorField('bearColor', 'Bearish Rejection Color')],
   },
+  ICT_MODEL_2022: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_TURTLE_SOUP: {
+    inputs: [
+      numberField('lookback', 'Lookback Bars', '1', 5, 200),
+      numberField('maxBars', 'Max Reclaim Bars', '1', 1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_POWER_OF_THREE: {
+    inputs: [numberField('accumBars', 'Accumulation Bars', '1', 2, 50)],
+    style: [colorField('bullColor', 'Bullish Color'), colorField('bearColor', 'Bearish Color')],
+  },
+  ICT_OTE: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('fibLow', 'Fib Low', '0.01', 0.5, 0.85),
+      numberField('fibHigh', 'Fib High', '0.01', 0.55, 0.95),
+    ],
+    style: [
+      colorField('bullColor', 'Bullish OTE Color'),
+      colorField('bearColor', 'Bearish OTE Color'),
+      colorField('sweetSpotColor', '70.5% Sweet Spot Color'),
+    ],
+  },
+  ICT_UNICORN: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    ],
+    style: [colorField('bullColor', 'Bullish Unicorn Color'), colorField('bearColor', 'Bearish Unicorn Color')],
+  },
+  ICT_MMBM: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('htfMult', 'HTF Bucket Multiplier', '1', 2, 20),
+    ],
+    style: [colorField('bullColor', 'MMBM Color')],
+  },
+  ICT_MMSM: {
+    inputs: [
+      numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+      numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+      numberField('htfMult', 'HTF Bucket Multiplier', '1', 2, 20),
+    ],
+    style: [colorField('bearColor', 'MMSM Color')],
+  },
   MARKET_CIPHER_B: {
     inputs: [
       numberField('wtChannelLen', 'Channel Length', '1', 1),

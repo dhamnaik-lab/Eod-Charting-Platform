@@ -33,6 +33,12 @@ import {
   computeVolumeImbalanceSeries,
 } from '@/indicators/ict/imbalances';
 import { computeBlockSuite, computeRejectionBlockSeries } from '@/indicators/ict/blocks';
+import { computeModel2022Series } from '@/indicators/ict/models/ict-2022';
+import { computeTurtleSoupSeries } from '@/indicators/ict/models/turtle-soup';
+import { computePo3Series } from '@/indicators/ict/models/power-of-three';
+import { computeOteSeries } from '@/indicators/ict/models/ote';
+import { computeUnicornSeries } from '@/indicators/ict/models/unicorn';
+import { computeMmxmSeries } from '@/indicators/ict/models/mmxm';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
@@ -492,6 +498,13 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
   const blocks = computeBlockSuite(ohlc, 5, 2, 1.2, 'close');
   const rb = computeRejectionBlockSeries(ohlc, 5, 2, 1.5, 'close');
 
+  const m2022 = computeModel2022Series(ohlc, 5, 2, 1.2);
+  const tsoup = computeTurtleSoupSeries(ohlc, 20, 3);
+  const po3 = computePo3Series(ohlc, 6);
+  const ote = computeOteSeries(ohlc, 5, 2, 0.62, 0.79);
+  const uni = computeUnicornSeries(ohlc, 5, 2, 1.2);
+  const mmxm = computeMmxmSeries(ohlc, 5, 2, 4);
+
   const phase1Cases: ParityCase[] = [
     ['ict_ms_bias_5_2', 'ict_ms_bias(5, 2)', ms.msBias],
     ['ict_bos_5_2', 'ict_bos(5, 2)', ms.bos],
@@ -538,6 +551,21 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
   }));
 
+  const phase3Cases: ParityCase[] = [
+    ['ict_2022_signal_5_2_1.2', 'ict_2022_signal(5, 2, 1.2)', m2022.signal],
+    ['ict_turtle_soup_20_3', 'ict_turtle_soup(20, 3)', tsoup.signal],
+    ['ict_po3_signal_6', 'ict_po3_signal(6)', po3.signal],
+    ['ict_ote_signal_5_2_0.62_0.79', 'ict_ote_signal(5, 2, 0.62, 0.79)', ote.signal],
+    ['ict_unicorn_signal_5_2_1.2', 'ict_unicorn_signal(5, 2, 1.2)', uni.signal],
+    ['ict_mmbm_signal_5_2_4', 'ict_mmbm_signal(5, 2, 4)', mmxm.mmbm],
+    ['ict_mmsm_signal_5_2_4', 'ict_mmsm_signal(5, 2, 4)', mmxm.mmsm],
+  ].map(([name, formula, values]) => ({
+    name: name as string,
+    formula: formula as string,
+    expression: compileExt(formula as string),
+    values: (values as ReadonlyArray<number | null>).map((v) => (v !== null && Number.isFinite(v) ? v : null)),
+  }));
+
   return {
     atr14: atr.map((v) => (v !== null && Number.isFinite(v) ? v : null)),
     swings5_2,
@@ -550,6 +578,7 @@ function computeIctSuite(raw: IctFixtureBar[], intraday: boolean) {
     fvgZonesWick,
     phase1Cases,
     phase2Cases,
+    phase3Cases,
   };
 }
 
@@ -571,7 +600,7 @@ describe('ICT-0B causal core parity fixture', () => {
     expect(JSON.parse(readFileSync(ictFixturePath, 'utf8'))).toEqual(payload);
   });
 
-  it('keeps the Scanner parser refusing all 30 Phase ICT-1 & ICT-2 functions and validates parameter bounds', () => {
+  it('keeps the Scanner parser refusing all 37 Phase ICT-1, ICT-2 & ICT-3 functions and validates parameter bounds', () => {
     const ictFormulas = [
       'ict_ms_bias(5, 2) == 1',
       'ict_bos(5, 2) == 1',
@@ -603,6 +632,13 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_breaker_retest(5, 2, 1.2) == 1',
       'ict_mitigation_retest(5, 2, 1.2) == 1',
       'ict_rejection_retest(5, 2, 1.5) == 1',
+      'ict_2022_signal(5, 2, 1.2) == 1',
+      'ict_turtle_soup(20, 3) == 1',
+      'ict_po3_signal(6) == 1',
+      'ict_ote_signal(5, 2, 0.62, 0.79) == 1',
+      'ict_unicorn_signal(5, 2, 1.2) == 1',
+      'ict_mmbm_signal(5, 2, 4) == 1',
+      'ict_mmsm_signal(5, 2, 4) == -1',
     ];
     for (const formula of ictFormulas) {
       expect(compileNativeScannerExpression(formula).ok, `Scanner must refuse: ${formula}`).toBe(false);
@@ -636,6 +672,21 @@ describe('ICT-0B causal core parity fixture', () => {
       'ict_mitigation_retest(5, 51, 1.2) == 1',
       'ict_rejection_retest(5, 2, 0.05) == 1',
       'ict_rejection_retest(5, 2, 10.5) == 1',
+      'ict_2022_signal(0, 2, 1.2) == 1',
+      'ict_2022_signal(5, 2, 0.05) == 1',
+      'ict_turtle_soup(4, 3) == 1',
+      'ict_turtle_soup(201, 3) == 1',
+      'ict_turtle_soup(20, 0) == 1',
+      'ict_turtle_soup(20, 11) == 1',
+      'ict_po3_signal(1) == 1',
+      'ict_po3_signal(51) == 1',
+      'ict_ote_signal(5, 2, 0.4, 0.79) == 1',
+      'ict_ote_signal(5, 2, 0.62, 0.99) == 1',
+      'ict_ote_signal(5, 2, 0.79, 0.62) == 1',
+      'ict_ote_signal(5, 2, 0.7, 0.7) == 1',
+      'ict_unicorn_signal(5, 51, 1.2) == 1',
+      'ict_mmbm_signal(5, 2, 1) == 1',
+      'ict_mmsm_signal(5, 2, 21) == -1',
     ];
     for (const formula of outOfBounds) {
       expect(compileNativeScannerExpression(formula, { allowBacktesterExt: true }).ok, `Must refuse OOB: ${formula}`).toBe(false);

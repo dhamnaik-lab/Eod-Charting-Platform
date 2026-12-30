@@ -734,6 +734,14 @@ export type ChartIndicator =
   | { id: string; kind: 'ICT_BREAKER_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'ICT_MITIGATION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'ICT_REJECTION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; wickRatio: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-3: Flagship Execution Models) ---
+  | { id: string; kind: 'ICT_MODEL_2022'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_TURTLE_SOUP'; placement: 'overlay'; lookback: number; maxBars: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_POWER_OF_THREE'; placement: 'overlay'; accumBars: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_OTE'; placement: 'overlay'; leftLen: number; rightLen: number; fibLow: number; fibHigh: number; bullColor?: string; bearColor?: string; sweetSpotColor?: string }
+  | { id: string; kind: 'ICT_UNICORN'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MMBM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bullColor?: string }
+  | { id: string; kind: 'ICT_MMSM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bearColor?: string }
   // --- Custom formula studies ---
   | CustomFormulaIndicator;
 

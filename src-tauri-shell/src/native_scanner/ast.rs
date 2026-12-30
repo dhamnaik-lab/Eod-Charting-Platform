@@ -377,6 +377,39 @@ pub enum ChartIndicatorV1 {
         right_len: usize,
         wick_ratio: f64,
     },
+    IctModel2022 {
+        left_len: usize,
+        right_len: usize,
+        atr_mult: f64,
+    },
+    IctTurtleSoup {
+        lookback: usize,
+        max_bars: usize,
+    },
+    IctPo3 {
+        accum_bars: usize,
+    },
+    IctOte {
+        left_len: usize,
+        right_len: usize,
+        fib_low: f64,
+        fib_high: f64,
+    },
+    IctUnicorn {
+        left_len: usize,
+        right_len: usize,
+        atr_mult: f64,
+    },
+    IctMmbm {
+        left_len: usize,
+        right_len: usize,
+        htf_mult: usize,
+    },
+    IctMmsm {
+        left_len: usize,
+        right_len: usize,
+        htf_mult: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1796,6 +1829,179 @@ fn parse_chart_indicator(
                 wick_ratio,
             }
         }
+        "ict_2022_signal" | "ict_unicorn_signal" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "atrMult"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let atr_mult = parse_positive_f64(
+                object.get("atrMult"),
+                &format!("{path}.atrMult"),
+                0.1,
+                10.0,
+                &mut state.issues,
+            )?;
+            if name == "ict_2022_signal" {
+                ChartIndicatorV1::IctModel2022 {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                }
+            } else {
+                ChartIndicatorV1::IctUnicorn {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                }
+            }
+        }
+        "ict_turtle_soup" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "lookback", "maxBars"],
+                path,
+                &mut state.issues,
+            );
+            let lookback = as_bounded_integer(
+                object.get("lookback"),
+                &format!("{path}.lookback"),
+                5,
+                200,
+                &mut state.issues,
+            )?;
+            let max_bars = as_bounded_integer(
+                object.get("maxBars"),
+                &format!("{path}.maxBars"),
+                1,
+                10,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctTurtleSoup { lookback, max_bars }
+        }
+        "ict_po3_signal" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "accumBars"],
+                path,
+                &mut state.issues,
+            );
+            let accum_bars = as_bounded_integer(
+                object.get("accumBars"),
+                &format!("{path}.accumBars"),
+                2,
+                50,
+                &mut state.issues,
+            )?;
+            ChartIndicatorV1::IctPo3 { accum_bars }
+        }
+        "ict_ote_signal" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "fibLow", "fibHigh"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let fib_low = parse_positive_f64(
+                object.get("fibLow"),
+                &format!("{path}.fibLow"),
+                0.5,
+                0.85,
+                &mut state.issues,
+            )?;
+            let fib_high = parse_positive_f64(
+                object.get("fibHigh"),
+                &format!("{path}.fibHigh"),
+                0.55,
+                0.95,
+                &mut state.issues,
+            )?;
+            if fib_low >= fib_high {
+                state.issues.push(ValidationIssue::new(
+                    format!("{path}.fibLow"),
+                    "out-of-range",
+                    format!("{path}.fibLow ({fib_low}) must be less than fibHigh ({fib_high})."),
+                ));
+                return None;
+            }
+            ChartIndicatorV1::IctOte {
+                left_len,
+                right_len,
+                fib_low,
+                fib_high,
+            }
+        }
+        "ict_mmbm_signal" | "ict_mmsm_signal" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "name", "leftLen", "rightLen", "htfMult"],
+                path,
+                &mut state.issues,
+            );
+            let left_len = as_bounded_integer(
+                object.get("leftLen"),
+                &format!("{path}.leftLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let right_len = as_bounded_integer(
+                object.get("rightLen"),
+                &format!("{path}.rightLen"),
+                1,
+                50,
+                &mut state.issues,
+            )?;
+            let htf_mult = as_bounded_integer(
+                object.get("htfMult"),
+                &format!("{path}.htfMult"),
+                2,
+                20,
+                &mut state.issues,
+            )?;
+            if name == "ict_mmbm_signal" {
+                ChartIndicatorV1::IctMmbm {
+                    left_len,
+                    right_len,
+                    htf_mult,
+                }
+            } else {
+                ChartIndicatorV1::IctMmsm {
+                    left_len,
+                    right_len,
+                    htf_mult,
+                }
+            }
+        }
         other => {
             state.issues.push(ValidationIssue::new(
                 format!("{path}.name"),
@@ -2762,6 +2968,38 @@ pub fn evaluate_expression(expression: &ExprV1, bars: &[EvalBar]) -> Result<Eval
                     right_len,
                     wick_ratio,
                 } => ict_ext::rejection_retest_series(bars, *left_len, *right_len, *wick_ratio),
+                ChartIndicatorV1::IctModel2022 {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                } => ict_ext::model_2022_series(bars, *left_len, *right_len, *atr_mult),
+                ChartIndicatorV1::IctTurtleSoup { lookback, max_bars } => {
+                    ict_ext::turtle_soup_series(bars, *lookback, *max_bars)
+                }
+                ChartIndicatorV1::IctPo3 { accum_bars } => {
+                    ict_ext::po3_signal_series(bars, *accum_bars)
+                }
+                ChartIndicatorV1::IctOte {
+                    left_len,
+                    right_len,
+                    fib_low,
+                    fib_high,
+                } => ict_ext::ote_signal_series(bars, *left_len, *right_len, *fib_low, *fib_high),
+                ChartIndicatorV1::IctUnicorn {
+                    left_len,
+                    right_len,
+                    atr_mult,
+                } => ict_ext::unicorn_signal_series(bars, *left_len, *right_len, *atr_mult),
+                ChartIndicatorV1::IctMmbm {
+                    left_len,
+                    right_len,
+                    htf_mult,
+                } => ict_ext::mmbm_signal_series(bars, *left_len, *right_len, *htf_mult),
+                ChartIndicatorV1::IctMmsm {
+                    left_len,
+                    right_len,
+                    htf_mult,
+                } => ict_ext::mmsm_signal_series(bars, *left_len, *right_len, *htf_mult),
             };
             Ok(EvalValue::Numeric(values))
         }
@@ -2930,6 +3168,33 @@ pub fn minimum_bars_for_expression(expression: &ExprV1) -> usize {
                 right_len,
                 ..
             } => left_len + right_len + 1,
+            ChartIndicatorV1::IctModel2022 {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctUnicorn {
+                left_len,
+                right_len,
+                ..
+            }
+            | ChartIndicatorV1::IctOte {
+                left_len,
+                right_len,
+                ..
+            } => 15.max(left_len + right_len + 1),
+            ChartIndicatorV1::IctTurtleSoup { lookback, .. } => lookback + 1,
+            ChartIndicatorV1::IctPo3 { accum_bars } => 15.max(accum_bars + 1),
+            ChartIndicatorV1::IctMmbm {
+                left_len,
+                right_len,
+                htf_mult,
+            }
+            | ChartIndicatorV1::IctMmsm {
+                left_len,
+                right_len,
+                htf_mult,
+            } => 15.max(left_len + right_len + 1).max(htf_mult * 2),
         },
     }
 }

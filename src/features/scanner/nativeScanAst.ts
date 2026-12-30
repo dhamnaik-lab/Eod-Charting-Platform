@@ -860,6 +860,59 @@ class NativeExprParser {
         const wickRatio = requireBoundedNumberLiteral(args[2]!, name, 'wickRatio', 0.1, 10.0, token);
         return { kind: 'chartIndicator', name: 'ict_rejection_retest', leftLen, rightLen, wickRatio };
       }
+      case 'ict_2022_signal':
+      case 'ict_unicorn_signal': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(leftLen, rightLen, atrMult)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const atrMult = requireBoundedNumberLiteral(args[2]!, name, 'atrMult', 0.1, 10.0, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen, atrMult };
+      }
+      case 'ict_turtle_soup': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 2) throw arityError('2 arguments: ict_turtle_soup(lookback, maxBars)');
+        const lookback = requireBoundedIntegerLiteral(args[0]!, name, 'lookback', 5, 200, token);
+        const maxBars = requireBoundedIntegerLiteral(args[1]!, name, 'maxBars', 1, 10, token);
+        return { kind: 'chartIndicator', name: 'ict_turtle_soup', lookback, maxBars };
+      }
+      case 'ict_po3_signal': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 1) throw arityError('1 argument: ict_po3_signal(accumBars)');
+        const accumBars = requireBoundedIntegerLiteral(args[0]!, name, 'accumBars', 2, 50, token);
+        return { kind: 'chartIndicator', name: 'ict_po3_signal', accumBars };
+      }
+      case 'ict_ote_signal': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 4) throw arityError('4 arguments: ict_ote_signal(leftLen, rightLen, fibLow, fibHigh)');
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const fibLow = requireBoundedNumberLiteral(args[2]!, name, 'fibLow', 0.5, 0.85, token);
+        const fibHigh = requireBoundedNumberLiteral(args[3]!, name, 'fibHigh', 0.55, 0.95, token);
+        if (fibLow >= fibHigh) {
+          throw new Error(`ict_ote_signal requires fibLow < fibHigh (got ${fibLow} >= ${fibHigh}) (line ${token.line}, col ${token.column})`);
+        }
+        return { kind: 'chartIndicator', name: 'ict_ote_signal', leftLen, rightLen, fibLow, fibHigh };
+      }
+      case 'ict_mmbm_signal':
+      case 'ict_mmsm_signal': {
+        if (!this.allowBacktesterExt) {
+          throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
+        }
+        if (args.length !== 3) throw arityError(`3 arguments: ${name}(leftLen, rightLen, htfMult)`);
+        const leftLen = requireBoundedIntegerLiteral(args[0]!, name, 'leftLen', 1, 50, token);
+        const rightLen = requireBoundedIntegerLiteral(args[1]!, name, 'rightLen', 1, 50, token);
+        const htfMult = requireBoundedIntegerLiteral(args[2]!, name, 'htfMult', 2, 20, token);
+        return { kind: 'chartIndicator', name, leftLen, rightLen, htfMult };
+      }
       default:
         throw new Error(`Unknown function "${token.value}" (line ${token.line}, col ${token.column})`);
     }
@@ -1542,6 +1595,17 @@ export function minimumBarsForExpression(expression: NativeExprV1): number {
           return Math.max(15, expression.leftLen + expression.rightLen + 1);
         case 'ict_rejection_retest':
           return expression.leftLen + expression.rightLen + 1;
+        case 'ict_2022_signal':
+        case 'ict_unicorn_signal':
+        case 'ict_ote_signal':
+          return Math.max(15, expression.leftLen + expression.rightLen + 1);
+        case 'ict_turtle_soup':
+          return expression.lookback + 1;
+        case 'ict_po3_signal':
+          return Math.max(15, expression.accumBars + 1);
+        case 'ict_mmbm_signal':
+        case 'ict_mmsm_signal':
+          return Math.max(15, expression.leftLen + expression.rightLen + 1, expression.htfMult * 2);
       }
   }
 }

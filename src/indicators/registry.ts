@@ -186,6 +186,13 @@ import {
   buildICT_ORDER_BLOCK,
   buildICT_REJECTION_BLOCK,
 } from './ict/blocks';
+// Causal ICT Indicators (Phase ICT-3: Flagship Execution Models)
+import { buildICT_MODEL_2022 } from './ict/models/ict-2022';
+import { buildICT_TURTLE_SOUP } from './ict/models/turtle-soup';
+import { buildICT_POWER_OF_THREE } from './ict/models/power-of-three';
+import { buildICT_OTE } from './ict/models/ote';
+import { buildICT_UNICORN } from './ict/models/unicorn';
+import { buildICT_MMBM, buildICT_MMSM } from './ict/models/mmxm';
 
 export const INDICATOR_REGISTRY: {
   [K in ChartIndicator['kind']]: IndicatorBuilder<Extract<ChartIndicator, { kind: K }>>;
@@ -331,6 +338,13 @@ export const INDICATOR_REGISTRY: {
   ICT_BREAKER_BLOCK: buildICT_BREAKER_BLOCK,
   ICT_MITIGATION_BLOCK: buildICT_MITIGATION_BLOCK,
   ICT_REJECTION_BLOCK: buildICT_REJECTION_BLOCK,
+  ICT_MODEL_2022: buildICT_MODEL_2022,
+  ICT_TURTLE_SOUP: buildICT_TURTLE_SOUP,
+  ICT_POWER_OF_THREE: buildICT_POWER_OF_THREE,
+  ICT_OTE: buildICT_OTE,
+  ICT_UNICORN: buildICT_UNICORN,
+  ICT_MMBM: buildICT_MMBM,
+  ICT_MMSM: buildICT_MMSM,
 };
 
 interface IndicatorCacheBucket {

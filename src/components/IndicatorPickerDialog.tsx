@@ -675,6 +675,18 @@ function describeDefaults(item: IndicatorCatalogItem): string {
       return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
     case 'ICT_REJECTION_BLOCK':
       return `Swings (${indicator.leftLen}/${indicator.rightLen}), Wick/Body ${indicator.wickRatio}.`;
+    case 'ICT_MODEL_2022':
+    case 'ICT_UNICORN':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_TURTLE_SOUP':
+      return `Lookback ${indicator.lookback}, reclaim <= ${indicator.maxBars} bars.`;
+    case 'ICT_POWER_OF_THREE':
+      return `Accumulation window ${indicator.accumBars} bars.`;
+    case 'ICT_OTE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Fib ${indicator.fibLow}-${indicator.fibHigh}.`;
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), HTF ${indicator.htfMult}x.`;
     case 'MARKET_CIPHER_B':
       return `WaveTrend (${indicator.wtChannelLen}/${indicator.wtAvgLen}), MFI (${indicator.rsiMFIPeriod}).`;
     case 'RANGE_FILTER_DW':

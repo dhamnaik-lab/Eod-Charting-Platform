@@ -70,6 +70,8 @@ struct MarketStructureResult {
     bos: Vec<i8>,
     choch: Vec<i8>,
     mss: Vec<i8>,
+    swing_high: Series,
+    swing_low: Series,
 }
 
 fn compute_market_structure(
@@ -83,12 +85,16 @@ fn compute_market_structure(
     let mut bos = vec![0i8; n];
     let mut choch = vec![0i8; n];
     let mut mss = vec![0i8; n];
+    let mut swing_high = vec![None; n];
+    let mut swing_low = vec![None; n];
     if n == 0 {
         return MarketStructureResult {
             ms_bias,
             bos,
             choch,
             mss,
+            swing_high,
+            swing_low,
         };
     }
 
@@ -165,6 +171,8 @@ fn compute_market_structure(
         }
 
         ms_bias[i] = bias;
+        swing_high[i] = last_high.as_ref().map(|h| h.price);
+        swing_low[i] = last_low.as_ref().map(|l| l.price);
     }
 
     MarketStructureResult {
@@ -172,6 +180,8 @@ fn compute_market_structure(
         bos,
         choch,
         mss,
+        swing_high,
+        swing_low,
     }
 }
 
@@ -670,6 +680,15 @@ struct ImbalanceSuiteResult {
     ifvg_dir: Vec<i8>,
     bpr_dir: Vec<i8>,
     bpr_retest: Vec<i8>,
+    fvg_zones: Vec<IctZone>,
+}
+
+fn sort_zones(zones: &mut [IctZone]) {
+    zones.sort_by(|a, b| {
+        a.start_index
+            .cmp(&b.start_index)
+            .then_with(|| a.id.cmp(&b.id))
+    });
 }
 
 fn compute_imbalance_suite(
@@ -693,11 +712,13 @@ fn compute_imbalance_suite(
             ifvg_dir,
             bpr_dir,
             bpr_retest,
+            fvg_zones: Vec::new(),
         };
     }
 
     let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
     let mut active_fvgs: Vec<IctZone> = Vec::new();
+    let mut archived_fvgs: Vec<IctZone> = Vec::new();
     let mut unbroken_fvgs: Vec<IctZone> = Vec::new();
     let mut active_ifvgs: Vec<IctZone> = Vec::new();
     let mut active_bprs: Vec<IctZone> = Vec::new();
@@ -709,13 +730,13 @@ fn compute_imbalance_suite(
         fvg_retest[i] = detect_zone_retest(&active_fvgs, bar);
         bpr_retest[i] = detect_zone_retest(&active_bprs, bar);
 
-        let _ = update_zones(
+        archived_fvgs.extend(update_zones(
             &mut active_fvgs,
             bar,
             i,
             mitigation_mode,
             ICT_MAX_ACTIVE_ZONES_PER_SIDE,
-        );
+        ));
         let _ = update_zones(
             &mut active_ifvgs,
             bar,
@@ -864,7 +885,11 @@ fn compute_imbalance_suite(
                     }
 
                     let unbroken_clone = nf.clone();
-                    let _ = push_active_zone(&mut active_fvgs, nf, ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+                    if let Some(evicted) =
+                        push_active_zone(&mut active_fvgs, nf, ICT_MAX_ACTIVE_ZONES_PER_SIDE)
+                    {
+                        archived_fvgs.push(evicted);
+                    }
                     let _ = push_active_zone(
                         &mut unbroken_fvgs,
                         unbroken_clone,
@@ -877,6 +902,9 @@ fn compute_imbalance_suite(
         fvg_ce[i] = active_fvgs.last().map(|z| z.midline);
     }
 
+    archived_fvgs.extend(active_fvgs);
+    sort_zones(&mut archived_fvgs);
+
     ImbalanceSuiteResult {
         fvg_dir,
         fvg_retest,
@@ -884,6 +912,7 @@ fn compute_imbalance_suite(
         ifvg_dir,
         bpr_dir,
         bpr_retest,
+        fvg_zones: archived_fvgs,
     }
 }
 
@@ -969,6 +998,7 @@ struct BlockSuiteResult {
     ob_retest: Vec<i8>,
     breaker_retest: Vec<i8>,
     mitigation_retest: Vec<i8>,
+    breaker_zones: Vec<IctZone>,
 }
 
 fn compute_block_suite(
@@ -987,6 +1017,7 @@ fn compute_block_suite(
             ob_retest,
             breaker_retest,
             mitigation_retest,
+            breaker_zones: Vec::new(),
         };
     }
 
@@ -998,6 +1029,7 @@ fn compute_block_suite(
     let mut active_obs: Vec<IctZone> = Vec::new();
     let mut unbroken_obs: Vec<IctZone> = Vec::new();
     let mut active_breakers: Vec<IctZone> = Vec::new();
+    let mut archived_breakers: Vec<IctZone> = Vec::new();
     let mut active_mitigations: Vec<IctZone> = Vec::new();
 
     let mut last_bsl_sweep_bar: isize = -1;
@@ -1024,13 +1056,13 @@ fn compute_block_suite(
             mitigation_mode,
             ICT_MAX_ACTIVE_ZONES_PER_SIDE,
         );
-        let _ = update_zones(
+        archived_breakers.extend(update_zones(
             &mut active_breakers,
             bar,
             i,
             mitigation_mode,
             ICT_MAX_ACTIVE_ZONES_PER_SIDE,
-        );
+        ));
         let _ = update_zones(
             &mut active_mitigations,
             bar,
@@ -1051,7 +1083,7 @@ fn compute_block_suite(
                         || (flipped_dir == 1 && last_ssl_sweep_bar >= u.start_index as isize);
                     let label = if flipped_dir > 0 { "bull" } else { "bear" };
                     if had_prior_sweep {
-                        let _ = push_active_zone(
+                        if let Some(evicted) = push_active_zone(
                             &mut active_breakers,
                             IctZone {
                                 id: format!("bb-{label}-{i}-{}", u.start_index),
@@ -1067,7 +1099,9 @@ fn compute_block_suite(
                                 inverted_index: None,
                             },
                             ICT_MAX_ACTIVE_ZONES_PER_SIDE,
-                        );
+                        ) {
+                            archived_breakers.push(evicted);
+                        }
                     } else {
                         let _ = push_active_zone(
                             &mut active_mitigations,
@@ -1142,10 +1176,14 @@ fn compute_block_suite(
         }
     }
 
+    archived_breakers.extend(active_breakers);
+    sort_zones(&mut archived_breakers);
+
     BlockSuiteResult {
         ob_retest,
         breaker_retest,
         mitigation_retest,
+        breaker_zones: archived_breakers,
     }
 }
 
@@ -1257,6 +1295,783 @@ pub(super) fn rejection_retest_series(
     i8_to_series(&out)
 }
 
+pub(super) fn model_2022_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    atr_mult: f64,
+) -> Series {
+    const MAX_MSS_BARS: usize = 12;
+    const MAX_FVG_WAIT_BARS: usize = 20;
+    const FVG_MIN_ATR_MULT: f64 = 0.25;
+
+    let n = bars.len();
+    let mut signal = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&signal);
+    }
+
+    let liq = compute_liquidity(bars, left_len, right_len, 0.25, atr_mult);
+    let ms = compute_market_structure(bars, left_len, right_len, atr_mult);
+    let pd = pd_zone_series(bars, left_len, right_len);
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+    let disp = displacement_directions(bars, &atr, atr_mult, ICT_DEFAULT_MIN_BODY_RATIO);
+
+    let mut recent_bull_fvg: Option<(usize, f64, f64)> = None;
+    let mut recent_bear_fvg: Option<(usize, f64, f64)> = None;
+
+    let mut bull_stage: u8 = 0;
+    let mut bull_sweep_bar: usize = 0;
+    let mut bull_mss_bar: usize = 0;
+    let mut bull_fvg: Option<(usize, f64, f64)> = None;
+
+    let mut bear_stage: u8 = 0;
+    let mut bear_sweep_bar: usize = 0;
+    let mut bear_mss_bar: usize = 0;
+    let mut bear_fvg: Option<(usize, f64, f64)> = None;
+
+    for i in 0..n {
+        let bar = bars[i];
+        let mut bull_signal = false;
+        let mut bear_signal = false;
+        let pd_val = pd[i].unwrap_or(0.0);
+
+        if bull_stage == 2 {
+            if let Some((start_idx, bottom, top)) = bull_fvg {
+                if start_idx < i {
+                    if bar.close < bottom || i - bull_mss_bar > MAX_FVG_WAIT_BARS {
+                        bull_fvg = None;
+                        bull_stage = 0;
+                    } else if bar.low <= top && bar.close >= bottom && pd_val <= 0.0 {
+                        bull_signal = true;
+                        bull_fvg = None;
+                        bull_stage = 0;
+                    }
+                }
+            }
+        }
+
+        if bear_stage == 2 {
+            if let Some((start_idx, bottom, top)) = bear_fvg {
+                if start_idx < i {
+                    if bar.close > top || i - bear_mss_bar > MAX_FVG_WAIT_BARS {
+                        bear_fvg = None;
+                        bear_stage = 0;
+                    } else if bar.high >= bottom && bar.close <= top && pd_val >= 0.0 {
+                        bear_signal = true;
+                        bear_fvg = None;
+                        bear_stage = 0;
+                    }
+                }
+            }
+        }
+
+        let mut new_bull_fvg: Option<(f64, f64)> = None;
+        let mut new_bear_fvg: Option<(f64, f64)> = None;
+        if let Some(atr_val) = atr[i] {
+            if i >= 2 && atr_val.is_finite() && atr_val > 0.0 {
+                let prev2 = bars[i - 2];
+                let bull_gap = bar.low - prev2.high;
+                if bull_gap > ICT_EPSILON && bull_gap >= FVG_MIN_ATR_MULT * atr_val {
+                    new_bull_fvg = Some((prev2.high, bar.low));
+                    recent_bull_fvg = Some((i, prev2.high, bar.low));
+                }
+                let bear_gap = prev2.low - bar.high;
+                if bear_gap > ICT_EPSILON && bear_gap >= FVG_MIN_ATR_MULT * atr_val {
+                    new_bear_fvg = Some((bar.high, prev2.low));
+                    recent_bear_fvg = Some((i, bar.high, prev2.low));
+                }
+            }
+        }
+
+        let bull_shift = ms.mss[i] == 1 || ((ms.bos[i] == 1 || ms.choch[i] == 1) && disp[i] == 1);
+        if bull_stage == 1 {
+            if i - bull_sweep_bar > MAX_MSS_BARS {
+                bull_stage = 0;
+            } else if bull_shift {
+                bull_stage = 2;
+                bull_mss_bar = i;
+                if let Some((b, t)) = new_bull_fvg {
+                    bull_fvg = Some((i, b, t));
+                } else if let Some((s, b, t)) = recent_bull_fvg {
+                    if i - s <= 3 && bar.close >= b {
+                        bull_fvg = Some((i, b, t));
+                    }
+                }
+            }
+        } else if bull_stage == 2 && bull_fvg.is_none() {
+            if let Some((b, t)) = new_bull_fvg {
+                if i - bull_mss_bar <= 3 {
+                    bull_fvg = Some((i, b, t));
+                }
+            } else if i - bull_mss_bar > 3 {
+                bull_stage = 0;
+            }
+        }
+
+        let bear_shift =
+            ms.mss[i] == -1 || ((ms.bos[i] == -1 || ms.choch[i] == -1) && disp[i] == -1);
+        if bear_stage == 1 {
+            if i - bear_sweep_bar > MAX_MSS_BARS {
+                bear_stage = 0;
+            } else if bear_shift {
+                bear_stage = 2;
+                bear_mss_bar = i;
+                if let Some((b, t)) = new_bear_fvg {
+                    bear_fvg = Some((i, b, t));
+                } else if let Some((s, b, t)) = recent_bear_fvg {
+                    if i - s <= 3 && bar.close <= t {
+                        bear_fvg = Some((i, b, t));
+                    }
+                }
+            }
+        } else if bear_stage == 2 && bear_fvg.is_none() {
+            if let Some((b, t)) = new_bear_fvg {
+                if i - bear_mss_bar <= 3 {
+                    bear_fvg = Some((i, b, t));
+                }
+            } else if i - bear_mss_bar > 3 {
+                bear_stage = 0;
+            }
+        }
+
+        if liq.sweep[i] == 1 && bull_stage == 0 {
+            bull_stage = 1;
+            bull_sweep_bar = i;
+        }
+        if liq.sweep[i] == -1 && bear_stage == 0 {
+            bear_stage = 1;
+            bear_sweep_bar = i;
+        }
+
+        signal[i] = if bull_signal && !bear_signal {
+            1
+        } else if bear_signal && !bull_signal {
+            -1
+        } else if bull_signal && bear_signal {
+            if bar.close >= bar.open {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+    }
+
+    i8_to_series(&signal)
+}
+
+pub(super) fn turtle_soup_series(bars: &[EvalBar], lookback: usize, max_bars: usize) -> Series {
+    let n = bars.len();
+    let mut signal = vec![0i8; n];
+    let lb = lookback.max(1);
+    let window = max_bars.max(1);
+    if n <= lb {
+        return i8_to_series(&signal);
+    }
+
+    let mut bull_sweep_level: Option<f64> = None;
+    let mut bull_age = 0usize;
+    let mut bear_sweep_level: Option<f64> = None;
+    let mut bear_age = 0usize;
+
+    for i in lb..n {
+        let mut prev_high = f64::NEG_INFINITY;
+        let mut prev_low = f64::INFINITY;
+        for b in &bars[(i - lb)..i] {
+            if b.high > prev_high {
+                prev_high = b.high;
+            }
+            if b.low < prev_low {
+                prev_low = b.low;
+            }
+        }
+
+        let bar = bars[i];
+        let mut bull_sig = false;
+        let mut bear_sig = false;
+
+        if let Some(lvl) = bull_sweep_level {
+            bull_age += 1;
+            if bull_age <= window && bar.close > lvl {
+                bull_sig = true;
+                bull_sweep_level = None;
+            } else if bull_age >= window {
+                bull_sweep_level = None;
+            }
+        }
+
+        if let Some(lvl) = bear_sweep_level {
+            bear_age += 1;
+            if bear_age <= window && bar.close < lvl {
+                bear_sig = true;
+                bear_sweep_level = None;
+            } else if bear_age >= window {
+                bear_sweep_level = None;
+            }
+        }
+
+        if bar.low < prev_low {
+            if bar.close > prev_low {
+                bull_sig = true;
+                bull_sweep_level = None;
+            } else if window > 1 {
+                bull_sweep_level = Some(prev_low);
+                bull_age = 1;
+            }
+        }
+
+        if bar.high > prev_high {
+            if bar.close < prev_high {
+                bear_sig = true;
+                bear_sweep_level = None;
+            } else if window > 1 {
+                bear_sweep_level = Some(prev_high);
+                bear_age = 1;
+            }
+        }
+
+        signal[i] = if bull_sig && !bear_sig {
+            1
+        } else if bear_sig && !bull_sig {
+            -1
+        } else if bull_sig && bear_sig {
+            if bar.close >= bar.open {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+    }
+
+    i8_to_series(&signal)
+}
+
+pub(super) fn po3_signal_series(bars: &[EvalBar], accum_bars: usize) -> Series {
+    let n = bars.len();
+    let mut signal = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&signal);
+    }
+
+    let acc_n = accum_bars.max(2);
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+
+    let mut session_key = 0u32;
+    let mut bars_in_session = 0usize;
+    let mut seen_multi_bar_session = false;
+    let mut acc_high = 0.0f64;
+    let mut acc_low = 0.0f64;
+    let mut swept_low = false;
+    let mut swept_high = false;
+    let mut fired_bull = false;
+    let mut fired_bear = false;
+
+    for i in 0..n {
+        let bar = bars[i];
+        let key = bar.date;
+
+        if i == 0 || key != session_key {
+            session_key = key;
+            bars_in_session = 1;
+            acc_high = bar.high;
+            acc_low = bar.low;
+            swept_low = false;
+            swept_high = false;
+            fired_bull = false;
+            fired_bear = false;
+        } else {
+            bars_in_session += 1;
+            seen_multi_bar_session = true;
+            if bars_in_session <= acc_n {
+                if bar.high > acc_high {
+                    acc_high = bar.high;
+                }
+                if bar.low < acc_low {
+                    acc_low = bar.low;
+                }
+            }
+        }
+
+        let mut bull_sig = false;
+        let mut bear_sig = false;
+
+        if bars_in_session > acc_n {
+            if bar.low < acc_low {
+                swept_low = true;
+            }
+            if bar.high > acc_high {
+                swept_high = true;
+            }
+            if !fired_bull && swept_low && bar.close > acc_low && bar.close > bar.open {
+                fired_bull = true;
+                bull_sig = true;
+            }
+            if !fired_bear && swept_high && bar.close < acc_high && bar.close < bar.open {
+                fired_bear = true;
+                bear_sig = true;
+            }
+        } else if !seen_multi_bar_session && bars_in_session == 1 && i >= acc_n {
+            let mut win_high = f64::NEG_INFINITY;
+            let mut win_low = f64::INFINITY;
+            for b in &bars[(i - acc_n)..i] {
+                if b.high > win_high {
+                    win_high = b.high;
+                }
+                if b.low < win_low {
+                    win_low = b.low;
+                }
+            }
+            if let Some(atr_val) = atr[i] {
+                let range = win_high - win_low;
+                if atr_val.is_finite()
+                    && atr_val > 0.0
+                    && range > ICT_EPSILON
+                    && range <= 3.0 * atr_val
+                {
+                    bull_sig = bar.low < win_low && bar.close > win_low && bar.close > bar.open;
+                    bear_sig = bar.high > win_high && bar.close < win_high && bar.close < bar.open;
+                }
+            }
+        }
+
+        signal[i] = if bull_sig && !bear_sig {
+            1
+        } else if bear_sig && !bull_sig {
+            -1
+        } else if bull_sig && bear_sig {
+            if bar.close >= bar.open {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+    }
+
+    i8_to_series(&signal)
+}
+
+pub(super) fn ote_signal_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    fib_low: f64,
+    fib_high: f64,
+) -> Series {
+    let n = bars.len();
+    let mut signal = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&signal);
+    }
+
+    let ms = compute_market_structure(bars, left_len, right_len, ICT_DEFAULT_BODY_ATR_MULT);
+    let atr = compute_wilder_atr(bars, ICT_DEFAULT_ATR_PERIOD);
+    let disp = displacement_directions(
+        bars,
+        &atr,
+        ICT_DEFAULT_BODY_ATR_MULT,
+        ICT_DEFAULT_MIN_BODY_RATIO,
+    );
+    let imb = compute_imbalance_suite(bars, 0.25, 50, IctMitigationMode::Close);
+    let blocks = compute_block_suite(
+        bars,
+        left_len,
+        right_len,
+        ICT_DEFAULT_BODY_ATR_MULT,
+        IctMitigationMode::Close,
+    );
+
+    // (start_index, direction, bottom, top)
+    let mut active_ote: Option<(usize, i8, f64, f64)> = None;
+    let mut ote_fired = false;
+
+    for i in 0..n {
+        let bar = bars[i];
+
+        if let Some((start_idx, dir, bottom, top)) = active_ote {
+            if start_idx < i {
+                if dir == 1 {
+                    if bar.close < bottom {
+                        active_ote = None;
+                    } else if !ote_fired
+                        && bar.low <= top
+                        && bar.high >= bottom
+                        && bar.close >= bottom
+                        && (imb.fvg_retest[i] == 1
+                            || blocks.ob_retest[i] == 1
+                            || bar.close > bar.open)
+                    {
+                        signal[i] = 1;
+                        ote_fired = true;
+                        active_ote = None;
+                    }
+                } else if bar.close > top {
+                    active_ote = None;
+                } else if !ote_fired
+                    && bar.high >= bottom
+                    && bar.low <= top
+                    && bar.close <= top
+                    && (imb.fvg_retest[i] == -1
+                        || blocks.ob_retest[i] == -1
+                        || bar.close < bar.open)
+                {
+                    signal[i] = -1;
+                    ote_fired = true;
+                    active_ote = None;
+                }
+            }
+        }
+
+        let break_dir = if ms.bos[i] != 0 {
+            ms.bos[i]
+        } else {
+            ms.choch[i]
+        };
+        if break_dir != 0 && disp[i] == break_dir {
+            if break_dir == 1 {
+                if let Some(leg_low) = ms.swing_low[i] {
+                    let leg_high = bar.high;
+                    if leg_high - leg_low > ICT_EPSILON {
+                        let span = leg_high - leg_low;
+                        active_ote =
+                            Some((i, 1, leg_high - fib_high * span, leg_high - fib_low * span));
+                        ote_fired = false;
+                    }
+                }
+            } else if let Some(leg_high) = ms.swing_high[i] {
+                let leg_low = bar.low;
+                if leg_high - leg_low > ICT_EPSILON {
+                    let span = leg_high - leg_low;
+                    active_ote = Some((i, -1, leg_low + fib_low * span, leg_low + fib_high * span));
+                    ote_fired = false;
+                }
+            }
+        }
+    }
+
+    i8_to_series(&signal)
+}
+
+pub(super) fn unicorn_signal_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    atr_mult: f64,
+) -> Series {
+    let n = bars.len();
+    let mut signal = vec![0i8; n];
+    if n == 0 {
+        return i8_to_series(&signal);
+    }
+
+    let blocks = compute_block_suite(
+        bars,
+        left_len,
+        right_len,
+        atr_mult,
+        IctMitigationMode::Close,
+    );
+    let imb = compute_imbalance_suite(bars, 0.25, 50, IctMitigationMode::Close);
+    let bb_zones = blocks.breaker_zones;
+    let fvg_zones = imb.fvg_zones;
+    let mut bb_cursor = 0usize;
+    let mut fvg_cursor = 0usize;
+
+    let mut active_bb: Vec<IctZone> = Vec::new();
+    let mut active_fvg: Vec<IctZone> = Vec::new();
+    let mut active_uni: Vec<IctZone> = Vec::new();
+
+    for i in 0..n {
+        let bar = bars[i];
+
+        let mut hit_idx: Option<usize> = None;
+        for (idx, u) in active_uni.iter().enumerate().rev() {
+            let hit = if u.direction == 1 {
+                bar.low <= u.top && bar.close >= u.bottom
+            } else {
+                bar.high >= u.bottom && bar.close <= u.top
+            };
+            if hit {
+                signal[i] = u.direction;
+                hit_idx = Some(idx);
+                break;
+            }
+        }
+        if let Some(idx) = hit_idx {
+            active_uni.remove(idx);
+        }
+
+        let _ = update_zones(
+            &mut active_bb,
+            bar,
+            i,
+            IctMitigationMode::Close,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_fvg,
+            bar,
+            i,
+            IctMitigationMode::Close,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+        let _ = update_zones(
+            &mut active_uni,
+            bar,
+            i,
+            IctMitigationMode::Close,
+            ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+        );
+
+        while bb_cursor < bb_zones.len() && bb_zones[bb_cursor].start_index == i {
+            let mut bb = bb_zones[bb_cursor].clone();
+            bb_cursor += 1;
+            bb.state = IctZoneState::Active;
+            bb.end_index = i;
+            bb.mitigated_index = None;
+            bb.inverted_index = None;
+            for f in &active_fvg {
+                if f.direction != bb.direction || i - f.start_index > 20 {
+                    continue;
+                }
+                let ov_top = bb.top.min(f.top);
+                let ov_bot = bb.bottom.max(f.bottom);
+                if ov_top - ov_bot > ICT_EPSILON {
+                    let label = if bb.direction > 0 { "bull" } else { "bear" };
+                    let _ = push_active_zone(
+                        &mut active_uni,
+                        IctZone {
+                            id: format!("uni-{label}-{i}-b{}-f{}", bb.start_index, f.start_index),
+                            zone_type: "UNI".to_string(),
+                            direction: bb.direction,
+                            start_index: i,
+                            end_index: i,
+                            top: ov_top,
+                            bottom: ov_bot,
+                            midline: (ov_top + ov_bot) * 0.5,
+                            state: IctZoneState::Active,
+                            mitigated_index: None,
+                            inverted_index: None,
+                        },
+                        ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                    );
+                }
+            }
+            let _ = push_active_zone(&mut active_bb, bb, ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+        }
+
+        while fvg_cursor < fvg_zones.len() && fvg_zones[fvg_cursor].start_index == i {
+            let mut f = fvg_zones[fvg_cursor].clone();
+            fvg_cursor += 1;
+            f.state = IctZoneState::Active;
+            f.end_index = i;
+            f.mitigated_index = None;
+            f.inverted_index = None;
+            for bb in &active_bb {
+                if bb.direction != f.direction || i - bb.start_index > 20 {
+                    continue;
+                }
+                let ov_top = bb.top.min(f.top);
+                let ov_bot = bb.bottom.max(f.bottom);
+                if ov_top - ov_bot > ICT_EPSILON {
+                    let label = if f.direction > 0 { "bull" } else { "bear" };
+                    let _ = push_active_zone(
+                        &mut active_uni,
+                        IctZone {
+                            id: format!("uni-{label}-{i}-f{}-b{}", f.start_index, bb.start_index),
+                            zone_type: "UNI".to_string(),
+                            direction: f.direction,
+                            start_index: i,
+                            end_index: i,
+                            top: ov_top,
+                            bottom: ov_bot,
+                            midline: (ov_top + ov_bot) * 0.5,
+                            state: IctZoneState::Active,
+                            mitigated_index: None,
+                            inverted_index: None,
+                        },
+                        ICT_MAX_ACTIVE_ZONES_PER_SIDE,
+                    );
+                }
+            }
+            let _ = push_active_zone(&mut active_fvg, f, ICT_MAX_ACTIVE_ZONES_PER_SIDE);
+        }
+    }
+
+    i8_to_series(&signal)
+}
+
+fn compute_mmxm(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    htf_mult: usize,
+) -> (Vec<i8>, Vec<i8>) {
+    let n = bars.len();
+    let mut mmbm = vec![0i8; n];
+    let mut mmsm = vec![0i8; n];
+    if n == 0 {
+        return (mmbm, mmsm);
+    }
+
+    let mult = htf_mult.max(2);
+    let liq = compute_liquidity(bars, left_len, right_len, 0.25, ICT_DEFAULT_BODY_ATR_MULT);
+    let ms = compute_market_structure(bars, left_len, right_len, ICT_DEFAULT_BODY_ATR_MULT);
+    let cisd = cisd_series(bars, 2);
+    let imb = compute_imbalance_suite(bars, 0.25, 50, IctMitigationMode::Close);
+    let blocks = compute_block_suite(
+        bars,
+        left_len,
+        right_len,
+        ICT_DEFAULT_BODY_ATR_MULT,
+        IctMitigationMode::Close,
+    );
+
+    let mut closed_buckets: Vec<(f64, f64)> = Vec::new();
+    let mut bucket_high = f64::NEG_INFINITY;
+    let mut bucket_low = f64::INFINITY;
+    let mut bucket_count = 0usize;
+
+    let mut buy_stage: u8 = 0;
+    let mut buy_stage_bar = 0usize;
+    let mut buy_saw_sweep = false;
+    let mut buy_smr_low = 0.0f64;
+
+    let mut sell_stage: u8 = 0;
+    let mut sell_stage_bar = 0usize;
+    let mut sell_saw_sweep = false;
+    let mut sell_smr_high = 0.0f64;
+
+    for i in 0..n {
+        let bar = bars[i];
+
+        if bucket_count == 0 {
+            bucket_high = bar.high;
+            bucket_low = bar.low;
+        } else {
+            if bar.high > bucket_high {
+                bucket_high = bar.high;
+            }
+            if bar.low < bucket_low {
+                bucket_low = bar.low;
+            }
+        }
+        bucket_count += 1;
+        if bucket_count == mult {
+            closed_buckets.push((bucket_high, bucket_low));
+            if closed_buckets.len() > 4 {
+                closed_buckets.remove(0);
+            }
+            bucket_count = 0;
+        }
+
+        let cur_htf_eq = if !closed_buckets.is_empty() {
+            let mut rh = f64::NEG_INFINITY;
+            let mut rl = f64::INFINITY;
+            for &(bh, bl) in &closed_buckets {
+                if bh > rh {
+                    rh = bh;
+                }
+                if bl < rl {
+                    rl = bl;
+                }
+            }
+            Some((rh + rl) * 0.5)
+        } else {
+            None
+        };
+        let has_closed = !closed_buckets.is_empty();
+        let cisd_val = cisd[i].unwrap_or(0.0);
+
+        if buy_stage == 2 {
+            if i - buy_stage_bar > 15 || bar.close < buy_smr_low {
+                buy_stage = 0;
+            } else if imb.fvg_retest[i] == 1 || blocks.ob_retest[i] == 1 {
+                mmbm[i] = 1;
+                buy_stage = 0;
+            }
+        } else if buy_stage == 1 {
+            if i - buy_stage_bar > 20 {
+                buy_stage = 0;
+            } else {
+                if liq.sweep[i] == 1 {
+                    buy_saw_sweep = true;
+                }
+                let smr = ms.mss[i] == 1
+                    || cisd_val == 1.0
+                    || (buy_saw_sweep && (ms.bos[i] == 1 || ms.choch[i] == 1));
+                if smr {
+                    buy_stage = 2;
+                    buy_stage_bar = i;
+                    buy_smr_low = bar.low;
+                }
+            }
+        } else if let Some(eq) = cur_htf_eq {
+            if has_closed && bar.low < eq {
+                buy_stage = 1;
+                buy_stage_bar = i;
+                buy_saw_sweep = liq.sweep[i] == 1;
+            }
+        }
+
+        if sell_stage == 2 {
+            if i - sell_stage_bar > 15 || bar.close > sell_smr_high {
+                sell_stage = 0;
+            } else if imb.fvg_retest[i] == -1 || blocks.ob_retest[i] == -1 {
+                mmsm[i] = -1;
+                sell_stage = 0;
+            }
+        } else if sell_stage == 1 {
+            if i - sell_stage_bar > 20 {
+                sell_stage = 0;
+            } else {
+                if liq.sweep[i] == -1 {
+                    sell_saw_sweep = true;
+                }
+                let smr = ms.mss[i] == -1
+                    || cisd_val == -1.0
+                    || (sell_saw_sweep && (ms.bos[i] == -1 || ms.choch[i] == -1));
+                if smr {
+                    sell_stage = 2;
+                    sell_stage_bar = i;
+                    sell_smr_high = bar.high;
+                }
+            }
+        } else if let Some(eq) = cur_htf_eq {
+            if has_closed && bar.high > eq {
+                sell_stage = 1;
+                sell_stage_bar = i;
+                sell_saw_sweep = liq.sweep[i] == -1;
+            }
+        }
+    }
+
+    (mmbm, mmsm)
+}
+
+pub(super) fn mmbm_signal_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    htf_mult: usize,
+) -> Series {
+    i8_to_series(&compute_mmxm(bars, left_len, right_len, htf_mult).0)
+}
+
+pub(super) fn mmsm_signal_series(
+    bars: &[EvalBar],
+    left_len: usize,
+    right_len: usize,
+    htf_mult: usize,
+) -> Series {
+    i8_to_series(&compute_mmxm(bars, left_len, right_len, htf_mult).1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{
@@ -1295,6 +2110,7 @@ mod tests {
     struct FixtureSuite {
         phase1_cases: Vec<ParityCase>,
         phase2_cases: Vec<ParityCase>,
+        phase3_cases: Vec<ParityCase>,
     }
 
     #[derive(Deserialize)]
@@ -1418,6 +2234,21 @@ mod tests {
     }
 
     #[test]
+    fn ict_ext_phase3_matches_ts_parity_fixture_within_1e9() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.version, 1);
+        let daily_bars = to_eval_bars(&fx.daily_bars);
+        let intraday_bars = to_eval_bars(&fx.intraday_5m_bars);
+        verify_parity_suite("daily_p3", &daily_bars, &fx.daily.phase3_cases, 7);
+        verify_parity_suite(
+            "intraday_5m_p3",
+            &intraday_bars,
+            &fx.intraday_5m.phase3_cases,
+            7,
+        );
+    }
+
+    #[test]
     fn ict_ext_scanner_rejects_all_18_ict_nodes() {
         let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
         assert_eq!(fx.daily.phase1_cases.len(), 18);
@@ -1445,6 +2276,26 @@ mod tests {
             let err = parse_native_scan_request_v1(&envelope(case.expression.clone())).expect_err(
                 &format!(
                     "Scanner MUST reject Phase 2 ICT node {}: {}",
+                    case.name, case.expression
+                ),
+            );
+            assert!(
+                err.iter()
+                    .any(|issue| issue.path.starts_with("request.rules[0].expression")),
+                "Expected expression-level rejection for {}, got {err:?}",
+                case.name
+            );
+        }
+    }
+
+    #[test]
+    fn ict_ext_scanner_rejects_all_phase3_ict_nodes() {
+        let fx: Fixture = serde_json::from_str(FIXTURE).unwrap();
+        assert_eq!(fx.daily.phase3_cases.len(), 7);
+        for case in &fx.daily.phase3_cases {
+            let err = parse_native_scan_request_v1(&envelope(case.expression.clone())).expect_err(
+                &format!(
+                    "Scanner MUST reject Phase 3 ICT node {}: {}",
                     case.name, case.expression
                 ),
             );
@@ -1489,6 +2340,20 @@ mod tests {
             json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 0.05 }),
             json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 10.5 }),
             json!({ "kind": "chartIndicator", "name": "ict_rejection_retest", "leftLen": 5, "rightLen": 2, "wickRatio": 1.5, "extra": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_2022_signal", "leftLen": 0, "rightLen": 2, "atrMult": 1.2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_2022_signal", "leftLen": 5, "rightLen": 2, "atrMult": 0.05 }),
+            json!({ "kind": "chartIndicator", "name": "ict_turtle_soup", "lookback": 4, "maxBars": 3 }),
+            json!({ "kind": "chartIndicator", "name": "ict_turtle_soup", "lookback": 20, "maxBars": 11 }),
+            json!({ "kind": "chartIndicator", "name": "ict_po3_signal", "accumBars": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_po3_signal", "accumBars": 51 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ote_signal", "leftLen": 5, "rightLen": 2, "fibLow": 0.4, "fibHigh": 0.79 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ote_signal", "leftLen": 5, "rightLen": 2, "fibLow": 0.62, "fibHigh": 0.99 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ote_signal", "leftLen": 5, "rightLen": 2, "fibLow": 0.79, "fibHigh": 0.62 }),
+            json!({ "kind": "chartIndicator", "name": "ict_ote_signal", "leftLen": 5, "rightLen": 2, "fibLow": 0.7, "fibHigh": 0.7 }),
+            json!({ "kind": "chartIndicator", "name": "ict_unicorn_signal", "leftLen": 5, "rightLen": 51, "atrMult": 1.2 }),
+            json!({ "kind": "chartIndicator", "name": "ict_mmbm_signal", "leftLen": 5, "rightLen": 2, "htfMult": 1 }),
+            json!({ "kind": "chartIndicator", "name": "ict_mmsm_signal", "leftLen": 5, "rightLen": 2, "htfMult": 21 }),
+            json!({ "kind": "chartIndicator", "name": "ict_po3_signal", "accumBars": 6, "extra": 1 }),
         ];
         for node in bad_nodes {
             let err = parse_backtester_expression_request(&envelope(node.clone()))
