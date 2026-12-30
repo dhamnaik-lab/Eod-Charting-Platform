@@ -34,6 +34,8 @@ struct SymbolTicks {
     /// `total` when the last finished save, and the one that runs, began.
     saved: u64,
     saving: u64,
+    /// How often past prices were stored beside its ticks.
+    past_stored: u64,
     too_many: bool,
 }
 
@@ -60,6 +62,7 @@ pub struct LiveTicks {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LivePlace {
     pub total: u64,
+    /// Another number means that the files have to be read again.
     pub turns: u64,
     /// The files are changing at this moment.
     pub saving: bool,
@@ -119,10 +122,17 @@ impl RecentTicks {
         }
     }
 
+    /// The files of a symbol got prices that did not come through the feed.
+    pub fn past_stored(&mut self, symbol: u32) {
+        self.symbols.entry(symbol).or_default().past_stored += 1;
+    }
+
     pub fn place(&self, symbol: u32) -> LivePlace {
+        let one = self.symbols.get(&symbol);
         LivePlace {
-            total: self.symbols.get(&symbol).map_or(0, |one| one.total),
-            turns: self.turns,
+            total: one.map_or(0, |one| one.total),
+            // Both only rise.
+            turns: self.turns + one.map_or(0, |one| one.past_stored),
             saving: self.saving,
         }
     }

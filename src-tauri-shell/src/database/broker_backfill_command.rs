@@ -15,6 +15,7 @@ use super::connection_registry::open_connection_for_folder;
 use super::data_source::{named, same_folder, seen_folder};
 use super::database_use::DatabasePath;
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
+use super::live_feed_command;
 use super::symbol_manager::list_of;
 use super::AppResult;
 
@@ -73,6 +74,12 @@ pub(super) fn load_past_of(
             // It keeps the database in use until the last bar is stored.
             let _folder = folder;
             backfill.run(&connection, &|status: &PastPricesStatus| {
+                // Before the page hears of it and reads its charts again.
+                if let Some(session) = live_feed_command::current() {
+                    for one in &status.changed {
+                        session.past_prices_stored(backfill.folder(), &one.exchange, &one.symbol);
+                    }
+                }
                 // After a new connection, only that one is shown.
                 if current().is_some_and(|latest| Arc::ptr_eq(&latest, &backfill)) {
                     let _ = app.emit(PAST_PRICES_EVENT, status);

@@ -3,7 +3,7 @@
 // Record: docs/changes/2026-12-29_IST_CHARTS_MOVE_WITH_EACH_PRICE.md.
 //
 // A chart asks up to four times a second. The first answer, and the first one
-// after each save, is a read of the stored files together with the ticks that
+// after each save and after past prices were stored, is a read of the stored files together with the ticks that
 // are only in memory (`live_ticks_recent.rs`), by the same code that reads any
 // chart. So it is the chart that opens later. In between, the new ticks are
 // added to the last bar, which costs nearly nothing.
@@ -344,7 +344,7 @@ impl Series {
     }
 
     /// Adds what came since. False when the chart has to be read again: after a
-    /// save, or for a tick that came late.
+    /// save, after past prices were stored, or for a tick that came late.
     fn goes_on(
         &mut self,
         session: &LiveFeedSession,
