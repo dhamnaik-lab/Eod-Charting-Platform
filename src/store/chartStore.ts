@@ -301,10 +301,11 @@ const LAST_SAVE_WAIT_MS = 2_000;
 /**
  * Saves a change that still waits for the autosave, now. The app calls it when it loses the focus
  * and before it closes: the autosave comes a quarter of a second after the last change, and a
- * window that closed sooner lost it. It never fails; a save that does is reported by the queue.
+ * window that closed sooner lost it. Before closing it also waits for a save that still runs, or
+ * that failed and waits to be tried again. It never fails; a save that does is reported by the queue.
  */
-export async function saveWaitingWorkspaceChange(): Promise<void> {
-  if (autosaveTimer === null || !workspaceAutosaveQueue) return;
+export async function saveWaitingWorkspaceChange(isClosing = false): Promise<void> {
+  if (!workspaceAutosaveQueue || (autosaveTimer === null && !isClosing)) return;
   clearWorkspaceAutosaveTimer();
   const serialized = workspaceTextToAutosave();
   if (serialized === null) return;

@@ -117,6 +117,20 @@ function linkAgain(drawingIds: ReadonlySet<string>): void {
   });
 }
 
+/**
+ * True when the change was not one of the line: a new colour, or a saved Drawing Properties. On a weekly or longer
+ * chart the bars have other dates than the daily ones the alert is checked on, so it must not be read again there.
+ */
+function isSameLine(old: ChartDrawing, drawing: ChartDrawing): boolean {
+  if (old.kind !== drawing.kind) return false;
+  if ('startIndex' in old && 'startIndex' in drawing) {
+    return old.startIndex === drawing.startIndex && old.startPrice === drawing.startPrice
+      && old.startTimestamp === drawing.startTimestamp && old.endIndex === drawing.endIndex
+      && old.endPrice === drawing.endPrice && old.endTimestamp === drawing.endTimestamp;
+  }
+  return 'price' in old && 'price' in drawing && old.price === drawing.price;
+}
+
 function followDrawings({ before, after, chartTabs, byHistory }: DrawingsChange): void {
   const earlier = new Map(before.drawings.map((drawing) => [drawing.id, drawing]));
   const later = new Set(after.drawings.map((drawing) => drawing.id));
@@ -136,7 +150,7 @@ function followDrawings({ before, after, chartTabs, byHistory }: DrawingsChange)
   let hasMoved = false;
   for (const drawing of after.drawings) {
     const old = earlier.get(drawing.id);
-    if (!old || old === drawing || !isSupportedDrawingAlertDrawing(drawing)) continue;
+    if (!old || !isSupportedDrawingAlertDrawing(drawing) || isSameLine(old, drawing)) continue;
     moved.set(drawing.id, { drawing, tab: after });
     hasMoved = true;
   }

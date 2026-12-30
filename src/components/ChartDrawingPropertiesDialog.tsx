@@ -13,7 +13,7 @@ import {
   applyDrawingTemplate,
   type DrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
-import { adaptTemplatePresentation } from '@/features/drawings/drawingPropertiesForm';
+import { adaptTemplatePresentation, presentationToSave } from '@/features/drawings/drawingPropertiesForm';
 import { ColorToolbox } from './common/ColorToolbox';
 
 export interface DrawingPropertiesState {
@@ -129,7 +129,10 @@ export function ChartDrawingPropertiesDialog({
 
   const handleSaveTemplate = () => {
     if (!templateNameInput.trim() || !selectedDrawing || !drawingProperties) return;
-    const created = saveDrawingTemplate(templateNameInput.trim(), selectedDrawing.kind, drawingProperties);
+    const created = saveDrawingTemplate(templateNameInput.trim(), selectedDrawing.kind, {
+      ...drawingProperties,
+      presentation: presentationToSave(selectedDrawing, drawingProperties.presentation),
+    });
     const updated = getDrawingTemplates(selectedDrawing.kind);
     setTemplates(updated);
     setSelectedTemplateId(created.id);

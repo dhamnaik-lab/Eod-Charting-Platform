@@ -1,3 +1,9 @@
+## Drawing tools audit, batch 1 of 8 — 30 December 2026 IST
+
+- **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **Running:** the design of smaller, classic settings windows for indicators and drawings, with the options that are missing.
+- **Next:** the owner sees a picture of those windows before they are built. Batches 2 to 8 of the audit wait for the owner's word.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
 - **Completed:** Exact 52W High / Low (365-day calendar lookback, `>= 120` valid bars, `FETCH_LIMIT_BARS = 374`, cache schema v2), Sidebar 2-row 3-column tab grid (`Gainers · Losers · Volume` / `Turnover · 52W High · 52W Low`), Full View `"52W High / Low"` side-by-side tables, tests, and change record on uncommitted branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`). See [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).

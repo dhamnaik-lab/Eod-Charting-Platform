@@ -1,3 +1,12 @@
+## START HERE: drawing settings and data you can trust — 30 December 2026 IST
+
+- **Resume point:** the branch `claude/drawing-settings-batch1`, on `main @ 05a188f`. Batch 1 of the drawing tools audit: ten faults that lost work or changed a drawing that was not touched. Written and tested in the cloud, **not pushed, not merged, not built, not looked at in the application.** [Record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
+- **What it does:** Drawing Properties writes only what was typed, stays with its chart, and keeps what was typed when a candle comes. Fibonacci levels can be changed again and again. Delete takes off one drawing. Clear All says what it did. Copies have drawings of their own. Damaged saved drawings do not stop a chart. The last change is saved before the app closes.
+- **Affected:** new `src/features/drawings/drawingPropertiesForm.ts` and `src/features/workspace/saveOnLeave.ts`; `ChartCanvas.tsx`, `ChartDrawingPropertiesDialog.tsx`, `ChartToolDock.tsx`, `AppTitleBar.tsx`, `RootApp.tsx`; `DrawingStyleSchema.ts`; `drawingAlertLinks.ts`; `chartStore.ts`, `uiStore.ts` and four services of `src/features/charts` and `src/features/workspace`; the tests of all. No Rust file.
+- **Backup:** no copy was made with the backup script, which runs on Windows only. The branch is new, and `main` is the state before it.
+- **Checks:** PASS: all renderer tests (5,475 passed, 1 skipped) and the type check.
+- **Remaining:** push and merge on the owner's word; then, on the owner's word, one portable build and the four looks at the end of the record. Next is a picture of smaller, classic settings windows for indicators and drawings, before they are built.
+
 ## Market Movers 52-Week High / Low — 30 December 2026 IST
 
 - **Resume point:** uncommitted on branch `feat/market-movers-52w-high-low` (off `origin/main @ 6ab1f77f`, after PR #451). Full record: [change record](docs/changes/2026-12-30_IST_MARKET_MOVERS_52W_HIGH_LOW.md).

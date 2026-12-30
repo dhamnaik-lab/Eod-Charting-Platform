@@ -228,7 +228,7 @@ export function AppTitleBar() {
     closeMenus();
     const shell = getDesktopShellApi();
     if (shell?.closeWindow) {
-      void saveWaitingWorkspaceChange().then(() => shell.closeWindow?.()).catch(() => undefined);
+      void saveWaitingWorkspaceChange(true).then(() => shell.closeWindow?.()).catch(() => undefined);
     } else if (typeof window !== 'undefined') {
       window.close();
     }

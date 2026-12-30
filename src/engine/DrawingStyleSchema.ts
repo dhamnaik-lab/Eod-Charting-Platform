@@ -43,7 +43,7 @@ export type DrawingStyleSemantic = 'primary' | 'secondary' | 'center' | 'upper' 
 
 export interface DrawingLineSlotDefinition {
   id: string;
-  /** The older name of the same Fibonacci level, by its number. It is read, never written. */
+  /** The older name of the same line: of a Fibonacci level, by its number. It is read, never written. */
   legacyId?: string;
   label: string;
   semantic?: DrawingStyleSemantic;
@@ -56,6 +56,8 @@ export interface DrawingLineSlotDefinition {
 
 export interface DrawingFillSlotDefinition {
   id: string;
+  /** The older name of the same fill. It is read, never written. */
+  legacyId?: string;
   label: string;
   defaultVisible?: boolean;
   defaultOpacity?: number;
@@ -113,7 +115,7 @@ const slot = (
 const fill = (
   id: string,
   label: string,
-  defaults: Pick<DrawingFillSlotDefinition, 'defaultVisible' | 'defaultOpacity' | 'defaultColor' | 'usesLineColors'> = {},
+  defaults: Pick<DrawingFillSlotDefinition, 'legacyId' | 'defaultVisible' | 'defaultOpacity' | 'defaultColor' | 'usesLineColors'> = {},
 ): DrawingFillSlotDefinition => ({ id, label, ...defaults });
 const formatLevel = (value: number): string => (Number.isInteger(value) ? value.toFixed(3) : String(value).replace(/^0\./, '0.'));
 
@@ -282,7 +284,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     'fibWedge',
     'multi-anchor',
     [
-      trendGuideSlot('Trend Line', 0.42),
+      { ...trendGuideSlot('Trend Line', 0.42), legacyId: 'guide' },
       ...levelSlots(
         FIB_WEDGE_LEVELS,
         'level',
@@ -292,7 +294,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
         }),
       ),
     ],
-    [fill('background', 'Background', { defaultVisible: true, defaultOpacity: 0.08, usesLineColors: true })],
+    [fill('background', 'Background', { legacyId: 'wedge', defaultVisible: true, defaultOpacity: 0.08, usesLineColors: true })],
     { supportsLabelStyle: true },
   ),
   pitchfan: baseSchema('pitchfan', 'multi-anchor', pitchfanSlots(), [], { supportsLabelStyle: true }),
@@ -585,7 +587,9 @@ export function getDrawingStyleSchemaForDrawing(drawing: ChartDrawing): DrawingS
 /** The style that the renderer gives a row now. A level that is switched off shows as hidden. */
 function resolveStyleRow(drawing: ChartDrawing, row: DrawingLineSlotDefinition): ResolvedDrawingLinePresentation {
   if (row.semantic !== 'level' || row.defaultVisible === undefined) {
-    return resolveDrawingLinePresentationForSlot(drawing, row.id);
+    const saved = drawing.presentation?.lines;
+    const name = row.legacyId && !saved?.[row.id] && saved?.[row.legacyId] ? row.legacyId : row.id;
+    return resolveDrawingLinePresentation(drawing, name, getDrawingLinePresentationDefaults(drawing, row.id));
   }
   const older = row.legacyId && drawing.kind !== 'fibFan'
     ? resolveDrawingLinePresentationForSlot(drawing, row.legacyId)
@@ -676,7 +680,14 @@ export function createDrawingPresentationDraft(drawing: ChartDrawing): DrawingPr
       ...Object.fromEntries(
         schema.fills.map((slotDefinition) => [
           slotDefinition.id,
-          resolveDrawingFillPresentationForSlot(drawing, slotDefinition.id),
+          // The renderer takes the older name first, when a drawing has both.
+          resolveDrawingFillPresentation(
+            drawing,
+            slotDefinition.legacyId && drawing.presentation?.fills?.[slotDefinition.legacyId]
+              ? slotDefinition.legacyId
+              : slotDefinition.id,
+            getDrawingFillPresentationDefaults(drawing, slotDefinition.id),
+          ),
         ]),
       ),
     },

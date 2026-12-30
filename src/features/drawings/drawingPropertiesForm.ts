@@ -128,17 +128,30 @@ function mergeEdits(opened: unknown, edited: unknown, latest: unknown): unknown 
   return isSame(edited, opened) ? latest : edited;
 }
 
+const barNumbersOf = ({ barIndex, startIndex, endIndex, anchorCoordinates }: DrawingPropertiesState) =>
+  ({ barIndex, startIndex, endIndex, anchors: anchorCoordinates.map((anchor) => anchor.barIndex) });
+
 /**
  * The form after its drawing, or the bars under it, changed while the window was open: a new
  * candle, older bars, a change from another chart. What the user has typed stays. Every other
- * field shows the drawing as it is now.
+ * field shows the drawing as it is now. A typed bar number stays only while the numbers of the
+ * drawing are the same: with older bars in front, or on another time frame, it means another bar.
  */
 export function mergeDrawingPropertiesEdits(
   opened: DrawingPropertiesState,
   edited: DrawingPropertiesState,
   latest: DrawingPropertiesState,
 ): DrawingPropertiesState {
-  return mergeEdits(opened, edited, latest) as DrawingPropertiesState;
+  const merged = mergeEdits(opened, edited, latest) as DrawingPropertiesState;
+  if (isSame(barNumbersOf(opened), barNumbersOf(latest))) return merged;
+  return {
+    ...merged,
+    barIndex: latest.barIndex,
+    startIndex: latest.startIndex,
+    endIndex: latest.endIndex,
+    anchorCoordinates: latest.anchorCoordinates.map((anchor, index) =>
+      ({ barIndex: anchor.barIndex, price: merged.anchorCoordinates[index]?.price ?? anchor.price })),
+  };
 }
 
 function readNumber(value: string): number {
@@ -156,8 +169,9 @@ export function adaptTemplatePresentation(
 ): DrawingPropertiesState['presentation'] {
   const rows = getDrawingStyleSchemaForDrawing(drawing).lines;
   const lines = { ...current.lines };
-  for (const { id, legacyId } of rows) {
-    const line = (legacyId ? template.lines?.[legacyId] : undefined) ?? template.lines?.[id];
+  for (const { id, legacyId, semantic } of rows) {
+    const [first, second] = semantic === 'level' ? [legacyId, id] : [id, legacyId];
+    const line = (first && template.lines?.[first]) || (second && template.lines?.[second]);
     if (line) lines[id] = { ...line };
   }
   return { ...current, ...template, lines };
@@ -213,16 +227,21 @@ function nextFibonacciSettings(
   }
 }
 
-/** The rows of the window, without the older names of the same levels: a level has one style, not two. */
-function presentationToSave(
+/** The rows of the window, without the older names of the same lines and fills: each has one style, not two. */
+export function presentationToSave(
   drawing: ChartDrawing,
   presentation: DrawingPropertiesState['presentation'],
 ): DrawingPropertiesState['presentation'] {
-  const olderNames = new Set(getDrawingStyleSchemaForDrawing(drawing).lines.flatMap(({ legacyId }) => legacyId ?? []));
-  if (olderNames.size === 0 || !presentation.lines) return presentation;
+  const { lines, fills } = getDrawingStyleSchemaForDrawing(drawing);
+  const withoutOlderNames = <T>(styles: Record<string, T> | undefined, rows: readonly { legacyId?: string }[]) => {
+    const olderNames = new Set(rows.flatMap(({ legacyId }) => legacyId ?? []));
+    if (!styles || !Object.keys(styles).some((name) => olderNames.has(name))) return styles;
+    return Object.fromEntries(Object.entries(styles).filter(([name]) => !olderNames.has(name)));
+  };
   return {
     ...presentation,
-    lines: Object.fromEntries(Object.entries(presentation.lines).filter(([slotId]) => !olderNames.has(slotId))),
+    ...(presentation.lines ? { lines: withoutOlderNames(presentation.lines, lines) } : {}),
+    ...(presentation.fills ? { fills: withoutOlderNames(presentation.fills, fills) } : {}),
   };
 }
 
@@ -243,6 +262,9 @@ function anchorMarks(
 }
 
 export type DrawingPropertiesResult = { drawing: ChartDrawing } | { error: string };
+
+const LINE_FIELDS = ['lineWidth', 'lineStyle', 'extendLeft', 'extendRight', 'showLabel', 'labelPosition'] as const;
+const TEXT_FIELDS = ['fontSize', 'fontFamily', 'bold', 'italic', 'textAlign'] as const;
 
 const BAD_COORDINATE = 'A coordinate is not a number. Nothing was saved.';
 
@@ -289,10 +311,18 @@ export function applyDrawingPropertiesToDrawing(
     Math.max(0, Math.min(Math.max(0, bars.length - 1), Math.round(value)));
 
   /** The typed number, or the drawing's own when the field was left as it was; NaN when it is no number. */
-  const typed = (value: string, before: string, own: number): number => (value === before ? own : readNumber(value));
+  const typed = <T extends number | undefined>(value: string, before: string, own: T): T | number =>
+    (value === before ? own : readNumber(value));
+
+  // The window shows a default where the drawing has no value. Left as it was, it stays a default.
+  const ownStyle = Object.fromEntries(
+    [...LINE_FIELDS, ...(drawing.kind === 'text' ? TEXT_FIELDS : [])]
+      .filter((field) => drawingProperties[field] === opened[field])
+      .map((field) => [field, (drawing as unknown as Record<string, unknown>)[field]]),
+  );
 
   const save = (patch: Partial<ChartDrawing> | Record<string, unknown>): DrawingPropertiesResult => ({
-    drawing: { ...drawing, ...sharedProperties, ...patch } as ChartDrawing,
+    drawing: { ...drawing, ...sharedProperties, ...patch, ...ownStyle } as ChartDrawing,
   });
 
   if (drawing.kind === 'hline') {
@@ -336,15 +366,17 @@ export function applyDrawingPropertiesToDrawing(
     if (!Number.isFinite(price)) return { error: BAD_COORDINATE };
     if (drawing.kind !== 'text') return save({ ...moved, price });
 
-    const [fontSize, width, height] = [
-      drawingProperties.fontSize,
-      drawingProperties.boxWidth,
-      drawingProperties.boxHeight,
-    ].map(readNumber);
+    const fontSize = readNumber(drawingProperties.fontSize);
+    // A text without a size of its own fits its words. It keeps doing so until a size is typed.
+    const width = typed(drawingProperties.boxWidth, opened.boxWidth, drawing.width);
+    const height = typed(drawingProperties.boxHeight, opened.boxHeight, drawing.height);
     if (!Number.isFinite(fontSize) || fontSize <= 0) {
       return { error: 'The font size must be more than 0. Nothing was saved.' };
     }
-    if (!(width >= 60) || !(height >= 20)) {
+    if (
+      (drawingProperties.boxWidth !== opened.boxWidth && !(width! >= 60)) ||
+      (drawingProperties.boxHeight !== opened.boxHeight && !(height! >= 20))
+    ) {
       return { error: 'The text box must be at least 60 wide and 20 high. Nothing was saved.' };
     }
     return save({
@@ -356,8 +388,8 @@ export function applyDrawingPropertiesToDrawing(
       bold: drawingProperties.bold,
       italic: drawingProperties.italic,
       textAlign: drawingProperties.textAlign,
-      width: Math.round(width),
-      height: Math.round(height),
+      width: width === undefined ? undefined : Math.round(width),
+      height: height === undefined ? undefined : Math.round(height),
     });
   }
 

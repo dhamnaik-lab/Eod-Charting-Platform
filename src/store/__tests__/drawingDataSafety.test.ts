@@ -218,6 +218,21 @@ describe('the last change before the app closes (L-08)', () => {
     expect(platform.saves).toHaveLength(saved);
   });
 
+  it('is waited for when its save already runs', async () => {
+    let finish = () => undefined as void;
+    platform.finish = new Promise((resolve) => { finish = () => resolve(); });
+    store().addDrawing(line('last'));
+    await vi.advanceTimersByTimeAsync(300);
+    let closed = false;
+    void saveWaitingWorkspaceChange(true).then(() => { closed = true; });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(closed).toBe(false);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closed).toBe(true);
+    expect(platform.saves).toHaveLength(1);
+  });
+
   it('never keeps the app from closing', async () => {
     platform.finish = new Promise(() => undefined);
     store().addDrawing(line('last'));

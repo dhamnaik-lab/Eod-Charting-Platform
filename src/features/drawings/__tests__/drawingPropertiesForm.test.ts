@@ -12,6 +12,7 @@ import {
   createDrawingPropertiesState,
   isDrawingPropertiesOfChart,
   mergeDrawingPropertiesEdits,
+  presentationToSave,
 } from '@/features/drawings/drawingPropertiesForm';
 
 // Drawing tools audit, batch 1: Drawing Properties shows and saves exactly what was typed, and a
@@ -105,6 +106,21 @@ describe('a save that changes only the style (C-03)', () => {
     const [onDays] = remapDrawingsAcrossTimeframe([drawing], minutes, days);
     const [back] = remapDrawingsAcrossTimeframe([save(onDays, { color: '#ff0000' }, days)], days, minutes);
     expect(placeOf(back)).toEqual(placeOf(drawing));
+  });
+
+  it.each(ALL_KINDS)('%s gets no value that it did not have', (kind) => {
+    const { lineWidth: _width, lineStyle: _style, ...bare } = drawingOf(kind, days) as ChartDrawing & { lineWidth?: number };
+    const saved = save(bare as ChartDrawing, { color: '#ff0000' }, days);
+    const { presentation: _presentation, visibility: _visibility, toolSettings: _settings, ...rest } = saved;
+    expect(rest).toEqual({ ...bare, color: '#ff0000' });
+  });
+
+  it('leaves the size of a text that fits its words to the words, until a size is typed', () => {
+    const drawing = drawingOf('text', days);
+    expect(save(drawing, { color: '#ff0000' }, days)).toMatchObject({ width: undefined, height: undefined, fontSize: undefined });
+    expect(save(drawing, { boxWidth: '240' }, days)).toMatchObject({ width: 240, height: undefined });
+    const small = { ...drawing, width: 40, height: 12 } as ChartDrawing;
+    expect(save(small, { color: '#ff0000' }, days)).toMatchObject({ width: 40, height: 12, color: '#ff0000' });
   });
 
   it('leaves a point ahead of the last bar where it is', () => {
@@ -245,6 +261,35 @@ describe('the levels of a Fibonacci tool (C-04, H-15, M-06)', () => {
     expect(saved.presentation?.lines).not.toHaveProperty('level:0.618');
   });
 
+  it('makes a template without the older names, so that it gives back what the window showed', () => {
+    const old = { ...drawingOf('fib', days), presentation: { lines: { 'level:0.618': { color: '#123456' } } } } as ChartDrawing;
+    const { presentation } = createDrawingPropertiesState(old);
+    const recoloured = {
+      ...presentation, lines: { ...presentation.lines, 'level:retracement-05': { ...presentation.lines?.['level:retracement-05'], color: '#abcdef' } },
+    };
+    const template = presentationToSave(old, recoloured);
+    const fresh = drawingOf('fib', days);
+    const applied = adaptTemplatePresentation(fresh, createDrawingPropertiesState(fresh).presentation, template);
+    expect(applied.lines?.['level:retracement-05']?.color).toBe('#abcdef');
+  });
+
+  it('shows and keeps the older names of a Fib Wedge, the guide and the wedge fill', () => {
+    const old = {
+      ...drawingOf('fibWedge', days),
+      presentation: { lines: { guide: { color: '#123456' } }, fills: { wedge: { visible: true, opacity: 0.3 } } },
+    } as ChartDrawing;
+    const { presentation } = createDrawingPropertiesState(old);
+    expect(presentation.lines?.trend?.color).toBe('#123456');
+    expect(presentation.fills?.background).toMatchObject({ visible: true, opacity: 0.3 });
+    const saved = save(old, {
+      presentation: { ...presentation, fills: { ...presentation.fills, background: { ...presentation.fills?.background, visible: false } } },
+    }, days);
+    expect(saved.presentation?.lines).not.toHaveProperty('guide');
+    expect(saved.presentation?.fills).not.toHaveProperty('wedge');
+    expect(saved.presentation?.fills?.background?.visible).toBe(false);
+    expect(strokedColours(saved).has('#123456')).toBe(true);
+  });
+
   it('reads a template that names its levels by number', () => {
     const drawing = drawingOf('fib', days);
     const { presentation } = createDrawingPropertiesState(drawing);
@@ -267,6 +312,26 @@ describe('while the window is open', () => {
     expect(mergeDrawingPropertiesEdits(opened, edited, latest)).toEqual({
       ...latest, color: '#ff0000', endPrice: '123.4', startIndex: '123', endIndex: '152',
     });
+  });
+
+  it('drops a typed bar number when the bars get other numbers, and keeps typed prices', () => {
+    const line = drawingOf('trendline', days);
+    const opened = createDrawingPropertiesState(line);
+    const latest = createDrawingPropertiesState({ ...line, startIndex: 123, endIndex: 152 } as ChartDrawing);
+    expect(mergeDrawingPropertiesEdits(opened, { ...opened, endIndex: '40', endPrice: '123.4' }, latest))
+      .toEqual({ ...latest, endPrice: '123.4' });
+    // The same bars, one candle more: it stays.
+    expect(mergeDrawingPropertiesEdits(opened, { ...opened, endIndex: '40' }, createDrawingPropertiesState(line)).endIndex).toBe('40');
+
+    const triangle = drawingOf('triangle', days);
+    if (!('anchors' in triangle)) throw new Error('no anchors');
+    const shown = createDrawingPropertiesState(triangle);
+    const typed = shown.anchorCoordinates.map((anchor, index) => (index === 0 ? { barIndex: '7', price: '88' } : anchor));
+    const older = createDrawingPropertiesState({
+      ...triangle, anchors: triangle.anchors.map((anchor) => ({ ...anchor, barIndex: anchor.barIndex + 100 })),
+    } as ChartDrawing);
+    expect(mergeDrawingPropertiesEdits(shown, { ...shown, anchorCoordinates: typed }, older).anchorCoordinates)
+      .toEqual(older.anchorCoordinates.map((anchor, index) => (index === 0 ? { ...anchor, price: '88' } : anchor)));
   });
 
   it('keeps a change of one level beside a change of another made elsewhere', () => {
