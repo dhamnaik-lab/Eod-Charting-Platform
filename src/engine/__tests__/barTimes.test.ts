@@ -87,6 +87,8 @@ describe('daily bars', () => {
     const everyDay = daily(...Array.from({ length: 30 }, (_, index) => new Date((dayNumber('2026-01-01') + index) * DAY).toISOString().slice(0, 10)));
     expect(dateOf(timeOfBarIndex(everyDay, 30, { timeframe: 'D' }))).toBe('2026-01-31');
     leadsBack(everyDay, { timeframe: 'D' }, 20);
+    const everyOther = everyDay.filter((_, index) => index % 2 === 0);
+    expect(dateOf(timeOfBarIndex(everyOther, everyOther.length, { timeframe: '2D' }))).toBe('2026-01-31');
     const special = daily(...weekdays('2026-01-05', '2026-01-23').map((bar) => bar.date), '2026-01-24');
     expect(dateOf(timeOfBarIndex(special, special.length, { timeframe: 'D' }))).toBe('2026-01-26');
   });
@@ -189,6 +191,20 @@ describe('intraday bars', () => {
     const thin = session(dates, 5).filter((_, index) => index % 4 !== 1);
     expect(inIndia(timeOfBarIndex(thin, thin.length, { timeframe: '5m' }))).toBe('2026-01-22 15:25');
     expect(inIndia(timeOfBarIndex(thin, thin.length + 75, { timeframe: '5m' }))).toBe('2026-01-23 15:25');
+  });
+
+  it('puts the time of the newest bar on that bar, not before the first one', () => {
+    const bars = session(dates, 5);
+    expect(placeOfMoment(bars, bars[bars.length - 1].timestamp, { timeframe: '5m' })).toEqual({ index: bars.length - 1, known: true });
+  });
+
+  it('keeps the hours of now in a market whose clocks changed a few days ago', () => {
+    const hour = (count: number) => count * 3_600_000;
+    const wasEarlier = dates.slice(0, 8);
+    const bars = session(dates, 30).map((bar) => (wasEarlier.includes(bar.date.slice(0, 10)) ? { ...bar, timestamp: bar.timestamp + hour(1) } : bar));
+    leadsBack(bars, { timeframe: '30m' }, 60, 0);
+    expect(inIndia(timeOfBarIndex(bars, bars.length, { timeframe: '30m' }))).toBe('2026-01-23 09:15');
+    expect(inIndia(timeOfBarIndex(bars, bars.length + 13, { timeframe: '30m' }))).toBe('2026-01-26 09:15');
   });
 
   it('goes on evenly, and counts nothing back, when no whole day is loaded or bars do not follow the clock', () => {

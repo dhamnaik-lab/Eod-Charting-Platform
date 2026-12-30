@@ -31,6 +31,7 @@ import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
   loadMarketHolidays,
+  onMarketHolidaysChanged,
   placeDrawingsOutsideBarsAgain,
   resetMarketHolidays,
 } from '@/features/charts/marketHolidaysService';
@@ -1191,6 +1192,8 @@ async function readMarketHolidays(): Promise<void> {
     return chartTabs.some((tab, index) => tab !== current.chartTabs[index]) ? { chartTabs } : {};
   });
 }
+
+onMarketHolidaysChanged(() => void readMarketHolidays());
 
 // A change of settings can build the daily bars of such a symbol again, or choose other daily bars.
 onBuiltDailyFilesChanged(() => reloadDailyChartData());

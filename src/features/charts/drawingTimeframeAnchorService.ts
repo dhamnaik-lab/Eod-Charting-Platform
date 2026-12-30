@@ -93,6 +93,11 @@ export function typedBarIndex(value: number, own: number, bars: readonly OHLCBar
   return Math.max(Math.min(0, own), Math.min(Math.max(0, bars.length - 1) + MAX_BARS_AHEAD, Math.round(value)));
 }
 
+/** What a point remembers of its place on the bricks when it is typed after the newest one. Other places are found by their time. */
+export function typedRenkoAnchor(bars: readonly OHLCBar[], index: number, timestamp: number | undefined): RenkoDrawingAnchor | undefined {
+  return isRenkoBarSeries(bars) && index >= bars.length ? renkoAnchorAhead(bars, index, timestamp, true) : undefined;
+}
+
 /**
  * The points of a drawing after its coordinates were saved in Drawing Properties. A new bar
  * number gives the point the time of that bar, or the time the bar there will have. A point whose
@@ -109,7 +114,8 @@ export function applyAnchorCoordinates(
     const { barIndex: typedIndex, price } = coordinates[index];
     if (typedIndex === anchor.barIndex) return { ...anchor, price };
     const barIndex = typedBarIndex(typedIndex, anchor.barIndex, bars);
-    return { ...anchor, barIndex, price, timestamp: timeOfBarIndex(bars, barIndex, calendar), renkoAnchor: undefined };
+    const timestamp = timeOfBarIndex(bars, barIndex, calendar);
+    return { ...anchor, barIndex, price, timestamp, renkoAnchor: typedRenkoAnchor(bars, barIndex, timestamp) };
   });
 }
 
@@ -259,6 +265,7 @@ function placeAnchor(
   }
   const hasDayMarks = typeof bars[0]?.dayKey === 'number' && typeof bars[lastIndex]?.dayKey === 'number';
   if (!hasDayMarks) {
+    if (isRenkoBarSeries(bars) && pcDayNumber(time) < writtenDayNumber(bars[0])) return { index: -1, off: true };
     const best = Math.max(0, lastBarAtOrBefore(bars, time));
     return { index: dayStartAnchorIndex(bars, time, best), off: false };
   }
@@ -398,14 +405,16 @@ function placePoint(point: AnchorPoint, intradayAnchors: boolean, context: Remap
   const lastBar = sourceBars[sourceBars.length - 1];
   const barsAhead = point.barIndex - (sourceBars.length - 1);
   if (options?.sameLoadedBars && lastBar && barsAhead > 0 && (timestamp ?? 0) >= (lastBar.renkoSourceTimestamp ?? lastBar.timestamp)) {
-    return {
-      timestamp,
-      barIndex: targetBars.length - 1 + barsAhead,
-      renkoAnchor: isRenkoBarSeries(targetBars)
-        ? renkoAnchorAhead(targetBars[targetBars.length - 1], barsAhead, timestamp)
-        : undefined,
-      off: false,
-    };
+    const barIndex = targetBars.length - 1 + barsAhead;
+    const putOnBricks = point.renkoAnchor?.ahead?.putOnBricks === true;
+    if (isRenkoBarSeries(targetBars)) {
+      return { timestamp, barIndex, renkoAnchor: renkoAnchorAhead(targetBars, barIndex, timestamp, putOnBricks), off: false };
+    }
+    // Bricks have no fixed time. A point put after them goes as many bars after the last bar, and gets the time of that place.
+    if (putOnBricks || (timestamp ?? 0) <= (lastBar.renkoSourceTimestamp ?? lastBar.timestamp)) {
+      const calendar = { ...options.calendar, timeframe: options.targetTimeframe };
+      return { timestamp: timeOfBarIndex(targetBars, barIndex, calendar) ?? timestamp, barIndex, renkoAnchor: undefined, off: false };
+    }
   }
   // Before the first bar, whose bricks nobody knows.
   if (options?.sameLoadedBars && lastBar && point.barIndex < 0 && isRenkoBarSeries(targetBars)) {
@@ -415,9 +424,15 @@ function placePoint(point: AnchorPoint, intradayAnchors: boolean, context: Remap
   const renkoAnchor = brickOfPoint(point, timestamp, sourceBars);
   const brickIndex = renkoAnchor && isRenkoBarSeries(targetBars) ? findRenkoAnchorIndex(targetBars, renkoAnchor) : -1;
   if (brickIndex >= 0) return { barIndex: brickIndex, timestamp, renkoAnchor, off: false };
+  // The bricks were made anew, and the one before it is gone: it stays as far after the newest one.
+  if (renkoAnchor?.ahead && isRenkoBarSeries(targetBars) && barsAhead > 0) {
+    const barIndex = targetBars.length - 1 + barsAhead;
+    return { barIndex, timestamp, renkoAnchor: renkoAnchorAhead(targetBars, barIndex, timestamp, renkoAnchor.ahead.putOnBricks === true), off: false };
+  }
   const barTime = renkoAnchor && !renkoAnchor.ahead ? renkoAnchor.sourceTimestamp : timestamp;
   const place = placeAnchor(targetBars, barTime, point.barIndex, intradayAnchors, options);
-  return { barIndex: place.index, timestamp, renkoAnchor, off: place.off };
+  // A count of bricks says nothing about these bars, nor about the bricks of a later day.
+  return { barIndex: place.index, timestamp, renkoAnchor: renkoAnchor?.ahead ? undefined : renkoAnchor, off: place.off };
 }
 
 function remapPointDrawing(

@@ -235,4 +235,17 @@ describe('IEOD-01 I6 the axis entry points', () => {
     expect(formatCrosshairLogicalDate(intraday, 1, '100t')).toBe('05 Oct 2026 09:20:00');
     expect(formatCrosshairLogicalDate(intraday, intraday.length + 5, '5m')).toBeNull();
   });
+
+  it('names the day, week or months that a point after the last bar gets', () => {
+    const bars = (...dates: Array<[number, number, number]>) => dates.map(([year, month, day]): OHLCBar => ({
+      open: 1, high: 1, low: 1, close: 1, volume: 1, date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, timestamp: new Date(year, month - 1, day).getTime(),
+    }));
+    const friday = bars([2026, 1, 21], [2026, 1, 22], [2026, 1, 23]);
+    const holiday = { holidays: new Set([Date.UTC(2026, 0, 26) / 86_400_000]) };
+    expect(formatCrosshairLogicalDate(friday, 3, 'D')).toBe('26 Jan 2026');
+    expect(formatCrosshairLogicalDate(friday, 3, 'D', holiday)).toBe('27 Jan 2026');
+    expect(formatCrosshairLogicalDate(bars([2026, 1, 5], [2026, 1, 13]), 2, 'W', holiday)).toBe('19 Jan 2026');
+    expect(formatCrosshairLogicalDate(bars([2025, 1, 1], [2025, 7, 1]), 2, '6M')).toBe('Jan 2026');
+    expect(formatCrosshairLogicalDate(bars([2025, 11, 3], [2025, 12, 1]), 2, 'M')).toBe('Jan 2026');
+  });
 });

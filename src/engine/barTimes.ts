@@ -67,8 +67,8 @@ function dayOfBar(bar: OHLCBar, intraday: boolean): number {
 class TradingDays {
   private readonly weekend: readonly [saturday: boolean, sunday: boolean];
 
-  /** A weekend day counts as a trading day when most of those in the newest bars had one. */
-  constructor(days: readonly number[], private readonly holidays: ReadonlySet<number> | undefined) {
+  /** A weekend day counts as a trading day when most of those in the newest bars had one, or began a bar of several days. */
+  constructor(days: readonly number[], private readonly holidays: ReadonlySet<number> | undefined, daysPerBar = 1) {
     const first = days[0] ?? 0;
     const last = days[days.length - 1] ?? 0;
     const had = new Set(days);
@@ -80,7 +80,7 @@ class TradingDays {
         all += 1;
         if (had.has(day)) traded += 1;
       }
-      return traded * 2 > all;
+      return traded * 2 * daysPerBar > all;
     };
     this.weekend = [mostly(5), mostly(6)];
   }
@@ -169,9 +169,9 @@ class CalendarBars {
   constructor(private readonly bars: readonly OHLCBar[], calendar: BarCalendar) {
     this.step = calendarStep(bars, calendar.timeframe);
     this.weekStartsOn = calendar.weekStartsOn ?? 0;
-    // Only daily bars tell on which weekdays there is trading.
-    const newest = this.step.unit === 'D' && this.step.count === 1 ? bars.slice(-60) : [];
-    this.open = new TradingDays(newest.map((bar) => dayOfBar(bar, false)), calendar.holidays);
+    // Only bars of days tell on which weekdays there is trading.
+    const newest = this.step.unit === 'D' ? bars.slice(-60) : [];
+    this.open = new TradingDays(newest.map((bar) => dayOfBar(bar, false)), calendar.holidays, this.step.count);
   }
 
   /** The day on which the bar after, or before, the one of this day begins. */
@@ -256,7 +256,7 @@ class ClockBars {
     const days = byClock ? daysOf(bars) : [];
     this.open = new TradingDays(days.map(({ day }) => day), holidays);
     // The newest day still grows, and older bars of the first one can be missing.
-    const whole = days.slice(bars[0].olderBarsNotLoaded ? 1 : 0, -1).slice(-DAYS_FOR_THE_PATTERN);
+    const whole = withoutOtherClock(days.slice(bars[0].olderBarsNotLoaded ? 1 : 0, -1).slice(-DAYS_FOR_THE_PATTERN));
     this.times = whole.length > 0 ? usualTimes(whole.map(({ times }) => times)) : null;
     this.gap = medianGap(bars, 60_000);
   }
@@ -290,7 +290,8 @@ class ClockBars {
     const slot = day !== wanted
       ? times.length - 1
       : 'day' in at ? 0 : Math.max(0, lastAtOrBefore(times, at.moment - day * MS_PER_DAY));
-    const isAhead = 'day' in at ? wanted > dayOfBar(newest, true) : at.moment > newest.timestamp;
+    // A moment on the newest bar itself counts from that bar too: it is not before the first one.
+    const isAhead = 'day' in at ? wanted > dayOfBar(newest, true) : at.moment >= newest.timestamp;
     const bar = this.bars[isAhead ? last : 0];
     const slots = this.open.between(dayOfBar(bar, true), day) * times.length + slot - this.slotOf(bar, isAhead);
     return { index: isAhead ? Math.max(last, last + slots) : Math.min(-1, slots), known: true };
@@ -332,6 +333,16 @@ function daysOf(bars: readonly OHLCBar[]): Array<{ day: number; times: number[] 
     days[days.length - 1].times.push(bars[index].timestamp - day * MS_PER_DAY);
   }
   return days.reverse();
+}
+
+/** The days whose bars began as those of the newest day. The others are of before the clocks changed, an hour off. */
+function withoutOtherClock<T extends { times: number[] }>(days: readonly T[]): T[] {
+  const newest = days[days.length - 1]?.times;
+  if (!newest) return [];
+  return days.filter(({ times }) => {
+    const shift = times[times.length - 1] - newest[newest.length - 1];
+    return Math.abs(shift) !== 3_600_000 || times[0] - newest[0] !== shift;
+  });
 }
 
 /** All times of day between the usual first and the usual last one, so a day with a short session adds nothing. */

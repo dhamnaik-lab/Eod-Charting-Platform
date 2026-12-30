@@ -2481,9 +2481,8 @@ export class ChartEngine {
       return undefined;
     }
 
-    const bricksAhead = Math.round(index) - (this.bars.length - 1);
-    if (bricksAhead > 0) {
-      return renkoAnchorAhead(this.bars[this.bars.length - 1], bricksAhead, this.getDrawingAnchorTimestamp(index));
+    if (Math.round(index) >= this.bars.length) {
+      return renkoAnchorAhead(this.bars, Math.round(index), this.getDrawingAnchorTimestamp(index), true);
     }
     return renkoAnchorOfBar(this.bars[Math.max(0, Math.round(index))]);
   }
@@ -2494,7 +2493,8 @@ export class ChartEngine {
     }
 
     const index = findRenkoAnchorIndex(this.bars, anchor);
-    return index >= 0 ? index : Math.max(0, Math.min(this.bars.length - 1, fallbackIndex));
+    if (index >= 0) return index;
+    return anchor.ahead ? fallbackIndex : Math.max(0, Math.min(this.bars.length - 1, fallbackIndex));
   }
 
   private getDrawingAnchorTimestamp(index: number): number | undefined {

@@ -17,7 +17,7 @@ import {
 } from '@/engine/DrawingStyleSchema';
 import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
 import { timeOfBarIndex, type BarCalendar } from '@/engine/barTimes';
-import { applyAnchorCoordinates, typedBarIndex } from '@/features/charts/drawingTimeframeAnchorService';
+import { applyAnchorCoordinates, typedBarIndex, typedRenkoAnchor } from '@/features/charts/drawingTimeframeAnchorService';
 
 /**
  * True on the chart whose drawing is open in Drawing Properties. Each chart of a tab sees the
@@ -381,6 +381,12 @@ export function applyDrawingPropertiesToDrawing(
       .map((field) => [field, (drawing as unknown as Record<string, unknown>)[field]]),
   );
 
+  /** The time of a typed bar number, and on Renko its place after the newest brick. */
+  const timeAndBrickOf = (barIndex: number) => {
+    const timestamp = timeOfBarIndex(bars, barIndex, calendar);
+    return { timestamp, renkoAnchor: typedRenkoAnchor(bars, barIndex, timestamp) };
+  };
+
   const save = (patch: Partial<ChartDrawing> | Record<string, unknown>): DrawingPropertiesResult => ({
     drawing: { ...drawing, ...sharedProperties, ...patch, ...ownStyle } as ChartDrawing,
   });
@@ -413,11 +419,12 @@ export function applyDrawingPropertiesToDrawing(
     const barIndex = typed(place.barIndex, opened.barIndex, drawing.barIndex);
     if (!Number.isFinite(barIndex)) return { error: BAD_COORDINATE };
     const nextBarIndex = typedBarIndex(barIndex, drawing.barIndex, bars);
+    const at = timeAndBrickOf(nextBarIndex);
     const moved = place.barIndex !== opened.barIndex && nextBarIndex !== drawing.barIndex
       ? {
           barIndex: nextBarIndex,
-          anchorTimestamp: timeOfBarIndex(bars, nextBarIndex, calendar),
-          renkoAnchor: undefined,
+          anchorTimestamp: at.timestamp,
+          renkoAnchor: at.renkoAnchor,
           ...anchorMarks(drawing, bars, true),
         }
       : {};
@@ -485,13 +492,14 @@ export function applyDrawingPropertiesToDrawing(
     const nextEnd = typedBarIndex(endIndex, drawing.endIndex, bars);
     const startMoved = place.startIndex !== opened.startIndex && nextStart !== drawing.startIndex;
     const endMoved = place.endIndex !== opened.endIndex && nextEnd !== drawing.endIndex;
+    const [start, end] = [timeAndBrickOf(nextStart), timeAndBrickOf(nextEnd)];
     const patch = {
       startPrice,
       endPrice,
       ...(startMoved
-        ? { startIndex: nextStart, startTimestamp: timeOfBarIndex(bars, nextStart, calendar), startRenkoAnchor: undefined }
+        ? { startIndex: nextStart, startTimestamp: start.timestamp, startRenkoAnchor: start.renkoAnchor }
         : {}),
-      ...(endMoved ? { endIndex: nextEnd, endTimestamp: timeOfBarIndex(bars, nextEnd, calendar), endRenkoAnchor: undefined } : {}),
+      ...(endMoved ? { endIndex: nextEnd, endTimestamp: end.timestamp, endRenkoAnchor: end.renkoAnchor } : {}),
       ...(startMoved || endMoved ? anchorMarks(drawing, bars, startMoved && endMoved) : {}),
     };
     if (drawing.kind !== 'channel') return save(patch);

@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { marketHolidaysOf } from '@/engine/marketHolidays';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
-import { loadMarketHolidays, placeDrawingsOutsideBarsAgain, resetMarketHolidays } from '../marketHolidaysService';
+import {
+  loadMarketHolidays, notifyMarketHolidaysChanged, onMarketHolidaysChanged, placeDrawingsOutsideBarsAgain, resetMarketHolidays,
+} from '../marketHolidaysService';
 
 const day = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 const official = (exchange: string, date: string) => ({ exchange, date, name: 'Holiday' });
@@ -15,16 +18,35 @@ describe('the holidays of the open database', () => {
   it('are those of the cash markets and of each official calendar, for this year and the next', async () => {
     const listOfficialExchangeHolidays = vi.fn(async (year: number) => (year === 2026
       ? [official('NSE', '2026-01-26'), official('MCX', '2026-03-03')]
-      : [official('NSE', '2027-01-26')]));
+      : year === 2027 ? [official('NSE', '2027-01-26')] : [official('NSE', '2025-10-21')]));
     expect(await loadMarketHolidays({ listMarketHolidays: async () => [shared('2026-05-01')], listOfficialExchangeHolidays }, 2026)).toBe(true);
-    expect(listOfficialExchangeHolidays.mock.calls).toEqual([[2026], [2027]]);
-    expect([...marketHolidaysOf('nse')!].sort()).toEqual([day('2026-01-26'), day('2026-05-01'), day('2027-01-26')]);
-    expect(marketHolidaysOf('NSEINDEX')).toEqual(marketHolidaysOf('NSE'));
+    // Last year's too: a drawing can begin before the loaded bars.
+    expect(listOfficialExchangeHolidays.mock.calls).toEqual([[2025], [2026], [2027]]);
+    expect([...marketHolidaysOf('nse')!].sort()).toEqual([day('2025-10-21'), day('2026-01-26'), day('2026-05-01'), day('2027-01-26')]);
+    // The indices and the futures and options of the exchange have its days too.
+    for (const name of ['NSE_INDEX', 'NFO']) expect(marketHolidaysOf(name)).toEqual(marketHolidaysOf('NSE'));
+    for (const name of ['BSE_INDEX', 'BFO']) expect(marketHolidaysOf(name)).toEqual(marketHolidaysOf('BSE'));
     expect([...marketHolidaysOf('BSE')!]).toEqual([day('2026-05-01')]);
     expect([...marketHolidaysOf('MCX')!]).toEqual([day('2026-03-03')]);
     expect(marketHolidaysOf('CRYPTO')).toBeUndefined();
     // Read again, nothing is new.
     expect(await loadMarketHolidays({ listMarketHolidays: async () => [shared('2026-05-01')], listOfficialExchangeHolidays }, 2026)).toBe(false);
+    // The last one was taken away.
+    expect(await loadMarketHolidays({ listMarketHolidays: async () => [], listOfficialExchangeHolidays: async () => [] }, 2026)).toBe(true);
+    expect(marketHolidaysOf('NSE')).toBeUndefined();
+  });
+
+  it('are read again after a change of them in the app', () => {
+    const listener = vi.fn();
+    const stop = onMarketHolidaysChanged(listener);
+    notifyMarketHolidaysChanged();
+    stop();
+    notifyMarketHolidaysChanged();
+    expect(listener).toHaveBeenCalledTimes(1);
+    const store = readFileSync('src/store/chartStore.ts', 'utf8');
+    expect(store).toContain('onMarketHolidaysChanged(() => void readMarketHolidays());');
+    const calendar = readFileSync('src/plugins/india-bhavcopy/components/OfficialHolidays.tsx', 'utf8');
+    expect(calendar).toContain('useEffect(() => notifyMarketHolidaysChanged(), [holidays, officialCoverage, officialEntries]);');
   });
 
   it('are none when the database cannot tell, and one failed list does not lose the other', async () => {

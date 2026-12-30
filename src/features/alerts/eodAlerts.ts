@@ -380,8 +380,8 @@ export function buildDrawingAlertGeometryPatch(
 
 /**
  * An end drawn past the last bar has no date to find it by later, so the alert keeps the point
- * where the same line meets the last bar. The line itself does not change. When both ends lie
- * past the bars, or that point is the other end, the ends stay as drawn.
+ * where the same line meets the last bar. The line itself does not change. When that point is the
+ * other end, the ends stay as drawn.
  */
 function placeLineEndsOnBars(
   drawing: { startIndex: number; startPrice: number; endIndex: number; endPrice: number },
@@ -395,7 +395,9 @@ function placeLineEndsOnBars(
   const onLastBar = { index: lastIndex, price: start.price + slope * (lastIndex - start.index) };
   if (end.index > lastIndex && start.index < lastIndex) return [start, onLastBar];
   if (start.index > lastIndex && end.index < lastIndex) return [onLastBar, end];
-  return [start, end];
+  const isOnBars = (index: number) => index >= 0 && index <= lastIndex;
+  // Neither end has a date: one goes to the last bar, and the other keeps its distance from it.
+  return isOnBars(start.index) || isOnBars(end.index) ? [start, end] : [onLastBar, end];
 }
 
 export function createEodAlertHistoryEvents(

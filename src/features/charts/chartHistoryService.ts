@@ -162,9 +162,19 @@ function recordDrawing(drawing: ChartDrawing, tab: ChartTabState, bars: BarsMark
   return { drawing, timed: hasEveryTime(drawing) ? drawing : placeOnBars(drawing, tab), bars };
 }
 
+/** True when a point has a time after the bars that were there: the bars that came since can have other times than expected. */
+function liesAhead(drawing: ChartDrawing, { last }: BarsMark): boolean {
+  const isLater = (time: number | undefined) => time !== undefined && time > last;
+  if ('anchors' in drawing) return drawing.anchors.some((anchor) => isLater(anchor.timestamp));
+  if ('startIndex' in drawing) return isLater(drawing.startTimestamp) || isLater(drawing.endTimestamp);
+  return 'barIndex' in drawing && isLater(drawing.anchorTimestamp);
+}
+
 /** The recorded drawing on the bars shown now. */
 function restoreDrawing({ drawing, timed, bars }: RecordedDrawing, tab: ChartTabState): ChartDrawing {
-  return barNumbersHold(bars, tab.displayBars) ? drawing : placeOnBars(timed, tab);
+  const isSame = bars !== null && barNumbersHold(bars, tab.displayBars)
+    && (tab.displayBars.length === bars.count || !liesAhead(drawing, bars));
+  return isSame ? drawing : placeOnBars(timed, tab);
 }
 
 function listChanges(before: ChartTabState, after: ChartTabState): DrawingChange[] {

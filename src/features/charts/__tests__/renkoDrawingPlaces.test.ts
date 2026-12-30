@@ -10,6 +10,8 @@ import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService'
 import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformService';
 import { bindLoadedInstrumentDrawingScope } from '@/features/charts/drawingScopeService';
 import { timeOfBarIndex } from '@/engine/barTimes';
+import { renkoAnchorAhead } from '@/engine/drawingAnchorBars';
+import { applyDrawingPropertiesToDrawing, createDrawingPropertiesState } from '@/features/drawings/drawingPropertiesForm';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { neutralIntradaySettings } from '@/features/intraday/intradaySettings';
 import { tradingDay } from '@/features/intraday/intradayTime';
@@ -213,7 +215,7 @@ describe('drawings and a change of the chart type to Renko', () => {
     const pattern = list('headAndShouldersPattern', 1, 4, 6, 8, 11, 14, 14);
     const onRenko = setTabChartType(candleTab([pattern]), 'renko');
     expect(barsOf(onRenko.drawings[0])).toEqual([0, 1, 4, 5, 6, 9, 9]);
-    // The two points ahead had no time yet: they got the one of the trading day they are on, 3 days after a Friday.
+    // The two points ahead had no time yet: they got that of the day they are on.
     const back = setTabChartType(onRenko, 'candles').drawings[0];
     expect(barsOf(back)).toEqual(barsOf(pattern));
     const ahead = 'anchors' in back ? back.anchors.slice(5).map((anchor) => anchor.timestamp) : [];
@@ -222,7 +224,7 @@ describe('drawings and a change of the chart type to Renko', () => {
     const readAgain = remapDrawingsAcrossTimeframe(onRenko.drawings, onRenko.displayBars, onRenko.displayBars);
     expect(readAgain.map(barsOf)).toEqual([[0, 1, 4, 5, 6, 9, 9]]);
 
-    // After a move these points carry the time of the last bar. Here that bar has only the brick that still forms.
+    // After a move in an earlier version these points carry the time of the last bar, and get that of their place. Here that bar has only the brick that still forms.
     const moved = {
       ...pattern,
       anchors: [1, 4, 6, 8, 11, 14, 14].map((bar) => ({ barIndex: bar, price: 105, timestamp: days[Math.min(bar, 11)].timestamp })),
@@ -231,7 +233,7 @@ describe('drawings and a change of the chart type to Renko', () => {
     tab.renkoSettings = { ...tab.renkoSettings, includeIncompleteBrick: true };
     const forming = setTabChartType(tab, 'renko');
     expect(barsOf(forming.drawings[0])).toEqual([0, 1, 4, 5, 7, 10, 10]);
-    expect(setTabChartType(forming, 'candles').drawings).toEqual([moved]);
+    expect(setTabChartType(forming, 'candles').drawings).toEqual([back]);
   });
 
   it('leaves the drawings alone when neither chart is Renko', () => {
@@ -247,6 +249,70 @@ describe('drawings and a change of the chart type to Renko', () => {
     const weekly = applyTimeframeToTab(setTabChartType(candleTab(drawings), 'renko'), 'W');
     const back = setTabChartType(applyTimeframeToTab(weekly, 'D'), 'candles');
     expect(back.drawings).toEqual(drawings);
+  });
+});
+
+describe('a point after the newest brick', () => {
+  const renkoTab = (includeIncompleteBrick = false) => {
+    const tab = candleTab([]);
+    tab.renkoSettings = { ...tab.renkoSettings, includeIncompleteBrick };
+    return setTabChartType(tab, 'renko');
+  };
+  const daysOf = (drawing: ChartDrawing) => ('anchorTimestamp' in drawing ? drawing.anchorTimestamp : undefined);
+  /** As the chart stores a line that was put this many bricks after the newest one. */
+  const putAhead = (bricks: readonly OHLCBar[], ahead: number) => {
+    const barIndex = bricks.length - 1 + ahead;
+    const anchorTimestamp = timeOfBarIndex(bricks, barIndex, { timeframe: 'D' });
+    return vline(0, { barIndex, anchorTimestamp, renkoAnchor: renkoAnchorAhead(bricks, barIndex, anchorTimestamp, true) });
+  };
+
+  it.each([false, true])('stays as many bricks after them while bricks come, also when one still forms: %s', (forming) => {
+    const tab = renkoTab(forming);
+    const place = tab.displayBars.length + 2;
+    let drawing = putAhead(tab.displayBars, 3);
+    let bars = days;
+    for (const close of [111, 111.5, 113, 116.4, 117]) {
+      const last = bars[bars.length - 1];
+      const at = new Date(last.timestamp);
+      at.setDate(at.getDate() + 1);
+      bars = [...bars, { date: `2025-03-${String(at.getDate()).padStart(2, '0')}`, timestamp: at.getTime(), open: close, high: close, low: close, close, volume: 1 }];
+      const bricks = setTabChartType({ ...candleTab([]), renkoSettings: tab.renkoSettings, rawBars: bars, displayBars: bars }, 'renko').displayBars;
+      [drawing] = remapDrawingsAcrossTimeframe([drawing], tab.displayBars, bricks, { sourceTimeframe: 'D', targetTimeframe: 'D' });
+      expect(barsOf(drawing)).toEqual([place]);
+    }
+  });
+
+  it('goes as many candles after the last one, with the time of that place, and stays there', () => {
+    const tab = renkoTab();
+    // The newest brick is of day 8, so four trading days after it is not yet after the last candle.
+    const drawing = putAhead(tab.displayBars, 4);
+    expect(daysOf(drawing)).toBeLessThanOrEqual(days[11].timestamp + 3 * 86_400_000);
+    const candles = setTabChartType({ ...tab, drawings: [drawing] }, 'candles');
+    expect(barsOf(candles.drawings[0])).toEqual([15]);
+    expect(daysOf(candles.drawings[0])).toBe(timeOfBarIndex(days, 15, { timeframe: 'D' }));
+    expect(remapDrawingsAcrossTimeframe(candles.drawings, days, days).map(barsOf)).toEqual([[15]]);
+  });
+
+  it('goes to its own day when it was put on candles', () => {
+    // This market trades every day, so three bars after Friday 14 March is Monday the 17th.
+    const drawing = vline(14, { anchorTimestamp: timeOfBarIndex(days, 14, { timeframe: 'D' }) });
+    const onRenko = setTabChartType(candleTab([drawing]), 'renko');
+    expect(barsOf(onRenko.drawings[0])).toEqual([onRenko.displayBars.length + 2]);
+    // On Renko two more bars come, without a brick. There were none for the weekend.
+    const more = [17, 18].map((date): OHLCBar => ({ ...days[11], date: `2025-03-${date}`, timestamp: new Date(2025, 2, date).getTime() }));
+    const back = setTabChartType({ ...onRenko, rawBars: [...days, ...more] }, 'candles');
+    expect(barsOf(back.drawings[0]).map((bar) => back.displayBars[bar].date)).toEqual(['2025-03-17']);
+    expect(JSON.stringify(back.drawings)).not.toContain('enkoAnchor');
+  });
+
+  it('can be typed in Drawing Properties', () => {
+    const tab = renkoTab();
+    const drawing = onBrick(tab.displayBars, 3);
+    const opened = createDrawingPropertiesState(drawing);
+    const result = applyDrawingPropertiesToDrawing(drawing, opened, { ...opened, barIndex: String(tab.displayBars.length + 4) }, tab.displayBars, { timeframe: 'D' });
+    const saved = 'drawing' in result ? result.drawing : drawing;
+    expect(barsOf(saved)).toEqual([tab.displayBars.length + 4]);
+    expect(remapDrawingsAcrossTimeframe([saved], tab.displayBars, tab.displayBars).map(barsOf)).toEqual([[tab.displayBars.length + 4]]);
   });
 });
 
@@ -286,6 +352,15 @@ describe('drawings and Renko on an intraday chart', () => {
       .toEqual([hours[30].timestamp, hours[47].timestamp, hours[1].timestamp]);
     expect(placed.some((drawing) => drawing.offLoadedBars)).toBe(false);
     expect(remapDrawingsAcrossTimeframe(placed, bricks, hours, options).map(barsOf)).toEqual([[30], [48], [0]]);
+  });
+
+  it('hides a day before the bricks after a restart too', () => {
+    const old = vline(0, { anchorTimestamp: new Date(2025, 0, 10).getTime() });
+    const unmarked = bricks.map(({ dayKey: _day, ...brick }) => brick as OHLCBar);
+    for (const read of [bricks, unmarked]) {
+      const [placed] = remapDrawingsAcrossTimeframe([old], read, read, { tradingDayOf: dayOf });
+      expect([barsOf(placed), placed.offLoadedBars]).toEqual([[-1], true]);
+    }
   });
 
   it('hides a drawing before the loaded bars on the bricks, where nobody knows its distance', () => {

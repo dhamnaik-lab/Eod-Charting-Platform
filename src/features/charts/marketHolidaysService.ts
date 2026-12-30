@@ -1,4 +1,4 @@
-import { marketHolidaysOf, setMarketHolidays } from '@/engine/marketHolidays';
+import { setMarketHolidays } from '@/engine/marketHolidays';
 import type { DesktopApi } from '@/platform';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { drawingRemapOptionsForExchange, remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
@@ -10,7 +10,11 @@ import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 
 type HolidayApi = Partial<Pick<DesktopApi, 'listMarketHolidays' | 'listOfficialExchangeHolidays'>>;
 
-const CASH_MARKETS = [['NSE', 'NSEINDEX'], ['BSE', 'BSEINDEX']] as const;
+/** The exchange names whose days are those of each cash market: its shares, indices, futures and options. */
+const CASH_MARKETS = [['NSE', 'NSE_INDEX', 'NSEINDEX', 'NFO'], ['BSE', 'BSE_INDEX', 'BSEINDEX', 'BFO']] as const;
+
+/** The holidays that are in use, to tell whether a read brought others. */
+let inUse = '';
 
 /** Counts reads, so that an answer for a database that was closed meanwhile is dropped. */
 let readCount = 0;
@@ -25,9 +29,24 @@ async function rowsOf<T>(read: (() => Promise<T[]>) | undefined): Promise<T[]> {
   }
 }
 
+const changeListeners = new Set<() => void>();
+
+/** Registers a listener for "holidays were added, removed or fetched in the app". The returned function removes it. */
+export function onMarketHolidaysChanged(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+export function notifyMarketHolidaysChanged(): void {
+  for (const listener of [...changeListeners]) listener();
+}
+
 /** Forgets the holidays of a database that was closed. */
 export function resetMarketHolidays(): void {
   readCount += 1;
+  inUse = '';
   setMarketHolidays(new Map());
 }
 
@@ -37,8 +56,10 @@ export async function loadMarketHolidays(api: HolidayApi | null, year = new Date
   readCount += 1;
   const read = readCount;
   const official = (of: number) => rowsOf(api.listOfficialExchangeHolidays && (() => api.listOfficialExchangeHolidays!(of)));
-  const [shared, thisYear, nextYear] = await Promise.all([
+  // Last year's too: a drawing can begin before the loaded bars.
+  const [shared, ...years] = await Promise.all([
     rowsOf(api.listMarketHolidays && (() => api.listMarketHolidays!())),
+    official(year - 1),
     official(year),
     official(year + 1),
   ]);
@@ -52,17 +73,15 @@ export async function loadMarketHolidays(api: HolidayApi | null, year = new Date
     if (known) known.add(day);
     else days.set(exchange, new Set([day]));
   };
-  for (const { exchange, date } of [...thisYear, ...nextYear]) {
+  for (const { exchange, date } of years.flat()) {
     const market = CASH_MARKETS.find(([name]) => name === exchange.trim().toUpperCase());
     for (const name of market ?? [exchange]) add(name, date);
   }
   for (const { date } of shared) for (const name of CASH_MARKETS.flat()) add(name, date);
 
-  const isKnown = [...days].every(([exchange, held]) => {
-    const before = marketHolidaysOf(exchange);
-    return before !== undefined && before.size === held.size && [...held].every((day) => before.has(day));
-  });
-  if (isKnown) return false;
+  const found = [...days].map(([exchange, held]) => `${exchange}:${[...held].sort().join()}`).sort().join();
+  if (found === inUse) return false;
+  inUse = found;
   setMarketHolidays(days);
   return true;
 }

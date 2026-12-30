@@ -5,7 +5,8 @@ import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframe
 function bar(date: string, close: number): OHLCBar {
   return {
     date,
-    timestamp: new Date(`${date}T00:00:00Z`).getTime(),
+    // As the chart builds it: the start of the date on the PC's clock.
+    timestamp: new Date(`${date}T00:00:00`).getTime(),
     open: close,
     high: close + 1,
     low: close - 1,
@@ -185,5 +186,28 @@ describe('points outside the bars', () => {
     expect(weeks[weeks.length - 1].date).toBe('2026-01-27');
     const at = line(0, 0, { startTimestamp: weeks[0].timestamp, endTimestamp: new Date(2026, 0, 26).getTime() });
     expect(places(remapDrawingsAcrossTimeframe([at], weeks, weeks, options('W'))[0])).toEqual([0, weeks.length - 1, undefined]);
+  });
+
+  it('stay on every bar while older hours load in front and new ones arrive, the newest bar too', () => {
+    const all = hourly(daily(21));
+    for (const from of [0, 35]) {
+      for (let to = all.length - 9; to <= all.length; to += 1) {
+        const before = all.slice(70, to);
+        const last = before.length - 1;
+        const [drawn] = remapDrawingsAcrossTimeframe([line(0, last), line(last - 3, last + 4)], before, before, options('1h'));
+        expect(places(drawn)).toEqual([0, last, undefined]);
+        const older = all.slice(from, to);
+        expect(places(remapDrawingsAcrossTimeframe([drawn], before, older, options('1h'))[0])).toEqual([70 - from, 70 - from + last, undefined]);
+        // Then hour by hour: the point ahead waits for its own bar, sits on it, and stays there.
+        let [ahead] = remapDrawingsAcrossTimeframe([line(last - 3, last + 4)], before, before, options('1h'));
+        let shown = before;
+        for (let next = to + 1; next <= all.length; next += 1) {
+          const now = all.slice(70, next);
+          [ahead] = remapDrawingsAcrossTimeframe([ahead], shown, now, options('1h'));
+          shown = now;
+          expect(places(ahead)).toEqual([last - 3, last + 4, undefined]);
+        }
+      }
+    }
   });
 });

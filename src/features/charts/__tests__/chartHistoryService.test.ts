@@ -291,6 +291,17 @@ describe('other bars than the ones a step was made on', () => {
     expect(undoChartStep({ ...deleted, displayBars: BARS.slice(0, 51) }).drawings).toEqual([drawn]);
   });
 
+  it('a point ahead goes by its day when the bars that came were other ones than expected', () => {
+    const early = BARS.slice(0, 50);
+    const drawn = { ...trend('line', 40, 49, early), endIndex: 53, endTimestamp: BARS[53].timestamp } as ChartDrawing;
+    const recoloured = update(add(chart(early), drawn), { ...drawn, color: '#f00' });
+    // Two of the days that came had no bar.
+    const later = BARS.filter((_, index) => index !== 50 && index !== 52);
+    const undone = lineOf(undoChartStep({ ...recoloured, displayBars: later }));
+    expect([undone.color, undone.startIndex, undone.endIndex]).toEqual(['#fff', 40, 51]);
+    expect(later[undone.endIndex].timestamp).toBe(BARS[53].timestamp);
+  });
+
   it('a drawing of an old workspace without times is placed by its day too', () => {
     const { startTimestamp: _start, endTimestamp: _end, ...untimed } = trend('line', 12, 33) as Extract<ChartDrawing, { kind: 'trendline' }>;
     const old = { ...chart(), drawings: [untimed as ChartDrawing], drawingScopes: { 'NSE:AAA': [untimed as ChartDrawing] } };

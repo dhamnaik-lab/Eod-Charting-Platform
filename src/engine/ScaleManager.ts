@@ -802,10 +802,11 @@ function getLogicalDateForIndex(
     return baseDate;
   }
 
-  if (index > clampedIndex && (timeframe === 'D' || timeframe === 'W')) {
+  if (index > clampedIndex && (timeframe === 'D' || timeframe === 'W' || timeframe === 'M')) {
     // The same days that a point placed there gets.
     const day = dayOfBarIndex(bars, index, calendar);
-    if (day !== undefined) return addDays(new Date(1970, 0, 1), day);
+    const date = day === undefined ? null : addDays(new Date(1970, 0, 1), day);
+    if (date) return timeframe === 'M' ? endOfMonth(date) : date;
   }
 
   return shiftLogicalDate(baseDate, index - clampedIndex, timeframe);

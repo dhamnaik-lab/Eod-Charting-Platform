@@ -4,6 +4,7 @@ import type {
   OfficialHolidayAcceptedSnapshot, OfficialHolidayCsvPreview, OfficialHolidayEntry,
   HolidaySourceRow, OfficialHolidaySyncPreview,
 } from '@/types/desktop';
+import { notifyMarketHolidaysChanged } from '@/features/charts/marketHolidaysService';
 import { useChartStore } from '@/store/chartStore';
 import { getErrorMessage } from './formatError';
 import { ManualHolidays } from './ManualHolidays';
@@ -134,6 +135,9 @@ export function OfficialHolidays({ active }: { active: boolean }) {
     setHolidaysLoading(false);
     reportHolidayStatus('info', 'Holiday database changed; press Refresh to load.');
   }, [activeDatabasePath]);
+
+  // The charts count the days ahead with these holidays, so they read them again after a change here.
+  useEffect(() => notifyMarketHolidaysChanged(), [holidays, officialCoverage, officialEntries]);
 
   const handlePreviewOfficialHolidays = async () => {
     if (!api || officialBusy || holidayMutationInFlightRef.current) return;

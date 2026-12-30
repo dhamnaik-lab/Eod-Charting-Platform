@@ -45,12 +45,23 @@ export function isRenkoBarSeries(bars: readonly OHLCBar[]): boolean {
 }
 
 /**
- * What a drawing remembers of a place after the newest brick: that brick, and how many bricks
- * after it. When the next bricks come has no fixed time, so on Renko the count is what tells.
- * `timestamp` is the time the point got, for the other chart types.
+ * What a drawing remembers of a place after the newest brick: the newest finished brick, and how
+ * many bricks after it. When the next bricks come has no fixed time, so on Renko the count is what
+ * tells. A brick that still forms is another one with the next bar, so it is not remembered.
+ * `timestamp` is the time the point has; `putOnBricks` when it got it on a Renko chart.
  */
-export function renkoAnchorAhead(newest: OHLCBar, bricks: number, timestamp: number | undefined): RenkoDrawingAnchor {
-  return { ...renkoAnchorOfBar(newest), ahead: { bricks, timestamp: timestamp ?? newest.timestamp } };
+export function renkoAnchorAhead(
+  bricks: readonly OHLCBar[],
+  index: number,
+  timestamp: number | undefined,
+  putOnBricks: boolean,
+): RenkoDrawingAnchor {
+  let known = bricks.length - 1;
+  if (known > 0 && bricks[known].renkoComplete === false) known -= 1;
+  return {
+    ...renkoAnchorOfBar(bricks[known]),
+    ahead: { bricks: index - known, timestamp: timestamp ?? bricks[known].timestamp, ...(putOnBricks ? { putOnBricks: true } : {}) },
+  };
 }
 
 /** What a drawing remembers of the brick it is put on, to find that brick again. */
