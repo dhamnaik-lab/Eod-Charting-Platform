@@ -1,3 +1,9 @@
+## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
+
+- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`. Not merged, not built. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
+- **Running:** nothing.
+- **Next:** the owner's yes for the pull request, then the merge, the build and the eight looks in the application on both databases. Batches 3 to 8 of the audit wait for the owner's word.
+
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
 - **Completed, merged, built and seen in the application:** with another database open, the status reads "Definedge: connected, saving into Intraday Database Test (not open)" on an amber of its own, in place of "connected > Intraday Database Test" in a colour that looked red in the theme "Light". The feed still goes on, as before. Merged in [PR #464](https://github.com/dhamnaik-lab/TickAnvil/pull/464) (`main @ 5909d66a`); it was the branch `claude/feed-status-other-database`. Built on the owner's word (build 20261230.222450). 8 of 8 tests pass in it on the owner's two databases with Definedge connected, in the theme "Light" and in a dark theme, on 30 December, 23:02 to 23:17 IST. See the top of [HANDOFF.md](HANDOFF.md).
@@ -8,7 +14,7 @@
 
 - **Completed, merged, built and seen in the application:** the fix for the one fault of the test in the application (test D1): picking a drawing tool, by menu, drawing bar or key, no longer closes Drawing Properties. Merged in [PR #462](https://github.com/dhamnaik-lab/TickAnvil/pull/462) (`main @ 58d8b9cd`); it was the branch `claude/drawing-properties-stay-open`. Built on the owner's word (build 20261230.203250). D1 passes in it, both halves, on 30 December, 22:01 to 22:04 IST. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** nothing for D1. The broker shown as connected after a change of database is taken up in the section above. Not started, and waiting for the owner's word: the gear of pane indicators, "+1 more" in the list of indicators, and the cut titles of the settings windows.
+- **Next:** nothing for D1. The broker shown as connected after a change of database is taken up in the section above. The gear of pane indicators, "+1 more" in the list of indicators and the cut titles of the settings windows are done on `claude/drawing-batch2-pointer`, in the section at the top.
 
 ## Small settings windows for indicators and drawings — 30 December 2026 IST
 
@@ -20,7 +26,7 @@
 
 - **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **Running:** nothing. Pull request 454 was merged as part of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) (`main @ 13d48836`), built and tested with it.
-- **Next:** batches 2 to 8 of the audit wait for the owner's word.
+- **Next:** batch 2 is in the section at the top. Batches 3 to 8 of the audit wait for the owner's word.
 
 ## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
 
