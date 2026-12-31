@@ -1,6 +1,6 @@
 # Volume on the intraday chart of an index, from its nearest future — 31 December 2026 IST
 
-The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Draft, not merged, not built, not seen in the application.**
+The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Draft, not merged. Built and tested in the application with made-up prices on 1 January 2027; not seen with a real broker account.**
 
 ## Why the volume is missing
 
@@ -85,7 +85,18 @@ Checks after the first two, on the owner's PC, with `main @ de8a6fa1` merged in:
 - Not run: Rust (no Rust file is changed), and anything in the Windows application or with the real account.
 - Not measured: the time it takes. A chart of an index asks the feed for two symbols in place of one, and reads the list of contracts once a minute at most.
 
+## Seen in the application, 1 January 2027
+
+Build `20270101.012939` from `34f9b677`, 01:46 to 02:01 IST. The market was closed. So the test used a copy of "Intraday Database Test", a test profile, and a test broker plugin with made-up prices of `NIFTY`, `BANKNIFTY`, `SENSEX` and their January futures, one a second. The plugin is no part of the repository.
+
+- PASS: points 1, 2 and 4 to 8 of the list below. Four minutes compared had the same volume on the chart of the index and on that of the future. The edited minute (600 to 30,000) was on both after the commit. After the switch was turned off, no bar had a volume, also not 80 seconds later. VWAP has a line.
+- Eight charts of an index: 32 percent of one processor core, and 27 percent with the switch off, one reading of 25 seconds each. A real feed sends more prices than one a second.
+- NOT TESTED: point 3, units or lots. Not seen by itself: the newest bar that fell to 0 after a save; the automated test covers it.
+- The files of the real database and the real profile did not change.
+
 ## Left to do
+
+Only point 3 is open. The list as it was tried:
 
 The owner's portable build from this branch, and then on a trading day, with `NIFTY` and its futures in the live watchlist:
 

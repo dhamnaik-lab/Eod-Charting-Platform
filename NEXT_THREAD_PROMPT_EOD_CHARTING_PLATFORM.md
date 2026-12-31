@@ -1,8 +1,8 @@
 ## Volume of an index from its nearest future — 31 December 2026 IST
 
-- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and three faults were corrected: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
+- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged; built (`20270101.012939`) and tested in the application with made-up prices, seven of eight points pass:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and three faults were corrected: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
 - **Running:** nothing.
-- **Next:** the owner builds the branch and tries the eight points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+- **Next:** point 3 of the record on a trading day, with a `NIFTY` future in Definedge's live watchlist: do live and past minutes of `NFO` count the same, units or lots. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
 
 ## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
 
