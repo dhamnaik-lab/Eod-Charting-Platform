@@ -69,7 +69,17 @@ import { evaluateSignalRules } from './Signals';
 import { isDrawingVisibleOnTimeframe, resolveDrawingFillPresentationForSlot, resolveOwnLine } from './DrawingStyleSchema';
 import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorAhead, renkoAnchorOfBar } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
-import { extendInfiniteLineToRect, extendSegmentHorizontally, isHorizontalRayHit, limitDrawingShift } from './DrawingGeometry';
+import {
+  buildChannelLines,
+  channelOffsetAtPrice,
+  channelOffsetThrough,
+  extendInfiniteLineToRect,
+  extendSegmentHorizontally,
+  gannFanLine,
+  isHorizontalRayHit,
+  limitDrawingShift,
+  rayToPaneEdge,
+} from './DrawingGeometry';
 import { calculateRegressionChannel, distanceToEllipseBoundary, GANN_BOX_LEVELS } from './DrawingAdvancedGeometry';
 import {
   buildDisjointChannelSegments,
@@ -83,7 +93,8 @@ import {
   type MultiAnchorDrawingTool,
 } from './DrawingMultiAnchorGeometry';
 import { getPatternHitAreas, isPatternDrawing, type PatternDrawing } from './DrawingPatternGeometry';
-import { buildD3BHitSegments, isD3BDrawingKind, PITCHFAN_LEVELS } from './DrawingD3BGeometry';
+import { buildD3BHitSegments, isD3BDrawingKind, PITCHFAN_LEVELS, pitchforkSideSlots, type PitchforkKind } from './DrawingD3BGeometry';
+import { priceDecimalsOf } from './priceDecimals';
 import {
   buildF1BFibChannelLevels,
   buildF1BFibTimeZoneLevels,
@@ -106,7 +117,9 @@ import {
   buildPositionPixelGeometry,
   buildProjectionPixelGeometry,
   isD3CDrawingKind,
+  movePositionAnchor,
   normalizePositionAnchors,
+  placePositionAnchors,
 } from './DrawingD3CGeometry';
 import { createDefaultFibonacciSettings, FIB_CIRCLES_DEFAULT_VALUES, FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES, FIB_WEDGE_DEFAULT_VALUES } from './DrawingFibonacciDefaults';
 import { isFibonacciToolKind, type FibonacciSpeedResistanceFanSettings } from './DrawingFibonacciContracts';
@@ -213,7 +226,7 @@ export interface ChartLayout {
 
 interface DrawingHitTarget {
   drawing: ChartDrawing;
-  mode: 'move' | 'start' | 'end' | 'anchor' | TextResizeHandle;
+  mode: 'move' | 'start' | 'end' | 'anchor' | 'width' | TextResizeHandle;
   anchorOrdinal?: number;
   /** The pointer is inside the shape of a drawing that is not selected, on none of its lines. */
   inside?: boolean;
@@ -225,7 +238,7 @@ let lastDragId = 0;
 interface DrawingDragState {
   dragId: number;
   drawingId: string;
-  mode: 'move' | 'start' | 'end' | 'anchor' | TextResizeHandle;
+  mode: 'move' | 'start' | 'end' | 'anchor' | 'width' | TextResizeHandle;
   anchorOrdinal?: number;
   /** The place of the press, on the page and on the chart. */
   pressX: number;
@@ -1963,20 +1976,25 @@ export class ChartEngine {
 
     if (this.drawingTool === 'channel' && under) {
       if (this.pendingChannelBase) {
-        const preview = this.createChannelDrawing(
-          this.pendingChannelBase.startIndex,
-          this.pendingChannelBase.startPrice,
-          this.pendingChannelBase.endIndex,
-          this.pendingChannelBase.endPrice,
-          this.computeChannelOffset(this.pendingChannelBase, under.barIndex, under.price),
-          this.pendingChannelBase.paneId,
-          true,
-        );
-        if (this.pendingChannelBase.paneId === this.crosshair.paneId) {
-          const previewPane = this.findPaneContext(renderState, this.pendingChannelBase.paneId);
-          if (previewPane) {
-            this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
-          }
+        const previewPane = this.pendingChannelBase.paneId === this.crosshair.paneId
+          ? this.findPaneContext(renderState, this.pendingChannelBase.paneId)
+          : null;
+        if (previewPane) {
+          const preview = this.createChannelDrawing(
+            this.pendingChannelBase.startIndex,
+            this.pendingChannelBase.startPrice,
+            this.pendingChannelBase.endIndex,
+            this.pendingChannelBase.endPrice,
+            channelOffsetThrough(
+              this.pendingChannelBase,
+              { x: scaleX.toPixel(under.barIndex), y: previewPane.scaleY.toPixel(under.price) },
+              scaleX,
+              previewPane.scaleY,
+            ),
+            this.pendingChannelBase.paneId,
+            true,
+          );
+          this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
         }
       } else if (this.pendingAnchorStart && this.pendingAnchorStart.paneId === this.crosshair.paneId) {
         const preview = this.createAnchoredDrawing(
@@ -2192,7 +2210,7 @@ export class ChartEngine {
     const priceLegendHeight = this.canvasPriceLegendEnabled ? PRICE_LEGEND_HEIGHT : 0;
     const pricePlotHeight = Math.max(layout.priceHeight - priceLegendHeight, 1);
     const priceTopPad = this.canvasPriceLegendEnabled ? 0.05 : computePriceLegendTopPadding(pricePlotHeight);
-    const priceScaleY = buildScaleY(
+    const priceScaleY: ScaleY = { decimals: priceDecimalsOf(this.bars), ...buildScaleY(
       this.bars,
       this.viewport.startIndex,
       this.viewport.endIndex,
@@ -2205,7 +2223,7 @@ export class ChartEngine {
       Boolean(this.paneScaleOverrides.price),
       this.invertPriceScale,
       this.chartType === 'line',
-    );
+    ) };
     const latestVisibleBarIndex = this.getLatestVisibleBarIndex();
     const pricePane: PaneContext = {
       id: 'price',
@@ -3725,10 +3743,9 @@ export class ChartEngine {
           continue;
         }
         if (isD3BDrawingKind(drawing.kind)) {
-          const isFirstUpper = anchorPoints[1]?.y <= anchorPoints[2]?.y;
           const slots = drawing.kind === 'pitchfan'
             ? PITCHFAN_LEVELS.map((level) => `ray:${level}`)
-            : ['median', isFirstUpper ? 'upper' : 'lower', isFirstUpper ? 'lower' : 'upper'];
+            : ['median', ...pitchforkSideSlots(drawing.kind as PitchforkKind, anchorPoints)];
           const segments = buildD3BHitSegments(
             drawing.kind,
             anchorPoints,
@@ -4109,29 +4126,15 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'channel') {
-        const offsetStartY = pointerState.pane.scaleY.toPixel(renderDrawing.startPrice + drawing.offset);
-        const offsetEndY = pointerState.pane.scaleY.toPixel(renderDrawing.endPrice + drawing.offset);
-        const base = extendSegmentHorizontally(
-          { x: startX, y: startY },
-          { x: endX, y: endY },
+        const { base, offset, center, widthHandle } = buildChannelLines(
+          renderDrawing as typeof drawing,
+          pointerState.scaleX,
+          pointerState.pane.scaleY,
           pointerState.layout.chartWidth,
-          drawing.extendLeft === true,
-          drawing.extendRight === true,
         );
-        const offset = extendSegmentHorizontally(
-          { x: startX, y: offsetStartY },
-          { x: endX, y: offsetEndY },
-          pointerState.layout.chartWidth,
-          drawing.extendLeft === true,
-          drawing.extendRight === true,
-        );
-        const center = extendSegmentHorizontally(
-          { x: startX, y: pointerState.pane.scaleY.toPixel(renderDrawing.startPrice + drawing.offset / 2) },
-          { x: endX, y: pointerState.pane.scaleY.toPixel(renderDrawing.endPrice + drawing.offset / 2) },
-          pointerState.layout.chartWidth,
-          drawing.extendLeft === true,
-          drawing.extendRight === true,
-        );
+        if (selected && distanceBetween(pointer.x, pointer.y, widthHandle.x, widthHandle.y) <= tolerance) {
+          return { drawing, mode: 'width' };
+        }
         const onLine = Object.entries({ base, offset, center }).some(([slotId, line]) =>
           isDrawingLineShown(drawing, slotId) &&
           distanceToSegment(pointer.x, pointer.y, line.start.x, line.start.y, line.end.x, line.end.y) <= tolerance);
@@ -4143,14 +4146,8 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'ray') {
-        const boundaryIndex = renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex;
-        const boundaryX = pointerState.scaleX.toPixel(boundaryIndex);
-        const projectedPrice =
-          renderDrawing.startPrice +
-          (boundaryIndex - renderDrawing.startIndex) *
-            ((renderDrawing.endPrice - renderDrawing.startPrice) / normalizeIndexDelta(renderDrawing.endIndex - renderDrawing.startIndex));
-        const boundaryY = pointerState.pane.scaleY.toPixel(projectedPrice);
-        if (distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, boundaryX, boundaryY) <= tolerance) {
+        const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, pointerState.layout.chartWidth, pointerState.pane.plotHeight);
+        if (ray && distanceToSegment(pointer.x, pointer.y, startX, startY, ray.end.x, ray.end.y) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         continue;
@@ -4237,13 +4234,16 @@ export class ChartEngine {
 
       // Only the Gann Fan is left.
       if (drawing.kind !== 'gann') continue;
-      const boundaryIndex = renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex;
-      const boundaryX = pointerState.scaleX.toPixel(boundaryIndex);
-      const baseSlope = (renderDrawing.endPrice - renderDrawing.startPrice) / normalizeIndexDelta(renderDrawing.endIndex - renderDrawing.startIndex);
       const matchedFanLine = GANN_FAN_LINES.filter(({ label }) => isDrawingLineShown(drawing, `ray:${label}`)).some(({ factor }) => {
-        const projectedPrice = renderDrawing.startPrice + (boundaryIndex - renderDrawing.startIndex) * baseSlope * factor;
-        const projectedY = pointerState.pane.scaleY.toPixel(projectedPrice);
-        return distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, boundaryX, projectedY) <= tolerance;
+        const line = gannFanLine(
+          { x: startX, y: startY },
+          { x: endX, y: endY },
+          factor,
+          pointerState.scaleX,
+          pointerState.layout.chartWidth,
+          pointerState.pane.plotHeight,
+        );
+        return line !== null && distanceToSegment(pointer.x, pointer.y, startX, startY, line.end.x, line.end.y) <= tolerance;
       });
       if (matchedFanLine) {
         return { drawing, mode: 'move' };
@@ -4286,10 +4286,9 @@ export class ChartEngine {
     );
     if (isMultiAnchorDrawing(drawing) && mode === 'anchor' && typeof anchorOrdinal === 'number') {
       const point = pointTo(null);
-      let anchors = drawing.anchors.map((anchor, index) => (index === anchorOrdinal ? { ...anchor, ...point } : anchor));
-      if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
-        anchors = normalizePositionAnchors(drawing.kind, anchors);
-      }
+      const anchors = drawing.kind === 'longPosition' || drawing.kind === 'shortPosition'
+        ? movePositionAnchor(drawing.kind, drawing.anchors, anchorOrdinal, point)
+        : drawing.anchors.map((anchor, index) => (index === anchorOrdinal ? { ...anchor, ...point } : anchor));
       return this.withCurrentRenkoAnchors({ ...drawing, anchors });
     }
     if (isAnchoredDrawing(drawing) && (mode === 'start' || mode === 'end')) {
@@ -4297,9 +4296,18 @@ export class ChartEngine {
         ? { index: drawing.endIndex, price: drawing.endPrice }
         : { index: drawing.startIndex, price: drawing.startPrice });
       const updated = mode === 'start'
-        ? { ...drawing, startIndex: point.barIndex, startPrice: point.price }
+        ? { ...drawing, startIndex: point.barIndex, startPrice: point.price, ...keepChannelWidth(drawing, point.price, pane.scaleY) }
         : { ...drawing, endIndex: point.barIndex, endPrice: point.price };
       return this.withCurrentRenkoAnchors(updated.kind === 'fibSpiral' ? this.withFibSpiralBasis(updated, scaleX, pane.scaleY) : updated);
+    }
+
+    if (drawing.kind === 'channel' && mode === 'width') {
+      const point = pointTo(null);
+      // Only a price that the magnet took lies on a bar. Else the line stays under the pointer.
+      const place = point.price === pointerState.price
+        ? { x: pointerState.clampedX, y: pointerState.localY }
+        : { x: scaleX.toPixel(point.barIndex), y: pane.scaleY.toPixel(point.price) };
+      return this.withCurrentRenkoAnchors({ ...drawing, offset: channelOffsetThrough(drawing, place, scaleX, pane.scaleY) });
     }
 
     // The whole drawing goes as far as the pointer, with Shift only sideways or only up and down.
@@ -4325,6 +4333,7 @@ export class ChartEngine {
         endIndex: drawing.endIndex + shift,
         startPrice: shiftPrice(drawing.startPrice),
         endPrice: shiftPrice(drawing.endPrice),
+        ...keepChannelWidth(drawing, shiftPrice(drawing.startPrice), pane.scaleY),
       });
     }
 
@@ -4541,7 +4550,12 @@ export class ChartEngine {
           this.pendingChannelBase.startPrice,
           this.pendingChannelBase.endIndex,
           this.pendingChannelBase.endPrice,
-          this.computeChannelOffset(this.pendingChannelBase, barIndex, price),
+          channelOffsetThrough(
+            this.pendingChannelBase,
+            { x: pointerState.scaleX.toPixel(barIndex), y: pointerState.pane.scaleY.toPixel(price) },
+            pointerState.scaleX,
+            pointerState.pane.scaleY,
+          ),
           this.pendingChannelBase.paneId,
         ));
         this.pendingChannelBase = null;
@@ -4661,7 +4675,7 @@ export class ChartEngine {
     const required = getRequiredMultiAnchorCount(kind);
     let normalized = anchors.slice(0, required).map((anchor) => ({ ...anchor }));
     if (kind === 'longPosition' || kind === 'shortPosition') {
-      normalized = normalizePositionAnchors(kind, normalized);
+      normalized = placePositionAnchors(kind, normalized);
     }
     if (normalized.length !== required) {
       throw new Error(`Drawing ${kind} requires ${required} anchors.`);
@@ -4736,16 +4750,6 @@ export class ChartEngine {
       ...newDrawingStyle('channel'),
       ...(preview ? { color: DEFAULT_DRAWING_PREVIEW_COLOR } : {}),
     } as ChartDrawing;
-  }
-
-  private computeChannelOffset(
-    base: { startIndex: number; startPrice: number; endIndex: number; endPrice: number },
-    barIndex: number,
-    price: number,
-  ): number {
-    const slope = (base.endPrice - base.startPrice) / normalizeIndexDelta(base.endIndex - base.startIndex);
-    const basePriceAtBar = base.startPrice + (barIndex - base.startIndex) * slope;
-    return price - basePriceAtBar;
   }
 
   private buildEventMarkers(scaleX: ScaleX, plotHeight: number) {
@@ -5042,8 +5046,9 @@ function isAnchoredDrawing(drawing: ChartDrawing): drawing is Extract<ChartDrawi
   );
 }
 
-function normalizeIndexDelta(deltaIndex: number): number {
-  return deltaIndex === 0 ? 1 : deltaIndex;
+/** A channel whose first point gets another price stays as wide as it was on the screen. */
+function keepChannelWidth(drawing: ChartDrawing, startPrice: number, scaleY: ScaleY): { offset?: number } {
+  return drawing.kind === 'channel' ? { offset: channelOffsetAtPrice(drawing, startPrice, scaleY) } : {};
 }
 
 /** Two points on one bar would give a line without a length: the second goes to the next bar. */

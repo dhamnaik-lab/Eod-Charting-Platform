@@ -70,6 +70,7 @@ export function extractTemplateStyle(props: DrawingPropertiesState): Partial<Dra
     italic: props.italic,
     textAlign: props.textAlign,
     presentation: props.presentation ? JSON.parse(JSON.stringify(props.presentation)) : undefined,
+    positionSizing: { ...props.positionSizing },
     fibLevels: props.fibLevels.map((level) => ({ ...level })),
     fibCoefficientFormat: props.fibCoefficientFormat,
     fibReverse: props.fibReverse,

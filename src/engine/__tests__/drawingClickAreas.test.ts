@@ -73,6 +73,18 @@ describe('where a drawing can be clicked', () => {
     // A Fib Spiral has thousands of short lines. With all tests at once it needs more than 5 seconds.
   }, 20_000);
 
+  // Lines that are straight on the screen only when they are worked out there.
+  it.each(['ray', 'gann', 'channel', 'trendline', 'extendedLine', 'projection', 'insidePitchfork', 'longPosition'])('%s: also on a log scale', (kind) => {
+    chart.engine.setPaneScaleOverrides({ price: { min: 20, max: 400 } });
+    chart.engine.setLogScale(true);
+    try {
+      for (const selected of [false, true]) expect(compare(chart, drawingOf(kind), selected)).toEqual({ missed: [], extra: [] });
+    } finally {
+      chart.engine.setLogScale(false);
+      chart.engine.setPaneScaleOverrides({});
+    }
+  }, 20_000);
+
   // What is put out in the settings window is not painted, and takes no click.
   it.each(getDrawingStyleSchemas().filter(({ kind }) => kind !== 'text' && !kind.endsWith('Pattern')))('$kind: a line or a fill that is hidden takes no click', ({ kind, lines, fills }) => {
     const hide = (slots: ReadonlyArray<{ id: string }>) => Object.fromEntries(slots.map(({ id }) => [id, { visible: false }]));

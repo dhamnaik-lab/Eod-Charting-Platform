@@ -2,6 +2,7 @@ import { formatBarDateForReadout, formatIntradayElapsed } from './IntradayTimeAx
 import { buildVolumeScaleY, layoutXAxisLabels, niceYTicks, type XAxisTick } from './ScaleManager';
 import { hexToRgb, parseColor } from './colorUtils';
 import {
+  buildChannelLines,
   calculateDrawingRangeMetrics,
   calculatePriceRangePercent,
   calculateSlopePerBar,
@@ -9,6 +10,8 @@ import {
   chooseRangeLabelY,
   extendInfiniteLineToRect,
   extendSegmentHorizontally,
+  gannFanLine,
+  rayToPaneEdge,
 } from './DrawingGeometry';
 import { FIB_TIME_RATIOS, GANN_BOX_LEVELS, calculateRegressionChannel } from './DrawingAdvancedGeometry';
 import {
@@ -20,6 +23,7 @@ import {
 import {
   buildPitchfanSegments,
   buildPitchforkSegments,
+  pitchforkSideSlots,
 } from './DrawingD3BGeometry';
 import {
   buildF1BFibChannelLevels,
@@ -66,6 +70,7 @@ import {
   buildPositionPixelGeometry,
   buildProjectionPixelGeometry,
   calculatePositionMetrics,
+  calculatePositionSize,
   calculateProjectionMetrics,
   normalizePositionAnchors,
 } from './DrawingD3CGeometry';
@@ -1854,7 +1859,7 @@ export function drawDrawing(
   }
 
   if (drawing.kind === 'gann') {
-    drawGannFan(ctx, drawing, viewport, scaleX, scaleY, width, height, selected, alignment);
+    drawGannFan(ctx, drawing, scaleX, scaleY, width, height, selected, alignment);
     ctx.restore();
     return;
   }
@@ -1866,7 +1871,7 @@ export function drawDrawing(
   }
 
   if (drawing.kind === 'ray') {
-    drawRay(ctx, drawing, viewport, scaleX, scaleY, width, height, selected);
+    drawRay(ctx, drawing, scaleX, scaleY, width, height, selected);
     ctx.restore();
     return;
   }
@@ -2213,8 +2218,7 @@ function drawPitchfork(
   ctx.save();
 
   const [median, firstSide, secondSide] = segments;
-  const firstSideSlot = points[1].y <= points[2].y ? 'upper' : 'lower';
-  const secondSideSlot = firstSideSlot === 'upper' ? 'lower' : 'upper';
+  const [firstSideSlot, secondSideSlot] = pitchforkSideSlots(drawing.kind, points);
   strokeDrawingSegmentWithPresentation(ctx, median, resolveDrawingLinePresentationForSlot(drawing, 'median'));
   strokeDrawingSegmentWithPresentation(ctx, firstSide, resolveDrawingLinePresentationForSlot(drawing, firstSideSlot));
   strokeDrawingSegmentWithPresentation(ctx, secondSide, resolveDrawingLinePresentationForSlot(drawing, secondSideSlot));
@@ -2269,11 +2273,12 @@ function buildF1BLabelText(
   level: RuntimeFibonacciLevel,
   price: number | null,
   drawing: ChartDrawing,
+  scaleY?: ScaleY,
 ): string {
   const options = resolveFibonacciOptions(drawing);
   const coefficient = formatFibonacciCoefficient(level.value, options.coefficientFormat);
   const pieces = level.text ? [level.text, coefficient] : [coefficient];
-  if (price !== null && options.showPrices) pieces.push(formatPrice(price));
+  if (price !== null && options.showPrices) pieces.push(priceText(price, scaleY));
   return pieces.join('  ');
 }
 
@@ -2348,7 +2353,7 @@ function drawTrendFibExtension(
       const labelPlacement = getSegmentLabelPlacement(segment, options.horizontalLabelPosition);
       drawDrawingLevelLabel(
         ctx,
-        buildF1BLabelText(entry.level, entry.price, drawing),
+        buildF1BLabelText(entry.level, entry.price, drawing, scaleY),
         labelPlacement.anchorX,
         labelPlacement.anchorY,
         presentation.color,
@@ -2940,6 +2945,8 @@ function drawPositionTool(
   const rr = metrics.riskRewardRatio == null ? 'n/a' : metrics.riskRewardRatio.toFixed(2);
   const direction = drawing.kind === 'longPosition' ? 'LONG' : 'SHORT';
   const labelFontSize = getDrawingLabelFontSize(drawing);
+  const size = calculatePositionSize(metrics, drawing.toolSettings?.position);
+  const inMoney = (sign: string, amount: number) => (size ? ` · ${sign}${formatMoney(amount)}` : '');
   if (isDrawingLabelVisible(drawing)) {
     const centerX = (geometry.left + geometry.right) / 2;
     const rewardInset = Math.min(Math.max(rewardHeight / 2, 11), 18);
@@ -2948,7 +2955,7 @@ function drawPositionTool(
     const stopTextY = geometry.stopY + Math.sign(geometry.entryY - geometry.stopY || 1) * riskInset;
     drawPositionStatText(
       ctx,
-      `Target ${formatPrice(metrics.target)}  +${metrics.rewardPercent.toFixed(2)}%`,
+      `Target ${priceText(metrics.target, scaleY)}  +${metrics.rewardPercent.toFixed(2)}%${inMoney('+', size?.profit ?? 0)}`,
       centerX,
       targetTextY,
       targetPresentation.color,
@@ -2956,7 +2963,7 @@ function drawPositionTool(
     );
     drawPositionStatText(
       ctx,
-      `${direction} · Entry ${formatPrice(metrics.entry)} · R:R ${rr}`,
+      `${direction} · Entry ${priceText(metrics.entry, scaleY)}${size ? ` · Qty ${formatPrice(size.quantity, 0, 2)}` : ''} · R:R ${rr}`,
       centerX,
       geometry.entryY,
       entryPresentation.color,
@@ -2964,7 +2971,7 @@ function drawPositionTool(
     );
     drawPositionStatText(
       ctx,
-      `Stop ${formatPrice(metrics.stop)}  -${metrics.riskPercent.toFixed(2)}%`,
+      `Stop ${priceText(metrics.stop, scaleY)}  -${metrics.riskPercent.toFixed(2)}%${inMoney('-', size?.loss ?? 0)}`,
       centerX,
       stopTextY,
       stopPresentation.color,
@@ -3002,7 +3009,7 @@ function drawProjectionTool(
 ): void {
   const points = toMultiAnchorPixels(drawing, scaleX, scaleY);
   const geometry = buildProjectionPixelGeometry(points);
-  const metrics = calculateProjectionMetrics(drawing.anchors);
+  const metrics = geometry && calculateProjectionMetrics(drawing.anchors, scaleY.toPrice(geometry.d.y));
   if (!geometry || !metrics) return;
 
   const projection = resolveDrawingLinePresentationForSlot(drawing, 'projection');
@@ -3048,7 +3055,7 @@ function drawProjectionTool(
     const bars = `${Math.abs(metrics.barSpan)} bar${Math.abs(metrics.barSpan) === 1 ? '' : 's'}`;
     drawDrawingLevelLabel(
       ctx,
-      `Target ${formatPrice(metrics.targetPrice)} · ${sign}${metrics.movePercent.toFixed(2)}% · ${bars}`,
+      `Target ${priceText(metrics.targetPrice, scaleY)} · ${sign}${metrics.movePercent.toFixed(2)}% · ${bars}`,
       geometry.d.x,
       geometry.d.y,
       projectedColor,
@@ -3195,7 +3202,7 @@ function drawRegressionTrend(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(
-      `LR · 2σ ${formatPrice(regression.residualStdDev)} · slope ${formatSignedValue(regression.slopePerBar)}/bar`,
+      `LR · 2σ ${priceText(regression.residualStdDev, scaleY)} · slope ${formatSignedValue(regression.slopePerBar)}/bar`,
       Math.min(startX, endX) + 6,
       Math.min(centerStartY, centerEndY) - 5,
     );
@@ -3690,7 +3697,7 @@ function drawForecast(
     ctx.textBaseline = endY >= startY ? 'top' : 'bottom';
     const percentText = percent == null ? '' : ` · ${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`;
     ctx.fillText(
-      `${formatPrice(drawing.startPrice)} → ${formatPrice(drawing.endPrice)}${percentText}`,
+      `${priceText(drawing.startPrice, scaleY)} → ${priceText(drawing.endPrice, scaleY)}${percentText}`,
       endX + (endX >= startX ? 5 : -5),
       endY + (endY >= startY ? 5 : -5),
     );
@@ -3770,7 +3777,7 @@ function drawFibRetracement(
       const labelPlacement = getSegmentLabelPlacement(segment, options.horizontalLabelPosition);
       drawDrawingLevelLabel(
         ctx,
-        buildF1BLabelText(entry.level, entry.price, drawing),
+        buildF1BLabelText(entry.level, entry.price, drawing, scaleY),
         labelPlacement.anchorX,
         labelPlacement.anchorY,
         presentation.color,
@@ -3901,7 +3908,7 @@ function drawFibFan(
 
     if (presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)) {
       const coeffText = settings.coefficientFormat === 'percent' ? `${(ray.coefficient * 100).toFixed(1)}%` : ray.coefficient.toString();
-      const labelText = `${coeffText} (${formatPrice(ray.targetPrice)})`;
+      const labelText = `${coeffText} (${priceText(ray.targetPrice, scaleY)})`;
       const side = settings.priceLabelSides?.left ? 'left' : 'right';
       drawDrawingLevelLabel(
         ctx,
@@ -4006,7 +4013,7 @@ function drawHorizontalFibLevels(
       presentation,
     );
     if (presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)) {
-      const labelText = `${level.toFixed(3)} (${formatPrice(drawing.endPrice + priceDelta * level)})`;
+      const labelText = `${level.toFixed(3)} (${priceText(drawing.endPrice + priceDelta * level, scaleY)})`;
       const labelAnchorX = alignment === 'right' ? renderedRightX : renderedLeftX;
       drawDrawingLevelLabel(
         ctx,
@@ -4022,49 +4029,6 @@ function drawHorizontalFibLevels(
       );
     }
   });
-}
-
-function drawAnchoredFanLines(
-  ctx: CanvasRenderingContext2D,
-  drawing: Extract<ChartDrawing, { kind: 'fibFan' | 'gann' }>,
-  viewport: Viewport,
-  scaleX: ScaleX,
-  scaleY: ScaleY,
-  width: number,
-  height: number,
-  selected: boolean,
-  lines: readonly { label: string; factor: number }[],
-  alignment: 'left' | 'right' = 'right',
-): void {
-  const startX = scaleX.toPixel(drawing.startIndex);
-  const startY = scaleY.toPixel(drawing.startPrice);
-  const endX = scaleX.toPixel(drawing.endIndex);
-  const endY = scaleY.toPixel(drawing.endPrice);
-  const deltaIndex = normalizeIndexDelta(drawing.endIndex - drawing.startIndex);
-  const baseSlope = (drawing.endPrice - drawing.startPrice) / deltaIndex;
-  const boundaryIndex = drawing.endIndex >= drawing.startIndex ? viewport.endIndex : viewport.startIndex;
-  const boundaryX = scaleX.toPixel(boundaryIndex);
-
-  lines.forEach((line) => {
-    const projectedPrice = drawing.startPrice + (boundaryIndex - drawing.startIndex) * baseSlope * line.factor;
-    const projectedY = scaleY.toPixel(projectedPrice);
-    const slotId = drawing.kind === 'gann' ? `ray:${line.label}` : `ray:${line.factor}`;
-    const presentation = resolveDrawingLinePresentationForSlot(drawing, slotId);
-    strokeDrawingSegmentWithPresentation(
-      ctx,
-      { start: { x: startX, y: startY }, end: { x: boundaryX, y: projectedY } },
-      presentation,
-    );
-    if (presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)) {
-      const labelSide: DrawingLabelSide = alignment === 'right'
-        ? (boundaryX >= startX ? 'left' : 'right')
-        : (boundaryX >= startX ? 'right' : 'left');
-      drawDrawingLevelLabel(ctx, line.label, boundaryX, projectedY, presentation.color, width, height, labelSide, 'center', getDrawingLabelFontSize(drawing));
-    }
-  });
-
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
 }
 
 export function getTextDrawingFont(drawing: Extract<ChartDrawing, { kind: 'text' }>): string {
@@ -4296,7 +4260,7 @@ function getLineLabel(
     ? 'n/a'
     : `${metrics.percentChange > 0 ? '+' : ''}${metrics.percentChange.toFixed(2)}%`;
   const dayText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
-  const text = `${formatPrice(metrics.startPrice)} → ${formatPrice(metrics.endPrice)} · ${sign}${formatPrice(metrics.priceChange)} (${percentText}) · ${metrics.barSpan} bars${dayText}`;
+  const text = `${priceText(metrics.startPrice, scaleY)} → ${priceText(metrics.endPrice, scaleY)} · ${sign}${priceText(metrics.priceChange, scaleY)} (${percentText}) · ${metrics.barSpan} bars${dayText}`;
   return { ...middle, text };
 }
 
@@ -4387,7 +4351,7 @@ function drawPriceRange(
   if (isDrawingLabelVisible(drawing)) {
     drawDrawingInfoLabel(
       ctx,
-      `${formatPrice(min)} – ${formatPrice(max)} · Δ ${formatPrice(range)}${percent == null ? '' : ` (${percent.toFixed(2)}%)`}`,
+      `${priceText(min, scaleY)} – ${priceText(max, scaleY)} · Δ ${priceText(range, scaleY)}${percent == null ? '' : ` (${percent.toFixed(2)}%)`}`,
       width / 2,
       (top + bottom) / 2,
       drawing,
@@ -4432,13 +4396,14 @@ function drawDateRange(
   );
   const rangeStart = Math.max(0, Math.min(drawing.startIndex, drawing.endIndex));
   const rangeEnd = Math.min(bars.length - 1, Math.max(drawing.startIndex, drawing.endIndex));
-  const rangeBars = rangeStart <= rangeEnd ? bars.slice(rangeStart, rangeEnd + 1) : [];
-  const candleTopY = rangeBars.length
-    ? Math.min(...rangeBars.map((bar) => scaleY.toPixel(bar.high)))
-    : null;
-  const candleBottomY = rangeBars.length
-    ? Math.max(...rangeBars.map((bar) => scaleY.toPixel(bar.low)))
-    : null;
+  let candleTopY: number | null = null;
+  let candleBottomY: number | null = null;
+  // One by one: a range can hold more bars than a call takes arguments.
+  for (let index = rangeStart; index <= rangeEnd; index += 1) {
+    const [highY, lowY] = [scaleY.toPixel(bars[index].high), scaleY.toPixel(bars[index].low)];
+    if (candleTopY === null || highY < candleTopY) candleTopY = highY;
+    if (candleBottomY === null || lowY > candleBottomY) candleBottomY = lowY;
+  }
   const labelY = chooseRangeLabelY(candleTopY, candleBottomY, height);
   const daysText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
   const dateText = metrics.startDate && metrics.endDate
@@ -4539,7 +4504,6 @@ function formatElapsedDays(days: number): string {
 function drawRay(
   ctx: CanvasRenderingContext2D,
   drawing: Extract<ChartDrawing, { kind: 'ray' }>,
-  viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
   width: number,
@@ -4550,40 +4514,31 @@ function drawRay(
   const startY = scaleY.toPixel(drawing.startPrice);
   const endX = scaleX.toPixel(drawing.endIndex);
   const endY = scaleY.toPixel(drawing.endPrice);
-  const boundaryIndex = drawing.endIndex >= drawing.startIndex ? viewport.endIndex : viewport.startIndex;
-  const projectedPrice =
-    drawing.startPrice +
-    (boundaryIndex - drawing.startIndex) *
-      ((drawing.endPrice - drawing.startPrice) / normalizeIndexDelta(drawing.endIndex - drawing.startIndex));
-  const boundaryX = scaleX.toPixel(boundaryIndex);
-  const boundaryY = scaleY.toPixel(projectedPrice);
+  const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, width, height);
+  if (!ray) return;
 
   ctx.beginPath();
   ctx.moveTo(startX, startY);
-  ctx.lineTo(boundaryX, boundaryY);
+  ctx.lineTo(ray.end.x, ray.end.y);
   strokeOwnLine(ctx, drawing);
 
   drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
   drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
 
   if (selected) {
+    // The arrow head at the edge, along the ray.
+    const { x, y } = ray.end;
+    const length = Math.hypot(x - startX, y - startY) || 1;
+    const [alongX, alongY] = [((x - startX) / length) * 8, ((y - startY) / length) * 8];
     ctx.setLineDash([]);
     ctx.fillStyle = drawing.color;
     ctx.beginPath();
-    ctx.moveTo(boundaryX, boundaryY);
-    if (boundaryX >= startX) {
-      ctx.lineTo(boundaryX - 8, boundaryY - 4);
-      ctx.lineTo(boundaryX - 8, boundaryY + 4);
-    } else {
-      ctx.lineTo(boundaryX + 8, boundaryY - 4);
-      ctx.lineTo(boundaryX + 8, boundaryY + 4);
-    }
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - alongX - alongY / 2, y - alongY + alongX / 2);
+    ctx.lineTo(x - alongX + alongY / 2, y - alongY - alongX / 2);
     ctx.closePath();
     ctx.fill();
   }
-
-  void width;
-  void height;
 }
 
 function drawArrow(
@@ -4666,31 +4621,7 @@ function drawParallelChannel(
   height: number,
   selected: boolean,
 ): void {
-  const startX = scaleX.toPixel(drawing.startIndex);
-  const startY = scaleY.toPixel(drawing.startPrice);
-  const endX = scaleX.toPixel(drawing.endIndex);
-  const endY = scaleY.toPixel(drawing.endPrice);
-  const offsetStartY = scaleY.toPixel(drawing.startPrice + drawing.offset);
-  const offsetEndY = scaleY.toPixel(drawing.endPrice + drawing.offset);
-  const centerStartY = scaleY.toPixel(drawing.startPrice + drawing.offset / 2);
-  const centerEndY = scaleY.toPixel(drawing.endPrice + drawing.offset / 2);
-  const extendLeft = drawing.extendLeft === true;
-  const extendRight = drawing.extendRight === true;
-  const base = extendSegmentHorizontally({ x: startX, y: startY }, { x: endX, y: endY }, width, extendLeft, extendRight);
-  const offset = extendSegmentHorizontally(
-    { x: startX, y: offsetStartY },
-    { x: endX, y: offsetEndY },
-    width,
-    extendLeft,
-    extendRight,
-  );
-  const center = extendSegmentHorizontally(
-    { x: startX, y: centerStartY },
-    { x: endX, y: centerEndY },
-    width,
-    extendLeft,
-    extendRight,
-  );
+  const { base, offset, center, widthHandle } = buildChannelLines(drawing, scaleX, scaleY, width);
 
   ctx.save();
   ctx.beginPath();
@@ -4721,15 +4652,15 @@ function drawParallelChannel(
     ctx.restore();
   }
 
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), drawing.color, selected);
+  drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), drawing.color, selected);
+  if (selected) drawAnchorHandle(ctx, widthHandle.x, widthHandle.y, drawing.color, selected);
   ctx.restore();
 }
 
 function drawGannFan(
   ctx: CanvasRenderingContext2D,
   drawing: Extract<ChartDrawing, { kind: 'gann' }>,
-  viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
   width: number,
@@ -4746,7 +4677,18 @@ function drawGannFan(
     { start: { x: startX, y: startY }, end: { x: endX, y: endY } },
     anchorGuidePresentation(drawing, selected),
   );
-  drawAnchoredFanLines(ctx, drawing, viewport, scaleX, scaleY, width, height, selected, GANN_FAN_LINES, alignment);
+  for (const { label, factor } of GANN_FAN_LINES) {
+    const line = gannFanLine({ x: startX, y: startY }, { x: endX, y: endY }, factor, scaleX, width, height);
+    if (!line) continue;
+    const presentation = resolveDrawingLinePresentationForSlot(drawing, `ray:${label}`);
+    strokeDrawingSegmentWithPresentation(ctx, line, presentation);
+    if (presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)) {
+      const labelSide: DrawingLabelSide = (alignment === 'right') === (line.end.x >= startX) ? 'left' : 'right';
+      drawDrawingLevelLabel(ctx, label, line.end.x, line.end.y, presentation.color, width, height, labelSide, 'center', getDrawingLabelFontSize(drawing));
+    }
+  }
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
+  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
 }
 
 /**
@@ -4783,14 +4725,6 @@ function drawAnchorHandle(
   ctx.beginPath();
   ctx.arc(x, y, selected ? 4 : 2.5, 0, Math.PI * 2);
   ctx.fill();
-}
-
-function normalizeIndexDelta(deltaIndex: number): number {
-  if (deltaIndex === 0) {
-    return 1;
-  }
-
-  return deltaIndex;
 }
 
 function approximateTextWidth(text: string, fontSize: number): number {
@@ -5156,6 +5090,17 @@ export function formatPrice(
   return getFormatter(resolvedMinimum, resolvedMaximum).format(price);
 }
 
+/** A price in the label of a drawing, with the decimals of the instrument. */
+function priceText(price: number, scaleY: ScaleY | undefined): string {
+  return formatPrice(price, scaleY?.decimals, scaleY?.decimals);
+}
+
+/** An amount in rupees. From a thousand on without its paise. */
+export function formatMoney(amount: number): string {
+  const decimals = Math.abs(amount) >= 1000 ? 0 : 2;
+  return `₹${formatPrice(amount, decimals, decimals)}`;
+}
+
 /** An indicator's value with the decimals that were chosen for it, or with automatic ones. */
 export function formatIndicatorValue(readout: { decimals?: number }, value: number): string {
   const { decimals } = readout;
@@ -5239,7 +5184,7 @@ function getMeasureLabel(drawing: MeasureDrawing, scaleX: ScaleX, scaleY: ScaleY
   const barsDiff = drawing.endIndex - drawing.startIndex;
   const percentText = pricePct == null ? 'n/a' : `${pricePct > 0 ? '+' : ''}${pricePct.toFixed(2)}%`;
   return {
-    text: `${priceDiff > 0 ? '+' : ''}${priceDiff.toFixed(2)} (${percentText}) • ${barsDiff > 0 ? '+' : ''}${barsDiff} bars`,
+    text: `${priceDiff > 0 ? '+' : ''}${priceText(priceDiff, scaleY)} (${percentText}) • ${barsDiff > 0 ? '+' : ''}${barsDiff} bars`,
     x: (scaleX.toPixel(drawing.startIndex) + scaleX.toPixel(drawing.endIndex)) / 2,
     y: endY + (endY > startY ? 20 : -20),
   };

@@ -61,9 +61,9 @@ export function getDrawingToolLabel(tool: DrawingTool): string {
       return 'Arc';
     case 'andrewsPitchfork':
       return "Andrews' Pitchfork";
-    case 'schiffPitchfork':
-      return 'Schiff Pitchfork';
     case 'modifiedSchiffPitchfork':
+      return 'Schiff Pitchfork';
+    case 'schiffPitchfork':
       return 'Modified Schiff Pitchfork';
     case 'insidePitchfork':
       return 'Inside Pitchfork';

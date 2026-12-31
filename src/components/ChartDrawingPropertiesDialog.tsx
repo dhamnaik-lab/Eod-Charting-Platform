@@ -28,12 +28,17 @@ import {
   type DrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
 import {
+  isPositionKind,
   presentationToSave,
+  readPositionSizing,
   withEditedStyle,
   withTemplateStyle,
   withTickAnvilStyle,
   type FibonacciLevelRow,
+  type PositionSizingFields,
 } from '@/features/drawings/drawingPropertiesForm';
+import { calculatePositionMetrics, calculatePositionSize } from '@/engine/DrawingD3CGeometry';
+import { formatMoney, formatPrice } from '@/engine/Renderer';
 import type { BarDates } from '@/features/drawings/barDates';
 import { FibonacciLevelEditor } from './drawings/FibonacciLevelEditor';
 import {
@@ -91,6 +96,8 @@ export interface DrawingPropertiesState {
   positionEntry: string;
   positionTarget: string;
   positionStop: string;
+  /** How many to trade: typed, or worked out from what may be lost. */
+  positionSizing: PositionSizingFields;
   /** The levels of a Fibonacci tool that can be edited, in the order of the window. */
   fibLevels: FibonacciLevelRow[];
   fibCoefficientFormat: 'coefficient' | 'percent';
@@ -146,7 +153,7 @@ export function ChartDrawingPropertiesDialog({
   const [templateNameInput, setTemplateNameInput] = useState('');
 
   const drawingId = drawingProperties?.drawingId ?? '';
-  const isPositionDrawing = selectedDrawing?.kind === 'longPosition' || selectedDrawing?.kind === 'shortPosition';
+  const isPositionDrawing = selectedDrawing !== null && isPositionKind(selectedDrawing.kind);
   const isFibArcsDrawing = selectedDrawing?.kind === 'fibArcs';
   const isFibWedgeDrawing = selectedDrawing?.kind === 'fibWedge';
   const isFibSpiralDrawing = selectedDrawing?.kind === 'fibSpiral';
@@ -790,12 +797,64 @@ export function ChartDrawingPropertiesDialog({
             {barInput(label, drawingProperties.anchorCoordinates[index]?.barIndex ?? '', (barIndex) => setAnchor(index, { barIndex }))}
           </SettingsRow>
         ))}
+        <SettingsNote>{selectedDrawing?.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}</SettingsNote>
+      </fieldset>
+    );
+  };
+
+  const sizing = drawingProperties.positionSizing;
+  const sizeInput = (label: string, field: Exclude<keyof PositionSizingFields, 'riskUnit'>, placeholder = '') => {
+    const isBad = sizing[field].trim() !== '' && !(Number(sizing[field]) > 0);
+    return (
+      <input
+        type="number"
+        min="0"
+        step="any"
+        value={sizing[field]}
+        placeholder={placeholder}
+        aria-label={label}
+        aria-invalid={isBad}
+        title={isBad ? `${label}: type a number above 0, or leave it empty` : label}
+        onChange={(event) => update({ positionSizing: { ...sizing, [field]: event.target.value } })}
+        style={{ ...priceInputStyle, ...(isBad ? { border: '1px solid var(--red-text)' } : {}) }}
+      />
+    );
+  };
+
+  /** How many to trade, and what that makes or loses. A lock holds the place of the drawing, not these. */
+  const renderPositionSize = () => {
+    if (!selectedDrawing || !isPositionKind(selectedDrawing.kind)) return null;
+    const prices = [drawingProperties.positionEntry, drawingProperties.positionTarget, drawingProperties.positionStop].map((price) => ({ price: Number(price) }));
+    const metrics = calculatePositionMetrics(selectedDrawing.kind, prices);
+    const typed = readPositionSizing(sizing);
+    const size = metrics?.validOrientation && typed ? calculatePositionSize(metrics, typed) : null;
+    const fromRisk = metrics?.validOrientation && typed ? calculatePositionSize(metrics, { ...typed, quantity: undefined }) : null;
+    return (
+      <>
+        <SettingsRow label="Account ₹">{sizeInput('Account in rupees', 'account')}</SettingsRow>
+        <SettingsRow label="Risk" title="What may be lost at the stop">
+          {sizeInput('Risk', 'risk')}
+          <CompactSelect
+            value={sizing.riskUnit}
+            onChange={(riskUnit) => update({ positionSizing: { ...sizing, riskUnit } })}
+            options={RISK_UNIT_OPTIONS}
+            label="Risk in percent or rupees"
+            width={58}
+          />
+        </SettingsRow>
+        <SettingsRow label="Lot size">{sizeInput('Lot size', 'lot', '1')}</SettingsRow>
+        <SettingsRow label="Quantity" title="Left empty, it follows from the account, the risk and the lot size">
+          {sizeInput('Quantity', 'quantity', fromRisk ? String(fromRisk.quantity) : '')}
+        </SettingsRow>
         <SettingsNote>
-          {selectedDrawing?.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}
-          {' '}A price on the wrong side of the entry is put at the same distance on the right side.
+          {!size
+            ? 'Type an account and a risk, and the quantity follows. Or type a quantity.'
+            : size.quantity === 0
+              ? 'One lot would lose more at the stop than this risk.'
+              : `${formatPrice(size.quantity, 0, 2)} for ${formatMoney(size.value)}: +${formatMoney(size.profit)} at the target, -${formatMoney(size.loss)} at the stop, before costs.${typed?.accountSize && size.value > typed.accountSize ? ' That is more than the account.' : ''}`}
         </SettingsNote>
         <SettingsNote>For planning on the chart only. No order is sent.</SettingsNote>
-      </fieldset>
+      </>
     );
   };
 
@@ -834,7 +893,7 @@ export function ChartDrawingPropertiesDialog({
         {/* The lines stand in a column inside the part that scrolls: as its own children they would be pressed together first. */}
         <div style={compactScrollStyle}>
           <div style={compactPanelStyle}>
-            {activeTab === 'inputs' ? renderInputsTab() : null}
+            {activeTab === 'inputs' ? <>{renderInputsTab()}{renderPositionSize()}</> : null}
             {activeTab === 'style' ? renderStyleTab() : null}
             {activeTab === 'coordinates' ? renderCoordinatesTab() : null}
             {activeTab === 'visibility' ? renderVisibilityTab() : null}
@@ -903,6 +962,11 @@ export function ChartDrawingPropertiesDialog({
 }
 
 const DRAWING_LINE_WIDTHS = [1, 1.5, 2, 3, 4, 5, 6];
+
+const RISK_UNIT_OPTIONS = [
+  { value: 'percent' as const, label: '%' },
+  { value: 'amount' as const, label: '₹' },
+];
 
 const LEVEL_FORMAT_OPTIONS = [
   { value: 'coefficient' as const, label: 'Coefficient' },

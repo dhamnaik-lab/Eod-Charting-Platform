@@ -122,6 +122,8 @@ export interface ScaleY {
   max: number;
   toPixel: (price: number) => number;
   toPrice: (px: number) => number;
+  /** The decimals of the instrument, on the price pane. Left out, a label takes them from the size of its number. */
+  decimals?: number;
 }
 
 export interface PaneScaleRange {

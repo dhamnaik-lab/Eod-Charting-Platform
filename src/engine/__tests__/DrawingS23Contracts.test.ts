@@ -109,7 +109,7 @@ describe('Settings S2.3 Fibonacci / Gann advanced Style contracts', () => {
     expect(rendererSource).toContain("resolveDrawingFillPresentationForSlot(drawing, 'bands')");
     expect(rendererSource).toContain("resolveDrawingFillPresentationForSlot(drawing, 'wedge')");
     expect(rendererSource).toContain("resolveDrawingFillPresentationForSlot(drawing, 'box')");
-    expect(rendererSource).toContain("const slotId = drawing.kind === 'gann' ? `ray:${line.label}` : `ray:${line.factor}`;");
+    expect(rendererSource).toContain('resolveDrawingLinePresentationForSlot(drawing, `ray:${label}`)');
     expect(rendererSource).toContain('presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)');
   });
 

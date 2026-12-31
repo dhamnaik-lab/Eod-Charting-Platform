@@ -58,10 +58,14 @@ export function isD3CDrawingKind(kind: string): kind is D3CDrawingKind {
   return kind === 'longPosition' || kind === 'shortPosition' || kind === 'projection';
 }
 
+/** 1 when the target lies above the entry, -1 when it lies below it. */
+const targetSide = (kind: PositionDrawingKind): 1 | -1 => (kind === 'longPosition' ? 1 : -1);
+
 /**
  * Position tools use anchor 0 = Entry, anchor 1 = Target/end-time,
  * anchor 2 = Stop. Target and Stop intentionally share one horizontal end
  * index so the risk/reward zones remain a single coherent planning block.
+ * This one is for saved positions, which older versions could leave with a level on the wrong side.
  */
 export function normalizePositionAnchors(
   kind: PositionDrawingKind,
@@ -83,6 +87,47 @@ export function normalizePositionAnchors(
     };
   }
   return normalized;
+}
+
+/**
+ * The points of a new position from its three clicks. The click on the profit side of the entry is the
+ * target and the one on the other side is the stop, in either order. With both on one side the first
+ * keeps its place, and the second gives only the distance of the other level.
+ */
+export function placePositionAnchors(kind: PositionDrawingKind, clicks: readonly DrawingAnchor[]): DrawingAnchor[] {
+  if (clicks.length < 3) return clicks.map((click) => ({ ...click }));
+  const [entry, first, second] = clicks;
+  const side = targetSide(kind);
+  const firstIsTarget = (first.price - entry.price) * side >= 0;
+  const otherPrice = entry.price + (firstIsTarget ? -side : side) * Math.abs(second.price - entry.price);
+  return [
+    { ...entry },
+    { ...first, price: firstIsTarget ? first.price : otherPrice },
+    { ...first, price: firstIsTarget ? otherPrice : first.price },
+  ];
+}
+
+/** The position with one of its points dragged. A level stops at the entry, and the entry stops at a level. */
+export function movePositionAnchor(
+  kind: PositionDrawingKind,
+  anchors: readonly DrawingAnchor[],
+  ordinal: number,
+  point: Pick<DrawingAnchor, 'barIndex' | 'price'>,
+): DrawingAnchor[] {
+  const [entry, target, stop] = anchors;
+  if (!entry || !target || !stop) return anchors.map((anchor) => ({ ...anchor }));
+  const side = targetSide(kind);
+  const least = (price: number, limit: number) => side * Math.max(side * price, side * limit);
+  const most = (price: number, limit: number) => side * Math.min(side * price, side * limit);
+  const { barIndex, price } = point;
+  if (ordinal === 0) {
+    return [{ ...entry, barIndex, price: most(least(price, stop.price), target.price) }, { ...target }, { ...stop }];
+  }
+  return [
+    { ...entry },
+    { ...target, barIndex, price: ordinal === 1 ? least(price, entry.price) : target.price },
+    { ...stop, barIndex, price: ordinal === 2 ? most(price, entry.price) : stop.price },
+  ];
 }
 
 export function calculatePositionMetrics(
@@ -116,6 +161,48 @@ export function calculatePositionMetrics(
   };
 }
 
+/** What the user set to work out how many to trade. */
+export interface PositionSizing {
+  accountSize?: number;
+  /** What may be lost at the stop. */
+  risk?: number;
+  riskUnit?: 'percent' | 'amount';
+  lotSize?: number;
+  /** A quantity of the user's own, in place of the one that follows from the risk. */
+  quantity?: number;
+}
+
+export interface PositionSize {
+  quantity: number;
+  /** In whole lots. False for a quantity of the user's own. */
+  isFromRisk: boolean;
+  value: number;
+  profit: number;
+  loss: number;
+}
+
+/** How many to trade, and what the target and the stop come to in money, before costs. Null until the user has set it. */
+export function calculatePositionSize(metrics: PositionMetrics, sizing: PositionSizing | undefined): PositionSize | null {
+  if (!sizing) return null;
+  let { quantity } = sizing;
+  const isFromRisk = quantity === undefined;
+  if (quantity === undefined) {
+    const { risk = 0, accountSize = 0, riskUnit } = sizing;
+    const lot = sizing.lotSize && sizing.lotSize > 0 ? sizing.lotSize : 1;
+    const amount = riskUnit === 'amount' ? risk : (accountSize * risk) / 100;
+    if (!(amount > 0) || metrics.risk <= EPSILON) return null;
+    // The remainder of a division may leave a whole number of lots just below itself.
+    quantity = Math.floor(amount / metrics.risk / lot + 1e-9) * lot;
+  }
+  return {
+    quantity,
+    isFromRisk,
+    value: quantity * metrics.entry,
+    profit: quantity * metrics.reward,
+    loss: quantity * metrics.risk,
+  };
+}
+
 export function buildPositionPixelGeometry(anchors: readonly DrawingPoint[]): PositionPixelGeometry | null {
   if (anchors.length < 3) return null;
   const entryPoint = anchors[0];
@@ -139,21 +226,25 @@ export function buildPositionPixelGeometry(anchors: readonly DrawingPoint[]): Po
   };
 }
 
+/**
+ * `targetPrice` is the price at the tip of the arrow. The arrow is the move from A to B, put at C as it is on
+ * the screen: the same move in price on a regular scale, and in percent on a log scale.
+ */
 export function calculateProjectionMetrics(
   anchors: readonly Pick<DrawingAnchor, 'barIndex' | 'price'>[],
+  targetPrice: number,
 ): ProjectionMetrics | null {
   if (anchors.length < 3) return null;
   const [a, b, c] = anchors;
-  const moveSize = b.price - a.price;
-  const movePercent = Math.abs(a.price) > EPSILON ? (moveSize / a.price) * 100 : 0;
+  const moveSize = targetPrice - c.price;
   const barSpan = b.barIndex - a.barIndex;
   return {
     startPrice: a.price,
     endPrice: b.price,
     projectionStartPrice: c.price,
-    targetPrice: c.price + moveSize,
+    targetPrice,
     moveSize,
-    movePercent,
+    movePercent: Math.abs(c.price) > EPSILON ? (moveSize / Math.abs(c.price)) * 100 : 0,
     barSpan,
     targetBarIndex: c.barIndex + barSpan,
     isUp: moveSize >= 0,

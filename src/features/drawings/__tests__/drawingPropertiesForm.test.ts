@@ -160,7 +160,7 @@ describe('a save that changes the place', () => {
     expect(back).toMatchObject({ startIndex: days.length - 31, endIndex: days.length - 1 });
   });
 
-  it('keeps Target and Stop of a position on one bar and mirrors a wrong side, as before', () => {
+  it('keeps Target and Stop of a position on one bar', () => {
     const drawing = drawingOf('longPosition', days);
     const saved = save(drawing, { positionStop: '90' }, days);
     if (!('anchors' in saved)) throw new Error('no anchors');

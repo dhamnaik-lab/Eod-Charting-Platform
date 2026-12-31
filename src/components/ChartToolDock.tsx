@@ -39,7 +39,7 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'horizontalRay', title: 'Horizontal Ray', hint: 'Click once to extend a horizontal level to the right.' },
   { id: 'crossLine', title: 'Cross Line', hint: 'Click once to place a persistent horizontal and vertical cross.' },
   { id: 'infoLine', title: 'Info Line', hint: 'Click two points to show price, percent, bar, and date-span information.' },
-  { id: 'trendAngle', title: 'Trend Angle', hint: 'Click two points to show slope per bar and the current visual angle.' },
+  { id: 'trendAngle', title: 'Trend Angle', hint: 'Click two points to show slope per bar and the angle on the screen, which changes when you zoom.' },
   { id: 'priceRange', title: 'Price Range', hint: 'Click two price anchors to highlight and measure a price band.' },
   { id: 'dateRange', title: 'Date Range', hint: 'Click two bars to highlight and measure their exact time span.' },
   { id: 'regressionTrend', title: 'Regression Trend', hint: 'Click two bars to calculate a close-price linear regression channel with ±2σ bands.' },
@@ -48,7 +48,7 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'fibSpiral', title: 'Fib Spiral', hint: 'Click the spiral center, then a radius/phase point.' },
   { id: 'fibArcs', title: 'Fib Speed Resistance Arcs', hint: 'Click pivot and extent points to draw Fibonacci speed/resistance arcs.' },
   { id: 'gannBox', title: 'Gann Box', hint: 'Click two corners to draw a Gann price/time grid.' },
-  { id: 'circle', title: 'Circle', hint: 'Click a center and edge point to draw a circle.' },
+  { id: 'circle', title: 'Circle', hint: 'Click a center and an edge point. It stays round when you zoom, so it then covers other prices and bars.' },
   { id: 'ellipse', title: 'Ellipse', hint: 'Click two opposite bounding corners to draw an ellipse.' },
   { id: 'forecast', title: 'Forecast', hint: 'Click start and target points to draw a manual price/time projection.' },
   { id: 'arrowMarker', title: 'Arrow Marker', hint: 'Click once to place an outlined arrow marker.' },
@@ -57,20 +57,20 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'flatChannel', title: 'Flat Top / Bottom', hint: 'Click three points: trend start, trend end, then flat level.' },
   { id: 'disjointChannel', title: 'Disjoint Channel', hint: 'Click four points to define two independent channel lines.' },
   { id: 'triangle', title: 'Triangle', hint: 'Click three vertices to draw a triangle.' },
-  { id: 'rotatedRect', title: 'Rotated Rectangle', hint: 'Click an edge start, edge end, then a third point to set height.' },
-  { id: 'arc', title: 'Arc', hint: 'Click center, radius point, then endpoint to draw an arc.' },
+  { id: 'rotatedRect', title: 'Rotated Rectangle', hint: 'Click an edge start, edge end, then a third point to set height. The corners stay square when you zoom, so it then covers other prices and bars.' },
+  { id: 'arc', title: 'Arc', hint: 'Click center, radius point, then endpoint to draw an arc. It stays round when you zoom.' },
   { id: 'andrewsPitchfork', title: "Andrews' Pitchfork", hint: 'Click pivot and two swing points.' },
-  { id: 'schiffPitchfork', title: 'Schiff Pitchfork', hint: 'Click pivot and two swing points.' },
-  { id: 'modifiedSchiffPitchfork', title: 'Modified Schiff Pitchfork', hint: 'Click pivot and two swing points.' },
-  { id: 'insidePitchfork', title: 'Inside Pitchfork', hint: 'Click pivot and two swing points.' },
+  { id: 'modifiedSchiffPitchfork', title: 'Schiff Pitchfork', hint: 'Click pivot and two swing points. The median starts half way to the second point in price.' },
+  { id: 'schiffPitchfork', title: 'Modified Schiff Pitchfork', hint: 'Click pivot and two swing points. The median starts half way to the second point in price and time.' },
+  { id: 'insidePitchfork', title: 'Inside Pitchfork', hint: 'Click pivot and two swing points. The median goes from half way between the first two through the third.' },
   { id: 'trendFibExtension', title: 'Trend-Based Fib Extension', hint: 'Click A, B, then C to project Fibonacci extension levels.' },
   { id: 'fibChannel', title: 'Fibonacci Channel', hint: 'Click baseline start, baseline end, then channel width point.' },
   { id: 'fibTimeExtension', title: 'Trend-Based Fib Time', hint: 'Click trend start, trend end, then projection origin.' },
   { id: 'fibWedge', title: 'Fib Wedge', hint: 'Click apex and two boundary points.' },
   { id: 'pitchfan', title: 'Pitchfan', hint: 'Click pivot and two swing points.' },
-  { id: 'longPosition', title: 'Long Position', hint: 'Click entry, target, then stop to plan a long risk/reward setup.' },
-  { id: 'shortPosition', title: 'Short Position', hint: 'Click entry, target, then stop to plan a short risk/reward setup.' },
-  { id: 'projection', title: 'Projection', hint: 'Click A, B, then C to repeat the measured A-B move from C.' },
+  { id: 'longPosition', title: 'Long Position', hint: 'Click the entry, then a target above it and a stop below it, in either order. Properties adds the quantity.' },
+  { id: 'shortPosition', title: 'Short Position', hint: 'Click the entry, then a target below it and a stop above it, in either order. Properties adds the quantity.' },
+  { id: 'projection', title: 'Projection', hint: 'Click A, B, then C to repeat the A-B move from C: in price, and on a log scale in percent.' },
   { id: 'xabcdPattern', title: 'XABCD Pattern', hint: 'Click X, A, B, C, then D. The four leg ratios are shown.' },
   { id: 'abcdPattern', title: 'ABCD Pattern', hint: 'Click A, B, C, then D.' },
   { id: 'elliottImpulse', title: 'Elliott Impulse', hint: 'Click the start, then the ends of waves 1 to 5.' },
@@ -80,11 +80,11 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'arrow', title: 'Arrow', hint: 'Click two points to draw an arrow. Esc cancels.' },
   { id: 'rect', title: 'Rectangle / Box', hint: 'Click two corners to draw a box. Esc cancels.' },
   { id: 'text', title: 'Text Label', hint: 'Click to place a text marker. Edit from Properties.' },
-  { id: 'channel', title: 'Parallel Channel', hint: 'Click start, end, then offset point. Esc cancels.' },
+  { id: 'channel', title: 'Parallel Channel', hint: 'Click start, end, then offset point. Drag the middle of the other line to change the width. Esc cancels.' },
   { id: 'fib', title: 'Fibonacci Retracement', hint: 'Click two points to project fib levels.' },
   { id: 'fibExtension', title: 'Fib Projection (Legacy)', hint: 'Legacy two-point EOD Fib projection. New work should use Fibonacci Retracement or Trend-Based Fib Extension.' },
   { id: 'fibFan', title: 'Fibonacci Fan', hint: 'Click two points to project Fibonacci fan rays.' },
-  { id: 'gann', title: 'Gann Fan', hint: 'Click two points to project Gann fan lines. Esc cancels.' },
+  { id: 'gann', title: 'Gann Fan', hint: 'Click two points for the 1x1 line. The others divide its height on the screen, so on a log scale the percent. Esc cancels.' },
 ];
 
 export const DRAWING_TOOL_META_BY_ID = new Map<DrawingTool, DrawingToolMeta>(
@@ -639,6 +639,7 @@ export function ChartToolDock() {
                     key={tool.id}
                     icon={<DrawingToolIcon tool={tool.id} />}
                     title={tool.title}
+                    hint={tool.hint}
                     active={activeDrawingTool === tool.id}
                     isFavorite={favoriteDrawingTools.includes(tool.id)}
                     onClick={() => handleGroupToolSelect(openGroup.id, tool.id)}

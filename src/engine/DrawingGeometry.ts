@@ -253,3 +253,108 @@ export function extendSegmentHorizontally(
 
   return { start: left, end: right };
 }
+
+/**
+ * A ray from its first point through another one to the edge of the pane. It is worked out on the screen,
+ * so it meets that point on a log scale too. Null when it begins beyond that edge.
+ */
+export function rayToPaneEdge(start: DrawingPoint, through: DrawingPoint, width: number, height: number): DrawingSegment | null {
+  const dx = through.x - start.x;
+  if (Math.abs(dx) < EPSILON) {
+    const y = through.y < start.y ? Math.min(0, start.y) : Math.max(height, start.y);
+    return { start, end: { x: start.x, y } };
+  }
+  const edge = dx > 0 ? width : 0;
+  if ((edge - start.x) * dx <= 0) return null;
+  return { start, end: { x: edge, y: start.y + (edge - start.x) * ((through.y - start.y) / dx) } };
+}
+
+type PixelScale = { toPixel: (value: number) => number };
+type PriceScale = PixelScale & { toPrice: (px: number) => number };
+
+/**
+ * One line of a Gann Fan, from its first point to the edge of the pane. 1x1 goes through both points, and
+ * 1x2 rises half as fast on the screen. So on a log scale the lines divide the percent and not the price.
+ */
+export function gannFanLine(
+  start: DrawingPoint,
+  end: DrawingPoint,
+  factor: number,
+  scaleX: PixelScale,
+  width: number,
+  height: number,
+): DrawingSegment | null {
+  // With both points on one bar, the second counts as one bar further.
+  const endX = end.x === start.x ? start.x + scaleX.toPixel(1) - scaleX.toPixel(0) : end.x;
+  return rayToPaneEdge(start, { x: endX, y: start.y + (end.y - start.y) * factor }, width, height);
+}
+
+/** A Parallel Channel: a base line, and how far the other line is from it in price, at the first point. */
+interface ChannelPlace {
+  startIndex: number;
+  startPrice: number;
+  endIndex: number;
+  endPrice: number;
+  offset: number;
+}
+
+export interface ChannelLines {
+  base: DrawingSegment;
+  offset: DrawingSegment;
+  center: DrawingSegment;
+  /** The middle of the other line, where its distance can be dragged. */
+  widthHandle: DrawingPoint;
+}
+
+/** The lines of a Parallel Channel. The distance is the same height on the screen everywhere, so they stay parallel on a log scale. */
+export function buildChannelLines(
+  channel: ChannelPlace & { extendLeft?: boolean; extendRight?: boolean },
+  scaleX: PixelScale,
+  scaleY: PixelScale,
+  width: number,
+): ChannelLines {
+  const start = { x: scaleX.toPixel(channel.startIndex), y: scaleY.toPixel(channel.startPrice) };
+  const end = { x: scaleX.toPixel(channel.endIndex), y: scaleY.toPixel(channel.endPrice) };
+  const gap = scaleY.toPixel(channel.startPrice + channel.offset) - start.y;
+  const line = (down: number) => extendSegmentHorizontally(
+    { x: start.x, y: start.y + down },
+    { x: end.x, y: end.y + down },
+    width,
+    channel.extendLeft === true,
+    channel.extendRight === true,
+  );
+  return {
+    base: line(0),
+    offset: line(gap),
+    center: line(gap / 2),
+    widthHandle: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 + gap },
+  };
+}
+
+/** The offset that puts the other line of a Parallel Channel through a place on the screen. */
+export function channelOffsetThrough(
+  base: Omit<ChannelPlace, 'offset'>,
+  place: DrawingPoint,
+  scaleX: PixelScale,
+  scaleY: PriceScale,
+): number {
+  const start = { x: scaleX.toPixel(base.startIndex), y: scaleY.toPixel(base.startPrice) };
+  const end = { x: scaleX.toPixel(base.endIndex), y: scaleY.toPixel(base.endPrice) };
+  const dx = end.x - start.x;
+  const slope = Math.abs(dx) < EPSILON ? 0 : (end.y - start.y) / dx;
+  const baseY = start.y + (place.x - start.x) * slope;
+  return withoutNoise(scaleY.toPrice(start.y + place.y - baseY) - base.startPrice, base.startPrice);
+}
+
+/** The offset that keeps the two lines as far apart on the screen when the first point gets another price. */
+export function channelOffsetAtPrice(channel: ChannelPlace, startPrice: number, scaleY: PriceScale): number {
+  if (startPrice === channel.startPrice) return channel.offset;
+  const gap = scaleY.toPixel(channel.startPrice + channel.offset) - scaleY.toPixel(channel.startPrice);
+  return withoutNoise(scaleY.toPrice(scaleY.toPixel(startPrice) + gap) - startPrice, startPrice);
+}
+
+/** Going from price to screen and back leaves a remainder far behind the point. It is cut off. */
+function withoutNoise(value: number, size: number): number {
+  const digits = 10 - Math.ceil(Math.log10(Math.max(Math.abs(size), Math.abs(value), 1e-6)));
+  return Number(value.toFixed(Math.min(12, Math.max(0, digits))));
+}
