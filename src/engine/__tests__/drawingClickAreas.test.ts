@@ -31,7 +31,7 @@ const WITH_LABEL = new Set(['infoLine', 'trendAngle', 'measure']);
  * Every place that is painted, and every place that takes a click, on a grid over the pane.
  * `missed` can be seen and takes no click, `extra` takes a click and is empty.
  */
-function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, selected: boolean) {
+function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, selected: boolean, step = 11) {
   chart.engine.setDrawings([drawing]);
   chart.engine.setSelectedDrawingId(selected ? 'd' : null);
   const pointer = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
@@ -44,8 +44,8 @@ function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, se
   const areas = isFibonacciToolKind(drawing.kind) ? [] : painting.areas.filter((path) => !isLabel(path));
   const missed: string[] = [];
   const extra: string[] = [];
-  for (let x = 5; x < chartWidth; x += 11) {
-    for (let y = 5; y < pane.plotHeight; y += 11) {
+  for (let x = 5; x < chartWidth; x += step) {
+    for (let y = 5; y < pane.plotHeight; y += step) {
       const at = { x, y };
       const near = toLines(at, lines);
       const inside = areas.some((area) => within(at, area));
@@ -72,11 +72,54 @@ describe('where a drawing can be clicked', () => {
     if (kind !== 'text' && kind !== 'gannBox') expect(selected.extra).toEqual([]);
   });
 
-  // Every second line of the settings window is put out. What is not painted takes no click.
-  it.each(getDrawingStyleSchemas().filter(({ kind, lines }) => lines.length > 1 && !kind.endsWith('Pattern')))('$kind: a line that is hidden takes no click', ({ kind, lines }) => {
-    const hidden = Object.fromEntries(lines.filter((_, index) => index % 2 === 1).map(({ id }) => [id, { visible: false }]));
-    const drawing = { ...drawingOf(kind), presentation: { lines: hidden } } as ChartDrawing;
-    expect(compare(chart, drawing, false).extra).toEqual([]);
+  // What is put out in the settings window is not painted, and takes no click.
+  it.each(getDrawingStyleSchemas().filter(({ kind }) => kind !== 'text' && !kind.endsWith('Pattern')))('$kind: a line or a fill that is hidden takes no click', ({ kind, lines, fills }) => {
+    const hide = (slots: ReadonlyArray<{ id: string }>) => Object.fromEntries(slots.map(({ id }) => [id, { visible: false }]));
+    const presentations = [
+      { lines: hide(lines.filter((_, index) => index % 2 === 1)) },
+      { lines: hide(lines) },
+      { fills: hide(fills) },
+      { lines: hide(lines), fills: hide(fills) },
+    ];
+    for (const presentation of presentations) {
+      const drawing = { ...drawingOf(kind), presentation } as ChartDrawing;
+      expect(compare(chart, drawing, false, 22), JSON.stringify(presentation)).toEqual({ missed: [], extra: [] });
+      // Selected, a shape can be moved from its inside also without a fill.
+      if (fills.length === 0) expect(compare(chart, drawing, true, 22).extra, JSON.stringify(presentation)).toEqual([]);
+    }
+  });
+
+  it.each(getDrawingStyleSchemas())('$kind: can still be selected when all of it is hidden', ({ kind, lines, fills }) => {
+    const hide = (slots: ReadonlyArray<{ id: string }>) => Object.fromEntries(slots.map(({ id }) => [id, { visible: false }]));
+    const drawing = { ...drawingOf(kind), presentation: { lines: hide(lines), fills: hide(fills) } } as ChartDrawing;
+    // The settings window has a row for each level, the stored list can have more of them.
+    const settings = drawing.toolSettings?.fibonacci;
+    if (settings && 'levels' in settings) settings.levels.forEach((level) => { level.enabled = false; });
+    chart.engine.setDrawings([drawing]);
+    chart.engine.setSelectedDrawingId(null);
+    const pointer = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
+    const found = Array.from({ length: 110 * 50 }, (_, index) => ({ clampedX: 5 + (index % 110) * 10, localY: 5 + Math.floor(index / 110) * 10 }))
+      .some((place) => chart.inner.hitTestDrawing({ ...pointer, ...place }));
+    expect(found).toBe(true);
+  });
+
+  it('follows a flat Ellipse, and a Parallel Channel on a log scale', () => {
+    expect(compare(chart, { ...drawingOf('ellipse'), startIndex: 20, startPrice: 99, endIndex: 80, endPrice: 102 } as ChartDrawing, false)).toEqual({ missed: [], extra: [] });
+    chart.engine.setLogScale(true);
+    const channel = { ...drawingOf('channel'), startIndex: 20, startPrice: 72, endIndex: 60, endPrice: 76, offset: 48 } as ChartDrawing;
+    expect(compare(chart, channel, false)).toEqual({ missed: [], extra: [] });
+    chart.engine.setLogScale(false);
+  });
+
+  it('does not fail on a drawing that was saved without its points', () => {
+    for (const { kind } of getDrawingStyleSchemas()) {
+      const drawing = drawingOf(kind);
+      if (!('anchors' in drawing)) continue;
+      for (const count of [0, 1, 2]) {
+        chart.engine.setDrawings([{ ...drawing, anchors: drawing.anchors.slice(0, count) } as ChartDrawing]);
+        expect(() => chart.engine.pickDrawingAt(400, 300)).not.toThrow();
+      }
+    }
   });
 
   it('takes the line of a drawing below a filled shape, and the shape beside it', () => {

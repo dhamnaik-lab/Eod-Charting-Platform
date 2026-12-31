@@ -105,7 +105,6 @@ import {
   buildProjectionPixelGeometry,
   isD3CDrawingKind,
   normalizePositionAnchors,
-  pointInPositionGeometry,
 } from './DrawingD3CGeometry';
 import { createDefaultFibonacciSettings, FIB_CIRCLES_DEFAULT_VALUES, FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES, FIB_WEDGE_DEFAULT_VALUES } from './DrawingFibonacciDefaults';
 import { isFibonacciToolKind, type FibonacciSpeedResistanceFanSettings } from './DrawingFibonacciContracts';
@@ -237,8 +236,10 @@ interface DrawingDragState {
   anchorPrice: number;
   /** False until the pointer has moved far enough to be no click. */
   started: boolean;
-  /** The drawing as it was at the press. */
+  /** The drawing as it was at the press, on the bars of this chart. */
   baseDrawing: ChartDrawing;
+  /** The same drawing as it was given to the chart, for Esc. */
+  givenDrawing: ChartDrawing;
 }
 
 interface AxisDragState {
@@ -330,6 +331,8 @@ export class ChartEngine {
   private overlays: OverlayIndicator[] = [];
   private chartEvents: ChartMarkerEvent[] = [];
   private drawings: ChartDrawing[] = [];
+  /** The drawings as they were given. On Renko those above also have the bricks they stand on. */
+  private givenDrawings: ChartDrawing[] = [];
   private drawingHitTestCandidateIndex: DrawingHitTestCandidateIndex | null = null;
   private scannerLabelBoxes = new Map<string, TextBoxBounds | null>();
   private selectedDrawingId: string | null = null;
@@ -600,6 +603,7 @@ export class ChartEngine {
         ...drag,
         anchorIndex: drag.anchorIndex + added,
         baseDrawing: shiftDrawing(drag.baseDrawing, added),
+        givenDrawing: shiftDrawing(drag.givenDrawing, added),
       };
     }
   }
@@ -611,6 +615,7 @@ export class ChartEngine {
     this.pendingMultiAnchors = null;
     this.lastPlaced = null;
     this.drawPress = null;
+    this.insidePress = null;
     this.drawingDragState = null;
   }
 
@@ -674,6 +679,7 @@ export class ChartEngine {
   }
 
   setDrawings(drawings: ChartDrawing[]): void {
+    this.givenDrawings = drawings;
     const normalizedDrawings = drawings.map((drawing) =>
       drawing.kind === 'longPosition' || drawing.kind === 'shortPosition'
         ? { ...drawing, anchors: normalizePositionAnchors(drawing.kind, drawing.anchors) }
@@ -879,13 +885,17 @@ export class ChartEngine {
 
     let lastMove: { clientX: number; clientY: number } | null = null;
 
+    /** The place of the pointer on the canvas. */
+    const placeOf = (event: { clientX: number; clientY: number }) => {
+      const { left, top } = this.overlayCanvas.getBoundingClientRect();
+      return { x: event.clientX - left, y: event.clientY - top };
+    };
+
     const onMouseMove = (event: Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey'>) => {
       lastMove = { clientX: event.clientX, clientY: event.clientY };
       this.readKeys(event);
-      const rect = this.overlayCanvas.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      const pointerState = this.getPointerState(x, y, rect.width, rect.height);
+      const { x, y } = placeOf(event);
+      const pointerState = this.getPointerState(x, y);
       if (!pointerState) {
         return;
       }
@@ -1006,7 +1016,8 @@ export class ChartEngine {
       }
 
       this.readKeys(event);
-      const pointerState = this.getPointerState(event.offsetX, event.offsetY);
+      const { x, y } = placeOf(event);
+      const pointerState = this.getPointerState(x, y);
       if (!pointerState) {
         return;
       }
@@ -1032,8 +1043,8 @@ export class ChartEngine {
 
       if (!this.isPointing()) {
         const isFirstPoint = !this.isDrawingInProgress();
-        this.placePoint(event.offsetX, event.offsetY);
-        this.drawPress = isFirstPoint && this.pendingAnchorStart ? { x: event.offsetX, y: event.offsetY } : null;
+        this.placePoint(x, y);
+        this.drawPress = isFirstPoint && this.pendingAnchorStart ? { x, y } : null;
         return;
       }
 
@@ -1044,7 +1055,7 @@ export class ChartEngine {
       const lockedHit = Boolean(hit?.drawing.locked && !hit.inside);
       if (hit?.inside) {
         // Inside a shape the chart is moved, as beside it. A click there selects the shape.
-        this.insidePress = { drawingId: hit.drawing.id, x: event.offsetX, y: event.offsetY };
+        this.insidePress = { drawingId: hit.drawing.id, x, y };
       } else if (hit && lockedHit) {
         this.selectedDrawingId = hit.drawing.id;
         this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
@@ -1057,12 +1068,13 @@ export class ChartEngine {
           drawingId: hit.drawing.id,
           mode: hit.mode,
           anchorOrdinal: hit.anchorOrdinal,
-          pressX: event.offsetX,
-          pressY: event.offsetY,
+          pressX: x,
+          pressY: y,
           anchorIndex: pointerState.scaleX.toIndex(pointerState.clampedX),
           anchorPrice: pointerState.price,
           started: false,
           baseDrawing: hit.drawing,
+          givenDrawing: this.givenDrawings.find((drawing) => drawing.id === hit.drawing.id) ?? hit.drawing,
         };
         this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
         this.markDirty();
@@ -1079,9 +1091,9 @@ export class ChartEngine {
       }
 
       this.isPanning = true;
-      this.panStartX = event.offsetX;
+      this.panStartX = x;
       this.panStartViewport = this.viewport;
-      this.panLastX = event.offsetX;
+      this.panLastX = x;
       this.panLastTime = performance.now();
       this.panVelocity = 0;
       if (this.kineticAnimationId) {
@@ -1115,9 +1127,7 @@ export class ChartEngine {
         this.markDirty();
       }
       if (drawPress) {
-        const rect = this.overlayCanvas.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
+        const { x, y } = placeOf(event);
         if (Math.hypot(x - drawPress.x, y - drawPress.y) >= DRAW_BY_DRAG_PX) {
           this.readKeys(event);
           this.placePoint(x, y);
@@ -1136,7 +1146,7 @@ export class ChartEngine {
       if (event.key === 'Escape' && event.type === 'keydown' && drag) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (drag.started) this.emit({ type: 'drawingUpdate', drawing: drag.baseDrawing, dragId: drag.dragId });
+        if (drag.started) this.emit({ type: 'drawingUpdate', drawing: drag.givenDrawing, dragId: drag.dragId });
         endPress();
         return;
       }
@@ -3449,7 +3459,7 @@ export class ChartEngine {
   private hitTestDrawing(pointerState: PointerState): DrawingHitTarget | null {
     const tolerance = 8;
     const candidates = this.getHitTestDrawingCandidates(pointerState);
-    // A shape covers a large area. So its inside, and all of a locked pattern, are only
+    // A shape covers a large area. So its inside, and the lines of a locked pattern, are only
     // taken when the pointer is on no line of another drawing. The temporary drawings (live ones and
     // the Auto Draw preview) are the last candidates: every drawing of the user, also a held one,
     // wins over them.
@@ -3457,7 +3467,7 @@ export class ChartEngine {
     let lockedPatternHit: DrawingHitTarget | null = null;
     for (let index = 0; index < candidates.length; index += 1) {
       const drawing = candidates[index];
-      const held: DrawingHitTarget | null = insideHit ?? lockedPatternHit;
+      const held: DrawingHitTarget | null = lockedPatternHit ?? insideHit;
       const selected = drawing.id === this.selectedDrawingId;
       /** Holds a pointer inside a shape. The inside of a shape without a fill is empty until it is selected. */
       const holdInside = (isInside: boolean, isFilled = true) => {
@@ -3572,10 +3582,10 @@ export class ChartEngine {
           const hit: DrawingHitTarget = typeof part === 'number'
             ? { drawing, mode: 'anchor', anchorOrdinal: part }
             : { drawing, mode: 'move' };
-          if (drawing.locked) {
-            lockedPatternHit ??= hit;
-          } else if (part === 'fill') {
+          if (part === 'fill') {
             holdInside(true);
+          } else if (drawing.locked) {
+            lockedPatternHit ??= hit;
           } else {
             return hit;
           }
@@ -3584,6 +3594,7 @@ export class ChartEngine {
 
         // The points and the guide of a Fibonacci tool cannot be seen, or clicked, before it is selected.
         const guideShown = !isFibonacciToolKind(drawing.kind) || showsAnchorGuide(drawing, selected);
+        const guideLineShown = () => guideShown && isDrawingLineShown(drawing, 'trend');
         const hitAnchorPoints = guideShown ? anchorPoints : [];
         for (let anchorOrdinal = 0; anchorOrdinal < hitAnchorPoints.length; anchorOrdinal += 1) {
           const anchorPoint = hitAnchorPoints[anchorOrdinal];
@@ -3600,7 +3611,7 @@ export class ChartEngine {
             drawing.extendLeft === true,
             drawing.extendRight === true,
           );
-          if (segments && segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
+          if (segments && segments.some((segment, index) => isDrawingLineShown(drawing, index ? 'flat' : 'trend') && distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
           if (segments) {
@@ -3616,7 +3627,7 @@ export class ChartEngine {
             drawing.extendLeft === true,
             drawing.extendRight === true,
           );
-          if (segments && segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
+          if (segments && segments.some((segment, index) => isDrawingLineShown(drawing, index ? 'second' : 'first') && distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
           if (anchorPoints.length >= 4) {
@@ -3626,7 +3637,7 @@ export class ChartEngine {
         }
         if (drawing.kind === 'triangle') {
           const edges = [[0, 1], [1, 2], [2, 0]] as const;
-          if (edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
+          if (anchorPoints.length >= 3 && edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
           holdInside(pointInDrawingPolygon(pointer, anchorPoints.slice(0, 3)));
@@ -3670,7 +3681,7 @@ export class ChartEngine {
             const y = pointerState.pane.scaleY.toPixel(entry.price);
             return distanceToSegment(pointer.x, pointer.y, entry.segment.start.x, y, entry.segment.end.x, y) <= tolerance;
           });
-          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideLineShown() && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3697,7 +3708,7 @@ export class ChartEngine {
           const onLevel = geometry.some(({ x }) =>
             x >= -tolerance && x <= pointerState.layout.chartWidth + tolerance && Math.abs(pointer.x - x) <= tolerance
           );
-          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideLineShown() && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3715,7 +3726,7 @@ export class ChartEngine {
               }))
             : null;
           if (geometry) {
-            const onBoundary = [geometry.firstBoundary, geometry.secondBoundary].some((segment) =>
+            const onBoundary = isDrawingLineShown(drawing, 'trend') && [geometry.firstBoundary, geometry.secondBoundary].some((segment) =>
               distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance
             );
             const onArc = geometry.levels.some((entry) =>
@@ -3754,7 +3765,9 @@ export class ChartEngine {
           }
           if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
             const geometry = buildPositionPixelGeometry(anchorPoints);
-            holdInside(geometry !== null && pointInPositionGeometry(pointer, geometry));
+            for (const [fill, edgeY] of geometry ? [['reward', geometry.targetY], ['risk', geometry.stopY]] as const : []) {
+              holdInside(isInBox(pointer, { x: geometry!.left, y: geometry!.entryY }, { x: geometry!.right, y: edgeY }), isFillShown(drawing, fill));
+            }
           } else {
             const geometry = buildProjectionPixelGeometry(anchorPoints);
             holdInside(geometry !== null && isInBox(pointer, geometry.c, geometry.d));
@@ -3800,6 +3813,7 @@ export class ChartEngine {
       const start = { x: startX, y: startY };
       const end = { x: endX, y: endY };
       const guideShown = !(isFibonacciToolKind(drawing.kind) || drawing.kind === 'gann') || showsAnchorGuide(drawing, selected);
+      const guideLineShown = () => guideShown && isDrawingLineShown(drawing, drawing.kind === 'fibTimeZone' ? 'initial' : 'trend');
       if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance) {
         return { drawing, mode: 'start' };
       }
@@ -3813,12 +3827,12 @@ export class ChartEngine {
           const rx1 = pointerState.scaleX.toPixel(regression.startIndex);
           const rx2 = pointerState.scaleX.toPixel(regression.endIndex);
           const lines = [
-            [regression.centerStart, regression.centerEnd],
-            [regression.upperStart, regression.upperEnd],
-            [regression.lowerStart, regression.lowerEnd],
+            ['basis', regression.centerStart, regression.centerEnd],
+            ['upper', regression.upperStart, regression.upperEnd],
+            ['lower', regression.lowerStart, regression.lowerEnd],
           ] as const;
           if (
-            lines.some(([price1, price2]) => {
+            lines.some(([slotId, price1, price2]) => {
               const segment = extendSegmentHorizontally(
                 { x: rx1, y: pointerState.pane.scaleY.toPixel(price1) },
                 { x: rx2, y: pointerState.pane.scaleY.toPixel(price2) },
@@ -3826,7 +3840,7 @@ export class ChartEngine {
                 drawing.extendLeft === true,
                 drawing.extendRight === true,
               );
-              return distanceToSegment(
+              return isDrawingLineShown(drawing, slotId) && distanceToSegment(
                 pointerState.clampedX,
                 pointerState.localY,
                 segment.start.x,
@@ -3849,7 +3863,7 @@ export class ChartEngine {
           const x = pointerState.scaleX.toPixel(index);
           return Math.abs(pointerState.clampedX - x) <= tolerance;
         });
-        const initialLineHit = guideShown && distanceToSegment(
+        const initialLineHit = guideLineShown() && distanceToSegment(
           pointerState.clampedX,
           pointerState.localY,
           startX,
@@ -3869,7 +3883,7 @@ export class ChartEngine {
           levels,
         );
         if (geometry) {
-          const trendHit = guideShown && distanceToSegment(
+          const trendHit = guideLineShown() && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -3911,7 +3925,7 @@ export class ChartEngine {
               y: pointerState.pane.scaleY.toPixel(point.y),
             }))
           : null;
-        if (geometry && geometry.points.slice(1).some((point, index) => {
+        if (geometry && isDrawingLineShown(drawing, 'spiral') && geometry.points.slice(1).some((point, index) => {
           const previous = geometry.points[index];
           return distanceToSegment(pointerState.clampedX, pointerState.localY, previous.x, previous.y, point.x, point.y) <= tolerance;
         })) {
@@ -3931,7 +3945,7 @@ export class ChartEngine {
           fullCircles,
         );
         if (geometry) {
-          const trendHit = guideShown && distanceToSegment(
+          const trendHit = guideLineShown() && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -4120,32 +4134,17 @@ export class ChartEngine {
           drawing.extendLeft === true,
           drawing.extendRight === true,
         );
-        const onLine =
-          distanceToSegment(
-            pointerState.clampedX,
-            pointerState.localY,
-            base.start.x,
-            base.start.y,
-            base.end.x,
-            base.end.y,
-          ) <= tolerance ||
-          distanceToSegment(
-            pointerState.clampedX,
-            pointerState.localY,
-            offset.start.x,
-            offset.start.y,
-            offset.end.x,
-            offset.end.y,
-          ) <= tolerance;
+        const center = extendSegmentHorizontally(
+          { x: startX, y: pointerState.pane.scaleY.toPixel(renderDrawing.startPrice + drawing.offset / 2) },
+          { x: endX, y: pointerState.pane.scaleY.toPixel(renderDrawing.endPrice + drawing.offset / 2) },
+          pointerState.layout.chartWidth,
+          drawing.extendLeft === true,
+          drawing.extendRight === true,
+        );
+        const onLine = Object.entries({ base, offset, center }).some(([slotId, line]) =>
+          isDrawingLineShown(drawing, slotId) &&
+          distanceToSegment(pointer.x, pointer.y, line.start.x, line.start.y, line.end.x, line.end.y) <= tolerance);
         if (onLine) {
-          return { drawing, mode: 'move' };
-        }
-        const between = (part: number) => ({
-          start: { x: base.start.x, y: base.start.y + (offset.start.y - base.start.y) * part },
-          end: { x: base.end.x, y: base.end.y + (offset.end.y - base.end.y) * part },
-        });
-        const middle = between(0.5);
-        if (isDrawingLineShown(drawing, 'center') && distanceToSegment(pointer.x, pointer.y, middle.start.x, middle.start.y, middle.end.x, middle.end.y) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         holdInside(pointInDrawingPolygon(pointer, [base.start, base.end, offset.end, offset.start]), isFillShown(drawing, 'channel'));
@@ -4167,7 +4166,7 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'fib') {
-        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideLineShown() && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         const levels = resolveFibonacciLevels(drawing, FIB_RETRACEMENT_LEVELS).filter((level) => isFibonacciLevelShown(drawing, level));
@@ -4196,7 +4195,7 @@ export class ChartEngine {
 
       if (drawing.kind === 'fibExtension') {
         const priceDelta = renderDrawing.startPrice - renderDrawing.endPrice;
-        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideLineShown() && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         const boundaryX = pointerState.scaleX.toPixel(renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex);
@@ -4238,7 +4237,7 @@ export class ChartEngine {
           priceRays: geometry.priceRays.filter((ray) => isDrawingLineShown(drawing, `price:${ray.level.id}`)),
           timeRays: geometry.timeRays.filter((ray) => isDrawingLineShown(drawing, `time:${ray.level.id}`)),
         };
-        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, shown, tolerance, guideShown)) {
+        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, shown, tolerance, guideLineShown())) {
           return { drawing, mode: 'move' };
         }
         continue;
@@ -4259,7 +4258,7 @@ export class ChartEngine {
       }
     }
 
-    return insideHit ?? lockedPatternHit;
+    return lockedPatternHit ?? insideHit;
   }
 
   private isOnDrawingLabel(drawing: ChartDrawing, { scaleX, pane, layout, clampedX, localY }: PointerState): boolean {
@@ -4315,7 +4314,7 @@ export class ChartEngine {
     const isLevel = this.keys.shift && Math.abs(moved.x) >= Math.abs(moved.y);
     const isUpright = this.keys.shift && !isLevel;
     const bars = isUpright ? 0 : Math.round(scaleX.toIndex(pointerState.clampedX) - anchorIndex);
-    // Counted in pixels, so that the drawing looks the same on a log scale too.
+    // Counted in pixels, so that its points stay where they are to each other on a log scale too.
     const isSameHeight = isLevel || moved.y === 0;
     const down = pointerState.localY - pane.scaleY.toPixel(anchorPrice);
     const shiftPrice = (price: number) => (isSameHeight ? price : pane.scaleY.toPrice(pane.scaleY.toPixel(price) + down));
@@ -4451,6 +4450,10 @@ export class ChartEngine {
     }
 
     const { scaleX, pane } = pointerState;
+    const pending = this.pendingAnchorStart ?? this.pendingChannelBase ?? this.pendingMultiAnchors;
+    if (pending && pending.paneId !== pane.id) {
+      return null;
+    }
     const place = { index: scaleX.toIndex(pointerState.clampedX), price: pointerState.price };
     // The second press of a double click is no second point.
     if (this.lastPlaced && Math.hypot(
@@ -4513,9 +4516,6 @@ export class ChartEngine {
         this.markDirty();
         return null;
       }
-      if (this.pendingMultiAnchors.paneId !== paneId) {
-        return null;
-      }
       const anchors = [...this.pendingMultiAnchors.anchors, nextAnchor];
       const required = getRequiredMultiAnchorCount(this.drawingTool);
       if (anchors.length < required) {
@@ -4539,9 +4539,6 @@ export class ChartEngine {
       }
 
       if (this.pendingAnchorStart && !this.pendingChannelBase) {
-        if (this.pendingAnchorStart.paneId !== pointerState.pane.id) {
-          return null;
-        }
         this.pendingChannelBase = {
           paneId: this.pendingAnchorStart.paneId,
           startIndex: this.pendingAnchorStart.index,
@@ -4573,10 +4570,6 @@ export class ChartEngine {
       if (!this.pendingAnchorStart) {
         this.pendingAnchorStart = { paneId: pointerState.pane.id, index: barIndex, price };
         this.markDirty();
-        return null;
-      }
-
-      if (this.pendingAnchorStart.paneId !== pointerState.pane.id) {
         return null;
       }
 

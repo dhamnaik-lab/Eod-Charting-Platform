@@ -4699,11 +4699,13 @@ function drawGannFan(
  * selected, and always when all its levels are off, because nothing else of it can be seen or clicked then.
  */
 export function showsAnchorGuide(drawing: ChartDrawing, selected: boolean): boolean {
-  return selected || drawing.id.startsWith('preview-')
-    || (isFibonacciToolKind(drawing.kind) && allLevelsAreOff(drawing));
+  return selected || drawing.id.startsWith('preview-') || allLevelsAreOff(drawing);
 }
 
 function allLevelsAreOff(drawing: ChartDrawing): boolean {
+  if (drawing.kind === 'gann') return !GANN_FAN_LINES.some(({ label }) => isDrawingLineShown(drawing, `ray:${label}`));
+  if (drawing.kind === 'fibSpiral') return !isDrawingLineShown(drawing, 'spiral');
+  if (!isFibonacciToolKind(drawing.kind)) return false;
   const levels = resolveFibonacciLevels(drawing, []);
   return levels.length > 0 && !levels.some((level) => level.enabled && isFibonacciLevelShown(drawing, level));
 }

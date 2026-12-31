@@ -90,22 +90,6 @@ export function buildFibTimeZoneIndexes(
   return ratios.map((ratio) => roundedStart + signedBase * ratio);
 }
 
-export function pointInTriangle(
-  point: { x: number; y: number },
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  c: { x: number; y: number },
-): boolean {
-  const sign = (p1: { x: number; y: number }, p2: { x: number; y: number }, p3: { x: number; y: number }) =>
-    (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
-  const d1 = sign(point, a, b);
-  const d2 = sign(point, b, c);
-  const d3 = sign(point, c, a);
-  const hasNegative = d1 < 0 || d2 < 0 || d3 < 0;
-  const hasPositive = d1 > 0 || d2 > 0 || d3 > 0;
-  return !(hasNegative && hasPositive);
-}
-
 export function distanceToEllipseBoundary(
   point: { x: number; y: number },
   center: { x: number; y: number },
@@ -114,9 +98,22 @@ export function distanceToEllipseBoundary(
 ): number {
   const rx = Math.max(Math.abs(radiusX), 1e-6);
   const ry = Math.max(Math.abs(radiusY), 1e-6);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  const normalized = Math.hypot(dx / rx, dy / ry);
-  const localScale = Math.min(rx, ry);
-  return Math.abs(normalized - 1) * localScale;
+  const x = Math.abs(point.x - center.x);
+  const y = Math.abs(point.y - center.y);
+  // The nearest point of the outline is (rx * cos, ry * sin). Each round takes the outline near it as a
+  // part of a circle, and takes the nearest point of that circle.
+  let cos = Math.SQRT1_2;
+  let sin = Math.SQRT1_2;
+  for (let round = 0; round < 4; round += 1) {
+    const middleX = ((rx * rx - ry * ry) * cos ** 3) / rx;
+    const middleY = ((ry * ry - rx * rx) * sin ** 3) / ry;
+    const size = Math.hypot(rx * cos - middleX, ry * sin - middleY);
+    const away = Math.hypot(x - middleX, y - middleY) || 1e-9;
+    cos = Math.min(1, Math.max(0, (((x - middleX) * size) / away + middleX) / rx));
+    sin = Math.min(1, Math.max(0, (((y - middleY) * size) / away + middleY) / ry));
+    const length = Math.hypot(cos, sin) || 1;
+    cos /= length;
+    sin /= length;
+  }
+  return Math.hypot(x - rx * cos, y - ry * sin);
 }

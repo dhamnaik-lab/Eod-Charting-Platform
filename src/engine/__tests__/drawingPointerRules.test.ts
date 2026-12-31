@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDrawingStyleSchemas } from '../DrawingStyleSchema';
 import type { ChartDrawing, DrawingTool } from '../types';
 import { drawingOf, flatBars, HEIGHT, installPage, ONE_POINT_KINDS, WIDTH, type Point } from './engineHarness';
@@ -145,6 +145,18 @@ describe('the pointer and the drawings', () => {
       expect(updates()).toHaveLength(2);
     });
 
+    it('gives the drawing back as it was given, also on Renko, so that no undo step stays', () => {
+      const drawing = line();
+      chart.engine.setChartType('renko');
+      show(drawing);
+      const [at] = holds(1);
+      chart.press(at);
+      chart.move(plus(at, 40, 30));
+      escape();
+      expect(updates()).toHaveLength(2);
+      expect(updates()[1]).toEqual(drawing);
+    });
+
     it('is left to the page while no drawing is dragged', () => {
       show(line());
       expect(escape()).toBe(false);
@@ -207,21 +219,44 @@ describe('the pointer and the drawings', () => {
       expect(updates().at(-1)).toMatchObject({ startIndex: 40, startPrice: 90, endIndex: 70, endPrice: 90 });
     });
 
+    // The preview is the last drawing with a name of its own that is painted.
+    const preview = (): ChartDrawing => {
+      const painted = vi.spyOn(chart.inner, 'drawDrawingInPane');
+      chart.engine.flushRenderFrame();
+      const drawing = painted.mock.calls.map((call) => call[1] as ChartDrawing).filter(({ id }) => id.startsWith('preview-')).pop()!;
+      painted.mockRestore();
+      return drawing;
+    };
+
     it('changes the preview at once, while the pointer stands still', () => {
       chart.engine.setDrawingTool('trendline');
       const [start, to] = [chart.at(40, 100), plus(chart.at(60, 100), 0, 30)];
       chart.press(start);
       chart.move(to);
-      const end = () => {
-        const { index, price } = { index: chart.inner.crosshair.logicalIndex, price: chart.inner.crosshair.value };
-        const { scaleX, pane } = chart.inner.getPointerState(to.x, to.y, WIDTH, HEIGHT);
-        return chart.inner.pointAt('trendline', 'price', { index, price }, scaleX, pane.scaleY, chart.inner.pendingAnchorStart).price;
-      };
+      const end = () => (preview() as Line).endPrice;
       expect(end()).not.toBe(100);
       chart.key('keydown', { key: 'Shift', shiftKey: true });
       expect(end()).toBe(100);
       chart.key('keyup', { key: 'Shift', shiftKey: false });
       expect(end()).not.toBe(100);
+    });
+
+    it.each(['trendline', 'rect', 'fib', 'fibCircles', 'measure', 'channel'] as const)('%s: a click puts what the preview shows, with every key and magnet', (tool) => {
+      for (const magnet of [null, 'weak', 'strong'] as const) {
+        for (const keys of [{}, { shiftKey: true }, { ctrlKey: true }]) {
+          chart.engine.setMagnet(magnet !== null, magnet ?? 'weak');
+          chart.engine.setDrawingTool(tool);
+          chart.press(chart.at(40, 104));
+          const to = plus(chart.at(60, 109), 0, 5);
+          chart.move(to, keys);
+          const [, shown] = pointsOf(preview());
+          chart.press(to, keys);
+          const base = chart.inner.pendingChannelBase;
+          const [, put] = tool === 'channel' ? [null, [base.endIndex, base.endPrice]] : pointsOf(finished().at(-1)!);
+          expect(put).toEqual(shown);
+          chart.engine.setDrawingTool('cursor');
+        }
+      }
     });
   });
 
@@ -334,6 +369,27 @@ describe('the pointer and the drawings', () => {
       chart.press(chart.at(60, 110));
       expect(finished()[0]).toMatchObject({ startIndex: 40, endIndex: 60 });
     });
+  });
+
+  it('forgets a press inside a shape when the tool or the symbol changes before the release', () => {
+    for (const change of [() => chart.engine.setDrawingTool('trendline'), () => chart.engine.setSymbol({ exchange: 'NSE', symbol: 'XYZ' })]) {
+      chart.engine.setDrawingTool('cursor');
+      show(drawingOf('circle'));
+      chart.press(chart.at(46, 94));
+      change();
+      chart.release(chart.at(46, 94));
+    }
+    expect(selections()).toEqual([]);
+  });
+
+  it('keeps the place of the first point when a click in another pane is refused', () => {
+    chart.engine.setDrawingTool('trendline');
+    const at = chart.at(40, 90);
+    chart.press(at);
+    chart.press({ x: at.x, y: HEIGHT - 70 });
+    chart.press(at);
+    expect(finished()).toEqual([]);
+    expect(chart.inner.pendingAnchorStart).toMatchObject({ paneId: 'price', index: 40 });
   });
 
   it('drags the price scale while a drawing tool is chosen, and puts no point there', () => {
