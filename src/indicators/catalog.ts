@@ -15,6 +15,7 @@ export type IndicatorSubcategory =
   | 'bands_channels'
   | 'trend_following'
   | 'smart_money_patterns'
+  | 'strategies'
   | 'price_transforms'
   | 'momentum_oscillators'
   | 'volatility_risk'
@@ -33,6 +34,7 @@ export const INDICATOR_SUBCATEGORIES: IndicatorSubcategoryMeta[] = [
   { id: 'bands_channels', label: 'Bands & Channels', placement: 'overlay' },
   { id: 'trend_following', label: 'Trend Following & Stops', placement: 'overlay' },
   { id: 'smart_money_patterns', label: 'Smart Money, Levels & Patterns', placement: 'overlay' },
+  { id: 'strategies', label: 'Strategies', placement: 'overlay' },
   { id: 'price_transforms', label: 'Price & Bar Transforms', placement: 'overlay' },
   // Oscillators & Panes
   { id: 'momentum_oscillators', label: 'Momentum Oscillators', placement: 'pane' },
@@ -100,7 +102,40 @@ export function getIndicatorSubcategory(
     case 'ZIGZAG':
     case 'ORDER_BLOCKS':
     case 'FVG':
+    case 'ICT_MARKET_STRUCTURE':
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_MSS':
+    case 'ICT_CISD':
+    case 'ICT_DISPLACEMENT':
+    case 'ICT_LIQUIDITY':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_LIQUIDITY_RUN':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_IPDA':
+    case 'ICT_DAILY_BIAS':
+    case 'ICT_DOL':
+    case 'ICT_FVG':
+    case 'ICT_IFVG':
+    case 'ICT_BPR':
+    case 'ICT_VOLUME_IMBALANCE':
+    case 'ICT_LIQUIDITY_VOID':
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+    case 'ICT_REJECTION_BLOCK':
+    case 'ICT_SMT_DIVERGENCE':
       return 'smart_money_patterns';
+
+    // 4b. Strategies (overlay)
+    case 'ICT_MODEL_2022':
+    case 'ICT_TURTLE_SOUP':
+    case 'ICT_POWER_OF_THREE':
+    case 'ICT_OTE':
+    case 'ICT_UNICORN':
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
+      return 'strategies';
 
     // 5. Price & Bar Transforms (overlay)
     case 'AVGPRICE':
@@ -1464,6 +1499,307 @@ export const INDICATOR_CATALOG: IndicatorCatalogItem[] = [
     group: 'community',
     indicator: { kind: 'FVG', placement: 'overlay', lookback: 30, atrMultiplier: 0.25, bullColor: '#089981', bearColor: '#F23645' },
   },
+  // --- Causal ICT Indicators (Phase ICT-1) ---
+  {
+    id: 'ict_market_structure',
+    kind: 'ICT_MARKET_STRUCTURE',
+    label: 'ICT Market Structure',
+    shortLabel: 'ICT MS',
+    description: 'Causal HH/HL/LH/LL swing labels, BOS, CHoCH, and displacement MSS confirmed strictly on bar close.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MARKET_STRUCTURE', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_bos',
+    kind: 'ICT_BOS',
+    label: 'ICT Break of Structure (BOS)',
+    shortLabel: 'ICT BOS',
+    description: 'Causal continuation breaks of confirmed swing highs and lows.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BOS', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_choch',
+    kind: 'ICT_CHOCH',
+    label: 'ICT Change of Character (CHoCH)',
+    shortLabel: 'ICT CHoCH',
+    description: 'Causal first close break opposing prevailing market structure bias.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_CHOCH', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_mss',
+    kind: 'ICT_MSS',
+    label: 'ICT Market Structure Shift (MSS)',
+    shortLabel: 'ICT MSS',
+    description: 'Causal CHoCH confirmed with an ATR-scaled displacement candle.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MSS', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#22c55e', bearColor: '#ef4444' },
+  },
+  {
+    id: 'ict_cisd',
+    kind: 'ICT_CISD',
+    label: 'ICT Change in State of Delivery (CISD)',
+    shortLabel: 'ICT CISD',
+    description: 'Causal close flip through the opening price of the prior consecutive opposing delivery run.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_CISD', placement: 'overlay', minRun: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_displacement',
+    kind: 'ICT_DISPLACEMENT',
+    label: 'ICT Displacement',
+    shortLabel: 'ICT Disp',
+    description: 'Causal high-body directional candles exceeding ATR multiplier and body-to-range threshold.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DISPLACEMENT', placement: 'overlay', atrPeriod: 14, atrMult: 1.2, minBodyRatio: 0.65, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_liquidity',
+    kind: 'ICT_LIQUIDITY',
+    label: 'ICT Liquidity (BSL / SSL / EQH / EQL)',
+    shortLabel: 'ICT Liq',
+    description: 'Causal buy-side/sell-side liquidity levels and equal-high/equal-low clusters within ATR tolerance.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY', placement: 'overlay', leftLen: 5, rightLen: 2, atrTol: 0.25, bslColor: '#ef5350', sslColor: '#26a69a' },
+  },
+  {
+    id: 'ict_liquidity_sweep',
+    kind: 'ICT_LIQUIDITY_SWEEP',
+    label: 'ICT Liquidity Sweep',
+    shortLabel: 'ICT Sweep',
+    description: 'Causal wick raid beyond confirmed BSL/SSL closing back inside the range.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_SWEEP', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_liquidity_run',
+    kind: 'ICT_LIQUIDITY_RUN',
+    label: 'ICT Liquidity Run',
+    shortLabel: 'ICT LiqRun',
+    description: 'Causal displacement close-through beyond confirmed BSL/SSL pools.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_RUN', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#22c55e', bearColor: '#ef4444' },
+  },
+  {
+    id: 'ict_premium_discount',
+    kind: 'ICT_PREMIUM_DISCOUNT',
+    label: 'ICT Premium & Discount (Equilibrium)',
+    shortLabel: 'ICT P/D',
+    description: 'Causal dealing-range Premium/Discount shaded zones with 50% equilibrium line.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_PREMIUM_DISCOUNT', placement: 'overlay', leftLen: 5, rightLen: 2, premiumColor: 'rgba(239, 83, 80, 0.14)', discountColor: 'rgba(38, 166, 154, 0.14)', eqColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_ipda',
+    kind: 'ICT_IPDA',
+    label: 'ICT IPDA Data Ranges (20/40/60)',
+    shortLabel: 'ICT IPDA',
+    description: 'Causal rolling 20-, 40-, and 60-bar lookback highs and lows.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_IPDA', placement: 'overlay', shortLen: 20, midLen: 40, longLen: 60, color: '#5dafff' },
+  },
+  {
+    id: 'ict_daily_bias',
+    kind: 'ICT_DAILY_BIAS',
+    label: 'ICT Daily Bias',
+    shortLabel: 'ICT Bias',
+    description: 'Causal session bias derived strictly from prior completed sessions via tradingDayRuns.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DAILY_BIAS', placement: 'overlay', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_dol',
+    kind: 'ICT_DOL',
+    label: 'ICT Draw on Liquidity (DOL)',
+    shortLabel: 'ICT DOL',
+    description: 'Nearest causal unswept BSL/SSL target aligned with daily or structure bias.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_DOL', placement: 'overlay', leftLen: 5, rightLen: 2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_fvg',
+    kind: 'ICT_FVG',
+    label: 'ICT Fair Value Gap (FVG + CE)',
+    shortLabel: 'ICT FVG',
+    description: 'Causal 3-bar Fair Value Gap boxes with 50% Consequent Encroachment dashed midline.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_FVG', placement: 'overlay', atrMult: 0.25, mitigationMode: 'close', bullColor: '#26a69a', bearColor: '#ef5350', ceColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_ifvg',
+    kind: 'ICT_IFVG',
+    label: 'ICT Inversion FVG (IFVG)',
+    shortLabel: 'ICT IFVG',
+    description: 'Active Fair Value Gaps closed through their opposite edge, flipping polarity causally.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_IFVG', placement: 'overlay', atrMult: 0.25, mitigationMode: 'close', bullColor: '#29b6f6', bearColor: '#ff7043' },
+  },
+  {
+    id: 'ict_bpr',
+    kind: 'ICT_BPR',
+    label: 'ICT Balanced Price Range (BPR)',
+    shortLabel: 'ICT BPR',
+    description: 'Overlap zone where a newly confirmed FVG intersects an active opposite-direction FVG.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BPR', placement: 'overlay', atrMult: 0.25, maxAgeBars: 50, mitigationMode: 'close', bullColor: '#66bb6a', bearColor: '#ec407a' },
+  },
+  {
+    id: 'ict_volume_imbalance',
+    kind: 'ICT_VOLUME_IMBALANCE',
+    label: 'ICT Volume Imbalance',
+    shortLabel: 'ICT VI',
+    description: 'Causal gap between adjacent candle real bodies where wicks still overlap.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_VOLUME_IMBALANCE', placement: 'overlay', mitigationMode: 'close', bullColor: '#4dd0e1', bearColor: '#ffb74d' },
+  },
+  {
+    id: 'ict_liquidity_void',
+    kind: 'ICT_LIQUIDITY_VOID',
+    label: 'ICT Liquidity Void',
+    shortLabel: 'ICT Void',
+    description: 'Consecutive same-direction ATR impulse bars emitted strictly on streak confirmation.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_LIQUIDITY_VOID', placement: 'overlay', atrMult: 1.2, minBars: 3, mitigationMode: 'close', bullColor: '#7e57c2', bearColor: '#ab47bc' },
+  },
+  {
+    id: 'ict_order_block',
+    kind: 'ICT_ORDER_BLOCK',
+    label: 'ICT Order Block (Causal)',
+    shortLabel: 'ICT OB',
+    description: 'Last opposing candle prior to a displacement BOS/CHoCH, emitted strictly on confirmation.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_ORDER_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_breaker_block',
+    kind: 'ICT_BREAKER_BLOCK',
+    label: 'ICT Breaker Block',
+    shortLabel: 'ICT BB',
+    description: 'Failed Order Block broken with displacement after a confirmed liquidity sweep.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_BREAKER_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#29b6f6', bearColor: '#ff7043' },
+  },
+  {
+    id: 'ict_mitigation_block',
+    kind: 'ICT_MITIGATION_BLOCK',
+    label: 'ICT Mitigation Block',
+    shortLabel: 'ICT MB',
+    description: 'Failed Order Block broken with displacement without a prior liquidity sweep.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MITIGATION_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, mitigationMode: 'close', bullColor: '#9ccc65', bearColor: '#ffa726' },
+  },
+  {
+    id: 'ict_rejection_block',
+    kind: 'ICT_REJECTION_BLOCK',
+    label: 'ICT Rejection Block',
+    shortLabel: 'ICT RB',
+    description: 'Body-edge to wick-tip zone on confirmed swing candles with dominant rejection wicks.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_REJECTION_BLOCK', placement: 'overlay', leftLen: 5, rightLen: 2, wickRatio: 1.5, mitigationMode: 'close', bullColor: '#00acc1', bearColor: '#e91e63' },
+  },
+  {
+    id: 'ict_model_2022',
+    kind: 'ICT_MODEL_2022',
+    label: 'ICT 2022 Model',
+    shortLabel: 'ICT 2022',
+    description: 'Causal pipeline: liquidity sweep, opposing displacement MSS, fresh FVG, and Discount/Premium retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MODEL_2022', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_turtle_soup',
+    kind: 'ICT_TURTLE_SOUP',
+    label: 'ICT Turtle Soup',
+    shortLabel: 'ICT TS',
+    description: 'Sweeps a prior N-bar high/low and reclaims back inside the range within maxBars.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_TURTLE_SOUP', placement: 'overlay', lookback: 20, maxBars: 3, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_power_of_three',
+    kind: 'ICT_POWER_OF_THREE',
+    label: 'ICT Power of Three (PO3 / AMD)',
+    shortLabel: 'ICT PO3',
+    description: 'Session Accumulation box, Manipulation stop-sweep, and Distribution reclaim (daily tight-range fallback).',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_POWER_OF_THREE', placement: 'overlay', accumBars: 6, bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_ote',
+    kind: 'ICT_OTE',
+    label: 'ICT Optimal Trade Entry (OTE)',
+    shortLabel: 'ICT OTE',
+    description: 'Displacement leg 62%–79% Fibonacci retracement zone with 70.5% sweet-spot line and pullback trigger.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_OTE', placement: 'overlay', leftLen: 5, rightLen: 2, fibLow: 0.62, fibHigh: 0.79, bullColor: '#26a69a', bearColor: '#ef5350', sweetSpotColor: '#f4d35e' },
+  },
+  {
+    id: 'ict_unicorn',
+    kind: 'ICT_UNICORN',
+    label: 'ICT Unicorn Model',
+    shortLabel: 'ICT Uni',
+    description: 'Geometric overlap between an active Breaker Block and active same-direction FVG.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_UNICORN', placement: 'overlay', leftLen: 5, rightLen: 2, atrMult: 1.2, bullColor: '#ab47bc', bearColor: '#ec407a' },
+  },
+  {
+    id: 'ict_mmbm',
+    kind: 'ICT_MMBM',
+    label: 'ICT Market Maker Buy Model (MMBM)',
+    shortLabel: 'ICT MMBM',
+    description: 'Closed HTF Discount arrival, Smart Money Reversal, and buy-curve FVG/OB retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MMBM', placement: 'overlay', leftLen: 5, rightLen: 2, htfMult: 4, bullColor: '#26a69a' },
+  },
+  {
+    id: 'ict_mmsm',
+    kind: 'ICT_MMSM',
+    label: 'ICT Market Maker Sell Model (MMSM)',
+    shortLabel: 'ICT MMSM',
+    description: 'Closed HTF Premium arrival, Smart Money Reversal, and sell-curve FVG/OB retest.',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_MMSM', placement: 'overlay', leftLen: 5, rightLen: 2, htfMult: 4, bearColor: '#ef5350' },
+  },
+  {
+    id: 'ict_smt_divergence',
+    kind: 'ICT_SMT_DIVERGENCE',
+    label: 'ICT SMT Divergence',
+    shortLabel: 'ICT SMT',
+    description: 'Causal Smart Money Technique divergence against an attached compare symbol (strict timestamp alignment, zero forward-fill).',
+    placement: 'overlay',
+    group: 'community',
+    indicator: { kind: 'ICT_SMT_DIVERGENCE', placement: 'overlay', leftLen: 5, rightLen: 2, compareSymbol: '', bullColor: '#26a69a', bearColor: '#ef5350' },
+  },
   {
     id: 'market_cipher_b',
     kind: 'MARKET_CIPHER_B',
@@ -1784,6 +2120,74 @@ export function getIndicatorDisplayLabel(indicator: ChartIndicator): string {
     case 'FVG':
       label = `${base} (${formatIndicatorNumber(indicator.lookback)}, ${formatIndicatorNumber(indicator.atrMultiplier)})`;
       break;
+    case 'ICT_MARKET_STRUCTURE':
+    case 'ICT_MSS':
+    case 'ICT_LIQUIDITY_RUN':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_DOL':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)})`;
+      break;
+    case 'ICT_CISD':
+      label = `${base} (${formatIndicatorNumber(indicator.minRun)})`;
+      break;
+    case 'ICT_DISPLACEMENT':
+      label = `${base} (${formatIndicatorNumber(indicator.atrPeriod)}, ${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.minBodyRatio)})`;
+      break;
+    case 'ICT_LIQUIDITY':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrTol)})`;
+      break;
+    case 'ICT_IPDA':
+      label = `${base} (${formatIndicatorNumber(indicator.shortLen)}/${formatIndicatorNumber(indicator.midLen)}/${formatIndicatorNumber(indicator.longLen)})`;
+      break;
+    case 'ICT_DAILY_BIAS':
+    case 'ICT_VOLUME_IMBALANCE':
+      label = base;
+      break;
+    case 'ICT_FVG':
+    case 'ICT_IFVG':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_BPR':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.maxAgeBars ?? 50)})`;
+      break;
+    case 'ICT_LIQUIDITY_VOID':
+      label = `${base} (${formatIndicatorNumber(indicator.atrMult)}, ${formatIndicatorNumber(indicator.minBars)})`;
+      break;
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_REJECTION_BLOCK':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.wickRatio)})`;
+      break;
+    case 'ICT_MODEL_2022':
+    case 'ICT_UNICORN':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.atrMult)})`;
+      break;
+    case 'ICT_TURTLE_SOUP':
+      label = `${base} (${formatIndicatorNumber(indicator.lookback)}, ${formatIndicatorNumber(indicator.maxBars)})`;
+      break;
+    case 'ICT_POWER_OF_THREE':
+      label = `${base} (${formatIndicatorNumber(indicator.accumBars)})`;
+      break;
+    case 'ICT_OTE':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.fibLow)}-${formatIndicatorNumber(indicator.fibHigh)})`;
+      break;
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}, ${formatIndicatorNumber(indicator.htfMult)}x)`;
+      break;
+    case 'ICT_SMT_DIVERGENCE': {
+      const peer = indicator.compareSymbol?.trim();
+      label = `${base} (${formatIndicatorNumber(indicator.leftLen)}, ${formatIndicatorNumber(indicator.rightLen)}${peer ? `, ${peer}` : ''})`;
+      break;
+    }
     case 'MARKET_CIPHER_B':
       label = `${base} (${formatIndicatorNumber(indicator.wtChannelLen)}, ${formatIndicatorNumber(indicator.wtAvgLen)}, ${formatIndicatorNumber(indicator.rsiMFIPeriod)})`;
       break;

@@ -1,4 +1,4 @@
-import { buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
+import { buildCompareSeriesMap, buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
 import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
@@ -35,6 +35,7 @@ import {
   drawLastPriceMarker,
   drawLine,
   drawMarkers,
+  drawOverlayZones,
   drawVolumeProfile,
   type LegendToken,
   measureAxisLabelWidth,
@@ -660,6 +661,8 @@ export class ChartEngine {
   }
 
   setCompareOverlays(compareOverlays: ChartCompareOverlay[]): void {
+    this.indicatorBundles = new WeakMap();
+    this.calculatedIndicatorBundles = new WeakMap();
     this.compareOverlays = compareOverlays;
     this.markDirty();
   }
@@ -1477,6 +1480,19 @@ export class ChartEngine {
     if (volumeOverlayHeight > 0) {
       drawVolume(this.baseCtx, renderBars, renderViewport, renderScaleX, volumeOverlayHeight, volumeOverlayTop, this.theme);
     }
+    overlayRenderables.forEach((overlay) => {
+      if (overlay.zones?.length) {
+        drawOverlayZones(
+          this.baseCtx,
+          overlay.zones,
+          this.viewport,
+          scaleX,
+          priceScaleY,
+          layout.chartWidth,
+          pricePane.plotHeight,
+        );
+      }
+    });
     if (this.chartType === 'line') {
       drawLine(
         this.baseCtx,
@@ -2148,12 +2164,17 @@ export class ChartEngine {
 
   private getIndicatorBundle(bars: OHLCBar[], presented = true): ReturnType<typeof buildRenderableIndicators> {
     // Reuse the registry's mutation signatures rather than assuming immutable input arrays.
-    const bucket = getIndicatorCacheBucket(bars, this.overlays);
+    const compareSeriesMap = buildCompareSeriesMap(this.compareOverlays);
+    const bucket = getIndicatorCacheBucket(bars, this.overlays, compareSeriesMap);
     const bundles = presented ? this.indicatorBundles : this.calculatedIndicatorBundles;
     const cached = bundles.get(bars);
     const signature = `${this.timeframe}:${bucket.indicatorSetSignature}`;
     if (cached?.bucket === bucket && cached.signature === signature) return cached.bundle;
-    const bundle = buildRenderableIndicators(bars, this.overlays, { presented, timeframe: this.timeframe });
+    const bundle = buildRenderableIndicators(bars, this.overlays, {
+      presented,
+      timeframe: this.timeframe,
+      compareSeriesMap,
+    });
     bundles.set(bars, { bucket, signature, bundle });
     return bundle;
   }
@@ -2341,21 +2362,33 @@ export class ChartEngine {
     const visibleStartIndex = Math.max(0, Math.floor(this.viewport.startIndex));
     const visibleEndIndex = Math.min(this.bars.length - 1, Math.max(visibleStartIndex, Math.ceil(this.viewport.endIndex) - 1));
 
+    const useTimestamp = isIntradayChartTimeframe(this.timeframe);
+
     return this.compareOverlays.flatMap((overlay) => {
       if (!overlay.displayBars.length) {
         return [];
       }
 
-      const compareCloseByDate = new Map<string, number>();
+      const compareCloseByKey = new Map<string | number, number>();
       overlay.displayBars.forEach((bar) => {
-        compareCloseByDate.set(bar.date, bar.close);
+        if (useTimestamp) {
+          if (Number.isFinite(bar.timestamp)) {
+            compareCloseByKey.set(bar.timestamp, bar.close);
+          }
+        } else {
+          compareCloseByKey.set(bar.date, bar.close);
+        }
       });
+      const lookupClose = (bar: OHLCBar) =>
+        useTimestamp
+          ? (Number.isFinite(bar.timestamp) ? compareCloseByKey.get(bar.timestamp) : undefined)
+          : compareCloseByKey.get(bar.date);
 
       let referenceBaseClose: number | null = null;
       let referenceCompareClose: number | null = null;
       for (let index = visibleStartIndex; index <= visibleEndIndex; index += 1) {
         const baseBar = this.bars[index];
-        const compareClose = compareCloseByDate.get(baseBar.date);
+        const compareClose = lookupClose(baseBar);
         if (typeof compareClose === 'number' && Number.isFinite(compareClose) && compareClose !== 0) {
           referenceBaseClose = baseBar.close;
           referenceCompareClose = compareClose;
@@ -2374,7 +2407,7 @@ export class ChartEngine {
       }
 
       const normalizedValues = this.bars.map((baseBar) => {
-        const compareClose = compareCloseByDate.get(baseBar.date);
+        const compareClose = lookupClose(baseBar);
         if (typeof compareClose !== 'number' || !Number.isFinite(compareClose)) {
           return null;
         }
@@ -2382,7 +2415,7 @@ export class ChartEngine {
       });
 
       const percentValues = this.bars.map((baseBar) => {
-        const compareClose = compareCloseByDate.get(baseBar.date);
+        const compareClose = lookupClose(baseBar);
         if (typeof compareClose !== 'number' || !Number.isFinite(compareClose)) {
           return null;
         }

@@ -79,10 +79,57 @@ function makeBars(count: number): OHLCBar[] {
   });
 }
 const BARS = makeBars(420);
+const ICT_BARS: OHLCBar[] = (() => {
+  let seed = 20261232;
+  const rand = () => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return seed / 4_294_967_296;
+  };
+  let close = 250;
+  return Array.from({ length: 1200 }, (_, i) => {
+    const date = new Date(Date.UTC(2024, 0, 1) + i * 86_400_000);
+    const bodyGap = i % 13 === 0 ? 4 : i % 19 === 0 ? -4 : 0;
+    const open = Math.max(50, close + bodyGap);
+    const streak = i % 40;
+    const jump =
+      streak === 1 || streak === 2 || streak === 3
+        ? 18
+        : streak === 20 || streak === 21 || streak === 22
+          ? -18
+          : i % 17 === 0
+            ? 20
+            : i % 23 === 0
+              ? -20
+              : (rand() - 0.49) * 8 + Math.sin(i / 37) * 3;
+    close = Math.max(50, open + jump);
+    const wick = streak >= 1 && streak <= 3 ? 0.5 : streak >= 20 && streak <= 22 ? 0.5 : rand() * 3.5;
+    return {
+      date: date.toISOString().slice(0, 10),
+      timestamp: date.getTime(),
+      open,
+      high: Math.max(open, close) + wick,
+      low: Math.min(open, close) - wick,
+      close,
+      volume: 10_000 + (i % 13) * 1_000,
+    };
+  });
+})();
+const SMT_COMPARE_MAP = new Map<string, OHLCBar[]>([
+  ['NSE:PEER', ICT_BARS.map((bar, i) => {
+    const wave = Math.sin(i / 7) * 35;
+    return { ...bar, open: bar.open + wave, high: bar.high + wave, low: bar.low + wave, close: bar.close + wave };
+  })],
+  ['NSE:PEER2', ICT_BARS.map((bar, i) => {
+    const wave = Math.cos(i / 5) * 45;
+    return { ...bar, open: bar.open + wave, high: bar.high + wave, low: bar.low + wave, close: bar.close + wave };
+  })],
+]);
 
 /** Everything that is drawn: values, colors per bar, marks and levels. Not the names, which can hold a setting too. */
 const drawn = (indicator: OverlayIndicator): string => {
-  const { overlays, panes, diagnostics } = buildRenderableIndicators(BARS, [indicator]);
+  const bars = indicator.kind.startsWith('ICT_') ? ICT_BARS : BARS;
+  const compareSeriesMap = indicator.kind === 'ICT_SMT_DIVERGENCE' ? SMT_COMPARE_MAP : undefined;
+  const { overlays, panes, diagnostics } = buildRenderableIndicators(bars, [indicator], { compareSeriesMap });
   expect(diagnostics, indicator.kind).toBeUndefined();
   return JSON.stringify([...overlays, ...panes].map(({ indicator: _indicator, ...result }) => result),
     (key, value: unknown) => (key === 'title' || key === 'label' ? undefined : value));
@@ -125,13 +172,23 @@ function otherValues(field: IndicatorFieldDefinition, now: unknown): unknown[] {
     case 'toggle': return [!(now ?? field.defaultValue)];
     case 'choice': return [field.options!.find((option) => option.value !== (now ?? field.defaultValue))!.value];
     case 'source': return [now === 'open' ? 'low' : 'open'];
+    case 'text': return ['PEER2'];
     case 'date': return [BARS[200].date];
     default: {
       const value = Number(now ?? 0);
-      const whole = Number.isInteger(Number(field.step ?? 1));
+      const step = Number(field.step ?? 1);
+      const whole = Number.isInteger(step);
       const up = whole ? value + Math.max(3, Math.round(value * 0.5)) : Number((value * 1.5 + 0.1).toFixed(4));
       const down = whole ? Math.max(1, Math.floor(value * 0.5)) : Number((value * 0.5).toFixed(4));
-      return [up, down, value * 3].filter((next) => next !== value && next <= (field.max ?? Infinity) && next >= (field.min ?? -Infinity));
+      return [
+        up,
+        down,
+        value * 3,
+        Number((value + step * 5).toFixed(4)),
+        Number((value - step * 5).toFixed(4)),
+        Number((value + step).toFixed(4)),
+        Number((value - step).toFixed(4)),
+      ].filter((next) => next !== value && next <= (field.max ?? Infinity) && next >= (field.min ?? -Infinity));
     }
   }
 }
@@ -141,7 +198,7 @@ describe('every input changes what is drawn', () => {
     indicatorInputFields(item.kind).filter((field) => field.key).map((field) => [id, field.label, field] as const));
 
   it('covers every kind of field', () => {
-    expect(new Set(inputs.map(([, , field]) => field.kind))).toEqual(new Set(['number', 'source', 'choice', 'toggle', 'date']));
+    expect(new Set(inputs.map(([, , field]) => field.kind))).toEqual(new Set(['number', 'text', 'source', 'choice', 'toggle', 'date']));
     expect(inputs.length).toBeGreaterThan(250);
   });
 

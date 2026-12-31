@@ -920,6 +920,7 @@ mod tests {
             filters: None,
             time_frame: None,
             square_off_minute: None,
+            secondary_symbol: None,
         };
         let trade_loss = TradeV1 {
             signal_date: 20260102,

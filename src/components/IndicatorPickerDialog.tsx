@@ -20,7 +20,7 @@ interface IndicatorPickerDialogProps {
   onClose?: () => void;
 }
 
-type MasterFilter = 'all' | 'price' | 'pane' | 'favorites';
+type MasterFilter = 'all' | 'price' | 'pane' | 'strategies' | 'favorites';
 
 const DIALOG_POS_KEY = 'eod-chart.floating-pos.indicator-picker.v1';
 const INDICATOR_PAGE_STEP = 8;
@@ -91,6 +91,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
       // 2. Master placement / favorites filter
       if (masterFilter === 'price' && item.placement !== 'overlay') return false;
       if (masterFilter === 'pane' && item.placement !== 'pane') return false;
+      if (masterFilter === 'strategies' && getIndicatorSubcategory(item.kind, item.placement) !== 'strategies') return false;
       if (masterFilter === 'favorites' && !favoriteIds.includes(item.id)) return false;
 
       // 3. Subcategory rail filter (only when not searching)
@@ -257,6 +258,16 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
             </button>
             <button
               type="button"
+              style={segmentedTabButtonStyle(masterFilter === 'strategies')}
+              onClick={() => {
+                setMasterFilter('strategies');
+                setSelectedSubcategoryId('strategies');
+              }}
+            >
+              Strategies ({INDICATOR_CATALOG.filter((i) => getIndicatorSubcategory(i.kind, i.placement) === 'strategies').length})
+            </button>
+            <button
+              type="button"
               style={segmentedTabButtonStyle(masterFilter === 'favorites')}
               onClick={() => {
                 setMasterFilter('favorites');
@@ -277,7 +288,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
               style={railItemButtonStyle(selectedSubcategoryId === 'all')}
               onClick={() => {
                 setSelectedSubcategoryId('all');
-                if (masterFilter === 'favorites') setMasterFilter('all');
+                if (masterFilter === 'favorites' || masterFilter === 'strategies') setMasterFilter('all');
               }}
             >
               <span style={{ flex: 1, fontWeight: 600 }}>All Indicators</span>
@@ -311,7 +322,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
                       style={railItemButtonStyle(active)}
                       onClick={() => {
                         setSelectedSubcategoryId(subcat.id);
-                        if (masterFilter === 'favorites') setMasterFilter('all');
+                        if (masterFilter === 'favorites' || (masterFilter === 'strategies' && subcat.id !== 'strategies')) setMasterFilter('all');
                       }}
                     >
                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -324,7 +335,7 @@ export function IndicatorPickerDialog({ onAdd, onClose }: IndicatorPickerDialogP
               </div>
             ) : null}
 
-            {masterFilter !== 'price' ? (
+            {masterFilter !== 'price' && masterFilter !== 'strategies' ? (
               <div style={railSectionGroupStyle}>
                 <div style={railSectionHeaderStyle}>PANE</div>
                 {paneSubcats.map((subcat) => {
@@ -638,6 +649,57 @@ function describeDefaults(item: IndicatorCatalogItem): string {
       return `Sensitivity ${indicator.sensitivity}, Mitigation ${indicator.mitigationType ?? 'Close'}.`;
     case 'FVG':
       return `Lookback ${indicator.lookback}, ATR Mult ${indicator.atrMultiplier}.`;
+    case 'ICT_MARKET_STRUCTURE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_BOS':
+    case 'ICT_CHOCH':
+    case 'ICT_LIQUIDITY_SWEEP':
+    case 'ICT_PREMIUM_DISCOUNT':
+    case 'ICT_DOL':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}).`;
+    case 'ICT_MSS':
+    case 'ICT_LIQUIDITY_RUN':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_CISD':
+      return `Min consecutive run ${indicator.minRun}.`;
+    case 'ICT_DISPLACEMENT':
+      return `ATR ${indicator.atrPeriod}, Mult ${indicator.atrMult}, Min Body ${indicator.minBodyRatio}.`;
+    case 'ICT_LIQUIDITY':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), EQ ATR Tol ${indicator.atrTol}.`;
+    case 'ICT_IPDA':
+      return `Lookbacks ${indicator.shortLen}/${indicator.midLen}/${indicator.longLen}.`;
+    case 'ICT_DAILY_BIAS':
+      return 'Prior completed session bias.';
+    case 'ICT_FVG':
+      return `Min Gap ATR ${indicator.atrMult}, CE 50% midline.`;
+    case 'ICT_IFVG':
+      return `Min Gap ATR ${indicator.atrMult}, inverted on full close-through.`;
+    case 'ICT_BPR':
+      return `Min Gap ATR ${indicator.atrMult}, max age ${indicator.maxAgeBars ?? 50} bars.`;
+    case 'ICT_VOLUME_IMBALANCE':
+      return 'Body gap with overlapping wicks.';
+    case 'ICT_LIQUIDITY_VOID':
+      return `ATR Mult ${indicator.atrMult}, min ${indicator.minBars} consecutive impulse bars.`;
+    case 'ICT_ORDER_BLOCK':
+    case 'ICT_BREAKER_BLOCK':
+    case 'ICT_MITIGATION_BLOCK':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_REJECTION_BLOCK':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Wick/Body ${indicator.wickRatio}.`;
+    case 'ICT_MODEL_2022':
+    case 'ICT_UNICORN':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Disp ATR Mult ${indicator.atrMult}.`;
+    case 'ICT_TURTLE_SOUP':
+      return `Lookback ${indicator.lookback}, reclaim <= ${indicator.maxBars} bars.`;
+    case 'ICT_POWER_OF_THREE':
+      return `Accumulation window ${indicator.accumBars} bars.`;
+    case 'ICT_OTE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), Fib ${indicator.fibLow}-${indicator.fibHigh}.`;
+    case 'ICT_MMBM':
+    case 'ICT_MMSM':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), HTF ${indicator.htfMult}x.`;
+    case 'ICT_SMT_DIVERGENCE':
+      return `Swings (${indicator.leftLen}/${indicator.rightLen}), ${indicator.compareSymbol?.trim() ? `peer ${indicator.compareSymbol.trim()}` : 'first compare symbol'}.`;
     case 'MARKET_CIPHER_B':
       return `WaveTrend (${indicator.wtChannelLen}/${indicator.wtAvgLen}), MFI (${indicator.rsiMFIPeriod}).`;
     case 'RANGE_FILTER_DW':

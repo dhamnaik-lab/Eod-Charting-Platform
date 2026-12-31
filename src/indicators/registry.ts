@@ -153,6 +153,50 @@ import { buildDONCHIAN_RIBBON } from './community/donchian-trend-ribbon';
 import { buildTRENDLINES_BREAKS } from './community/trendlines-with-breaks';
 import { buildCM_VIX_FIX } from './community/cm-vix-fix';
 
+// Causal ICT Indicators (Phase ICT-1)
+import {
+  buildICT_BOS,
+  buildICT_CHOCH,
+  buildICT_CISD,
+  buildICT_DISPLACEMENT,
+  buildICT_MARKET_STRUCTURE,
+  buildICT_MSS,
+} from './ict/market-structure';
+import {
+  buildICT_LIQUIDITY,
+  buildICT_LIQUIDITY_RUN,
+  buildICT_LIQUIDITY_SWEEP,
+} from './ict/liquidity';
+import {
+  buildICT_DAILY_BIAS,
+  buildICT_DOL,
+  buildICT_IPDA,
+  buildICT_PREMIUM_DISCOUNT,
+} from './ict/range-pricing';
+// Causal ICT Indicators (Phase ICT-2)
+import {
+  buildICT_BPR,
+  buildICT_FVG,
+  buildICT_IFVG,
+  buildICT_LIQUIDITY_VOID,
+  buildICT_VOLUME_IMBALANCE,
+} from './ict/imbalances';
+import {
+  buildICT_BREAKER_BLOCK,
+  buildICT_MITIGATION_BLOCK,
+  buildICT_ORDER_BLOCK,
+  buildICT_REJECTION_BLOCK,
+} from './ict/blocks';
+// Causal ICT Indicators (Phase ICT-3: Flagship Execution Models)
+import { buildICT_MODEL_2022 } from './ict/models/ict-2022';
+import { buildICT_TURTLE_SOUP } from './ict/models/turtle-soup';
+import { buildICT_POWER_OF_THREE } from './ict/models/power-of-three';
+import { buildICT_OTE } from './ict/models/ote';
+import { buildICT_UNICORN } from './ict/models/unicorn';
+import { buildICT_MMBM, buildICT_MMSM } from './ict/models/mmxm';
+// Causal ICT Indicators (Phase ICT-4: Multi-Symbol SMT Divergence)
+import { buildICT_SMT_DIVERGENCE } from './ict/smt-divergence';
+
 export const INDICATOR_REGISTRY: {
   [K in ChartIndicator['kind']]: IndicatorBuilder<Extract<ChartIndicator, { kind: K }>>;
 } = {
@@ -275,6 +319,36 @@ export const INDICATOR_REGISTRY: {
   DONCHIAN_RIBBON: buildDONCHIAN_RIBBON,
   TRENDLINES_BREAKS: buildTRENDLINES_BREAKS,
   CM_VIX_FIX: buildCM_VIX_FIX,
+  ICT_MARKET_STRUCTURE: buildICT_MARKET_STRUCTURE,
+  ICT_BOS: buildICT_BOS,
+  ICT_CHOCH: buildICT_CHOCH,
+  ICT_MSS: buildICT_MSS,
+  ICT_CISD: buildICT_CISD,
+  ICT_DISPLACEMENT: buildICT_DISPLACEMENT,
+  ICT_LIQUIDITY: buildICT_LIQUIDITY,
+  ICT_LIQUIDITY_SWEEP: buildICT_LIQUIDITY_SWEEP,
+  ICT_LIQUIDITY_RUN: buildICT_LIQUIDITY_RUN,
+  ICT_PREMIUM_DISCOUNT: buildICT_PREMIUM_DISCOUNT,
+  ICT_IPDA: buildICT_IPDA,
+  ICT_DAILY_BIAS: buildICT_DAILY_BIAS,
+  ICT_DOL: buildICT_DOL,
+  ICT_FVG: buildICT_FVG,
+  ICT_IFVG: buildICT_IFVG,
+  ICT_BPR: buildICT_BPR,
+  ICT_VOLUME_IMBALANCE: buildICT_VOLUME_IMBALANCE,
+  ICT_LIQUIDITY_VOID: buildICT_LIQUIDITY_VOID,
+  ICT_ORDER_BLOCK: buildICT_ORDER_BLOCK,
+  ICT_BREAKER_BLOCK: buildICT_BREAKER_BLOCK,
+  ICT_MITIGATION_BLOCK: buildICT_MITIGATION_BLOCK,
+  ICT_REJECTION_BLOCK: buildICT_REJECTION_BLOCK,
+  ICT_MODEL_2022: buildICT_MODEL_2022,
+  ICT_TURTLE_SOUP: buildICT_TURTLE_SOUP,
+  ICT_POWER_OF_THREE: buildICT_POWER_OF_THREE,
+  ICT_OTE: buildICT_OTE,
+  ICT_UNICORN: buildICT_UNICORN,
+  ICT_MMBM: buildICT_MMBM,
+  ICT_MMSM: buildICT_MMSM,
+  ICT_SMT_DIVERGENCE: buildICT_SMT_DIVERGENCE,
 };
 
 interface IndicatorCacheBucket {
@@ -378,11 +452,34 @@ export function getChainedIndicatorCacheKey(
   return selfSig + '::src:' + getChainedIndicatorCacheKey(upstream, byId, visited);
 }
 
+function getCompareSeriesMapSignature(compareSeriesMap?: Map<string, OHLCBar[]>): string {
+  if (!compareSeriesMap || compareSeriesMap.size === 0) return 'none';
+  const keys = Array.from(compareSeriesMap.keys()).sort();
+  return keys
+    .map((key) => {
+      const peerBars = compareSeriesMap.get(key);
+      if (!peerBars || peerBars.length === 0) return `${key}:0`;
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < peerBars.length; i += 1) {
+        const b = peerBars[i];
+        h = mixNumberHash(h, b.timestamp);
+        h = mixNumberHash(h, b.high);
+        h = mixNumberHash(h, b.low);
+        h = mixNumberHash(h, b.close);
+      }
+      const first = peerBars[0];
+      const last = peerBars[peerBars.length - 1];
+      return `${key}:${peerBars.length}:${first.date}:${last.date}:${h.toString(16)}`;
+    })
+    .join('|');
+}
+
 export function getIndicatorCacheBucket(
   bars: OHLCBar[],
   indicators: OverlayIndicator[],
+  compareSeriesMap?: Map<string, OHLCBar[]>,
 ): IndicatorCacheBucket {
-  const dataSignature = getBarsMutationSignature(bars);
+  const dataSignature = `${getBarsMutationSignature(bars)}::cmp:${getCompareSeriesMapSignature(compareSeriesMap)}`;
   const indicatorSetSignature = getIndicatorSetSignature(indicators);
   const existing = indicatorCache.get(bars);
 
@@ -491,12 +588,14 @@ export interface BuildRenderableIndicatorsOptions {
   presented?: boolean;
   /** The chart's time frame. Indicators that are set to stay away from it are left out. */
   timeframe?: string;
+  /** Optional compare-symbol bar map for multi-symbol indicators (e.g. `ICT_SMT_DIVERGENCE`). */
+  compareSeriesMap?: Map<string, OHLCBar[]>;
 }
 
 export function buildRenderableIndicators(
   bars: OHLCBar[],
   chartIndicators: OverlayIndicator[],
-  { presented = true, timeframe }: BuildRenderableIndicatorsOptions = {},
+  { presented = true, timeframe, compareSeriesMap }: BuildRenderableIndicatorsOptions = {},
 ): RenderableIndicatorBundle {
   // Calculated without colors and style, so that a change of those needs no new calculation.
   const indicators = chartIndicators.map(calculationIndicatorOf);
@@ -505,7 +604,7 @@ export function buildRenderableIndicators(
     return { overlays: [], panes: [] };
   }
 
-  const cacheBucket = getIndicatorCacheBucket(bars, chartIndicators);
+  const cacheBucket = getIndicatorCacheBucket(bars, chartIndicators, compareSeriesMap);
   const byId = new Map<string, OverlayIndicator>(indicators.map((ind) => [ind.id, ind]));
   const duplicateIds = new Set<string>();
   const seenIds = new Set<string>();
@@ -524,8 +623,9 @@ export function buildRenderableIndicators(
         lows: bars.map((b) => b.low),
         closes: bars.map((b) => b.close),
         volumes: bars.map((b) => b.volume),
+        compareSeriesMap,
       }
-    : { highs: [], lows: [], closes: [], volumes: [] };
+    : { highs: [], lows: [], closes: [], volumes: [], compareSeriesMap };
 
   type Renderable = RenderableOverlay | RenderablePane;
   const computed = new Map<OverlayIndicator, Renderable | null>();
@@ -627,11 +727,22 @@ export function buildRenderableIndicators(
       }
 
       if (!renderable && !diagnosticByIndicator.has(indicator) && bars.length) {
-        report(
-          indicator,
-          failure === undefined ? 'unavailable' : 'error',
-          failure === undefined ? 'No output for current bars or settings' : describeIndicatorFailure(failure),
-        );
+        if (indicator.kind === 'ICT_SMT_DIVERGENCE' && failure === undefined) {
+          const requested = indicator.compareSymbol?.trim();
+          report(
+            indicator,
+            'unavailable',
+            requested
+              ? `Compare symbol "${requested}" is not attached or has no matching timeframe bars.`
+              : 'Attach a compare symbol with matching timeframe bars to compute ICT SMT Divergence.',
+          );
+        } else {
+          report(
+            indicator,
+            failure === undefined ? 'unavailable' : 'error',
+            failure === undefined ? 'No output for current bars or settings' : describeIndicatorFailure(failure),
+          );
+        }
       }
     } catch (error) {
       report(indicator, 'error', describeIndicatorFailure(error));

@@ -495,6 +495,21 @@ describe('the run', () => {
     expect(shown).toContain('Benchmark symbol');
     expect(shown).toContain('Regime formula');
   });
+
+  it('renders optional secondary peer symbol inputs and keeps secondarySymbol refusal at its field', () => {
+    const html = section({
+      secondaryExchange: 'NSE',
+      secondarySymbol: '',
+      refusals: [{ field: 'secondarySymbol', code: 'not-ready', message: 'Enter both exchange and symbol for the secondary peer symbol.' }],
+      onSecondaryExchange: nothing,
+      onSecondarySymbol: nothing,
+    });
+    const shown = text(html);
+    expect(shown).toContain('Secondary peer symbol (optional)');
+    expect(shown).toContain('Secondary exchange');
+    expect(shown).toContain('Secondary symbol');
+    expect(shown.match(/Enter both exchange and symbol for the secondary peer symbol\./g)).toHaveLength(1);
+  });
 });
 
 describe('opening the window', () => {

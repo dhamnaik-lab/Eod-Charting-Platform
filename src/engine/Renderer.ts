@@ -81,6 +81,7 @@ import type {
   AnchoredDrawingBase,
 } from './types';
 import type { RenderableLineSeries, RenderableReferenceLine } from './Indicators';
+import type { RenderableZone } from '@/indicators/base';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import {
   getDrawingStyleSchema,
@@ -316,6 +317,97 @@ export function drawBackgroundZones(
     ctx.fillStyle = zone.color;
     ctx.fillRect(startX, 0, endX - startX, height);
   });
+  ctx.restore();
+}
+
+export function drawOverlayZones(
+  ctx: CanvasRenderingContext2D,
+  zones: readonly RenderableZone[],
+  viewport: Viewport,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  plotWidth: number,
+  plotHeight: number,
+): void {
+  if (!zones.length || plotWidth <= 0 || plotHeight <= 0) return;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, plotWidth, plotHeight);
+  ctx.clip();
+
+  for (let i = 0; i < zones.length; i += 1) {
+    const zone = zones[i];
+    if (zone.endIndex < viewport.startIndex || zone.startIndex > viewport.endIndex) {
+      continue;
+    }
+    if (!Number.isFinite(zone.top) || !Number.isFinite(zone.bottom)) {
+      continue;
+    }
+
+    const clampedStart = Math.max(zone.startIndex - 0.5, viewport.startIndex - 0.5);
+    const clampedEnd = Math.min(zone.endIndex + 0.5, viewport.endIndex + 0.5);
+    const x1 = Math.floor(scaleX.toPixel(clampedStart));
+    const x2 = Math.ceil(scaleX.toPixel(clampedEnd));
+    const width = x2 - x1;
+    if (width <= 0) continue;
+
+    const yTop = scaleY.toPixel(Math.max(zone.top, zone.bottom));
+    const yBottom = scaleY.toPixel(Math.min(zone.top, zone.bottom));
+    if (!Number.isFinite(yTop) || !Number.isFinite(yBottom)) continue;
+
+    const minY = Math.min(yTop, yBottom);
+    const maxY = Math.max(yTop, yBottom);
+    if (maxY < 0 || minY > plotHeight) continue;
+
+    const rectY = Math.max(0, minY);
+    const rectBottom = Math.min(plotHeight, maxY);
+    const height = Math.max(1, rectBottom - rectY);
+
+    ctx.fillStyle = zone.fillColor;
+    ctx.fillRect(x1, rectY, width, height);
+
+    if (zone.borderColor) {
+      ctx.strokeStyle = zone.borderColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x1 + 0.5, rectY + 0.5, Math.max(0, width - 1), Math.max(0, height - 1));
+    }
+
+    if (typeof zone.midlinePrice === 'number' && Number.isFinite(zone.midlinePrice)) {
+      const midY = scaleY.toPixel(zone.midlinePrice);
+      if (Number.isFinite(midY) && midY >= 0 && midY <= plotHeight) {
+        const crispY = Math.round(midY) + 0.5;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = zone.midlineColor ?? zone.borderColor ?? zone.fillColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x1, crispY);
+        ctx.lineTo(x2, crispY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    if (zone.label && width >= 22 && height >= 12) {
+      ctx.font = '600 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const tw = Math.ceil(ctx.measureText(zone.label).width);
+      const pw = tw + 6;
+      const ph = 13;
+      if (width >= pw + 4) {
+        const lx = Math.max(x1 + 3, x2 - pw - 3);
+        const ly = rectY + 2;
+        const badgeBg = zone.borderColor ?? zone.fillColor;
+        ctx.fillStyle = badgeBg;
+        drawRoundedRect(ctx, lx, ly, pw, ph, 3);
+        ctx.fill();
+        ctx.fillStyle = resolveHighContrastText(badgeBg);
+        ctx.fillText(zone.label, lx + 3, ly + 2);
+      }
+    }
+  }
+
   ctx.restore();
 }
 

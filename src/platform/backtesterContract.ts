@@ -133,6 +133,8 @@ export interface BacktestRequest {
   timeFrame?: string;
   /** Minutes after midnight on the market's clock, required for intraday runs. */
   squareOffMinute?: number;
+  /** Optional secondary peer symbol for multi-symbol indicators such as `ict_smt_div`. */
+  secondarySymbol?: BacktestTarget;
 }
 
 /** One reason a request is refused for, and the field it is about. */

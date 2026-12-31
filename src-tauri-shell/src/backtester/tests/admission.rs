@@ -678,3 +678,60 @@ fn v6_short_side_admission_and_scanner_refusal() {
         assert!(parse_native_scan_request_v1(&env).is_err());
     }
 }
+
+#[test]
+fn ict_smt_div_admission_requires_secondary_symbol_and_refuses_in_regime() {
+    let smt_expr = json!({
+        "kind": "binary",
+        "op": "eq",
+        "left": { "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 5, "rightLen": 2 },
+        "right": { "kind": "number", "value": 1.0 }
+    });
+
+    // Missing secondarySymbol refused cleanly.
+    assert_reason(
+        with(|request| {
+            request["entry"] = expression(smt_expr.clone());
+        }),
+        "secondarySymbol",
+        "missing-secondary-symbol",
+    );
+
+    // ict_smt_div inside market regime formula refused cleanly.
+    assert_reason(
+        with(|request| {
+            request["secondarySymbol"] = json!({ "exchange": "NSE", "symbol": "BANKNIFTY" });
+            request["filters"] = json!({
+                "regime": {
+                    "benchmark": { "exchange": "NSE", "symbol": "NIFTY50" },
+                    "expression": smt_expr.clone()
+                }
+            });
+        }),
+        "filters.regime.expression",
+        "smt-not-allowed-in-regime",
+    );
+
+    // Valid secondarySymbol accepted for long daily run.
+    let ok = admitted(with(|request| {
+        request["entry"] = expression(smt_expr.clone());
+        request["secondarySymbol"] = json!({ "exchange": "NSE", "symbol": "BANKNIFTY" });
+    }));
+    assert_eq!(
+        ok.secondary_symbol.unwrap(),
+        ScanTarget {
+            exchange: "NSE".to_string(),
+            symbol: "BANKNIFTY".to_string(),
+        }
+    );
+
+    // F6 daily NSE cash-short refusal still fires when using ict_smt_div on short side.
+    let short_refusals = refusals(with(|request| {
+        request["entry"] = expression(smt_expr);
+        request["secondarySymbol"] = json!({ "exchange": "NSE", "symbol": "BANKNIFTY" });
+        request["rules"]["side"] = json!("short");
+    }));
+    assert!(short_refusals
+        .iter()
+        .any(|r| r.field == "rules.allowDailyCashShort"));
+}

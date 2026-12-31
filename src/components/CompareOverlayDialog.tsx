@@ -3,8 +3,7 @@ import { useDialogFocus } from '@/features/app/useDialogFocus';
 
 import type { ChartCompareOverlay } from '@/engine/types';
 import type { InstrumentSummary } from '@/platform';
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import { INTRADAY_COMPARE_NOTE } from '@/features/charts/intradayChartToolRules';
+import { intradayCompareNote } from '@/features/charts/intradayChartToolRules';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 
 export interface CompareOverlayDialogProps {
@@ -29,11 +28,8 @@ export function CompareOverlayDialog({
   const runSearch = useChartStore((state) => state.runSearch);
   const clearSearch = useChartStore((state) => state.clearSearch);
   const searchResults = useChartStore((state) => state.searchResults);
-  // IEOD-01 I7: compare lines are drawn on daily and longer charts; the dialog says so on an intraday chart.
-  const activeChartIsIntraday = useChartStore((state) => {
-    const tab = getActiveChartTab(state.chartTabs, state.activeChartTabId);
-    return tab ? isIntradayChartTimeframe(tab.timeframe) : false;
-  });
+  const activeChart = useChartStore((state) => getActiveChartTab(state.chartTabs, state.activeChartTabId));
+  const compareNote = activeChart ? intradayCompareNote(activeChart.timeframe, activeChart.chartType) : null;
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -94,7 +90,7 @@ export function CompareOverlayDialog({
 
   const subhead = (
     <div style={dialogSubheadStyle}>
-      Add up to three local EOD compare overlays. Lines are rebased from the first visible bar.
+      Add up to three local compare overlays. Lines are rebased from the first visible bar.
     </div>
   );
   const content = (
@@ -213,10 +209,10 @@ export function CompareOverlayDialog({
                   </div>
 
                   <div style={detailHintStyle}>
-                    This stays EOD-only and uses the existing local database. No intraday or trading-terminal data is introduced here.
+                    Uses local database EOD history on D/W/M/Q/Y charts and stored/saved intraday history on time-based intraday charts (1s-4h) with strict timestamp alignment and no forward-fill. Live tick streaming is not subscribed for compare symbols.
                   </div>
-                  {activeChartIsIntraday ? (
-                    <div style={detailHintStyle} role="note">{INTRADAY_COMPARE_NOTE}</div>
+                  {compareNote ? (
+                    <div style={detailHintStyle} role="note">{compareNote}</div>
                   ) : null}
                 </>
               ) : (

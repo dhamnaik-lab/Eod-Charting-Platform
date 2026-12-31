@@ -16,6 +16,7 @@ import {
   alertRefusalOnTimeframe,
   drawingAlertGeometrySource,
   intradayAdjustmentTooltip,
+  intradayCompareNote,
   timeframeFileNamePart,
   timeframeToShowDailyResult,
 } from '@/features/charts/intradayChartToolRules';
@@ -176,11 +177,17 @@ describe('IEOD-01 I7 notes on tools that belong to daily charts', () => {
     expect(toolbar).toContain('intradayAdjustmentTooltip(adjustedMode)');
   });
 
-  it('says in the compare dialog that the line shows on daily and longer charts', () => {
-    expect(INTRADAY_COMPARE_NOTE).toContain('Compare lines are drawn on D, W, M, Q and Y charts');
+  it('explains time-based intraday compare history and tick/range/Renko exclusions in the compare dialog', () => {
+    expect(INTRADAY_COMPARE_NOTE).toContain('stored/saved intraday history');
+    expect(INTRADAY_COMPARE_NOTE).toContain('Tick, range, and Renko charts are excluded');
+    expect(intradayCompareNote('5m')).toContain('stored/saved intraday history');
+    expect(intradayCompareNote('100t')).toContain('excluded');
+    expect(intradayCompareNote('10r')).toContain('excluded');
+    expect(intradayCompareNote('5m', 'renko')).toContain('excluded');
+    expect(intradayCompareNote('D')).toBeNull();
     const dialog = readFileSync(resolve('src/components/CompareOverlayDialog.tsx'), 'utf8');
-    expect(dialog).toContain('{activeChartIsIntraday ? (');
-    expect(dialog).toContain('{INTRADAY_COMPARE_NOTE}');
+    expect(dialog).toContain('intradayCompareNote(');
+    expect(dialog).toContain('{compareNote ? (');
   });
 
   it('names no market in any of the notes', () => {

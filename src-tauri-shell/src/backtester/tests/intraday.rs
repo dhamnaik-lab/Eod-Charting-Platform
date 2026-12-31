@@ -618,3 +618,90 @@ fn v3_intraday_atr_stops_are_ca_segmented_and_cut_invariant() {
         assert_eq!(got, expected, "intraday V3 cut {cut}");
     }
 }
+
+#[test]
+fn ict_smt_div_intraday_aligns_by_start_us_and_skips_missing_peer_bar() {
+    let sq = 915_u32;
+    let prim_rows = [
+        (200.0, 201.0, 198.0, 199.0),
+        (199.0, 200.0, 195.0, 196.0),
+        (196.0, 197.0, 190.0, 192.0), // low #1 = 190
+        (192.0, 198.0, 191.0, 197.0),
+        (197.0, 200.0, 196.0, 199.0),
+        (199.0, 199.0, 193.0, 194.0),
+        (194.0, 195.0, 185.0, 188.0), // low #2 = 185 (LL)
+        (188.0, 192.0, 187.0, 191.0), // confirm #2 -> SMT+ fires
+        (191.0, 196.0, 190.0, 195.0),
+        (195.0, 205.0, 194.0, 204.0),
+    ];
+    let peer_rows = [
+        (100.0, 101.0, 98.0, 99.0),
+        (99.0, 100.0, 95.0, 96.0),
+        (96.0, 97.0, 88.0, 92.0), // peer low #1 = 88
+        (92.0, 98.0, 91.0, 97.0),
+        (97.0, 100.0, 96.0, 99.0),
+        (99.0, 99.0, 94.0, 95.0),
+        (95.0, 96.0, 90.0, 93.0), // peer low #2 = 90 (HL -> bullish SMT!)
+        (93.0, 97.0, 92.0, 96.0),
+        (96.0, 99.0, 95.0, 98.0),
+        (98.0, 103.0, 97.0, 102.0),
+    ];
+    let prim_bars: Vec<IntradayBar> = prim_rows
+        .iter()
+        .enumerate()
+        .map(|(i, &(o, h, l, c))| {
+            let start = 555 + (i as u32) * 5;
+            mk_bar(0, start, start + 5, sq, o, h, l, c)
+        })
+        .collect();
+    let peer_bars: Vec<IntradayBar> = peer_rows
+        .iter()
+        .enumerate()
+        .map(|(i, &(o, h, l, c))| {
+            let start = 555 + (i as u32) * 5;
+            mk_bar(0, start, start + 5, sq, o, h, l, c)
+        })
+        .collect();
+
+    let mut req_val = intraday_request(&["INFY"], "5m", sq);
+    req_val["entry"] = expression(compare(
+        "eq",
+        json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 2, "rightLen": 1 }),
+        number(1.0),
+    ));
+    req_val["exit"] = json!(null);
+    req_val["secondarySymbol"] = json!({ "exchange": "NSE", "symbol": "BANKNIFTY" });
+    req_val["rules"] = json!({ "targetPct": 2.0, "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let req = admitted(req_val);
+    let limits = RunLimits {
+        workers: 1,
+        kept_trades: MAX_KEPT_TRADES,
+    };
+
+    let mut full_src = MadeUpIntraday::default();
+    full_src.bars.insert("INFY".to_string(), prim_bars.clone());
+    full_src
+        .bars
+        .insert("BANKNIFTY".to_string(), peer_bars.clone());
+    let (complete_full, _) = run_symbols(&full_src, &req, limits, &AtomicBool::new(false), |_| {});
+    assert_eq!(complete_full.symbols.tested, 1);
+    assert_eq!(complete_full.figures.closed_trades, 1);
+
+    // Drop peer bar at index 6 (exact start_us missing): zero forward-fill => 0 trades.
+    let mut gap_src = MadeUpIntraday::default();
+    gap_src.bars.insert("INFY".to_string(), prim_bars);
+    gap_src.bars.insert(
+        "BANKNIFTY".to_string(),
+        peer_bars
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| *i != 6)
+            .map(|(_, b)| b)
+            .collect(),
+    );
+    let (complete_gap, _) = run_symbols(&gap_src, &req, limits, &AtomicBool::new(false), |_| {});
+    assert_eq!(complete_gap.symbols.tested, 1);
+    assert_eq!(complete_gap.figures.closed_trades, 0);
+    assert_eq!(complete_gap.figures.open_at_end, 0);
+    assert_eq!(complete_gap.unclosed_day_trades, 0);
+}

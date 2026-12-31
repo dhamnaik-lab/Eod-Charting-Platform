@@ -1,7 +1,14 @@
 import { toBar } from '@/features/charts/chartDataUtils';
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { isIntradayChartTimeframe, isTimeBasedIntradayTimeframe } from '@/engine/chartTimeframeKind';
 import { weekStartsOnForExchange } from '@/features/intraday/intradayViewSettings';
-import type { ChartCompareOverlay, ChartType, OHLCBar, PersistedCompareOverlay, RenkoSettings } from '@/engine/types';
+import type {
+  ChartCompareOverlay,
+  ChartCompareOverlayIntradayState,
+  ChartType,
+  OHLCBar,
+  PersistedCompareOverlay,
+  RenkoSettings,
+} from '@/engine/types';
 import type { EodDataResult, InstrumentKey } from '@/platform';
 import type { WorkspaceTimeframe } from '@/features/workspace/workspacePersistence';
 import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
@@ -88,6 +95,44 @@ export function createChartCompareOverlay(
   };
 }
 
+export interface CompareIntradayWindow {
+  fromUs: number;
+  toUs: number;
+}
+
+/**
+ * Computes the bounded UTC microsecond window `[fromUs, toUs)` matching the
+ * primary tab's loaded time-based intraday bars. Returns `null` for tick, range,
+ * Renko, daily/HTF, or empty series.
+ */
+export function compareIntradayWindowFromBars(
+  timeframe: WorkspaceTimeframe,
+  chartType: ChartType,
+  primaryBars: readonly OHLCBar[],
+): CompareIntradayWindow | null {
+  if (!isTimeBasedIntradayTimeframe(timeframe) || chartType === 'renko' || primaryBars.length === 0) {
+    return null;
+  }
+  const firstTs = primaryBars[0].timestamp;
+  const lastTs = primaryBars[primaryBars.length - 1].timestamp;
+  if (!Number.isFinite(firstTs) || !Number.isFinite(lastTs)) {
+    return null;
+  }
+  const minTs = Math.min(firstTs, lastTs);
+  const maxTs = Math.max(firstTs, lastTs);
+  const fromUs = Math.max(0, Math.floor(minTs) * 1_000);
+  const toUs = (Math.floor(maxTs) + 1) * 1_000;
+  return Number.isSafeInteger(fromUs) && Number.isSafeInteger(toUs) && toUs > fromUs ? { fromUs, toUs } : null;
+}
+
+export function compareIntradayKey(
+  instrument: InstrumentKey,
+  timeframe: string,
+  window: CompareIntradayWindow,
+): string {
+  return `${instrument.exchange}|${instrument.symbol}|${timeframe}|${window.fromUs}|${window.toUs}`;
+}
+
 export function applyCompareOverlayResult(
   overlay: ChartCompareOverlay,
   result: EodDataResult,
@@ -102,18 +147,57 @@ export function applyCompareOverlayResult(
     instrumentMeta: result.instrument ?? overlay.instrumentMeta ?? null,
     rawBars,
     displayBars: buildChartDisplayBars(
-      compareSourceBars(rawBars, timeframe), timeframe, chartType, renkoBrickSize, renkoSettings,
+      compareSourceBars(rawBars, overlay, timeframe, chartType), timeframe, chartType, renkoBrickSize, renkoSettings,
       weekStartsOnForExchange((result.instrument ?? overlay.instrument)?.exchange),
     ),
   };
 }
 
+export function applyCompareOverlayIntraday(
+  overlay: ChartCompareOverlay,
+  intraday: ChartCompareOverlayIntradayState | null,
+  timeframe: WorkspaceTimeframe,
+  chartType: ChartType,
+  renkoBrickSize: number,
+  renkoSettings?: RenkoSettings,
+): ChartCompareOverlay {
+  const next: ChartCompareOverlay = {
+    ...overlay,
+    intraday,
+  };
+  return {
+    ...next,
+    displayBars: buildChartDisplayBars(
+      compareSourceBars(next.rawBars, next, timeframe, chartType),
+      timeframe,
+      chartType,
+      renkoBrickSize,
+      renkoSettings,
+      weekStartsOnForExchange((next.instrumentMeta ?? next.instrument)?.exchange),
+    ),
+  };
+}
+
 /**
- * IEOD-01 I6: a compare overlay holds daily history only, so it draws nothing
- * on an intraday chart. It comes back on a day or longer time frame.
+ * Selects the source bars for a compare overlay: daily history on D/W/M/Q/Y,
+ * stored time-based intraday history on s/m/h (excluding Renko), and empty on
+ * tick/range charts where timestamps cannot align across symbols.
  */
-function compareSourceBars(rawBars: OHLCBar[], timeframe: WorkspaceTimeframe): OHLCBar[] {
-  return isIntradayChartTimeframe(timeframe) ? [] : rawBars;
+function compareSourceBars(
+  rawBars: OHLCBar[],
+  overlay: Pick<ChartCompareOverlay, 'intraday'>,
+  timeframe: WorkspaceTimeframe,
+  chartType: ChartType,
+): OHLCBar[] {
+  if (!isIntradayChartTimeframe(timeframe)) {
+    return rawBars;
+  }
+  if (!isTimeBasedIntradayTimeframe(timeframe) || chartType === 'renko') {
+    return [];
+  }
+  return overlay.intraday && overlay.intraday.timeframe === timeframe && overlay.intraday.status === 'ready'
+    ? overlay.intraday.bars
+    : [];
 }
 
 export function applyCompareOverlaysTimeframe(
@@ -126,7 +210,7 @@ export function applyCompareOverlaysTimeframe(
   return compareOverlays.map((overlay) => ({
     ...overlay,
     displayBars: buildChartDisplayBars(
-      compareSourceBars(overlay.rawBars, timeframe),
+      compareSourceBars(overlay.rawBars, overlay, timeframe, chartType),
       timeframe,
       chartType,
       renkoBrickSize,

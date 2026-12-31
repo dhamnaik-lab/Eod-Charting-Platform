@@ -48,6 +48,7 @@ import {
 } from '@/features/intraday/intradayViewSettings';
 import {
   createChartIntradayController,
+  needsCompareIntradayLoad,
   needsIntradayDailyCloses,
   needsIntradayLoad,
   wantsOlderIntradayBars,
@@ -359,6 +360,7 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
  * changed without a database event. Set when the store is built.
  */
 let reloadDailyChartData: () => void = () => {};
+let syncCompareIntradayBars: (tabId: string) => Promise<void> = async () => {};
 
 /** UX-26: one message for the charts of a tab that go back to Daily together. */
 const fallbackNotice = createFallbackNotice();
@@ -517,6 +519,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   });
 
   reloadDailyChartData = runtime.reloadChartData;
+  syncCompareIntradayBars = chartIntraday.syncCompareIntradayBars;
 
   const db = bindDatabaseLifecycle({
     getApi,
@@ -1164,6 +1167,7 @@ useChartStore.subscribe((state, previousState) => {
       void state.loadOlderIntradayBars(tab.id);
     }
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
+    if (needsCompareIntradayLoad(tab)) void syncCompareIntradayBars(tab.id);
     state.refreshMarkedIntradayChart(tab.id);
   }
   queueFirstIntradayReads(firstReads, state.activeChartTabId);
