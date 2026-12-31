@@ -16,6 +16,7 @@ import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartHasNothingStored, intradayChartNotice, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
+import { dragPaneEdge } from '@/engine/indicatorPaneLayout';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
   computeChartScrollbarGeometry,
@@ -293,6 +294,7 @@ export function ChartCanvas({
   const deleteSelectedDrawing = useChartStore((state) => state.deleteSelectedDrawing);
   const clearDrawings = useChartStore((state) => state.clearDrawings);
   const setIndicatorPaneHeight = useChartStore((state) => state.setIndicatorPaneHeight);
+  const setIndicatorPaneHeights = useChartStore((state) => state.setIndicatorPaneHeights);
   const setIndicatorPaneCollapsed = useChartStore((state) => state.setIndicatorPaneCollapsed);
   const moveIndicatorPane = useChartStore((state) => state.moveIndicatorPane);
   const setPaneScaleOverride = useChartStore((state) => state.setPaneScaleOverride);
@@ -1728,14 +1730,21 @@ export function ChartCanvas({
     }
   };
 
-  const startPaneSeparatorResize = (paneId: string, startHeight: number, startY: number) => {
-    const rect = chartViewportRef.current?.getBoundingClientRect();
-    if (!rect) return;
+  // Every step of a drag starts from the heights on the screen when the button went down.
+  const dragPaneFromHere = (paneId: string, delta: number) =>
+    dragPaneEdge(layout, paneIndicators.map((indicator) => indicator.id), collapsedIndicatorPanes, paneId, delta);
 
+  const startPaneSeparatorResize = (paneId: string, startY: number) => {
+    const startTop = layout.paneTops[paneIndicators.findIndex((indicator) => indicator.id === paneId)];
+    if (startTop === undefined) return;
+
+    let lastDelta = 0;
     const onMove = (moveEvent: MouseEvent) => {
-      const delta = moveEvent.clientY - startY;
-      setIndicatorPaneHeight(startHeight - delta, paneId, tabId ?? undefined);
-      setResizeGhostY(moveEvent.clientY - rect.top);
+      const drag = dragPaneFromHere(paneId, moveEvent.clientY - startY);
+      if (!drag || drag.delta === lastDelta) return;
+      lastDelta = drag.delta;
+      setIndicatorPaneHeights(drag.heights, tabId ?? undefined);
+      setResizeGhostY(startTop + drag.delta);
     };
     const onUp = () => {
       setResizeGhostY(null);
@@ -1743,7 +1752,7 @@ export function ChartCanvas({
       window.removeEventListener('mouseup', onUp);
     };
 
-    setResizeGhostY(startY - rect.top);
+    setResizeGhostY(startTop);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
@@ -2337,8 +2346,6 @@ export function ChartCanvas({
           allIndicators={overlays}
           sourceBars={bars}
           layout={layout}
-          indicatorPaneHeights={indicatorPaneHeights}
-          indicatorPaneHeight={indicatorPaneHeight}
           collapsedIndicatorPanes={collapsedIndicatorPanes}
           paneScaleOverrides={paneScaleOverrides}
           paneSettingsIndicator={paneSettingsIndicator}
@@ -2348,7 +2355,11 @@ export function ChartCanvas({
           paneSettingsKey={paneSettingsTarget ? `${paneSettingsTarget.tabKey ?? 'main'}:${paneSettingsTarget.indicatorId}` : undefined}
           paneSettingsWindowScope={paneSettingsTarget?.tabKey ?? null}
           onStartPaneResize={startPaneSeparatorResize}
-          onResizePane={(paneId, height) => setIndicatorPaneHeight(height, paneId, tabId ?? undefined)}
+          onResizePane={(paneId, delta) => {
+            const drag = dragPaneFromHere(paneId, delta);
+            if (drag && drag.delta !== 0) setIndicatorPaneHeights(drag.heights, tabId ?? undefined);
+          }}
+          onResetPaneHeight={(paneId) => setIndicatorPaneHeight(indicatorPaneHeight, paneId, tabId ?? undefined)}
           onTogglePaneCollapsed={setIndicatorPaneCollapsed}
           onResetPaneScale={(paneId) => setPaneScaleOverride(paneId, null)}
           onMovePane={moveIndicatorPane}

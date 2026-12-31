@@ -72,13 +72,12 @@ function buildProps(overrides: Partial<Parameters<typeof ChartPaneControlsOverla
   return {
     paneIndicators: [rsiPane],
     layout: { paneTops: [260, 420], priceHeight: 180, volumeHeight: 80, axisWidth: 64 },
-    indicatorPaneHeights: {},
-    indicatorPaneHeight: 150,
     collapsedIndicatorPanes: {},
     paneScaleOverrides: {},
     paneSettingsIndicator: null,
     onStartPaneResize: vi.fn(),
     onResizePane: vi.fn(),
+    onResetPaneHeight: vi.fn(),
     onTogglePaneCollapsed: vi.fn(),
     onResetPaneScale: vi.fn(),
     onMovePane: vi.fn(),
@@ -230,6 +229,38 @@ describe('ChartPaneControlsOverlay hover visibility, focus isolation, and contra
     const macdContextEvent = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
     containers[1].props.onContextMenu?.(macdContextEvent);
     expect(macdContextEvent.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('gives the line above a pane a drag, arrow keys and a double-click that resets the height', () => {
+    const onStartPaneResize = vi.fn();
+    const onResizePane = vi.fn();
+    const onResetPaneHeight = vi.fn();
+    const tree = ChartPaneControlsOverlay(
+      buildProps({ paneIndicators: [rsiPane, macdPane], onStartPaneResize, onResizePane, onResetPaneHeight }),
+    );
+    const [, line] = collectElements(tree, (el) => el.props.className === 'pane-resize-handle');
+    const props = line.props as unknown as Record<string, (event: unknown) => void> & { style: { top: number; height: number } };
+    const event = (extra: object = {}) => ({ preventDefault: vi.fn(), stopPropagation: vi.fn(), ...extra });
+
+    // Nine pixels to catch, from 5 above the pane, so the buttons 3 pixels below the line stay free.
+    expect(props.style).toMatchObject({ top: 415, height: 9 });
+    props.onMouseDown(event({ clientY: 420 }));
+    expect(onStartPaneResize).toHaveBeenCalledWith(macdPane.id, 420);
+    props.onKeyDown(event({ key: 'ArrowUp' }));
+    props.onKeyDown(event({ key: 'ArrowDown' }));
+    expect(onResizePane.mock.calls).toEqual([[macdPane.id, -12], [macdPane.id, 12]]);
+    props.onDoubleClick(event());
+    expect(onResetPaneHeight).toHaveBeenCalledWith(macdPane.id);
+  });
+
+  it('shows the grip of the line only with the mouse or the keyboard on it', () => {
+    const tree = ChartPaneControlsOverlay(buildProps());
+    const [line] = collectElements(tree, (el) => el.props.className === 'pane-resize-handle');
+    const grip = line.props.children as ReactElement<{ style: { background: string } }>;
+    expect(grip.props.style.background).toBe('transparent');
+    expect(globalCss).toMatch(
+      /\.pane-resize-handle:hover div,\s*\.pane-resize-handle:focus-visible div\s*\{[^}]*background:\s*var\(--accent\)\s*!important;/,
+    );
   });
 
   it('uses opaque surface/button contrast tokens, accessible disabled states, and SVG icons instead of washed-out glyphs', () => {

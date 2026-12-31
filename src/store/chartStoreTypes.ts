@@ -318,6 +318,7 @@ export interface ChartStoreState {
   zoomViewportByFactor: (factor: number, pivotIndex?: number) => void;
   resetViewport: () => void;
   setIndicatorPaneHeight: (height: number, paneId?: string | null, tabId?: string | null) => void;
+  setIndicatorPaneHeights: (heights: IndicatorPaneHeights, tabId?: string | null) => void;
   resetIndicatorPaneHeights: () => void;
   setIndicatorPaneCollapsed: (paneId: string, collapsed?: boolean) => void;
   moveIndicatorPane: (indicatorId: string, direction: 'up' | 'down') => void;
