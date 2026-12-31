@@ -4,6 +4,7 @@
  * formatter turns the hovered bar plus indicator values into display rows.
  */
 import { formatVolume } from '@/engine/Crosshair';
+import { shortFutureName } from '@/features/charts/indexFuturesVolume';
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
 import { formatIndicatorValue, formatPrice, formatSignedValue } from '@/engine/Renderer';
 import type { OHLCBar } from '@/engine/types';
@@ -108,7 +109,10 @@ export function formatCrosshairReadout(
     { label: 'H', value: formatPrice(bar.high) },
     { label: 'L', value: formatPrice(bar.low) },
     { label: 'C', value: formatPrice(bar.close) },
-    { label: 'V', value: Number.isFinite(bar.volume) ? formatVolume(bar.volume) : '—' },
+    {
+      label: bar.volumeFrom ? `V (${shortFutureName(bar.volumeFrom)})` : 'V',
+      value: Number.isFinite(bar.volume) ? formatVolume(bar.volume) : '—',
+    },
   ];
   const reference = Number.isFinite(bar.prevClose) && (bar.prevClose as number) > 0
     ? (bar.prevClose as number)

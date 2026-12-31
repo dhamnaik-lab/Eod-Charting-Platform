@@ -1,7 +1,8 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
 import { changeReferenceOf } from '@/engine/barChange';
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/chartTimeframeKind';
+import { canTakeFuturesVolume, shortFutureName } from '@/features/charts/indexFuturesVolume';
 import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { createPortal } from "react-dom";
 import { buildCompareSeriesMap, buildRenderableIndicators } from "@/engine/Indicators";
@@ -690,13 +691,20 @@ function buildPriceSummary(
         color: closeColor,
         tooltip: settlementNote ?? undefined,
       },
-      { text: "Vol", color: "var(--legend-muted)", muted: true },
+      {
+        text: bar.volumeFrom ? `Vol (${shortFutureName(bar.volumeFrom)})` : "Vol",
+        color: "var(--legend-muted)",
+        muted: true,
+      },
       {
         text: Number.isFinite(bar.volume) && bar.volume >= 0 ? formatVolume(bar.volume, volumeScheme) : "—",
         color: "var(--legend-text)",
-        tooltip: Number.isFinite(bar.volume) && bar.volume >= 0
-          ? `Volume ${bar.volume.toLocaleString(numberLocale)}`
-          : "Volume unavailable",
+        tooltip: volumeTooltip(
+          bar,
+          numberLocale,
+          // Bricks made of every price take no volume of a future.
+          canTakeFuturesVolume(instrument, timeframe) && !(chartType === "renko" && isTradeBuiltChartTimeframe(timeframe)),
+        ),
       },
       {
         text: missingReference ? "Change unavailable"
@@ -707,6 +715,17 @@ function buildPriceSummary(
     ],
   };
 }
+
+/** An index has no volume of its own. Its chart says whose volume it shows, or how it can get one. */
+function volumeTooltip(bar: OHLCBar, numberLocale: string, isIndexWithFutures: boolean): string {
+  if (!Number.isFinite(bar.volume) || bar.volume < 0) return "Volume unavailable";
+  const volume = `Volume ${bar.volume.toLocaleString(numberLocale)}`;
+  if (bar.volumeFrom) return `${volume} of ${bar.volumeFrom}. The index itself is not traded.`;
+  return isIndexWithFutures && bar.volume === 0
+    ? "An index has no volume of its own. Add its nearest future to the live watchlist to see that volume here."
+    : volume;
+}
+
 function buildIndicatorLegendItems(
   overlays: OverlayIndicator[],
   renderableOverlays: ReturnType<typeof buildRenderableIndicators>["overlays"],

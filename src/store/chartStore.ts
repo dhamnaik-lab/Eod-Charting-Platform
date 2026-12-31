@@ -476,6 +476,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       if (message) get().addToast(message, 'info', 'Time frame');
     },
     getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
+    usesFuturesVolume: () => getUiPreferences().indexFuturesVolume,
     whileLive: (apply) => {
       applyingLiveBars = true;
       try {

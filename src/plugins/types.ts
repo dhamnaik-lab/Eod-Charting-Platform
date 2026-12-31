@@ -159,6 +159,21 @@ export interface CommandPaletteContribution {
 
 export type VolumeUnitScheme = 'metric' | 'indian';
 
+/** Every rule of a market about the futures of its indices stands here, and none in the code of the charts. */
+export interface IndexFuturesSource {
+  /** The exchange that has the futures. */
+  exchange: string;
+  /** Only these symbols of the exchange name are indices. Left out when all of them are. */
+  onlySymbols?: readonly string[];
+  /** The underlying of the futures where it has another name than the index, such as `{ SPX: 'ES' }`. */
+  underlyings?: Readonly<Record<string, string>>;
+  /**
+   * The most days between two last days of its contracts, such as 35 for monthly ones. A contract further away is not
+   * the nearest one, but one whose forerunner is missing. Left out, the nearest one that is there counts.
+   */
+  mostDaysAhead?: number;
+}
+
 export interface ExchangeProfileContribution {
   exchange: string;
   label: string;
@@ -171,6 +186,8 @@ export interface ExchangeProfileContribution {
   excludedSearchSymbolSuffixes?: readonly string[];
   defaultScannerSeriesFilter?: SymbolSeriesFilter;
   suppressPrevCloseFallback?: boolean;
+  /** For an exchange name with indices: where their futures are. A chart of an index shows their volume. */
+  indexFutures?: IndexFuturesSource;
   corporateActionEventTypes?: readonly string[];
   settlementCloseNote?: (
     symbol: string,

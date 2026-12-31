@@ -42,6 +42,7 @@ import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSet
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
 import { followDataSource, followLiveWatchlist } from '@/features/dataSource/dataSourceStore';
 import { followPastPrices } from '@/features/dataSource/pastPrices';
+import { canTakeFuturesVolume } from '@/features/charts/indexFuturesVolume';
 import { followLiveCharts } from '@/features/intraday/liveCharts';
 import { followLiveFeed } from '@/features/intraday/liveFeedStore';
 import { restoreSignalRules } from '@/features/signals/signalRules';
@@ -388,6 +389,19 @@ export default function RootApp() {
     const api = getDesktopApi();
     return api ? followLiveCharts(api, useChartStore.getState()) : undefined;
   }, []);
+
+  // The switch for the volume of an index, in Chart Settings: only the charts that it changes read their bars again.
+  const indexFuturesVolume = useUiPreference('indexFuturesVolume');
+  const shownFuturesVolume = useRef(indexFuturesVolume);
+  useEffect(() => {
+    if (shownFuturesVolume.current === indexFuturesVolume) return;
+    shownFuturesVolume.current = indexFuturesVolume;
+    const { chartTabs, reloadIntradayCharts } = useChartStore.getState();
+    const names = chartTabs.flatMap(({ instrument, timeframe }) => (instrument && canTakeFuturesVolume(instrument, timeframe)
+      ? [`${instrument.exchange}:${instrument.symbol}`.toUpperCase()]
+      : []));
+    if (names.length > 0) reloadIntradayCharts(new Set(names));
+  }, [indexFuturesVolume]);
 
   // The past prices of a connected broker, also for a chart whose symbol is not in its watchlist.
   useEffect(() => {
