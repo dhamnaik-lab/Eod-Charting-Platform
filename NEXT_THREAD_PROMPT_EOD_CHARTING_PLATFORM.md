@@ -1,8 +1,8 @@
 ## Drawings that measure right on every price scale — 31 December 2026 IST
 
-- **Completed in the cloud, not pushed, not built and not seen in the application:** batch 5 of the drawing tools audit, on the branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWINGS_THAT_MEASURE_RIGHT.md).
+- **Completed in the cloud and pushed with a pull request, not built and not seen in the application:** batch 5 of the drawing tools audit, on the branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWINGS_THAT_MEASURE_RIGHT.md).
 - **Running:** nothing.
-- **Next:** the push and the pull request on the owner's word, then a build and the 15 things to look at in the application, then the merge on the owner's word. Alerts on a sloped line of a log chart, and batches 6 to 8 of the audit, wait for the owner's word.
+- **Next:** a build by the owner and the 15 things to look at in the application, then the merge on the owner's word. Alerts on a sloped line of a log chart, and batches 6 to 8 of the audit, wait for the owner's word.
 
 ## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 
