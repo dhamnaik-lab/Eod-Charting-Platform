@@ -363,6 +363,8 @@ interface ChartDrawingBase {
   extendRight?: boolean;
   /** Hide labels for drawings that expose label visibility. Defaults to visible when omitted. */
   showLabel?: boolean;
+  /** Off: a level or a marked time has no tag on the scale. A selected drawing shows its tags always. */
+  scaleTag?: boolean;
   /** Preferred side for numeric/level labels when the drawing supports side placement. Defaults to left. */
   labelPosition?: DrawingLabelPosition;
   /** Optional S1+ per-component visual overrides. Omitted drawings retain legacy rendering exactly. */

@@ -78,8 +78,8 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'measure', title: 'Measure', hint: 'Click two points to measure price and time differences.' },
   { id: 'ray', title: 'Ray', hint: 'Click two points to extend a ray forward. Esc cancels.' },
   { id: 'arrow', title: 'Arrow', hint: 'Click two points to draw an arrow. Esc cancels.' },
-  { id: 'rect', title: 'Rectangle / Box', hint: 'Click two corners to draw a box. Esc cancels.' },
-  { id: 'text', title: 'Text Label', hint: 'Click to place a text marker. Edit from Properties.' },
+  { id: 'rect', title: 'Rectangle', hint: 'Click two corners to draw a box. Esc cancels.' },
+  { id: 'text', title: 'Text', hint: 'Click to place a text marker. Edit from Properties.' },
   { id: 'channel', title: 'Parallel Channel', hint: 'Click start, end, then offset point. Drag the middle of the other line to change the width. Esc cancels.' },
   { id: 'fib', title: 'Fibonacci Retracement', hint: 'Click two points to project fib levels.' },
   { id: 'fibExtension', title: 'Fib Projection (Legacy)', hint: 'Legacy two-point EOD Fib projection. New work should use Fibonacci Retracement or Trend-Based Fib Extension.' },
@@ -191,6 +191,14 @@ export function ChartToolDock() {
   const favoriteToolbarVisible = useUiStore((state) => state.favoriteToolbarVisible);
   const toggleFavoriteDrawingTool = useUiStore((state) => state.toggleFavoriteDrawingTool);
   const toggleFavoriteToolbar = useUiStore((state) => state.toggleFavoriteToolbar);
+  const keepDrawing = useUiStore((state) => state.keepDrawing);
+  const toggleKeepDrawing = useUiStore((state) => state.toggleKeepDrawing);
+  const drawingsHidden = useUiStore((state) => state.drawingsHidden);
+  const setDrawingsHidden = useUiStore((state) => state.setDrawingsHidden);
+  const drawingListOpen = useUiStore((state) => state.drawingListOpen);
+  const openDrawingList = useUiStore((state) => state.openDrawingList);
+  const closeDrawingList = useUiStore((state) => state.closeDrawingList);
+  const lockDrawings = useChartStore((state) => state.lockDrawings);
 
   const dockRef = useRef<HTMLElement | null>(null);
   const toolListRef = useRef<HTMLDivElement | null>(null);
@@ -214,6 +222,8 @@ export function ChartToolDock() {
   const selectedDrawing = activeTab?.drawings.find((d) => d.id === activeTab.selectedDrawingId) ?? null;
   const isLocked     = selectedDrawing?.locked ?? false;
   const canEditSelectedDrawing = hasSelection && !hasScannerOverlaySelection;
+  const drawings = activeTab?.drawings ?? [];
+  const allLocked = drawings.length > 0 && drawings.every((drawing) => drawing.locked);
   const undoLabel = undoStepLabel(activeTab);
   const redoLabel = redoStepLabel(activeTab);
 
@@ -531,6 +541,41 @@ export function ChartToolDock() {
             disabled={!hasSelection || (isLocked && !hasScannerOverlaySelection)}
             onClick={handleDeleteSelection}
             danger
+          />
+        </div>
+
+        <div style={dividerStyle} />
+
+        {/* All drawings of the chart */}
+        <div style={sectionStyle}>
+          <ToolButton
+            icon={<ToolActionIcon name="list" />}
+            title="List of drawings"
+            active={drawingListOpen}
+            toggle
+            onClick={() => (drawingListOpen ? closeDrawingList() : openDrawingList())}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name={drawingsHidden ? 'hidden' : 'shown'} />}
+            title={drawingsHidden ? 'Show all drawings again' : 'Hide all drawings'}
+            active={drawingsHidden}
+            toggle
+            onClick={() => setDrawingsHidden(!drawingsHidden)}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="lockAll" />}
+            title={allLocked ? 'Unlock all drawings' : 'Lock all drawings'}
+            active={allLocked}
+            toggle
+            disabled={drawings.length === 0}
+            onClick={() => lockDrawings(!allLocked)}
+          />
+          <ToolButton
+            icon={<ToolActionIcon name="keepDrawing" />}
+            title={keepDrawing ? 'Keep drawing: ON - the tool stays picked after a drawing. Esc puts it down' : 'Keep drawing: OFF'}
+            active={keepDrawing}
+            toggle
+            onClick={toggleKeepDrawing}
           />
         </div>
 

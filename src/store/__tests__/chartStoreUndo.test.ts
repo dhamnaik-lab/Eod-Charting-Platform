@@ -45,6 +45,10 @@ describe('undo and redo in the chart store', () => {
     toggleDrawingLock: () => store().toggleDrawingLock('b'),
     deleteSelectedDrawing: () => store().deleteSelectedDrawing(),
     clearDrawings: () => store().clearDrawings(),
+    removeDrawing: () => store().removeDrawing('a'),
+    showDrawings: () => store().showDrawings(false, 'a'),
+    lockDrawings: () => store().lockDrawings(true),
+    orderDrawing: () => store().orderDrawing('a', 'front'),
   };
 
   it.each(Object.entries(changes))('%s is one step', (_name, change) => {

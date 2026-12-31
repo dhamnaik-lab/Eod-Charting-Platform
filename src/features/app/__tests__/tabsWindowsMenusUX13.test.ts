@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chartTabDropIndex } from '@/components/ChartTabs';
 import { buildAppMenuBar, type AppMenuBarState, type AppMenuItem } from '@/features/app/appMenuModel';
 import { menuItemShortcut } from '@/features/app/commandPaletteSources';
+import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
+import { ADVANCED_DRAWING_TOOLS, PRIMARY_DRAWING_TOOLS } from '@/components/ChartToolDock';
+import { isPointerTool } from '@/components/DrawingToolGroups';
+import { useChartStore } from '@/store/chartStore';
+import { getUiStoreState } from '@/store/uiStore';
 import { WINDOW_PLACES_KEY, rememberWindowPlace, rememberedWindowPlace } from '@/store/windowPlaces';
 
 const STATE: AppMenuBarState = {
@@ -11,27 +16,77 @@ const STATE: AppMenuBarState = {
   showSymbolChangeEvents: true, showNameChangeEvents: true,
 };
 
-const drawItems = (activeDrawingTool?: string): AppMenuItem[] =>
-  buildAppMenuBar({ ...STATE, activeDrawingTool }, []).find((menu) => menu.id === 'draw')?.items ?? [];
+type Command = Extract<AppMenuItem, { kind: 'command' }>;
+/** Every command of the Draw menu, those of its submenus too. */
+const drawCommands = (state: Partial<AppMenuBarState> = {}): Command[] => {
+  const commandsOf = (items: readonly AppMenuItem[]): Command[] => items.flatMap((item) =>
+    (item.kind === 'command' ? [item] : item.kind === 'submenu' ? commandsOf(item.items) : []));
+  return commandsOf(buildAppMenuBar({ ...STATE, drawingBarVisible: false, ...state }, []).find((menu) => menu.id === 'draw')?.items ?? []);
+};
+const ticked = (state: Partial<AppMenuBarState>) => drawCommands(state).filter((item) => item.checked).map((item) => item.id);
 
 describe('UX-13: the menus', () => {
   it('ticks the picked drawing tool, and only that one', () => {
-    const ticked = drawItems('trendline').filter((item) => item.kind === 'command' && item.checked);
-    expect(ticked.map((item) => item.id)).toEqual(['draw-trendline']);
+    expect(ticked({ activeDrawingTool: 'trendline' })).toEqual(['draw-trendline']);
+    expect(ticked({ activeDrawingTool: 'gannBox' })).toEqual(['draw-gannBox']);
     // A tool that is not in the menu leaves every tool there without a tick.
-    expect(drawItems('crosshair').filter((item) => item.kind === 'command' && item.command === 'menu:setDrawingTool' && item.checked)).toEqual([]);
+    expect(ticked({ activeDrawingTool: 'crosshair' })).toEqual([]);
+  });
+
+  it('has every tool of the dock, by its one name, and each of them can be picked', () => {
+    const tools = drawCommands().filter((item) => item.command === 'menu:setDrawingTool');
+    const drawing = ADVANCED_DRAWING_TOOLS.concat(PRIMARY_DRAWING_TOOLS).filter((tool) => !isPointerTool(tool.id));
+    expect(tools.map((item) => item.payload).sort()).toEqual(['cursor', ...drawing.map((tool) => tool.id)].sort());
+    const handle = { ...useChartStore.getState(), getActiveSelectedDrawingId: () => null } as MenuRouterChartHandle;
+    for (const tool of drawing) {
+      expect(tools.find((item) => item.payload === tool.id)?.label, tool.id).toBe(tool.title);
+      dispatchMenuCommand('menu:setDrawingTool', tool.id, handle);
+      expect(getUiStoreState().activeDrawingTool).toBe(tool.id);
+    }
+    dispatchMenuCommand('menu:setDrawingTool', 'no such tool', handle);
+    expect(getUiStoreState().activeDrawingTool).toBe(drawing[drawing.length - 1].id);
+    dispatchMenuCommand('menu:setDrawingTool', 'cursor', handle);
+  });
+
+  it('reaches the drawings of the chart', () => {
+    const [showDrawings, lockDrawings, orderDrawing] = [vi.fn(), vi.fn(), vi.fn()];
+    const handle = { showDrawings, lockDrawings, orderDrawing, getActiveSelectedDrawingId: () => 'mine' } as unknown as MenuRouterChartHandle;
+    const run = (id: string) => {
+      const item = drawCommands().find((entry) => entry.id === id)!;
+      dispatchMenuCommand(item.command, item.payload, handle);
+    };
+    run('draw-hide-all');
+    expect(getUiStoreState().drawingsHidden).toBe(true);
+    run('draw-show-hidden');
+    expect(getUiStoreState().drawingsHidden).toBe(false);
+    run('draw-hide');
+    run('draw-lock-all');
+    run('draw-unlock-all');
+    run('draw-front');
+    run('draw-back');
+    expect(showDrawings.mock.calls).toEqual([[true], [false, 'mine']]);
+    expect(lockDrawings.mock.calls).toEqual([[true], [false]]);
+    expect(orderDrawing.mock.calls).toEqual([['mine', 'front'], ['mine', 'back']]);
+    run('draw-list');
+    expect(getUiStoreState().drawingListOpen).toBe(true);
+    getUiStoreState().closeDrawingList();
+    for (const [id, field] of [['draw-keep', 'keepDrawing'], ['draw-bar', 'drawingBarVisible']] as const) {
+      const before = getUiStoreState()[field];
+      run(id);
+      expect(getUiStoreState()[field]).toBe(!before);
+      expect(ticked({ [field]: true })).toEqual([id]);
+      run(id);
+    }
   });
 
   it('ticks the magnet that is on, weak or strong', () => {
-    const ticked = (state: Partial<AppMenuBarState>) => (buildAppMenuBar({ ...STATE, ...state }, []).find((menu) => menu.id === 'draw')?.items ?? [])
-      .filter((item) => item.kind === 'command' && item.checked).map((item) => item.id);
     expect(ticked({ magnetStrength: 'strong' })).toEqual([]);
     expect(ticked({ magnetEnabled: true })).toEqual(['draw-magnet', 'draw-magnet-weak']);
     expect(ticked({ magnetEnabled: true, magnetStrength: 'strong' })).toEqual(['draw-magnet', 'draw-magnet-strong']);
   });
 
   it('shows the keys that work', () => {
-    const shortcuts = Object.fromEntries(drawItems().map((item) => [item.id, menuItemShortcut(item)]));
+    const shortcuts = Object.fromEntries(drawCommands().map((item) => [item.id, menuItemShortcut(item)]));
     expect(shortcuts).toMatchObject({ 'draw-hline': 'H', 'draw-trendline': 'L', 'draw-undo': 'Ctrl+Z' });
     expect(shortcuts['draw-fib']).toBeUndefined();
     expect(menuItemShortcut({ kind: 'separator', id: 'x' })).toBeUndefined();

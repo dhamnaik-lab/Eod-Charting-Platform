@@ -8,6 +8,7 @@ import {
   getDrawingSettingsTabs,
   getDrawingStyleSchemaForDrawing,
   hasDrawingBorder,
+  DRAWING_LINE_WIDTHS,
   isAdvancedDrawingStyleKind,
   resolveDrawingFillPresentationForSlot,
   resolveDrawingLinePresentationForSlot,
@@ -18,6 +19,7 @@ import {
 } from '@/engine/DrawingStyleSchema';
 import { drawingSupportsExtension, drawingSupportsLabelPosition, drawingSupportsLabelVisibility } from '@/engine/DrawingCapabilities';
 import { getDrawingKindTitle } from '@/engine/DrawingMetadata';
+import { hasOwnScaleTag } from '@/engine/drawingScaleTags';
 import {
   getDrawingTemplates,
   saveDrawingTemplate,
@@ -74,6 +76,8 @@ export interface DrawingPropertiesState {
   extendLeft: boolean;
   extendRight: boolean;
   showLabel: boolean;
+  /** The price or the date of a level on the scale, also while the drawing is not selected. */
+  scaleTag: boolean;
   labelPosition: DrawingLabelPosition;
   price: string;
   barIndex: string;
@@ -613,6 +617,17 @@ export function ChartDrawingPropertiesDialog({
           ) : null}
         </SettingsRow>
       ) : null}
+      {selectedDrawing && hasOwnScaleTag(selectedDrawing.kind) ? (
+        <SettingsRow label="Scale">
+          <TickName
+            grow={false}
+            label="Tag on the scale"
+            title="Without it the tag shows only while the drawing is selected"
+            checked={drawingProperties.scaleTag}
+            onChange={(scaleTag) => update({ scaleTag })}
+          />
+        </SettingsRow>
+      ) : null}
       {isFibArcsDrawing ? (
         <SettingsRow label="Label sides">
           {(['left', 'right', 'top', 'bottom'] as const).map((side) => (
@@ -966,8 +981,6 @@ export function ChartDrawingPropertiesDialog({
     </DrawingPropertiesFrame>
   );
 }
-
-const DRAWING_LINE_WIDTHS = [1, 1.5, 2, 3, 4, 5, 6];
 
 const RISK_UNIT_OPTIONS = [
   { value: 'percent' as const, label: '%' },

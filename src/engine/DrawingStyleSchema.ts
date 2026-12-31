@@ -534,6 +534,9 @@ export const ADVANCED_DRAWING_STYLE_KINDS = [
 
 export type AdvancedDrawingStyleKind = (typeof ADVANCED_DRAWING_STYLE_KINDS)[number];
 
+/** The widths that a line of a drawing can be given. */
+export const DRAWING_LINE_WIDTHS = [1, 1.5, 2, 3, 4, 5, 6];
+
 export function isAdvancedDrawingStyleKind(kind: DrawingKind): kind is AdvancedDrawingStyleKind {
   return (ADVANCED_DRAWING_STYLE_KINDS as readonly DrawingKind[]).includes(kind);
 }

@@ -4,7 +4,7 @@ import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
 import { conflateBars, pickConflationFactor } from './DataConflation';
-import { buildScaleX, buildScaleY, clampViewport, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
+import { buildScaleX, buildScaleY, clampViewport, formatCrosshairLogicalDate, getAllowedFutureBars, niceXTicks, niceYTicks, panViewport, zoomViewport } from './ScaleManager';
 import { classifyChartWheelAction } from './ChartWheelInput';
 import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } from './IntradaySeparators';
 import { changeReferenceOf, lastPriceColorReference } from './barChange';
@@ -44,6 +44,7 @@ import {
   drawPoints,
   drawReferenceLines,
   drawSignalMarkers,
+  drawTimeTags,
   drawVolume,
   drawVerticalGrid,
   drawXAxis,
@@ -53,6 +54,7 @@ import {
   formatSignedValue,
   formatIndicatorValue,
   formatPrice,
+  priceText,
   resolveHighContrastText,
   resolveMutedChartText,
   type TextResizeHandle,
@@ -64,6 +66,7 @@ import {
   showsAnchorGuide,
 } from './Renderer';
 import { alignSecondPoint, DRAG_START_PX, DRAW_BY_DRAG_PX, resolveMagnetPrice, type MagnetStrength } from './drawingPointerRules';
+import { scaleMarksOf, showsScaleTags, type TimeTag } from './drawingScaleTags';
 import { newDrawingStyle } from './newDrawingStyle';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
@@ -721,6 +724,54 @@ export class ChartEngine {
     }
 
     return this.hitTestDrawing(pointerState)?.drawing ?? null;
+  }
+
+  /** The same drawing once more, a little to the right and lower, so that both can be seen. */
+  shiftedCopy(drawing: ChartDrawing, by = 18): ChartDrawing | null {
+    const rect = this.container.getBoundingClientRect();
+    if (!this.bars.length || rect.width <= 0 || rect.height <= 0) return null;
+    const renderState = this.getCachedOrFreshRenderState(rect.width, rect.height);
+    const { layout, scaleX, pricePane } = renderState;
+    const pane = drawing.kind === 'vline' ? pricePane : this.findPaneContext(renderState, this.getDrawingPaneId(drawing));
+    if (!pane || pane.collapsed) return null;
+    // It is moved as by the pointer, so it goes as far on the screen on every scale. No key and no magnet counts.
+    const across = Math.max(by, scaleX.barWidth);
+    const middle = pane.plotHeight / 2;
+    const { keys, magnetEnabled } = this;
+    this.keys = { shift: false, magnet: false };
+    this.magnetEnabled = false;
+    const moved = this.buildUpdatedDrawingFromPointer(
+      {
+        dragId: 0,
+        drawingId: drawing.id,
+        mode: 'move',
+        pressX: 0,
+        pressY: 0,
+        anchorIndex: scaleX.toIndex(0),
+        anchorPrice: pane.scaleY.toPrice(middle),
+        started: true,
+        baseDrawing: drawing,
+        givenDrawing: drawing,
+      },
+      {
+        renderState,
+        layout,
+        scaleX,
+        pane,
+        isInAxis: false,
+        isInPlot: true,
+        chartX: across,
+        clampedX: across,
+        clampedY: pane.top + middle + by,
+        localY: middle + by,
+        barIndex: anchorIndexAt(scaleX.toIndex(across)),
+        price: pane.scaleY.toPrice(middle + by),
+      },
+      { x: across, y: by },
+    );
+    this.keys = keys;
+    this.magnetEnabled = magnetEnabled;
+    return moved && { ...moved, id: crypto.randomUUID(), locked: false };
   }
 
   pickBarAt(offsetX: number, offsetY: number): OHLCBar | null {
@@ -1669,15 +1720,7 @@ export class ChartEngine {
       layout.axisWidth,
     );
 
-    let pricePaneTags: ResolvedAxisValueTag[] = [];
-    if (hasPricePaneValueLabels(this.valueLabelSettings)) {
-      pricePaneTags = computeAxisValueTagsLayout(
-        this.buildPriceValueTags(renderState),
-        pricePane.plotHeight,
-        layout.axisWidth,
-        this.valueLabelSettings.noOverlappingLabels,
-      );
-    }
+    const pricePaneTags = this.layoutPriceTags(renderState, layout.axisWidth);
     const priceOccupiedRanges = pricePaneTags.map((tag) => ({ top: tag.top, bottom: tag.top + tag.height }));
 
     drawYAxis(
@@ -1716,16 +1759,7 @@ export class ChartEngine {
       );
     }
 
-    if (hasPricePaneValueLabels(this.valueLabelSettings)) {
-      drawAxisValueTags(
-        this.baseCtx,
-        pricePaneTags,
-        width,
-        layout.axisWidth,
-        layout.priceAxisGap,
-        this.theme.axisBackground,
-      );
-    }
+    drawAxisValueTags(this.baseCtx, pricePaneTags, width, layout.axisWidth, layout.priceAxisGap, this.theme.axisBackground);
     this.baseCtx.restore();
     this.baseCtx.restore();
 
@@ -1804,15 +1838,7 @@ export class ChartEngine {
       this.baseCtx.save();
       this.baseCtx.translate(0, context.legendHeight);
 
-      let indicatorPaneTags: ResolvedAxisValueTag[] = [];
-      if (this.valueLabelSettings.showIndicatorPaneValues) {
-        indicatorPaneTags = computeAxisValueTagsLayout(
-          this.buildIndicatorValueTags(pane, context, renderState.latestVisibleBarIndex),
-          context.plotHeight,
-          layout.axisWidth,
-          this.valueLabelSettings.noOverlappingLabels,
-        );
-      }
+      const indicatorPaneTags = this.layoutIndicatorTags(pane, context, renderState.latestVisibleBarIndex, layout.axisWidth);
       const indicatorOccupiedRanges = indicatorPaneTags.map((tag) => ({ top: tag.top, bottom: tag.top + tag.height }));
 
       drawYAxis(
@@ -1833,16 +1859,7 @@ export class ChartEngine {
         (value, precision) => formatPaneValue(pane, value, precision),
       );
 
-      if (this.valueLabelSettings.showIndicatorPaneValues) {
-        drawAxisValueTags(
-          this.baseCtx,
-          indicatorPaneTags,
-          width,
-          layout.axisWidth,
-          layout.priceAxisGap,
-          this.theme.axisBackground,
-        );
-      }
+      drawAxisValueTags(this.baseCtx, indicatorPaneTags, width, layout.axisWidth, layout.priceAxisGap, this.theme.axisBackground);
       this.baseCtx.restore();
       drawPaneTitle(this.baseCtx, pane.title, layout.chartWidth, this.theme);
       this.baseCtx.restore();
@@ -1878,6 +1895,14 @@ export class ChartEngine {
       height,
       this.theme,
       this.xAxisHeight,
+    );
+    drawTimeTags(
+      this.baseCtx,
+      this.buildDrawingTimeTags(renderState),
+      layout.chartWidth,
+      height,
+      this.xAxisHeight,
+      this.theme.axisBackground,
     );
     this.baseCtx.restore();
   }
@@ -2284,14 +2309,8 @@ export class ChartEngine {
       indicatorPanes: [],
     };
 
-    pricePane.occupiedRanges = hasPricePaneValueLabels(this.valueLabelSettings)
-      ? computeAxisValueTagsLayout(
-          this.buildPriceValueTags(_renderStateTemp),
-          pricePlotHeight,
-          axisWidth,
-          this.valueLabelSettings.noOverlappingLabels,
-        ).map(tag => ({ top: tag.top, bottom: tag.top + tag.height }))
-      : [];
+    pricePane.occupiedRanges = this.layoutPriceTags(_renderStateTemp, axisWidth)
+      .map(tag => ({ top: tag.top, bottom: tag.top + tag.height }));
 
     const indicatorPanes = renderableIndicators.panes.map((pane, paneIndex) => {
       const paneSeries = pane.lines.map((line) => line.values);
@@ -2337,14 +2356,8 @@ export class ChartEngine {
         occupiedRanges: [],
       };
 
-      context.occupiedRanges = this.valueLabelSettings.showIndicatorPaneValues
-        ? computeAxisValueTagsLayout(
-            this.buildIndicatorValueTags(pane, context, latestVisibleBarIndex),
-            indicatorPlotHeight,
-            axisWidth,
-            this.valueLabelSettings.noOverlappingLabels,
-          ).map(tag => ({ top: tag.top, bottom: tag.top + tag.height }))
-        : [];
+      context.occupiedRanges = this.layoutIndicatorTags(pane, context, latestVisibleBarIndex, axisWidth)
+        .map(tag => ({ top: tag.top, bottom: tag.top + tag.height }));
 
       return { pane, context };
     });
@@ -3105,6 +3118,69 @@ export class ChartEngine {
       ]);
     });
     return rows;
+  }
+
+  /** The tags of the price scale: the values that were chosen in the settings, and those of the drawings. */
+  private layoutPriceTags(renderState: RenderState, axisWidth: number): ResolvedAxisValueTag[] {
+    const { pricePane } = renderState;
+    return computeAxisValueTagsLayout(
+      [
+        ...(hasPricePaneValueLabels(this.valueLabelSettings) ? this.buildPriceValueTags(renderState) : []),
+        ...this.buildDrawingValueTags(pricePane, (price) => priceText(price, pricePane.scaleY)),
+      ],
+      pricePane.plotHeight,
+      axisWidth,
+      this.valueLabelSettings.noOverlappingLabels,
+    );
+  }
+
+  private layoutIndicatorTags(
+    pane: RenderablePane,
+    context: PaneContext,
+    valueIndex: number,
+    axisWidth: number,
+  ): ResolvedAxisValueTag[] {
+    return computeAxisValueTagsLayout(
+      [
+        ...(this.valueLabelSettings.showIndicatorPaneValues ? this.buildIndicatorValueTags(pane, context, valueIndex) : []),
+        ...this.buildDrawingValueTags(context, (value) => formatPaneValue(pane, value)),
+      ],
+      context.plotHeight,
+      axisWidth,
+      this.valueLabelSettings.noOverlappingLabels,
+    );
+  }
+
+  /** What the scanner, Auto Draw or a backtest shows for a while has no tag: only the drawings of the user. */
+  private hasScaleTags(drawing: ChartDrawing): boolean {
+    return !isTemporaryDrawing(drawing) && showsScaleTags(drawing, drawing.id === this.selectedDrawingId);
+  }
+
+  private buildDrawingValueTags(pane: PaneContext, textOf: (value: number) => string): AxisValueTag[] {
+    if (pane.collapsed) return [];
+    return this.drawings
+      .filter((drawing) => this.hasScaleTags(drawing) && this.shouldRenderDrawingInPane(drawing, pane.id))
+      .flatMap((drawing) => scaleMarksOf(drawing, false).prices.map((price) => ({
+        y: pane.scaleY.toPixel(price),
+        text: textOf(price),
+        color: drawing.color,
+        role: 'drawing' as const,
+      })))
+      .filter(({ y }) => y >= 0 && y <= pane.plotHeight);
+  }
+
+  private buildDrawingTimeTags({ panes, scaleX }: RenderState): TimeTag[] {
+    const shownPanes = panes.filter((pane) => !pane.collapsed);
+    return this.drawings
+      .filter((drawing) => this.hasScaleTags(drawing) && (drawing.kind === 'vline'
+        ? isDrawingVisibleOnTimeframe(drawing, this.timeframe)
+        : shownPanes.some((pane) => this.shouldRenderDrawingInPane(drawing, pane.id))))
+      .flatMap((drawing) => scaleMarksOf(this.resolveDrawingForCurrentChart(drawing), drawing.id === this.selectedDrawingId).bars.map((barIndex) => ({
+        x: scaleX.toPixel(barIndex),
+        text: formatCrosshairLogicalDate(this.bars, barIndex, this.timeframe, this.barCalendarSource()) ?? '',
+        color: drawing.color,
+      })))
+      .filter(({ text }) => text !== '');
   }
 
   private buildPriceValueTags(renderState: RenderState): AxisValueTag[] {

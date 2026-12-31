@@ -89,6 +89,16 @@ const ACTION_ICONS = {
   undo: { line: 'M6 3L2.5 6.5L6 10M2.5 6.5h8a4.5 4.5 0 0 1 0 9H6' },
   redo: { line: 'M12 3l3.5 3.5L12 10M15.5 6.5h-8a4.5 4.5 0 0 0 0 9H12' },
   clearAll: { line: 'M2.5 4.8h13M6.5 4.8V2.5h5v2.3M4 4.8l.9 11h8.2l.9-11M7.3 7.8v5M10.7 7.8v5' },
+  list: { line: 'M6.5 4h9.5M6.5 9h9.5M6.5 14h9.5', dots: [[2.8, 4], [2.8, 9], [2.8, 14]] },
+  shown: { line: 'M1.5 9C3.3 5.7 5.9 4 9 4s5.7 1.7 7.5 5c-1.8 3.3-4.4 5-7.5 5S3.3 12.3 1.5 9zM9 6.7a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 0 0 0-4.6' },
+  hidden: { line: 'M1.5 9C3.3 5.7 5.9 4 9 4s5.7 1.7 7.5 5c-1.8 3.3-4.4 5-7.5 5S3.3 12.3 1.5 9zM3.2 15.2L14.8 2.8' },
+  locked: { line: 'M3.5 8h11v7.5h-11zM5.8 8V5.6a3.2 3.2 0 0 1 6.4 0V8' },
+  unlocked: { line: 'M3.5 8h11v7.5h-11zM5.8 8V5.6a3.2 3.2 0 0 1 6.2-1' },
+  lockAll: { line: 'M6.5 9.5h9v6.5h-9zM8.5 9.5V7.6a2.5 2.5 0 0 1 5 0v1.9M2 12V4.5L10.5 2' },
+  keepDrawing: { line: 'M2.5 15.5l.8-3.4L11 4.4l2.6 2.6l-7.7 7.7zM9.6 5.8l2.6 2.6M10 15.5h6M13 1.5h3.5V5' },
+  clone: { line: 'M6 6h9.5v9.5H6zM12 6V2.5H2.5V12H6' },
+  front: { line: 'M9 11.5V2.5M5.5 6L9 2.5L12.5 6M2.5 15.5h13' },
+  back: { line: 'M9 6.5v9M5.5 12L9 15.5l3.5-3.5M2.5 2.5h13' },
   resetPanes: { line: 'M2.5 2.5h13v13h-13zM2.5 7h13M2.5 11.2h13' },
 } as const satisfies Record<string, IconShape>;
 
@@ -100,11 +110,11 @@ export function drawingToolIconShape(tool: DrawingTool): IconShape | null {
   return (TOOL_ICONS as Partial<Record<DrawingTool, IconShape>>)[tool] ?? null;
 }
 
-function Shape({ shape, name }: { shape: IconShape; name: string }) {
+function Shape({ shape, name, size = DRAWING_TOOL_ICON_SIZE }: { shape: IconShape; name: string; size?: number }) {
   return (
     <svg
-      width={DRAWING_TOOL_ICON_SIZE}
-      height={DRAWING_TOOL_ICON_SIZE}
+      width={size}
+      height={size}
       viewBox="0 0 18 18"
       fill="none"
       stroke="currentColor"
@@ -123,11 +133,11 @@ function Shape({ shape, name }: { shape: IconShape; name: string }) {
   );
 }
 
-export function DrawingToolIcon({ tool }: { tool: DrawingTool }) {
+export function DrawingToolIcon({ tool, size }: { tool: DrawingTool; size?: number }) {
   const shape = drawingToolIconShape(tool);
-  return shape ? <Shape shape={shape} name={tool} /> : null;
+  return shape ? <Shape shape={shape} name={tool} size={size} /> : null;
 }
 
-export function ToolActionIcon({ name }: { name: ToolActionIconName }) {
-  return <Shape shape={ACTION_ICONS[name]} name={name} />;
+export function ToolActionIcon({ name, size }: { name: ToolActionIconName; size?: number }) {
+  return <Shape shape={ACTION_ICONS[name]} name={name} size={size} />;
 }

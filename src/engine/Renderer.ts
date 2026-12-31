@@ -86,6 +86,7 @@ import type {
 } from './types';
 import type { RenderableLineSeries, RenderableReferenceLine } from './Indicators';
 import type { RenderableZone } from '@/indicators/base';
+import { placeTimeTags, type TimeTag } from './drawingScaleTags';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import {
   getDrawingStyleSchema,
@@ -119,7 +120,7 @@ export interface AxisValueTag {
   y: number;
   text: string;
   color: string;
-  role?: 'price' | 'overlay' | 'compare' | 'indicator';
+  role?: 'price' | 'overlay' | 'compare' | 'indicator' | 'drawing';
 }
 
 export interface ResolvedAxisValueTag extends AxisValueTag {
@@ -3983,8 +3984,15 @@ function drawFibFan(
   if (geometry.grid) {
     const gridPresentation = resolveDrawingLinePresentationForSlot(drawing, 'grid');
     const gridStyle = gridPresentation.visible ? gridPresentation : { color: drawing.color, lineWidth: 1, lineStyle: 'dashed' as const, opacity: 0.25, visible: true };
-    geometry.grid.priceGridSegments.forEach((seg) => strokeDrawingSegmentWithPresentation(ctx, seg, gridStyle));
-    geometry.grid.timeGridSegments.forEach((seg) => strokeDrawingSegmentWithPresentation(ctx, seg, gridStyle));
+    // A level that was given a color of its own has it here too. The others have the color of the grid.
+    const levelStyle = (slot: string) => {
+      const { color } = resolveDrawingLinePresentationForSlot(drawing, slot);
+      return color === drawing.color ? gridStyle : { ...gridStyle, color };
+    };
+    geometry.grid.priceGridSegments.forEach((seg, index) =>
+      strokeDrawingSegmentWithPresentation(ctx, seg, levelStyle(`price:${geometry.priceRays[index].level.id}`)));
+    geometry.grid.timeGridSegments.forEach((seg, index) =>
+      strokeDrawingSegmentWithPresentation(ctx, seg, levelStyle(`time:${geometry.timeRays[index].level.id}`)));
     geometry.grid.boundaryRectangle.forEach((seg) => strokeDrawingSegmentWithPresentation(ctx, seg, gridStyle));
   }
 
@@ -4971,7 +4979,36 @@ export function drawAxisValueTags(
     drawAxisTag(ctx, left, tag.top, bodyWidth, tag.height, tag.y, tag.color);
     
     ctx.fillStyle = resolveAxisTagText(tag.color, axisBackground);
-    ctx.fillText(tag.text, left + bodyWidth / 2, tag.top + tag.height / 2);
+    // The scale is not made wider for a drawing, or the chart would jump when one is selected.
+    if (tag.role === 'drawing') ctx.fillText(tag.text, left + bodyWidth / 2, tag.top + tag.height / 2, bodyWidth - 4);
+    else ctx.fillText(tag.text, left + bodyWidth / 2, tag.top + tag.height / 2);
+  });
+  ctx.restore();
+}
+
+/** The dates of drawings on the time scale, under the plot. */
+export function drawTimeTags(
+  ctx: CanvasRenderingContext2D,
+  tags: readonly TimeTag[],
+  chartWidth: number,
+  height: number,
+  axisHeight: number,
+  axisBackground: string,
+): void {
+  if (!tags.length) return;
+  ctx.save();
+  ctx.font = AXIS_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const boxHeight = Math.min(18, axisHeight - 4);
+  const top = height - axisHeight + (axisHeight - boxHeight) / 2;
+  placeTimeTags(tags, chartWidth, (text) => Math.ceil(ctx.measureText(text).width) + 12).forEach((tag) => {
+    ctx.fillStyle = tag.color;
+    ctx.beginPath();
+    ctx.roundRect(tag.left, top, tag.width, boxHeight, 3);
+    ctx.fill();
+    ctx.fillStyle = resolveAxisTagText(tag.color, axisBackground);
+    ctx.fillText(tag.text, tag.left + tag.width / 2, top + boxHeight / 2);
   });
   ctx.restore();
 }
@@ -5181,7 +5218,7 @@ export function formatPrice(
 }
 
 /** A price in the label of a drawing, with the decimals of the instrument. */
-function priceText(price: number, scaleY: ScaleY | undefined): string {
+export function priceText(price: number, scaleY: ScaleY | undefined): string {
   return formatPrice(price, scaleY?.decimals, scaleY?.decimals);
 }
 

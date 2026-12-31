@@ -705,6 +705,14 @@ button:disabled {
   color: var(--red) !important;
 }
 
+.eod-row-btn {
+  background: transparent;
+}
+
+.eod-row-btn:not(:disabled):hover {
+  background: var(--control-bg-hover);
+}
+
 .eod-dock-group-menu:hover {
   color: var(--accent) !important;
 }

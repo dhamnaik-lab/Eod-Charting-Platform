@@ -91,6 +91,10 @@ const LazyLiveWindow = lazy(async () => ({
   default: (await import('@/components/LiveWindow')).LiveWindow,
 }));
 
+const LazyDrawingListWindow = lazy(async () => ({
+  default: (await import('@/components/DrawingListWindow')).DrawingListWindow,
+}));
+
 const LazyScannerWindow = lazy(async () => ({
   default: (await import('@/components/ScannerWindow')).ScannerWindow,
 }));
@@ -156,6 +160,7 @@ export default function RootApp() {
   const symbolManagerDialogOpen = useUiStore((state) => state.symbolManagerDialog.open);
   const liveWindowOpen = useUiStore((state) => state.liveWindow.open);
   const scannerLoaded = useUiStore((state) => state.scannerWindowOpen || state.scannerKeptLoaded);
+  const drawingListOpen = useUiStore((state) => state.drawingListOpen);
   const alertManagerOpen = useUiStore((state) => state.alertManagerOpen);
   const scannerChartOverlay = useUiStore((state) => state.scannerChartOverlay);
   const backtesterWindowOpen = useUiStore((state) => state.backtesterWindowOpen);
@@ -635,6 +640,11 @@ export default function RootApp() {
       {alertManagerOpen ? (
         <LazyToolBoundary name="Alert manager">
           <LazyAlertManagerWindow />
+        </LazyToolBoundary>
+      ) : null}
+      {drawingListOpen ? (
+        <LazyToolBoundary name="List of drawings">
+          <LazyDrawingListWindow />
         </LazyToolBoundary>
       ) : null}
       {deleteDatabaseDialogOpen ? (

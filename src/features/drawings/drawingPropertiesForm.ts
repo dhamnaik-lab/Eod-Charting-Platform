@@ -17,6 +17,7 @@ import {
   getDrawingStyleSchemaForDrawing,
   isAdvancedDrawingStyleKind,
 } from '@/engine/DrawingStyleSchema';
+import { hasOwnScaleTag } from '@/engine/drawingScaleTags';
 import { newDrawingStyle } from '@/engine/newDrawingStyle';
 import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
 import { timeOfBarIndex, type BarCalendar } from '@/engine/barTimes';
@@ -106,6 +107,7 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
     extendRight: drawingSupportsExtension(normalizedDrawing.kind) ? getEffectiveDrawingExtendRight(normalizedDrawing) : false,
     showLabel: drawingSupportsLabelVisibility(normalizedDrawing.kind) ? normalizedDrawing.showLabel !== false : false,
     labelPosition: drawingSupportsLabelPosition(normalizedDrawing.kind) ? getDrawingLabelPosition(normalizedDrawing) : 'left',
+    scaleTag: hasOwnScaleTag(normalizedDrawing.kind) ? normalizedDrawing.scaleTag !== false : false,
     price: 'price' in normalizedDrawing ? String(normalizedDrawing.price) : '',
     barIndex: 'barIndex' in normalizedDrawing ? String(normalizedDrawing.barIndex) : '',
     startIndex: 'startIndex' in normalizedDrawing ? String(normalizedDrawing.startIndex) : '',
@@ -496,7 +498,7 @@ function anchorMarks(
 
 export type DrawingPropertiesResult = { drawing: ChartDrawing } | { error: string };
 
-const LINE_FIELDS = ['lineWidth', 'lineStyle', 'extendLeft', 'extendRight', 'showLabel', 'labelPosition'] as const;
+const LINE_FIELDS = ['lineWidth', 'lineStyle', 'extendLeft', 'extendRight', 'showLabel', 'labelPosition', 'scaleTag'] as const;
 const TEXT_FIELDS = ['fontSize', 'fontFamily', 'bold', 'italic', 'textAlign'] as const;
 
 const BAD_COORDINATE = 'A coordinate is not a number. Nothing was saved.';
@@ -536,6 +538,7 @@ export function applyDrawingPropertiesToDrawing(
       : {}),
     ...(drawingSupportsLabelVisibility(drawing.kind) ? { showLabel: drawingProperties.showLabel } : {}),
     ...(drawingSupportsLabelPosition(drawing.kind) ? { labelPosition: drawingProperties.labelPosition } : {}),
+    ...(hasOwnScaleTag(drawing.kind) ? { scaleTag: drawingProperties.scaleTag } : {}),
     ...(isAdvancedDrawingStyleKind(drawing.kind) || !isSame(drawingProperties.presentation, opened.presentation)
       ? { presentation: presentationToSave(withEditedStyle(drawing, drawingProperties), drawingProperties.presentation) }
       : {}),

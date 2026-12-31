@@ -16,6 +16,9 @@ interface ChartContextMenuProps {
   onOpenSettings: () => void;
   onEditBarInQuoteEditor?: (() => void) | null;
   editBarLabel?: string;
+  onOpenDrawingList: () => void;
+  /** Left out while no drawing is switched off. */
+  onShowHiddenDrawings?: () => void;
   onRemoveDrawing: (drawingId: string) => void;
   onRemoveIndicator: (indicatorId: string) => void;
   onCreateIndicatorAlert: (indicatorId: string) => void;
@@ -25,6 +28,8 @@ interface ChartContextMenuProps {
 export interface ChartContextMenuRemoveItem {
   id: string;
   label: string;
+  /** Why it cannot be removed now. The entry is then grey. */
+  refusal?: string;
 }
 
 export function ChartContextMenu({
@@ -36,6 +41,8 @@ export function ChartContextMenu({
   onOpenSettings,
   onEditBarInQuoteEditor,
   editBarLabel,
+  onOpenDrawingList,
+  onShowHiddenDrawings,
   onRemoveDrawing,
   onRemoveIndicator,
   onCreateIndicatorAlert,
@@ -105,6 +112,14 @@ export function ChartContextMenu({
           )}
         </div>
       ) : null}
+      <button type="button" style={contextMenuButtonStyle} onClick={() => runAction(onOpenDrawingList)}>
+        List of drawings...
+      </button>
+      {onShowHiddenDrawings ? (
+        <button type="button" style={contextMenuButtonStyle} onClick={() => runAction(onShowHiddenDrawings)}>
+          Show hidden drawings
+        </button>
+      ) : null}
       <button
         type="button"
         style={contextMenuButtonStyle}
@@ -120,10 +135,14 @@ export function ChartContextMenu({
               <button
                 key={item.id}
                 type="button"
-                style={contextSubmenuButtonStyle}
+                disabled={item.refusal !== undefined}
+                title={item.refusal ?? item.label}
+                style={item.refusal === undefined
+                  ? contextSubmenuButtonStyle
+                  : { ...contextSubmenuButtonStyle, opacity: 0.45, cursor: 'not-allowed' }}
                 onClick={() => runAction(() => onRemoveDrawing(item.id))}
               >
-                {item.label}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
               </button>
             ))
           ) : (
