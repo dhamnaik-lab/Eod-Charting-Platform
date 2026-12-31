@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DRAWING_TOOL_META_BY_ID } from '@/components/ChartToolDock';
 import { createDefaultFibonacciSettings } from '../DrawingFibonacciDefaults';
-import { hasOwnScaleTag, placeTimeTags, scaleMarksOf, showsScaleTags } from '../drawingScaleTags';
+import { hasOwnScaleTag, placeTimeTags, scaleMarksOf, scaleTagColor, showsScaleTags } from '../drawingScaleTags';
 import { drawDrawing } from '../Renderer';
 import type { ChartDrawing } from '../types';
 import { HEIGHT, WIDTH, drawingOf, flatBars, installPage } from './engineHarness';
@@ -33,6 +33,14 @@ describe('the tags of a drawing on the scales', () => {
     expect(showsScaleTags({ ...level, scaleTag: false } as ChartDrawing, true)).toBe(true);
     expect(showsScaleTags(drawingOf('trendline'), false)).toBe(false);
     expect(showsScaleTags(drawingOf('trendline'), true)).toBe(true);
+  });
+
+  it('have the color of the line they belong to', () => {
+    expect(scaleTagColor(drawingOf('hline'), 'price')).toBe('#20d18b');
+    const lines = { horizontal: { color: '#ff0000' }, vertical: { visible: false } };
+    const cross = { ...drawingOf('crossLine'), presentation: { lines } } as ChartDrawing;
+    expect(scaleTagColor(cross, 'price')).toBe('#ff0000');
+    expect(scaleTagColor(cross, 'time')).toBeNull();
   });
 
   it('stand beside each other on the time scale, inside the chart', () => {

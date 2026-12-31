@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChartContextMenu } from '@/components/ChartContextMenu';
@@ -9,9 +11,26 @@ import { useUiStore } from '@/store/uiStore';
 
 // The bar over the chart for the selected drawing, and the two menus of the chart.
 
+const canvas = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8').replace(/\r\n/g, '\n');
+
+describe('what is not on the chart', () => {
+  it('is not selected, so no key deletes it', () => {
+    expect(canvas).toContain('(drawingsHidden || !isDrawingVisibleOnTimeframe(drawing, timeframe)));');
+    expect(canvas).toContain('if (selectedIsUnseen) selectDrawing(null, tabId ?? undefined);\n  }, [selectedIsUnseen, selectDrawing, tabId]);');
+    // Shift and Delete clears the chart. Not while its drawings cannot be seen.
+    expect(canvas).toMatch(/if \(drawingsHidden\) \{\s+addToast\('The drawings are hidden\./);
+  });
+
+  it('comes back with every drawing that is added', () => {
+    // By hand, kept from the scanner, from Auto Draw, and as an editable pattern.
+    expect(canvas.match(/^ +showNewDrawings\(\);$/gm)).toHaveLength(4);
+    expect(canvas.match(/\baddDrawings\(\w/g)).toHaveLength(3);
+  });
+});
+
 const nothing = () => undefined;
 const bar = (drawing: ChartDrawing) => renderToStaticMarkup(
-  <DrawingBar drawing={drawing} onStyle={nothing} onOpenProperties={nothing} onClone={nothing} onOrder={nothing} onToggleLock={nothing} onHide={nothing} onDelete={nothing} />,
+  <DrawingBar drawing={drawing} onOpenColors={nothing} onStyle={nothing} onOpenProperties={nothing} onClone={nothing} onOrder={nothing} onToggleLock={nothing} onHide={nothing} onDelete={nothing} />,
 );
 
 describe('the bar of the selected drawing', () => {
@@ -36,6 +55,14 @@ describe('the bar of the selected drawing', () => {
     expect(bar(drawingOf('fib'))).toContain('aria-label="Properties"');
   });
 
+  it('has only what does something', () => {
+    // An arrow is painted solid, and a vertical line lies in front of every other drawing.
+    expect(bar(drawingOf('arrowUp'))).toContain('aria-label="Size"');
+    expect(bar(drawingOf('arrowUp'))).not.toContain('aria-label="Line type"');
+    expect(bar(drawingOf('vline'))).not.toContain('Bring to front');
+    expect(bar(drawingOf('vline'))).toContain('aria-label="Clone"');
+  });
+
   it('has no delete for a locked drawing', () => {
     const locked = bar({ ...drawingOf('trendline'), locked: true } as ChartDrawing);
     expect(locked).toMatch(/aria-label="Unlock the drawing before deleting it"[^>]*disabled/);
@@ -44,9 +71,9 @@ describe('the bar of the selected drawing', () => {
 });
 
 describe('the menus of the chart', () => {
-  const drawingMenu = (isOwnDrawing: boolean) => renderToStaticMarkup(
+  const drawingMenu = (isOwnDrawing: boolean, canOrder = true) => renderToStaticMarkup(
     <ChartDrawingContextMenu
-      drawingContextMenu={{ x: 0, y: 0, drawingId: 'd' }} locked={false} isOwnDrawing={isOwnDrawing} canCreateAlert={false}
+      drawingContextMenu={{ x: 0, y: 0, drawingId: 'd' }} locked={false} isOwnDrawing={isOwnDrawing} canOrder={canOrder} canCreateAlert={false}
       onOpenProperties={nothing} onCreateAlert={nothing} onClone={nothing} onOrder={nothing} onToggleLock={nothing} onHide={nothing} onDelete={nothing}
     />,
   );
@@ -54,6 +81,7 @@ describe('the menus of the chart', () => {
     const entries = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)</g)].map((match) => match[1]);
     expect(entries(drawingMenu(true))).toEqual(['Properties', 'Clone', 'Bring to front', 'Send to back', 'Lock', 'Hide', 'Delete']);
     expect(entries(drawingMenu(false))).toEqual(['Delete']);
+    expect(entries(drawingMenu(true, false))).not.toContain('Bring to front');
   });
 
   it('offer to show hidden drawings only when there are any', () => {

@@ -1,3 +1,4 @@
+import { resolveDrawingLinePresentationForSlot } from './DrawingStyleSchema';
 import type { ChartDrawing } from './types';
 
 /**
@@ -13,6 +14,14 @@ export function hasOwnScaleTag(kind: ChartDrawing['kind']): boolean {
 
 export function showsScaleTags(drawing: ChartDrawing, isSelected: boolean): boolean {
   return isSelected || (hasOwnScaleTag(drawing.kind) && drawing.scaleTag !== false);
+}
+
+/** The color of the line that the tag belongs to, or null while that line is switched off. */
+export function scaleTagColor(drawing: ChartDrawing, scale: 'price' | 'time'): string | null {
+  // The only one with a line, and a color, for each scale.
+  if (drawing.kind !== 'crossLine') return drawing.color;
+  const line = resolveDrawingLinePresentationForSlot(drawing, scale === 'price' ? 'horizontal' : 'vertical');
+  return line.visible && line.opacity > 0 ? line.color : null;
 }
 
 export interface ScaleMarks {

@@ -3,8 +3,9 @@ import { DrawingToolIcon, ToolActionIcon, type ToolActionIconName } from '@/comp
 import { FloatingWindow } from '@/components/FloatingWindow';
 import { compactButtonStyle } from '@/components/common/CompactSettings';
 import { openRegisteredWindow } from '@/components/common/registeredWindow';
+import { barCalendarForExchange } from '@/features/charts/drawingTimeframeAnchorService';
 import { chartTabTimeframeLabel } from '@/features/charts/chartTimeFrameMenu';
-import { barsOfDrawing, buildDrawingRows, type DrawingRow } from '@/features/drawings/drawingList';
+import { barsOfDrawing, buildDrawingRows, canBeOrdered, type DrawingRow } from '@/features/drawings/drawingList';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import { DRAWING_LIST_WINDOW_ID, useUiStore } from '@/store/uiStore';
 
@@ -30,18 +31,20 @@ export function DrawingListWindow() {
   const bars = tab?.displayBars;
   const timeframe = tab?.timeframe ?? 'D';
   const exchange = tab?.instrument?.exchange;
-  const rows = useMemo(() => buildDrawingRows(drawings ?? [], timeframe, exchange, bars), [drawings, timeframe, exchange, bars]);
+  const rows = useMemo(() => buildDrawingRows(drawings ?? [], timeframe, exchange, bars, barCalendarForExchange(exchange, timeframe)), [drawings, timeframe, exchange, bars]);
   const selectedId = tab?.selectedDrawingId ?? null;
   const selectedAt = rows.findIndex((row) => row.id === selectedId);
+  const selected = drawings?.find((drawing) => drawing.id === selectedId);
+  const canOrder = selected !== undefined && canBeOrdered(selected);
   const allLocked = rows.length > 0 && rows.every((row) => row.isLocked);
   const someOff = rows.some((row) => !row.isShown);
 
   const select = (row: DrawingRow) => {
     const drawing = drawings?.find((item) => item.id === row.id);
-    if (!tab || !drawing || !row.isShown) return;
+    if (!tab || !drawing || !row.isShown || row.absence) return;
     setDrawingsHidden(false);
     selectDrawing(row.id, tab.id);
-    const place = row.absence ? null : barsOfDrawing(drawing);
+    const place = barsOfDrawing(drawing);
     const { startIndex, endIndex } = tab.viewport;
     if (place && (place.last < startIndex || place.first > endIndex)) {
       scrollToViewportStart(Math.max(0, Math.round((place.first + place.last - (endIndex - startIndex)) / 2)), tab.id);
@@ -73,7 +76,7 @@ export function DrawingListWindow() {
       subtitle={tab?.instrument ? [tab.instrument.symbol, chartTabTimeframeLabel(tab)].filter(Boolean).join(', ') : undefined}
       onClose={onClose}
     >
-      <div style={panelStyle}>
+      <div data-chart-keys style={panelStyle}>
         <div role="list" aria-label="Drawings of this chart" style={listStyle}>
           {rows.map((row) => (
             <div
@@ -102,8 +105,8 @@ export function DrawingListWindow() {
           {rows.length === 0 ? <div style={emptyStyle}>No drawings on this chart.</div> : null}
         </div>
         <div style={footerStyle}>
-          {textButton('Front', 'Bring the selected drawing to the front', selectedAt <= 0, () => orderDrawing(selectedId!, 'front', tab?.id))}
-          {textButton('Back', 'Send the selected drawing to the back', selectedAt < 0 || selectedAt === rows.length - 1, () => orderDrawing(selectedId!, 'back', tab?.id))}
+          {textButton('Front', 'Bring the selected drawing to the front', !canOrder || selectedAt === 0, () => orderDrawing(selectedId!, 'front', tab?.id))}
+          {textButton('Back', 'Send the selected drawing to the back', !canOrder || selectedAt === rows.length - 1, () => orderDrawing(selectedId!, 'back', tab?.id))}
           <span style={{ flex: 1 }} />
           {textButton(allLocked ? 'Unlock all' : 'Lock all', 'Every drawing of this chart', rows.length === 0, () => lockDrawings(!allLocked, tab?.id))}
           {drawingsHidden

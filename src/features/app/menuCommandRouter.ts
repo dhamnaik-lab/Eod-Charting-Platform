@@ -141,8 +141,9 @@ export function dispatchMenuCommand(
   else if (command === 'menu:openDrawingList') ui.openDrawingList();
   else if (command === 'menu:toggleDrawingsHidden') ui.setDrawingsHidden(!ui.drawingsHidden);
   else if (command === 'menu:showHiddenDrawings') {
-    ui.setDrawingsHidden(false);
-    cs.showDrawings?.(true);
+    // Those that were hidden one by one stay so while the others come back.
+    if (ui.drawingsHidden) ui.setDrawingsHidden(false);
+    else cs.showDrawings?.(true);
   } else if (command === 'menu:lockAllDrawings') cs.lockDrawings?.(payload !== false);
   else if (command === 'menu:orderDrawing' || command === 'menu:hideSelectedDrawing') {
     const selectedId = cs.getActiveSelectedDrawingId();

@@ -14,12 +14,12 @@ export function chartHistoryCommandForKeys(event: ShortcutKeys): 'undo' | 'redo'
 
 /**
  * Whether the keys belong to something else: a text that is being typed, a separate window such as
- * the Scanner, or a dialog that covers the app.
+ * the Scanner, or a dialog that covers the app. A window with `data-chart-keys` only works on the chart.
  */
 export function keysBelongElsewhere(target: EventTarget | null): boolean {
   if (isEditableKeyboardTarget(target)) return true;
   if (document.querySelector('[aria-modal="true"]')) return true;
-  return target instanceof HTMLElement && target.closest('[role="dialog"]') !== null;
+  return target instanceof HTMLElement && target.closest('[data-chart-keys]') === null && target.closest('[role="dialog"]') !== null;
 }
 
 /** Undo and redo from the keyboard, in the whole main window. */

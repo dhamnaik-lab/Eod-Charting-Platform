@@ -133,7 +133,7 @@ describe('AD2: wiring', () => {
     expect(canvas).toContain('<AutoDrawPanel');
     expect(canvas).toContain('addDrawings(items.map((item) => item.drawing), tabId ?? undefined,');
     // The list of drawings to remove is made of the user's drawings, so no line of the preview is in it.
-    expect(canvas).toContain('...buildDrawingRows(drawings, timeframe, instrument?.exchange, bars),');
+    expect(canvas).toContain('(chartContextMenu ? [scannerOverlayDrawings, drawings] : [])');
     // Deleting a preview line is a no-op (it is not one of the tab's drawings); the delete handler is unchanged.
     expect(canvas).not.toMatch(/deleteDrawingOrScannerOverlay[\s\S]{0,120}isAutoDrawPreviewDrawingId/);
   });

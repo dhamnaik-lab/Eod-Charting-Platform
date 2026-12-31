@@ -28,7 +28,7 @@ describe('the list of drawings', () => {
     ], 'D', 'NSE');
     expect(rows.map((row) => row.id).join('')).toBe('edcba');
     expect(rows.map((row) => row.absence)).toEqual([
-      '', 'Its place is before the bars that are loaded', 'Not chosen for this time frame', '', '',
+      '', 'Its place is outside the bars that are loaded', 'Not chosen for this time frame', '', '',
     ]);
     expect(rows.map((row) => row.isShown)).toEqual([true, true, true, false, true]);
     expect(rows.map((row) => row.isLocked)).toEqual([false, false, false, true, false]);

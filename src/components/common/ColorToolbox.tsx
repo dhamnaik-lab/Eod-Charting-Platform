@@ -36,6 +36,8 @@ export interface ColorToolboxProps {
    */
   compact?: boolean;
   title?: string;
+  /** The palette was opened. The colors that follow are tries of one choice. */
+  onOpen?: () => void;
 }
 
 const POPOVER_WIDTH = 254;
@@ -70,6 +72,7 @@ export function ColorToolbox({
   buttonStyle,
   compact = false,
   title,
+  onOpen,
 }: ColorToolboxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -209,7 +212,10 @@ export function ColorToolbox({
         type="button"
         disabled={disabled}
         onClick={() => {
-          if (!disabled) setIsOpen((prev) => !prev);
+          if (!disabled) {
+            if (!isOpen) onOpen?.();
+            setIsOpen(!isOpen);
+          }
         }}
         style={{
           ...triggerButtonStyle,

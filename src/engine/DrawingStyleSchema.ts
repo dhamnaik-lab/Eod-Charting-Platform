@@ -534,6 +534,9 @@ export const ADVANCED_DRAWING_STYLE_KINDS = [
 
 export type AdvancedDrawingStyleKind = (typeof ADVANCED_DRAWING_STYLE_KINDS)[number];
 
+/** They are painted as a solid arrow: a line type means nothing for them. */
+export const ARROW_MARKER_KINDS: readonly DrawingKind[] = ['arrowMarker', 'arrowUp', 'arrowDown'];
+
 /** The widths that a line of a drawing can be given. */
 export const DRAWING_LINE_WIDTHS = [1, 1.5, 2, 3, 4, 5, 6];
 

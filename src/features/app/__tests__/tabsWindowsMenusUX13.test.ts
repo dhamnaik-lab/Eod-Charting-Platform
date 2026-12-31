@@ -59,6 +59,9 @@ describe('UX-13: the menus', () => {
     expect(getUiStoreState().drawingsHidden).toBe(true);
     run('draw-show-hidden');
     expect(getUiStoreState().drawingsHidden).toBe(false);
+    // Those that were hidden one by one come back only when it is asked again.
+    expect(showDrawings).not.toHaveBeenCalled();
+    run('draw-show-hidden');
     run('draw-hide');
     run('draw-lock-all');
     run('draw-unlock-all');

@@ -11,6 +11,7 @@ interface ChartDrawingContextMenuProps {
   locked: boolean;
   /** False for a mark of the scanner, which is no drawing of the user. */
   isOwnDrawing: boolean;
+  canOrder: boolean;
   canCreateAlert: boolean;
   onOpenProperties: (drawingId: string) => void;
   onCreateAlert: (drawingId: string) => void;
@@ -25,6 +26,7 @@ export function ChartDrawingContextMenu({
   drawingContextMenu,
   locked,
   isOwnDrawing,
+  canOrder,
   canCreateAlert,
   onOpenProperties,
   onCreateAlert,
@@ -64,8 +66,8 @@ export function ChartDrawingContextMenu({
           {canCreateAlert ? entry('Add alert on drawing', () => onCreateAlert(drawingId)) : null}
           <div style={contextMenuDividerStyle} />
           {entry('Clone', () => onClone(drawingId))}
-          {entry('Bring to front', () => onOrder(drawingId, 'front'))}
-          {entry('Send to back', () => onOrder(drawingId, 'back'))}
+          {canOrder ? entry('Bring to front', () => onOrder(drawingId, 'front')) : null}
+          {canOrder ? entry('Send to back', () => onOrder(drawingId, 'back')) : null}
           <div style={contextMenuDividerStyle} />
           {entry(locked ? 'Unlock' : 'Lock', () => onToggleLock(drawingId))}
           {entry('Hide', () => onHide(drawingId))}

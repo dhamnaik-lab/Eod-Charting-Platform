@@ -1,6 +1,8 @@
 import { getDrawingKindTitle } from '@/engine/DrawingMetadata';
 import { isDrawingVisibleOnTimeframe } from '@/engine/DrawingStyleSchema';
 import { formatPrice } from '@/engine/Renderer';
+import type { BarCalendar } from '@/engine/barTimes';
+import { scaleMarksOf } from '@/engine/drawingScaleTags';
 import { decimalsOfExchange } from '@/engine/priceDecimals';
 import { formatCrosshairLogicalDate } from '@/engine/ScaleManager';
 import type { ChartDrawing, ChartTimeframe, OHLCBar } from '@/engine/types';
@@ -8,6 +10,11 @@ import type { ChartDrawing, ChartTimeframe, OHLCBar } from '@/engine/types';
 /** The same switch as "Visible" in Drawing Properties. The choice of time frames is another one. */
 export function isDrawingSwitchedOff(drawing: ChartDrawing): boolean {
   return drawing.visibility?.visible === false;
+}
+
+/** A vertical line is painted over every pane, after all others, so it always lies in front. */
+export function canBeOrdered(drawing: ChartDrawing): boolean {
+  return drawing.kind !== 'vline';
 }
 
 export interface DrawingRow {
@@ -22,24 +29,14 @@ export interface DrawingRow {
   absence: string;
 }
 
-/** The first and the last price of a drawing, or the one it has. */
-function pricesOf(drawing: ChartDrawing): number[] {
-  if ('anchors' in drawing) {
-    const prices = drawing.anchors.map((anchor) => anchor.price);
-    return prices.length > 2 ? [prices[0], prices[prices.length - 1]] : prices;
-  }
-  if (drawing.kind === 'vline') return [];
-  if ('startPrice' in drawing) return [drawing.startPrice, drawing.endPrice];
-  return [drawing.price];
-}
+const firstAndLast = (values: readonly number[]) => (values.length > 2 ? [values[0], values[values.length - 1]] : values);
 
 function describe(drawing: ChartDrawing, decimals: number | undefined, dateOf: (barIndex: number) => string | null): string {
   if (drawing.kind === 'text') return drawing.text.replace(/\s+/g, ' ').trim();
-  if (drawing.kind === 'vline') return dateOf(drawing.barIndex) ?? '';
-  if (drawing.kind === 'dateRange' || drawing.kind === 'fibTimeZone') {
-    return [drawing.startIndex, drawing.endIndex].map(dateOf).filter(Boolean).join(' to ');
-  }
-  return pricesOf(drawing).map((price) => formatPrice(price, decimals, decimals)).join(' to ');
+  const { prices, bars } = scaleMarksOf(drawing, false);
+  return prices.length
+    ? firstAndLast(prices).map((price) => formatPrice(price, decimals, decimals)).join(' to ')
+    : firstAndLast(bars).map(dateOf).filter(Boolean).join(' to ');
 }
 
 /** The first and the last bar that a drawing has a point on. Null for a level, which is on every bar. */
@@ -57,9 +54,11 @@ export function buildDrawingRows(
   timeframe: ChartTimeframe,
   exchange?: string | null,
   bars: OHLCBar[] = [],
+  /** The days of the exchange, for a place after the newest bar. */
+  calendar?: BarCalendar,
 ): DrawingRow[] {
   const decimals = decimalsOfExchange(exchange ?? '');
-  const dateOf = (barIndex: number) => formatCrosshairLogicalDate(bars, barIndex, timeframe);
+  const dateOf = (barIndex: number) => formatCrosshairLogicalDate(bars, barIndex, timeframe, calendar);
   return drawings.map((drawing) => {
     const isShown = !isDrawingSwitchedOff(drawing);
     return {
@@ -71,7 +70,7 @@ export function buildDrawingRows(
       isLocked: drawing.locked === true,
       absence: !isShown || isDrawingVisibleOnTimeframe(drawing, timeframe)
         ? ''
-        : drawing.offLoadedBars ? 'Its place is before the bars that are loaded' : 'Not chosen for this time frame',
+        : drawing.offLoadedBars ? 'Its place is outside the bars that are loaded' : 'Not chosen for this time frame',
     };
   }).reverse();
 }

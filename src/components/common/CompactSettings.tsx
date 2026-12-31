@@ -85,14 +85,15 @@ export function TickName({ checked, onChange, label, title, disabled, grow = tru
   );
 }
 
-export function ColorSwatch({ value, onChange, label, allowAlpha = true, disabled }: {
+export function ColorSwatch({ value, onChange, label, allowAlpha = true, disabled, onOpen }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
   allowAlpha?: boolean;
   disabled?: boolean;
+  onOpen?: () => void;
 }) {
-  return <ColorToolbox compact value={value} onChange={onChange} allowAlpha={allowAlpha} ariaLabel={label} title={label} disabled={disabled} />;
+  return <ColorToolbox compact value={value} onChange={onChange} allowAlpha={allowAlpha} ariaLabel={label} title={label} disabled={disabled} onOpen={onOpen} />;
 }
 
 export function CompactSelect<T extends string>({ value, onChange, options, label, width, small = false, disabled }: {

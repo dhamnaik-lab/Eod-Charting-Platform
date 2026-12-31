@@ -8,6 +8,7 @@ import {
   getDrawingSettingsTabs,
   getDrawingStyleSchemaForDrawing,
   hasDrawingBorder,
+  ARROW_MARKER_KINDS,
   DRAWING_LINE_WIDTHS,
   isAdvancedDrawingStyleKind,
   resolveDrawingFillPresentationForSlot,
@@ -1019,7 +1020,6 @@ const TEXT_ALIGN_OPTIONS = [
 const INTRADAY_GROUPS: readonly TimeframeGroup[] = ['ticks', 'seconds', 'minutes', 'hours', 'ranges'];
 
 /** A line style does nothing for these. Their width sets their size. */
-const ARROW_MARKER_KINDS: readonly ChartDrawing['kind'][] = ['arrowMarker', 'arrowUp', 'arrowDown'];
 
 /** Whole sizes from the least to the most, and the present one if it is another. */
 function sizeOptions(least: number, most: number, present: number): Array<{ value: string; label: string }> {

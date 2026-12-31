@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEven
 import { ToolActionIcon, type ToolActionIconName } from '@/components/DrawingToolIcon';
 import { ColorSwatch, LineStyleSelect, LineWidthSelect } from '@/components/common/CompactSettings';
 import { getDrawingKindTitle } from '@/engine/DrawingMetadata';
-import { DRAWING_LINE_WIDTHS, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
+import { ARROW_MARKER_KINDS, DRAWING_LINE_WIDTHS, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
 import type { ChartDrawing } from '@/engine/types';
+import { canBeOrdered } from '@/features/drawings/drawingList';
 
 const PLACE_KEY = 'eod-chart.drawing-bar.place.v1';
 
@@ -42,6 +43,8 @@ export function fitDrawingBar(
 
 export interface DrawingBarProps {
   drawing: ChartDrawing;
+  /** Before a color is tried out: what follows is one step of Undo, until it is called again. */
+  onOpenColors: () => void;
   onStyle: (patch: Partial<Pick<ChartDrawing, 'color' | 'lineWidth' | 'lineStyle'>>) => void;
   onOpenProperties: () => void;
   onClone: () => void;
@@ -54,6 +57,7 @@ export interface DrawingBarProps {
 /** The small bar over the chart with what is done most often to the selected drawing. The grip moves it. */
 export function DrawingBar({
   drawing,
+  onOpenColors,
   onStyle,
   onOpenProperties,
   onClone,
@@ -69,6 +73,7 @@ export function DrawingBar({
   // A tool with several lines has a color for each. Those are chosen in Drawing Properties.
   const hasOneStyle = !isAdvancedDrawingStyleKind(drawing.kind);
   const hasLine = hasOneStyle && drawing.kind !== 'text';
+  const isArrow = ARROW_MARKER_KINDS.includes(drawing.kind);
 
   // The bar is as wide as its buttons, so only its own size tells where it fits.
   useLayoutEffect(() => {
@@ -76,6 +81,8 @@ export function DrawingBar({
     const chart = bar?.offsetParent;
     if (!bar || !chart) return undefined;
     const fit = () => {
+      // At the left edge it has the whole width of the chart, so that it breaks into two lines only where it must.
+      bar.style.left = '4px';
       const { left, top } = fitDrawingBar(
         place,
         { width: bar.offsetWidth, height: bar.offsetHeight },
@@ -147,7 +154,7 @@ export function DrawingBar({
         </svg>
       </span>
       {hasOneStyle ? (
-        <ColorSwatch value={drawing.color} onChange={(color) => onStyle({ color })} label="Color" allowAlpha={false} disabled={locked} />
+        <ColorSwatch value={drawing.color} onChange={(color) => onStyle({ color })} label="Color" allowAlpha={false} disabled={locked} onOpen={onOpenColors} />
       ) : null}
       {hasLine ? (
         <>
@@ -155,17 +162,23 @@ export function DrawingBar({
             value={drawing.lineWidth ?? 1.4}
             widths={DRAWING_LINE_WIDTHS}
             onChange={(lineWidth) => onStyle({ lineWidth })}
-            label="Width"
+            label={isArrow ? 'Size' : 'Width'}
             disabled={locked}
           />
-          <LineStyleSelect value={drawing.lineStyle ?? 'solid'} onChange={(lineStyle) => onStyle({ lineStyle })} label="Line type" disabled={locked} />
+          {isArrow ? null : (
+            <LineStyleSelect value={drawing.lineStyle ?? 'solid'} onChange={(lineStyle) => onStyle({ lineStyle })} label="Line type" disabled={locked} />
+          )}
         </>
       ) : null}
       {button('properties', 'Properties', onOpenProperties)}
       <span style={dividerStyle} />
       {button('clone', 'Clone', onClone)}
-      {button('front', 'Bring to front', () => onOrder('front'))}
-      {button('back', 'Send to back', () => onOrder('back'))}
+      {canBeOrdered(drawing) ? (
+        <>
+          {button('front', 'Bring to front', () => onOrder('front'))}
+          {button('back', 'Send to back', () => onOrder('back'))}
+        </>
+      ) : null}
       <span style={dividerStyle} />
       {button(locked ? 'locked' : 'unlocked', locked ? 'Unlock' : 'Lock', onToggleLock, { pressed: locked })}
       {button('shown', 'Hide. It stays in the list of drawings', onHide)}
@@ -178,11 +191,14 @@ const barStyle: CSSProperties = {
   position: 'absolute',
   left: 4,
   top: 32,
-  height: 28,
+  minHeight: 28,
+  maxWidth: 'calc(100% - 8px)',
+  boxSizing: 'border-box',
   display: 'flex',
+  flexWrap: 'wrap',
   alignItems: 'center',
   gap: 2,
-  padding: '0 4px 0 0',
+  padding: '1px 4px 1px 0',
   border: '1px solid var(--border2)',
   borderRadius: 4,
   background: 'var(--bg2)',

@@ -68,7 +68,8 @@ import { chartGroupLinkIsOn, findChartGroup } from '@/features/workspace/chartGr
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { onIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
-import { buildDrawingRows, isDrawingSwitchedOff } from '@/features/drawings/drawingList';
+import { isDrawingVisibleOnTimeframe } from '@/engine/DrawingStyleSchema';
+import { buildDrawingRows, canBeOrdered, isDrawingSwitchedOff } from '@/features/drawings/drawingList';
 import { hoveredBarAfterNewBars, type ShownChart } from '@/features/charts/hoveredBar';
 import { buildScannerPatternDrawingOverlay, clusterScannerPatternMapEntries, type ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import {
@@ -705,6 +706,7 @@ export function ChartCanvas({
       if (tabId && tabId !== activeChartTabId) {
         activateChartTab(tabId);
       }
+      showNewDrawings();
       addDrawings(keptDrawings, tabId ?? undefined, { label: `keep ${episode.scannerName}` });
       const primary = keptDrawings.find((drawing) => drawing.kind !== 'text') ?? keptDrawings[0];
       selectDrawing(primary.id, tabId ?? undefined);
@@ -750,6 +752,7 @@ export function ChartCanvas({
   const applyAutoDraw = useCallback(
     (items: AutoDrawItem[]) => {
       if (!autoDrawPreviewForTab || items.length === 0) return;
+      showNewDrawings();
       addDrawings(items.map((item) => item.drawing), tabId ?? undefined, { label: 'Auto Draw' });
       clearAutoDrawPreview();
       addToast(
@@ -795,10 +798,8 @@ export function ChartCanvas({
   const contextMenuDrawingItems = useMemo(
     () =>
       // Every drawing of the user, a switched off one too, and the marks of the scanner, which can be taken off here.
-      [
-        ...buildDrawingRows(scannerOverlayDrawings, timeframe, instrument?.exchange, bars),
-        ...buildDrawingRows(drawings, timeframe, instrument?.exchange, bars),
-      ]
+      (chartContextMenu ? [scannerOverlayDrawings, drawings] : [])
+        .flatMap((list) => buildDrawingRows(list, timeframe, instrument?.exchange, bars, barCalendarForExchange(instrument?.exchange, timeframe)))
         .sort((a, b) => Number(b.id === selectedDrawingId) - Number(a.id === selectedDrawingId))
         .map((row): ChartContextMenuRemoveItem => ({
           id: row.id,
@@ -807,7 +808,7 @@ export function ChartCanvas({
             .join(' '),
           ...(row.isLocked && !isScannerOverlayDrawingId(row.id) ? { refusal: 'Unlock the drawing before deleting it' } : {}),
         })),
-    [bars, drawings, instrument?.exchange, scannerOverlayDrawings, selectedDrawingId, timeframe],
+    [bars, chartContextMenu, drawings, instrument?.exchange, scannerOverlayDrawings, selectedDrawingId, timeframe],
   );
   const contextMenuIndicatorItems = useMemo(
     () =>
@@ -978,22 +979,26 @@ export function ChartCanvas({
     selectDrawing(clone.id, tabId ?? undefined);
   };
 
+  const paletteOpenings = useRef(0);
   /** A change that the bar makes to the selected drawing: the same change as OK in Drawing Properties. */
   const restyleDrawing = (drawing: ChartDrawing, patch: Partial<Pick<ChartDrawing, 'color' | 'lineWidth' | 'lineStyle'>>) => {
+    if (patch.color === drawing.color) return;
     const form = createDrawingPropertiesState(drawing);
     const result = applyDrawingPropertiesToDrawing(drawing, form, { ...form, ...patch, lineWidth: String(patch.lineWidth ?? form.lineWidth) }, bars, barCalendarForExchange(instrument?.exchange, timeframe));
-    // The colors that are tried one after another are one step of Undo.
+    // The colors that are tried while the palette is open are one step of Undo.
     if ('drawing' in result) {
-      updateDrawing(result.drawing, tabId ?? undefined, 'color' in patch ? { mergeKey: `bar-color:${drawing.id}` } : undefined);
+      updateDrawing(result.drawing, tabId ?? undefined, 'color' in patch ? { mergeKey: `bar-color:${paletteOpenings.current}` } : undefined);
     }
     // After a choice from a list the keys belong to the chart again. The colors stay open for another try.
     if (!('color' in patch)) chartViewportRef.current?.focus({ preventScroll: true });
   };
 
-  // Hidden drawings are out of reach too, or Delete would take off one that nobody sees.
+  // A drawing that is not on the chart is not selected either, or Delete would take off one that nobody sees.
+  const selectedIsUnseen = drawings.some((drawing) =>
+    drawing.id === selectedDrawingId && (drawingsHidden || !isDrawingVisibleOnTimeframe(drawing, timeframe)));
   useEffect(() => {
-    if (drawingsHidden) selectDrawing(null, tabId ?? undefined);
-  }, [drawingsHidden, selectDrawing, tabId]);
+    if (selectedIsUnseen) selectDrawing(null, tabId ?? undefined);
+  }, [selectedIsUnseen, selectDrawing, tabId]);
 
   // The keys belong to the chart again when the text field or Drawing Properties closes. A window that was
   // opened from a menu cannot give them back itself: the menu is gone.
@@ -1009,7 +1014,7 @@ export function ChartCanvas({
   const isPointing = activeDrawingTool === 'cursor' || activeDrawingTool === 'crosshair';
   const barDrawing =
     drawingBarVisible && isPointing && !drawingsHidden && !drawingProperties && !inlineTextEditor && (!tabId || tabId === activeChartTabId)
-      ? drawings.find((drawing) => drawing.id === selectedDrawingId && !isDrawingSwitchedOff(drawing)) ?? null
+      ? drawings.find((drawing) => drawing.id === selectedDrawingId && isDrawingVisibleOnTimeframe(drawing, timeframe)) ?? null
       : null;
 
   const createAlertForDrawing = async (drawingId: string) => {
@@ -1351,10 +1356,8 @@ export function ChartCanvas({
           tabId ?? undefined,
           event.drawing.kind === 'text' ? { mergeKey: newTextStepKey(event.drawing.id) } : undefined,
         );
-        const ui = useUiStore.getState();
-        if (!ui.keepDrawing) releaseDrawingTool();
-        // What was just drawn is to be seen, and the others with it.
-        if (ui.drawingsHidden) ui.setDrawingsHidden(false);
+        if (!useUiStore.getState().keepDrawing) releaseDrawingTool();
+        showNewDrawings();
         if (event.drawing.kind === 'text') {
           const pointer = latestChartPointerRef.current ?? { x: 12, y: 28 };
           selectDrawing(event.drawing.id, tabId ?? undefined);
@@ -1583,6 +1586,7 @@ export function ChartCanvas({
     }
 
     promotedScannerOverlayIdRef.current = scannerChartOverlay.id;
+    showNewDrawings();
     addDrawings(editableDrawings, undefined, { label: `add ${scannerChartOverlay.scannerName}` });
     selectDrawing(editableDrawings.find((drawing) => drawing.kind === 'rect')?.id ?? editableDrawings[0].id);
     releaseDrawingTool();
@@ -1918,6 +1922,10 @@ export function ChartCanvas({
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
         if (event.shiftKey) {
+          if (drawingsHidden) {
+            addToast('The drawings are hidden. Show them again before you clear them.', 'info', 'Drawings');
+            return;
+          }
           clearDrawings();
           if (scannerChartOverlay) {
             clearScannerChartOverlay();
@@ -1966,6 +1974,8 @@ export function ChartCanvas({
       scrollToViewportStart,
       maxScrollStart,
       clearDrawings,
+      drawingsHidden,
+      addToast,
       scannerChartOverlay,
       clearScannerChartOverlay,
       selectedDrawingId,
@@ -2368,8 +2378,9 @@ export function ChartCanvas({
           onShowHiddenDrawings={
             drawingsHidden || drawings.some(isDrawingSwitchedOff)
               ? () => {
-                  useUiStore.getState().setDrawingsHidden(false);
-                  showDrawings(true, undefined, tabId);
+                  // Those that were hidden one by one stay so while the others come back.
+                  if (drawingsHidden) useUiStore.getState().setDrawingsHidden(false);
+                  else showDrawings(true, undefined, tabId);
                 }
               : undefined
           }
@@ -2526,6 +2537,7 @@ export function ChartCanvas({
         {barDrawing ? (
           <DrawingBar
             drawing={barDrawing}
+            onOpenColors={() => { paletteOpenings.current += 1; }}
             onStyle={(patch) => restyleDrawing(barDrawing, patch)}
             onOpenProperties={() => openDrawingPropertiesRequest(barDrawing.id, tabId ?? activeChartTabId)}
             onClone={() => cloneDrawing(barDrawing.id)}
@@ -2539,6 +2551,7 @@ export function ChartCanvas({
           drawingContextMenu={drawingContextMenu}
           locked={drawingContextMenuLocked}
           isOwnDrawing={drawings.some((drawing) => drawing.id === drawingContextMenu?.drawingId)}
+          canOrder={drawings.some((drawing) => drawing.id === drawingContextMenu?.drawingId && canBeOrdered(drawing))}
           canCreateAlert={drawingContextMenuCanCreateAlert}
           onOpenProperties={(drawingId) => {
             openDrawingPropertiesRequest(drawingId, tabId ?? activeChartTabId);
@@ -3699,6 +3712,11 @@ function getScannerOverlayColor(
   if (direction === 'bearish') return palette?.bearish ?? '#ff5757';
   if (direction === 'neutral') return palette?.neutral ?? '#f0c34e';
   return palette?.bullish ?? '#20d18b';
+}
+
+/** What was just added is to be seen, and the other drawings with it. */
+function showNewDrawings(): void {
+  if (useUiStore.getState().drawingsHidden) useUiStore.getState().setDrawingsHidden(false);
 }
 
 export function isScannerOverlayDrawingId(drawingId: string | null | undefined): boolean {

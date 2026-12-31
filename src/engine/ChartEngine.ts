@@ -66,7 +66,7 @@ import {
   showsAnchorGuide,
 } from './Renderer';
 import { alignSecondPoint, DRAG_START_PX, DRAW_BY_DRAG_PX, resolveMagnetPrice, type MagnetStrength } from './drawingPointerRules';
-import { scaleMarksOf, showsScaleTags, type TimeTag } from './drawingScaleTags';
+import { scaleMarksOf, scaleTagColor, showsScaleTags, type TimeTag } from './drawingScaleTags';
 import { newDrawingStyle } from './newDrawingStyle';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
@@ -3160,12 +3160,15 @@ export class ChartEngine {
     if (pane.collapsed) return [];
     return this.drawings
       .filter((drawing) => this.hasScaleTags(drawing) && this.shouldRenderDrawingInPane(drawing, pane.id))
-      .flatMap((drawing) => scaleMarksOf(drawing, false).prices.map((price) => ({
-        y: pane.scaleY.toPixel(price),
-        text: textOf(price),
-        color: drawing.color,
-        role: 'drawing' as const,
-      })))
+      .flatMap((drawing) => {
+        const color = scaleTagColor(drawing, 'price');
+        return color === null ? [] : scaleMarksOf(drawing, false).prices.map((price) => ({
+          y: pane.scaleY.toPixel(price),
+          text: textOf(price),
+          color,
+          role: 'drawing' as const,
+        }));
+      })
       .filter(({ y }) => y >= 0 && y <= pane.plotHeight);
   }
 
@@ -3175,11 +3178,15 @@ export class ChartEngine {
       .filter((drawing) => this.hasScaleTags(drawing) && (drawing.kind === 'vline'
         ? isDrawingVisibleOnTimeframe(drawing, this.timeframe)
         : shownPanes.some((pane) => this.shouldRenderDrawingInPane(drawing, pane.id))))
-      .flatMap((drawing) => scaleMarksOf(this.resolveDrawingForCurrentChart(drawing), drawing.id === this.selectedDrawingId).bars.map((barIndex) => ({
-        x: scaleX.toPixel(barIndex),
-        text: formatCrosshairLogicalDate(this.bars, barIndex, this.timeframe, this.barCalendarSource()) ?? '',
-        color: drawing.color,
-      })))
+      .flatMap((drawing) => {
+        const color = scaleTagColor(drawing, 'time');
+        const marks = scaleMarksOf(this.resolveDrawingForCurrentChart(drawing), drawing.id === this.selectedDrawingId);
+        return color === null ? [] : marks.bars.map((barIndex) => ({
+          x: scaleX.toPixel(barIndex),
+          text: formatCrosshairLogicalDate(this.bars, barIndex, this.timeframe, this.barCalendarSource()) ?? '',
+          color,
+        }));
+      })
       .filter(({ text }) => text !== '');
   }
 
