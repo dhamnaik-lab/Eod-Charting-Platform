@@ -1,8 +1,8 @@
 ## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 
-- **Completed, not pushed:** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).
+- **Completed, pushed with a pull request, not merged, not built:** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).
 - **Running:** nothing.
-- **Next:** the owner's word for push and pull request, then a build by the owner and a test in the application. Batches 5 to 8 of the audit wait for the owner's word.
+- **Next:** a build by the owner, a test in the application, then the merge on the owner's word. Batches 5 to 8 of the audit wait for the owner's word.
 
 ## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 

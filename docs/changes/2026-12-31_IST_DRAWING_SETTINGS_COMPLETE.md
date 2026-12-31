@@ -2,7 +2,7 @@
 
 On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`, joined with `main @ 8e999de0` (pull request 474).
 
-**State on 31 December, 15:20 IST: written and tested in the cloud, not pushed, not built, not seen in the Windows application.**
+**State on 31 December, 15:20 IST: written and tested in the cloud, pushed with a pull request on the owner's word "Push and open it". Not merged, not built, not seen in the Windows application.**
 
 ## The three faults
 
