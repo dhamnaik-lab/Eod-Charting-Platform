@@ -9,6 +9,7 @@ import {
 import { inPlainWords } from '@/features/backtester/formatBacktest';
 import {
   BACKTEST_STARTER_TEMPLATES,
+  INDIA_COST_PRESETS,
   buildBacktestRequest,
   isSameStrategy,
   newStrategy,
@@ -272,11 +273,34 @@ describe('the smaller cases', () => {
 
 describe('V5 starter templates, formula chips, regime and price filters', () => {
   it('every starter template builds a valid request with zero refusals', () => {
-    expect(BACKTEST_STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(5);
+    expect(BACKTEST_STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(12);
+    const ids = new Set(BACKTEST_STARTER_TEMPLATES.map((t) => t.id));
+    for (const ictId of [
+      'ict-model-2022',
+      'ict-turtle-soup-model',
+      'ict-power-of-three',
+      'ict-ote-pullback',
+      'ict-unicorn-model',
+      'ict-mmbm',
+      'ict-mmsm',
+    ]) {
+      expect(ids.has(ictId), ictId).toBe(true);
+    }
+    const intradayRun: BacktestRunInput = { ...run, timeFrame: '5m', squareOffMinute: 915 };
     for (const template of BACKTEST_STARTER_TEMPLATES) {
-      const built = buildBacktestRequest(template.create(template.id), run);
-      expect(built.refusals, template.name).toEqual([]);
-      expect(built.request, template.name).not.toBeNull();
+      const strategy = template.create(template.id);
+      if (strategy.side === 'short') {
+        // Preserves F6 daily NSE/BSE cash-shorting guardrail while running cleanly intraday.
+        const dailyBuilt = buildBacktestRequest(strategy, run);
+        expect(dailyBuilt.refusals.some((r) => r.field === 'rules.allowDailyCashShort'), template.name).toBe(true);
+        const intradayBuilt = buildBacktestRequest(strategy, intradayRun);
+        expect(intradayBuilt.refusals, `${template.name} (intraday)`).toEqual([]);
+        expect(intradayBuilt.request, `${template.name} (intraday)`).not.toBeNull();
+      } else {
+        const built = buildBacktestRequest(strategy, run);
+        expect(built.refusals, template.name).toEqual([]);
+        expect(built.request, template.name).not.toBeNull();
+      }
     }
   });
 
@@ -390,5 +414,80 @@ describe('V5 starter templates, formula chips, regime and price filters', () => 
     const restored = strategyFromRequest(dailyBuilt.request!, 'restored', 'Short test');
     expect(restored.strategy.entry).toEqual({ kind: 'signalRule', ruleId: '', rule: null });
     expect(restored.warnings.filter((w) => w.includes('entry formula'))).toHaveLength(1);
+  });
+
+  it('emits secondarySymbol, refuses partial peer input, compiles ict_smt_div, and preserves F6 daily short refusal', () => {
+    const smtFormula = { kind: 'formula' as const, formula: 'SMT = ict_smt_div(5, 2) == 1', condition: 'SMT' };
+    expect(BACKTEST_FORMULA_FUNCTIONS).toContain('ict_smt_div');
+    expect(BACKTEST_FORMULA_CHIPS.some((c) => c.label === 'ict_smt_div')).toBe(true);
+
+    const built = buildBacktestRequest(
+      strategy({ entry: smtFormula }),
+      { ...run, secondaryExchange: ' nse ', secondarySymbol: ' banknifty ' },
+    );
+    expect(built.refusals).toEqual([]);
+    expect(built.request?.secondarySymbol).toEqual({ exchange: 'NSE', symbol: 'BANKNIFTY' });
+
+    const partial = buildBacktestRequest(
+      strategy({ entry: smtFormula }),
+      { ...run, secondaryExchange: 'NSE', secondarySymbol: '' },
+    );
+    expect(partial.request).toBeNull();
+    expect(partial.refusals.map((r) => r.field)).toEqual(['secondarySymbol']);
+
+    const shortDaily = buildBacktestRequest(
+      { ...newStrategy('smt-short'), side: 'short', shortEntry: { kind: 'formula', formula: 'SMT = ict_smt_div(5, 2) == -1', condition: 'SMT' } },
+      { ...run, secondaryExchange: 'NSE', secondarySymbol: 'BANKNIFTY' },
+    );
+    expect(shortDaily.request).toBeNull();
+    expect(shortDaily.refusals.map((r) => r.field)).toContain('rules.allowDailyCashShort');
+  });
+
+  it('includes Phase ICT-0A starter templates that compile and build valid daily and 5m intraday requests', () => {
+    const ids = BACKTEST_STARTER_TEMPLATES.map((tpl) => tpl.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const expectedIctIds = [
+      'ict-turtle-soup-20',
+      'ict-displacement-momentum',
+      'ict-3bar-fvg-impulse',
+      'ict-ipda-20-60-discount-reclaim',
+    ];
+    for (const id of expectedIctIds) {
+      const tpl = BACKTEST_STARTER_TEMPLATES.find((item) => item.id === id);
+      expect(tpl, id).toBeDefined();
+      const draft = tpl!.create(tpl!.id);
+      expect(draft.entry.kind, `${id} entry`).toBe('formula');
+      expect(draft.exit?.kind, `${id} exit`).toBe('formula');
+      if (draft.entry.kind === 'formula') {
+        expect(formulaConditions(draft.entry.formula), `${id} entry conditions`).toMatchObject({ refusal: null });
+        expect(formulaExpression(draft.entry.formula, draft.entry.condition).refusal, `${id} entry expression`).toBeNull();
+      }
+      if (draft.exit?.kind === 'formula') {
+        expect(formulaConditions(draft.exit.formula), `${id} exit conditions`).toMatchObject({ refusal: null });
+        expect(formulaExpression(draft.exit.formula, draft.exit.condition).refusal, `${id} exit expression`).toBeNull();
+      }
+
+      const daily = buildBacktestRequest(draft, run);
+      expect(daily.refusals, `${id} daily`).toEqual([]);
+      expect(daily.request?.entry.kind, `${id} daily entry`).toBe('expression');
+      expect(daily.request?.exit?.kind, `${id} daily exit`).toBe('expression');
+
+      const intraday = buildBacktestRequest(
+        { ...draft, costPreset: 'nseIntraday', costModel: INDIA_COST_PRESETS.nseIntraday },
+        { ...run, timeFrame: '5m', squareOffMinute: 915 },
+      );
+      expect(intraday.refusals, `${id} 5m`).toEqual([]);
+      expect(intraday.request?.timeFrame, `${id} 5m tf`).toBe('5m');
+      expect(intraday.request?.squareOffMinute, `${id} 5m sq`).toBe(915);
+      expect(intraday.request?.rules.costModel?.kind, `${id} 5m costModel`).toBe('itemized');
+
+      const delivery = buildBacktestRequest(
+        { ...draft, costPreset: 'nseDelivery', costModel: INDIA_COST_PRESETS.nseDelivery },
+        run,
+      );
+      expect(delivery.refusals, `${id} delivery`).toEqual([]);
+      expect(delivery.request?.rules.costModel?.kind, `${id} delivery costModel`).toBe('itemized');
+    }
   });
 });

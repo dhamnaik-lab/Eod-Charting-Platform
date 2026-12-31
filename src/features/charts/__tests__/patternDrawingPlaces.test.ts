@@ -64,9 +64,9 @@ describe.each(KINDS)('%s', (kind) => {
     const { anchors } = pattern(kind);
     const typed = anchors.map(({ barIndex, price }) => ({ barIndex, price }));
     typed[1] = { barIndex: 41, price: 95.5 };
-    typed[2] = { barIndex: 5_000, price: 97 };
+    typed[2] = { barIndex: 50_000, price: 97 };
     const next = applyAnchorCoordinates(anchors, typed, days);
-    expect(next.map((anchor) => anchor.barIndex)).toEqual(anchors.map((anchor, index) => [41, 699][index - 1] ?? anchor.barIndex));
+    expect(next.map((anchor) => anchor.barIndex)).toEqual(anchors.map((anchor, index) => [41, 5_199][index - 1] ?? anchor.barIndex));
     expect(next[1]).toMatchObject({ price: 95.5, timestamp: days[41].timestamp });
     next.forEach((anchor) => expect(anchor.timestamp).toBe(timeOfBarIndex(days, anchor.barIndex)));
     expect(next[2].timestamp).toBeGreaterThan(days[199].timestamp);

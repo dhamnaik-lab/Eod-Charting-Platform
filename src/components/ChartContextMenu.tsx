@@ -3,6 +3,8 @@ import { useEffect, useState, type CSSProperties } from 'react';
 export interface ChartContextMenuState {
   x: number;
   y: number;
+  barDate?: string | null;
+  barTimestampMs?: number | null;
 }
 
 interface ChartContextMenuProps {
@@ -12,6 +14,8 @@ interface ChartContextMenuProps {
   indicatorAlertItems: ChartContextMenuRemoveItem[];
   onResetView: () => void;
   onOpenSettings: () => void;
+  onEditBarInQuoteEditor?: (() => void) | null;
+  editBarLabel?: string;
   onRemoveDrawing: (drawingId: string) => void;
   onRemoveIndicator: (indicatorId: string) => void;
   onCreateIndicatorAlert: (indicatorId: string) => void;
@@ -30,6 +34,8 @@ export function ChartContextMenu({
   indicatorAlertItems,
   onResetView,
   onOpenSettings,
+  onEditBarInQuoteEditor,
+  editBarLabel,
   onRemoveDrawing,
   onRemoveIndicator,
   onCreateIndicatorAlert,
@@ -63,6 +69,15 @@ export function ChartContextMenu({
       <button type="button" style={contextMenuButtonStyle} onClick={() => runAction(onOpenSettings)}>
         Chart settings...
       </button>
+      {onEditBarInQuoteEditor ? (
+        <button
+          type="button"
+          style={contextMenuButtonStyle}
+          onClick={() => runAction(onEditBarInQuoteEditor)}
+        >
+          {editBarLabel ?? 'Edit Bar in Quote Editor'}
+        </button>
+      ) : null}
       <div style={contextMenuDividerStyle} />
       <button
         type="button"

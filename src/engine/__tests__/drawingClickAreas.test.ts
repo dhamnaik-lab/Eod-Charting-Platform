@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isFibonacciToolKind } from '../DrawingFibonacciContracts';
-import { getDrawingStyleSchemas } from '../DrawingStyleSchema';
+import { getDrawingStyleSchema, getDrawingStyleSchemas, resolveOwnLine } from '../DrawingStyleSchema';
 import { drawDrawing } from '../Renderer';
 import type { ChartDrawing } from '../types';
 import { drawingOf, flatBars, HEIGHT, installPage, recordingContext, WIDTH, type Painting, type Point } from './engineHarness';
@@ -51,7 +51,7 @@ function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, se
       const inside = areas.some((area) => within(at, area));
       const hit = chart.inner.hitTestDrawing({ ...pointer, clampedX: x, localY: y });
       if (!hit && (near <= 4 || inside)) missed.push(`${x},${y}`);
-      if (hit && !painting.areas.some((area) => within(at, area)) && Math.min(near, toLines(at, painting.areas), ...points.map((point) => Math.hypot(point.x - x, point.y - y))) > 12) extra.push(`${x},${y}`);
+      if (hit && !painting.areas.some((area) => within(at, area)) && Math.min(near, toLines(at, painting.lines), toLines(at, painting.areas), ...points.map((point) => Math.hypot(point.x - x, point.y - y))) > 12) extra.push(`${x},${y}`);
     }
   }
   return { missed, extra };
@@ -70,7 +70,8 @@ describe('where a drawing can be clicked', () => {
     // from the empty places between its lines too.
     if (kind !== 'text') expect(plain.extra).toEqual([]);
     if (kind !== 'text' && kind !== 'gannBox') expect(selected.extra).toEqual([]);
-  });
+    // A Fib Spiral has thousands of short lines. With all tests at once it needs more than 5 seconds.
+  }, 20_000);
 
   // What is put out in the settings window is not painted, and takes no click.
   it.each(getDrawingStyleSchemas().filter(({ kind }) => kind !== 'text' && !kind.endsWith('Pattern')))('$kind: a line or a fill that is hidden takes no click', ({ kind, lines, fills }) => {
@@ -109,6 +110,27 @@ describe('where a drawing can be clicked', () => {
     const channel = { ...drawingOf('channel'), startIndex: 20, startPrice: 72, endIndex: 60, endPrice: 76, offset: 48 } as ChartDrawing;
     expect(compare(chart, channel, false)).toEqual({ missed: [], extra: [] });
     chart.engine.setLogScale(false);
+  });
+
+  it('takes a Date Range without a border by the dots that are painted, not at its prices', () => {
+    const chart = page.mount(bars);
+    const drawing = { ...drawingOf('dateRange'), presentation: { lines: { primary: { visible: false } } } } as Extract<ChartDrawing, { kind: 'dateRange' }>;
+    chart.engine.setDrawings([drawing]);
+    chart.engine.setSelectedDrawingId('d');
+    const pointer = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
+    const middle = pointer.renderState.pricePane.plotHeight / 2;
+    const [start, end] = [chart.at(drawing.startIndex, drawing.startPrice), chart.at(drawing.endIndex, drawing.endPrice)];
+    const mode = (x: number, y: number) => chart.inner.hitTestDrawing({ ...pointer, clampedX: x, localY: y })?.mode;
+    expect(Math.abs(start.y - middle)).toBeGreaterThan(20);
+    expect([mode(start.x - 5, middle), mode(end.x + 5, middle)]).toEqual(['start', 'end']);
+    expect([mode(start.x - 5, start.y), mode(start.x + 5, start.y)]).toEqual([undefined, 'move']);
+  });
+
+  it('can be lost for no tool that is only a line: its least opacity can still be seen', () => {
+    for (const kind of ['hline', 'vline', 'trendline', 'horizontalRay', 'arrow', 'arrowUp', 'infoLine'] as const) {
+      const drawing = { ...drawingOf(kind), presentation: { lines: { [getDrawingStyleSchema(kind).lines[0].id]: { opacity: 0 } } } } as ChartDrawing;
+      expect(resolveOwnLine(drawing), kind).toEqual({ visible: true, opacity: 0.05 });
+    }
   });
 
   it('does not fail on a drawing that was saved without its points', () => {

@@ -26,7 +26,7 @@ pub(crate) fn validate_exchange_identifier(raw: &str) -> AppResult<String> {
     Ok(normalized)
 }
 
-fn is_reparse_or_symlink(metadata: &fs::Metadata) -> bool {
+pub(super) fn is_reparse_or_symlink(metadata: &fs::Metadata) -> bool {
     if metadata.file_type().is_symlink() {
         return true;
     }
@@ -47,7 +47,12 @@ pub(crate) fn discover_database_exchanges(
 ) -> AppResult<Vec<String>> {
     let mut found = BTreeSet::<String>::new();
     if let Some(conn) = connection {
-        for table in ["instruments", "eod_prices"] {
+        for table in [
+            "instruments",
+            "eod_prices",
+            "intraday_partition_state",
+            "market_symbols",
+        ] {
             let exists: bool = conn
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
@@ -74,26 +79,35 @@ pub(crate) fn discover_database_exchanges(
         }
     }
     if let Some(folder) = folder_path {
-        let eod_root = storage_paths::directory(folder, &["eod_data"])?;
-        match fs::read_dir(&eod_root) {
-            Ok(entries) => {
-                for entry in entries {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let meta =
-                        fs::symlink_metadata(entry.path()).map_err(|error| error.to_string())?;
-                    if !meta.is_dir() || is_reparse_or_symlink(&meta) {
-                        continue;
-                    }
-                    let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                        continue;
-                    };
-                    if let Ok(exchange) = validate_exchange_identifier(&name) {
-                        found.insert(exchange);
+        let store_roots: [&[&str]; 5] = [
+            &["eod_data"],
+            &["intraday", "ticks"],
+            &["intraday", "bars_1m"],
+            &["intraday", "bars_1s"],
+            &["intraday", "broker_daily"],
+        ];
+        for parts in store_roots {
+            let store_root = storage_paths::directory(folder, parts)?;
+            match fs::read_dir(&store_root) {
+                Ok(entries) => {
+                    for entry in entries {
+                        let entry = entry.map_err(|error| error.to_string())?;
+                        let meta = fs::symlink_metadata(entry.path())
+                            .map_err(|error| error.to_string())?;
+                        if !meta.is_dir() || is_reparse_or_symlink(&meta) {
+                            continue;
+                        }
+                        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                            continue;
+                        };
+                        if let Ok(exchange) = validate_exchange_identifier(&name) {
+                            found.insert(exchange);
+                        }
                     }
                 }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("Cannot list {}: {error}", store_root.display())),
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("Cannot list {}: {error}", eod_root.display())),
         }
     }
     Ok(found.into_iter().collect())
@@ -180,6 +194,47 @@ mod tests {
         fs::write(dir.path().join("eod_data").join("stray.txt"), b"x").unwrap();
         let found = discover_database_exchanges(Some(&conn), Some(dir.path())).unwrap();
         assert_eq!(found, vec!["CRYPTO".to_string(), "NASDAQ".to_string()]);
+    }
+
+    #[test]
+    fn discovers_intraday_and_added_symbol_exchanges() {
+        let conn = Connection::open_in_memory().unwrap();
+        prepare_database_connection(&conn).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS intraday_partition_state (
+               exchange TEXT NOT NULL,
+               symbol TEXT NOT NULL
+             );
+             INSERT INTO intraday_partition_state (exchange, symbol) VALUES ('BINANCE', 'ETHUSD');
+             CREATE TABLE IF NOT EXISTS market_symbols (
+               exchange TEXT NOT NULL,
+               symbol TEXT NOT NULL
+             );
+             INSERT INTO market_symbols (exchange, symbol) VALUES ('CBOE', 'SPX');",
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("intraday").join("ticks").join("FXCM")).unwrap();
+        fs::create_dir_all(dir.path().join("intraday").join("bars_1m").join("NYSE")).unwrap();
+        fs::create_dir_all(dir.path().join("intraday").join("bars_1s").join("LSE")).unwrap();
+        fs::create_dir_all(dir.path().join("intraday").join("broker_daily").join("TSX")).unwrap();
+        fs::write(
+            dir.path().join("intraday").join("ticks").join("stray.txt"),
+            b"x",
+        )
+        .unwrap();
+        let found = discover_database_exchanges(Some(&conn), Some(dir.path())).unwrap();
+        assert_eq!(
+            found,
+            vec![
+                "BINANCE".to_string(),
+                "CBOE".to_string(),
+                "FXCM".to_string(),
+                "LSE".to_string(),
+                "NYSE".to_string(),
+                "TSX".to_string(),
+            ]
+        );
     }
 
     #[cfg(feature = "plugin-india-ca")]

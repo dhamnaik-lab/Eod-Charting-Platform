@@ -122,7 +122,7 @@ describe('DrawingStyleSchema', () => {
       'fib', 'fibExtension', 'fibFan', 'gann',
       'longPosition', 'shortPosition',
       'xabcdPattern', 'abcdPattern', 'headAndShouldersPattern', 'doubleTopBottomPattern', 'tripleTopBottomPattern',
-      'elliottImpulse', 'elliottCorrection',
+      'elliottImpulse', 'elliottCorrection', 'crossLine', 'projection',
     ]);
 
     const parallel: ChartDrawing = {

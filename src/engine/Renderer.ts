@@ -81,8 +81,15 @@ import type {
   AnchoredDrawingBase,
 } from './types';
 import type { RenderableLineSeries, RenderableReferenceLine } from './Indicators';
+import type { RenderableZone } from '@/indicators/base';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
-import { resolveDrawingFillPresentationForSlot, resolveDrawingLinePresentationForSlot, resolveDrawingLinePresentation } from './DrawingStyleSchema';
+import {
+  getDrawingStyleSchema,
+  resolveDrawingFillPresentationForSlot,
+  resolveDrawingLinePresentation,
+  resolveDrawingLinePresentationForSlot,
+  resolveOwnLine,
+} from './DrawingStyleSchema';
 import {
   getPatternFillPolygons,
   getPatternNeckline,
@@ -310,6 +317,97 @@ export function drawBackgroundZones(
     ctx.fillStyle = zone.color;
     ctx.fillRect(startX, 0, endX - startX, height);
   });
+  ctx.restore();
+}
+
+export function drawOverlayZones(
+  ctx: CanvasRenderingContext2D,
+  zones: readonly RenderableZone[],
+  viewport: Viewport,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  plotWidth: number,
+  plotHeight: number,
+): void {
+  if (!zones.length || plotWidth <= 0 || plotHeight <= 0) return;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, plotWidth, plotHeight);
+  ctx.clip();
+
+  for (let i = 0; i < zones.length; i += 1) {
+    const zone = zones[i];
+    if (zone.endIndex < viewport.startIndex || zone.startIndex > viewport.endIndex) {
+      continue;
+    }
+    if (!Number.isFinite(zone.top) || !Number.isFinite(zone.bottom)) {
+      continue;
+    }
+
+    const clampedStart = Math.max(zone.startIndex - 0.5, viewport.startIndex - 0.5);
+    const clampedEnd = Math.min(zone.endIndex + 0.5, viewport.endIndex + 0.5);
+    const x1 = Math.floor(scaleX.toPixel(clampedStart));
+    const x2 = Math.ceil(scaleX.toPixel(clampedEnd));
+    const width = x2 - x1;
+    if (width <= 0) continue;
+
+    const yTop = scaleY.toPixel(Math.max(zone.top, zone.bottom));
+    const yBottom = scaleY.toPixel(Math.min(zone.top, zone.bottom));
+    if (!Number.isFinite(yTop) || !Number.isFinite(yBottom)) continue;
+
+    const minY = Math.min(yTop, yBottom);
+    const maxY = Math.max(yTop, yBottom);
+    if (maxY < 0 || minY > plotHeight) continue;
+
+    const rectY = Math.max(0, minY);
+    const rectBottom = Math.min(plotHeight, maxY);
+    const height = Math.max(1, rectBottom - rectY);
+
+    ctx.fillStyle = zone.fillColor;
+    ctx.fillRect(x1, rectY, width, height);
+
+    if (zone.borderColor) {
+      ctx.strokeStyle = zone.borderColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x1 + 0.5, rectY + 0.5, Math.max(0, width - 1), Math.max(0, height - 1));
+    }
+
+    if (typeof zone.midlinePrice === 'number' && Number.isFinite(zone.midlinePrice)) {
+      const midY = scaleY.toPixel(zone.midlinePrice);
+      if (Number.isFinite(midY) && midY >= 0 && midY <= plotHeight) {
+        const crispY = Math.round(midY) + 0.5;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = zone.midlineColor ?? zone.borderColor ?? zone.fillColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x1, crispY);
+        ctx.lineTo(x2, crispY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    if (zone.label && width >= 22 && height >= 12) {
+      ctx.font = '600 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const tw = Math.ceil(ctx.measureText(zone.label).width);
+      const pw = tw + 6;
+      const ph = 13;
+      if (width >= pw + 4) {
+        const lx = Math.max(x1 + 3, x2 - pw - 3);
+        const ly = rectY + 2;
+        const badgeBg = zone.borderColor ?? zone.fillColor;
+        ctx.fillStyle = badgeBg;
+        drawRoundedRect(ctx, lx, ly, pw, ph, 3);
+        ctx.fill();
+        ctx.fillStyle = resolveHighContrastText(badgeBg);
+        ctx.fillText(zone.label, lx + 3, ly + 2);
+      }
+    }
+  }
+
   ctx.restore();
 }
 
@@ -673,9 +771,22 @@ export function getTextBoxBounds(
   scaleY: ScaleY,
 ): TextBoxBounds {
   if (drawing.renderTextBox) return drawing.renderTextBox;
-  const fontSize = Math.max(10, Math.min(drawing.fontSize ?? 13, 28));
-  const width = Math.max(60, drawing.width ?? Math.max(80, approximateTextWidth(drawing.text, fontSize) + 8));
-  const height = Math.max(fontSize + 8, drawing.height ?? fontSize + 8);
+  const { fontSize, lineHeight } = getTextSize(drawing);
+  const font = getTextDrawingFont(drawing);
+  const words = { measureText: (text: string) => ({ width: measureTextWidth(text, font, fontSize) }) };
+  let width: number;
+  let lines: string[];
+  if (drawing.width === undefined) {
+    lines = drawing.text.split(/\r?\n/);
+    const widest = Math.max(...lines.map((line) => words.measureText(line).width));
+    // A text whose box is not drawn is at least wide enough to take hold of.
+    width = Math.max(isTextBoxDrawn(drawing) ? 20 : 80, Math.ceil(widest) + 8);
+  } else {
+    width = Math.max(60, drawing.width);
+    lines = wrapTextLines(words, drawing.text, Math.max(20, width - 8));
+  }
+  // The box grows with the words: a line is never cut off.
+  const height = Math.max(fontSize + 8, drawing.height ?? 0, lines.length > 1 ? lines.length * lineHeight + 6 : 0);
   const x = scaleX.toPixel(drawing.barIndex);
   const y = scaleY.toPixel(drawing.price);
   return { left: x + 2, top: y - 4 - height, width, height };
@@ -1553,7 +1664,7 @@ export function drawDrawing(
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
-    ctx.stroke();
+    strokeOwnLine(ctx, drawing);
     if (selected) {
       ctx.setLineDash([]);
       ctx.fillStyle = drawing.color;
@@ -1573,7 +1684,7 @@ export function drawDrawing(
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
-    ctx.stroke();
+    strokeOwnLine(ctx, drawing);
     if (selected) {
       ctx.setLineDash([]);
       ctx.fillStyle = drawing.color;
@@ -1904,6 +2015,27 @@ function drawMultiAnchorHandles(
   ctx.restore();
 }
 
+/** Strokes the path on the canvas as the one line of a simple tool. Its color, width and style are set already. */
+function strokeOwnLine(ctx: CanvasRenderingContext2D, drawing: ChartDrawing): void {
+  const { visible, opacity } = resolveOwnLine(drawing);
+  if (!visible || opacity <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Fills the path on the canvas, or what `paint` fills, as the one area of a tool. */
+function fillOwnArea(ctx: CanvasRenderingContext2D, drawing: ChartDrawing, paint: () => void = () => ctx.fill()): void {
+  const { visible, color, opacity } = resolveDrawingFillPresentationForSlot(drawing, getDrawingStyleSchema(drawing.kind).fills[0].id);
+  if (!visible || opacity <= 0) return;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.globalAlpha *= opacity;
+  paint();
+  ctx.restore();
+}
+
 function strokeDrawingPathWithPresentation(
   ctx: CanvasRenderingContext2D,
   presentation: ReturnType<typeof resolveDrawingLinePresentationForSlot>,
@@ -2016,14 +2148,13 @@ function drawTriangle(
   const points = toMultiAnchorPixels(drawing, scaleX, scaleY);
   if (points.length < 3) return;
   ctx.save();
-  ctx.fillStyle = resolveTransparentColor(drawing.color, 0.08);
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
   ctx.lineTo(points[1].x, points[1].y);
   ctx.lineTo(points[2].x, points[2].y);
   ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  fillOwnArea(ctx, drawing);
+  strokeOwnLine(ctx, drawing);
   drawMultiAnchorHandles(ctx, points, drawing.color, selected);
   ctx.restore();
 }
@@ -2039,15 +2170,14 @@ function drawRotatedRectangle(
   const corners = getRotatedRectangleCorners(points);
   if (!corners) return;
   ctx.save();
-  ctx.fillStyle = resolveTransparentColor(drawing.color, 0.08);
   ctx.beginPath();
   ctx.moveTo(corners[0].x, corners[0].y);
   for (let index = 1; index < corners.length; index += 1) {
     ctx.lineTo(corners[index].x, corners[index].y);
   }
   ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  fillOwnArea(ctx, drawing);
+  strokeOwnLine(ctx, drawing);
   drawMultiAnchorHandles(ctx, points, drawing.color, selected);
   ctx.restore();
 }
@@ -2065,7 +2195,7 @@ function drawArc(
   ctx.save();
   ctx.beginPath();
   ctx.arc(arc.center.x, arc.center.y, arc.radius, arc.startAngle, arc.endAngle);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
   drawMultiAnchorHandles(ctx, points, drawing.color, selected);
   ctx.restore();
 }
@@ -2114,11 +2244,11 @@ function drawDrawingLevelLabel(
   ctx.restore();
 }
 
-function getDrawingLabelFontSize(drawing: ChartDrawing): number {
+function getDrawingLabelFontSize(drawing: ChartDrawing, usual = 11): number {
   const configured = drawing.presentation?.labels?.fontSize;
   return typeof configured === 'number' && Number.isFinite(configured)
     ? Math.max(10, Math.min(configured, 16))
-    : 11;
+    : usual;
 }
 
 function drawPositionStatText(
@@ -2967,7 +3097,9 @@ function drawProjectionTool(
   const metrics = calculateProjectionMetrics(drawing.anchors);
   if (!geometry || !metrics) return;
 
-  const projectedColor = metrics.isUp ? '#26a69a' : '#ef5350';
+  const projection = resolveDrawingLinePresentationForSlot(drawing, 'projection');
+  const connectors = resolveDrawingLinePresentationForSlot(drawing, 'connectors');
+  const projectedColor = projection.color;
   const fillLeft = Math.min(geometry.c.x, geometry.d.x);
   const fillTop = Math.min(geometry.c.y, geometry.d.y);
   const fillWidth = Math.abs(geometry.d.x - geometry.c.x);
@@ -2975,42 +3107,24 @@ function drawProjectionTool(
 
   ctx.save();
   ctx.setLineDash([]);
-  ctx.fillStyle = resolveTransparentColor(projectedColor, 0.08);
-  ctx.fillRect(fillLeft, fillTop, fillWidth, fillHeight);
-
-  ctx.lineWidth = drawing.lineWidth ?? 1.4;
-  ctx.setLineDash(getLineDash(drawing.lineStyle));
-  ctx.strokeStyle = drawing.color;
-  ctx.beginPath();
-  ctx.moveTo(geometry.reference.start.x, geometry.reference.start.y);
-  ctx.lineTo(geometry.reference.end.x, geometry.reference.end.y);
-  ctx.stroke();
-
-  ctx.strokeStyle = projectedColor;
-  ctx.beginPath();
-  ctx.moveTo(geometry.projected.start.x, geometry.projected.start.y);
-  ctx.lineTo(geometry.projected.end.x, geometry.projected.end.y);
-  ctx.stroke();
-
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = resolveTransparentColor(drawing.color, 0.45);
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(fillLeft, fillTop, fillWidth, fillHeight));
+  strokeDrawingSegmentWithPresentation(ctx, geometry.reference, resolveDrawingLinePresentationForSlot(drawing, 'source'));
+  strokeDrawingSegmentWithPresentation(ctx, geometry.projected, projection);
   for (const connector of [geometry.connectorA, geometry.connectorB]) {
-    ctx.beginPath();
-    ctx.moveTo(connector.start.x, connector.start.y);
-    ctx.lineTo(connector.end.x, connector.end.y);
-    ctx.stroke();
+    strokeDrawingSegmentWithPresentation(ctx, connector, connectors);
   }
-  ctx.setLineDash([]);
 
   const dx = geometry.d.x - geometry.c.x;
   const dy = geometry.d.y - geometry.c.y;
   const length = Math.hypot(dx, dy);
-  if (length > 1e-6) {
+  if (length > 1e-6 && projection.visible) {
     const ux = dx / length;
     const uy = dy / length;
     const size = 8;
     const px = -uy;
     const py = ux;
+    ctx.save();
+    ctx.globalAlpha *= projection.opacity;
     ctx.fillStyle = projectedColor;
     ctx.beginPath();
     ctx.moveTo(geometry.d.x, geometry.d.y);
@@ -3018,6 +3132,7 @@ function drawProjectionTool(
     ctx.lineTo(geometry.d.x - ux * size - px * size * 0.55, geometry.d.y - uy * size - py * size * 0.55);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
 
   if (isDrawingLabelVisible(drawing)) {
@@ -3033,6 +3148,7 @@ function drawProjectionTool(
       height,
       getDrawingLabelPosition(drawing),
       'above',
+      getDrawingLabelFontSize(drawing),
     );
   }
 
@@ -3078,22 +3194,23 @@ function drawArrowMarker(
   ctx.save();
   ctx.setLineDash([]);
   ctx.fillStyle = drawing.color;
-  ctx.strokeStyle = drawing.color;
   ctx.beginPath();
   ctx.moveTo(x, tipY);
   ctx.lineTo(x - halfBase, baseY);
   ctx.lineTo(x + halfBase, baseY);
   ctx.closePath();
   if (drawing.kind === 'arrowMarker') {
-    ctx.globalAlpha = 0.22;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = Math.max(drawing.lineWidth ?? 1.4, 1);
-    ctx.stroke();
+    fillOwnArea(ctx, drawing);
+    strokeOwnLine(ctx, drawing);
   } else {
+    ctx.save();
+    ctx.globalAlpha *= resolveOwnLine(drawing).opacity;
     ctx.fill();
+    ctx.restore();
   }
-  if (selected) drawAnchorHandle(ctx, x, y, drawing.color, true);
+  // With its border and its fill off, a dot stays, by which it can be found again.
+  const isHidden = drawing.kind === 'arrowMarker' && !resolveOwnLine(drawing).visible && !resolveDrawingFillPresentationForSlot(drawing, 'body').visible;
+  if (selected || isHidden) drawAnchorHandle(ctx, x, y, drawing.color, selected);
   ctx.restore();
 }
 
@@ -3166,7 +3283,7 @@ function drawRegressionTrend(
 
   if (isDrawingLabelVisible(drawing)) {
     ctx.fillStyle = drawing.color;
-    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.font = `${getDrawingLabelFontSize(drawing)}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(
@@ -3595,11 +3712,10 @@ function drawCircle(
   const radius = Math.hypot(edgeX - centerX, edgeY - centerY);
   if (radius < 0.5) return;
   ctx.save();
-  ctx.fillStyle = resolveTransparentColor(drawing.color, 0.08);
   ctx.beginPath();
   ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  fillOwnArea(ctx, drawing);
+  strokeOwnLine(ctx, drawing);
   drawAnchorHandle(ctx, centerX, centerY, drawing.color, selected);
   drawAnchorHandle(ctx, edgeX, edgeY, drawing.color, selected);
   ctx.restore();
@@ -3621,11 +3737,10 @@ function drawEllipse(
   const radiusX = Math.max(Math.abs(x2 - x1) / 2, 0.5);
   const radiusY = Math.max(Math.abs(y2 - y1) / 2, 0.5);
   ctx.save();
-  ctx.fillStyle = resolveTransparentColor(drawing.color, 0.08);
   ctx.beginPath();
   ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  fillOwnArea(ctx, drawing);
+  strokeOwnLine(ctx, drawing);
   drawAnchorHandle(ctx, x1, y1, drawing.color, selected);
   drawAnchorHandle(ctx, x2, y2, drawing.color, selected);
   ctx.restore();
@@ -3650,20 +3765,19 @@ function drawForecast(
   const percent = Math.abs(drawing.startPrice) < 1e-9 ? null : (priceChange / drawing.startPrice) * 100;
 
   ctx.save();
-  ctx.fillStyle = resolveTransparentColor(drawing.color, 0.08);
-  ctx.fillRect(left, top, width, height);
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(left, top, width, height));
   ctx.beginPath();
   ctx.moveTo(startX, startY);
   ctx.lineTo(endX, startY);
   ctx.lineTo(endX, endY);
   ctx.moveTo(startX, startY);
   ctx.lineTo(endX, endY);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   if (isDrawingLabelVisible(drawing)) {
     ctx.setLineDash([]);
     ctx.fillStyle = drawing.color;
-    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.font = `${getDrawingLabelFontSize(drawing)}px "Segoe UI", sans-serif`;
     ctx.textAlign = endX >= startX ? 'left' : 'right';
     ctx.textBaseline = endY >= startY ? 'top' : 'bottom';
     const percentText = percent == null ? '' : ` · ${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`;
@@ -3890,6 +4004,8 @@ function drawFibFan(
         width,
         height,
         side === 'left' ? 'left' : 'right',
+        'center',
+        getDrawingLabelFontSize(drawing),
       );
     }
   });
@@ -3910,6 +4026,8 @@ function drawFibFan(
         width,
         height,
         'center',
+        'center',
+        getDrawingLabelFontSize(drawing),
       );
     }
   });
@@ -4049,6 +4167,27 @@ export function getTextDrawingFont(drawing: Extract<ChartDrawing, { kind: 'text'
   return `${drawing.italic ? 'italic ' : ''}${drawing.bold ? '700 ' : ''}${fontSize}px ${fontFamily}`;
 }
 
+function getTextSize(drawing: Extract<ChartDrawing, { kind: 'text' }>): { fontSize: number; lineHeight: number } {
+  const fontSize = Math.max(10, Math.min(drawing.fontSize ?? 13, 28));
+  return { fontSize, lineHeight: Math.max(fontSize + 3, Math.round(fontSize * 1.25)) };
+}
+
+function isTextBoxDrawn(drawing: ChartDrawing): boolean {
+  return resolveDrawingFillPresentationForSlot(drawing, 'background').visible || resolveDrawingLinePresentationForSlot(drawing, 'border').visible;
+}
+
+let measuringContext: { font: string; measureText: (text: string) => { width: number } } | null | undefined;
+
+/** The width of a text without a canvas at hand. Where the page has none to measure with, a good guess. */
+function measureTextWidth(text: string, font: string, fontSize: number): number {
+  if (measuringContext === undefined) {
+    measuringContext = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
+  }
+  if (!measuringContext) return approximateTextWidth(text, fontSize);
+  measuringContext.font = font;
+  return measuringContext.measureText(text).width;
+}
+
 function drawTextDrawing(
   ctx: CanvasRenderingContext2D,
   drawing: Extract<ChartDrawing, { kind: 'text' }>,
@@ -4057,9 +4196,11 @@ function drawTextDrawing(
   selected: boolean,
 ): void {
   const box = getTextBoxBounds(drawing, scaleX, scaleY);
-  const fontSize = Math.max(10, Math.min(drawing.fontSize ?? 13, 28));
+  const { lineHeight } = getTextSize(drawing);
   const textAlign = drawing.textAlign ?? 'left';
 
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(box.left, box.top, box.width, box.height));
+  strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'border'), () => ctx.rect(box.left, box.top, box.width, box.height));
   ctx.setLineDash([]);
   ctx.fillStyle = drawing.color;
   ctx.font = getTextDrawingFont(drawing);
@@ -4074,8 +4215,10 @@ function drawTextDrawing(
     : textAlign === 'center'
       ? box.left + box.width / 2
       : box.left + box.width - 4;
-  const lineHeight = Math.max(fontSize + 3, Math.round(fontSize * 1.25));
-  wrapTextLines(ctx, drawing.text, Math.max(20, box.width - 8)).slice(0, Math.max(1, Math.floor((box.height - 6) / lineHeight))).forEach((line, index) => {
+  const lines = drawing.width === undefined && !drawing.renderTextBox
+    ? drawing.text.split(/\r?\n/)
+    : wrapTextLines(ctx, drawing.text, Math.max(20, box.width - 8));
+  lines.slice(0, Math.max(1, Math.floor((box.height - 6) / lineHeight))).forEach((line, index) => {
     ctx.fillText(line, textX, box.top + 4 + index * lineHeight);
   });
   ctx.restore();
@@ -4094,7 +4237,7 @@ function drawTextDrawing(
     drawing.color, selected);
 }
 
-export function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+export function wrapTextLines(ctx: { measureText: (text: string) => { width: number } }, text: string, maxWidth: number): string[] {
   return text.split(/\r?\n/).flatMap((paragraph) => {
     const words = paragraph.split(/\s+/).filter(Boolean);
     if (!words.length) return [''];
@@ -4144,7 +4287,7 @@ function drawHorizontalRay(
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(width, y);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
   drawAnchorHandle(ctx, x, y, drawing.color, selected);
 }
 
@@ -4159,12 +4302,8 @@ function drawCrossLine(
 ): void {
   const x = scaleX.toPixel(drawing.barIndex);
   const y = scaleY.toPixel(drawing.price);
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(width, y);
-  ctx.moveTo(x, 0);
-  ctx.lineTo(x, height);
-  ctx.stroke();
+  strokeDrawingSegmentWithPresentation(ctx, { start: { x: 0, y }, end: { x: width, y } }, resolveDrawingLinePresentationForSlot(drawing, 'horizontal'));
+  strokeDrawingSegmentWithPresentation(ctx, { start: { x, y: 0 }, end: { x, y: height } }, resolveDrawingLinePresentationForSlot(drawing, 'vertical'));
   drawAnchorHandle(ctx, x, y, drawing.color, selected);
 }
 
@@ -4187,7 +4326,7 @@ function drawConfigurableTrendLine(
   ctx.beginPath();
   ctx.moveTo(segment.start.x, segment.start.y);
   ctx.lineTo(segment.end.x, segment.end.y);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
   ctx.restore();
@@ -4209,7 +4348,7 @@ function drawExtendedLine(
     ctx.beginPath();
     ctx.moveTo(segment.start.x, segment.start.y);
     ctx.lineTo(segment.end.x, segment.end.y);
-    ctx.stroke();
+    strokeOwnLine(ctx, drawing);
   }
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
@@ -4273,10 +4412,10 @@ function drawInfoLine(
   ctx.beginPath();
   ctx.moveTo(segment.start.x, segment.start.y);
   ctx.lineTo(segment.end.x, segment.end.y);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   const label = getLineLabel(drawing, scaleX, scaleY, width, bars);
-  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing.color, width);
+  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing, width);
 
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
@@ -4302,10 +4441,10 @@ function drawTrendAngle(
   ctx.beginPath();
   ctx.moveTo(segment.start.x, segment.start.y);
   ctx.lineTo(segment.end.x, segment.end.y);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   const label = getLineLabel(drawing, scaleX, scaleY, width, []);
-  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing.color, width);
+  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing, width);
 
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
@@ -4324,18 +4463,14 @@ function drawPriceRange(
   const y2 = scaleY.toPixel(drawing.endPrice);
   const top = Math.min(y1, y2);
   const bottom = Math.max(y1, y2);
-  ctx.save();
-  ctx.globalAlpha = 0.12;
-  ctx.fillStyle = drawing.color;
-  ctx.fillRect(0, top, width, Math.max(bottom - top, 1));
-  ctx.restore();
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(0, top, width, Math.max(bottom - top, 1)));
 
   ctx.beginPath();
   ctx.moveTo(0, y1);
   ctx.lineTo(width, y1);
   ctx.moveTo(0, y2);
   ctx.lineTo(width, y2);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   const min = Math.min(drawing.startPrice, drawing.endPrice);
   const max = Math.max(drawing.startPrice, drawing.endPrice);
@@ -4347,7 +4482,7 @@ function drawPriceRange(
       `${formatPrice(min)} – ${formatPrice(max)} · Δ ${formatPrice(range)}${percent == null ? '' : ` (${percent.toFixed(2)}%)`}`,
       width / 2,
       (top + bottom) / 2,
-      drawing.color,
+      drawing,
       width,
     );
   }
@@ -4370,18 +4505,14 @@ function drawDateRange(
   const endX = scaleX.toPixel(drawing.endIndex);
   const left = Math.min(startX, endX);
   const right = Math.max(startX, endX);
-  ctx.save();
-  ctx.globalAlpha = 0.10;
-  ctx.fillStyle = drawing.color;
-  ctx.fillRect(left, 0, Math.max(right - left, 1), height);
-  ctx.restore();
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(left, 0, Math.max(right - left, 1), height));
 
   ctx.beginPath();
   ctx.moveTo(startX, 0);
   ctx.lineTo(startX, height);
   ctx.moveTo(endX, 0);
   ctx.lineTo(endX, height);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   const metrics = calculateDrawingRangeMetrics(
     drawing.startIndex,
@@ -4412,7 +4543,7 @@ function drawDateRange(
       `${metrics.barSpan} bars${daysText}${dateText}`,
       (left + right) / 2,
       labelY,
-      drawing.color,
+      drawing,
       width,
     );
   }
@@ -4426,11 +4557,12 @@ function drawDateRange(
 }
 
 /** Where the box of a label stands. It sets the font of the canvas. */
-function measureInfoLabelBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, boundsWidth?: number): LabelBox {
-  ctx.font = '11px "Segoe UI", sans-serif';
+function measureInfoLabelBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fontSize: number, boundsWidth?: number): LabelBox {
+  ctx.font = `${fontSize}px "Segoe UI", sans-serif`;
+  const height = fontSize + 8;
   const width = ctx.measureText(text).width + 12;
   const safeX = boundsWidth == null ? x : Math.max(4 + width / 2, Math.min(boundsWidth - 4 - width / 2, x));
-  return { left: safeX - width / 2, top: y - 9.5, width, height: 19 };
+  return { left: safeX - width / 2, top: y - height / 2, width, height };
 }
 
 /** The box of the label of an Info Line, a Trend Angle or a Measure, for a click on it. */
@@ -4446,7 +4578,9 @@ export function getDrawingLabelBox(
   const label = drawing.kind === 'measure' ? getMeasureLabel(drawing, scaleX, scaleY) : getLineLabel(drawing, scaleX, scaleY, width, bars);
   if (!label) return null;
   ctx.save();
-  const box = drawing.kind === 'measure' ? measureMeasureLabelBox(ctx, label) : measureInfoLabelBox(ctx, label.text, label.x, label.y, width);
+  const box = drawing.kind === 'measure'
+    ? measureMeasureLabelBox(ctx, label, getDrawingLabelFontSize(drawing, 12))
+    : measureInfoLabelBox(ctx, label.text, label.x, label.y, getDrawingLabelFontSize(drawing), width);
   ctx.restore();
   return box;
 }
@@ -4456,21 +4590,21 @@ function drawDrawingInfoLabel(
   text: string,
   x: number,
   y: number,
-  color: string,
+  drawing: ChartDrawing,
   boundsWidth?: number,
 ): void {
   ctx.save();
-  const { left, top, width: boxWidth, height: boxHeight } = measureInfoLabelBox(ctx, text, x, y, boundsWidth);
+  const { left, top, width: boxWidth, height: boxHeight } = measureInfoLabelBox(ctx, text, x, y, getDrawingLabelFontSize(drawing), boundsWidth);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(18, 24, 33, 0.88)';
   ctx.beginPath();
   ctx.roundRect(left, top, boxWidth, boxHeight, 4);
   ctx.fill();
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = drawing.color;
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
   ctx.stroke();
-  ctx.fillStyle = color;
+  ctx.fillStyle = drawing.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, left + boxWidth / 2, y + 0.4);
@@ -4519,7 +4653,7 @@ function drawRay(
   ctx.beginPath();
   ctx.moveTo(startX, startY);
   ctx.lineTo(boundaryX, boundaryY);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
   drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
@@ -4562,7 +4696,7 @@ function drawArrow(
   ctx.beginPath();
   ctx.moveTo(startX, startY);
   ctx.lineTo(endX, endY);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   ctx.setLineDash([]);
   ctx.beginPath();
@@ -4576,7 +4710,7 @@ function drawArrow(
     endX - headLength * Math.cos(angle + headAngle),
     endY - headLength * Math.sin(angle + headAngle),
   );
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
 
   drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
   drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
@@ -4598,17 +4732,13 @@ function drawRectangle(
   const rectWidth = Math.max(Math.abs(endX - startX), 1);
   const rectHeight = Math.max(Math.abs(endY - startY), 1);
 
-  ctx.strokeRect(left, top, rectWidth, rectHeight);
+  ctx.beginPath();
+  ctx.rect(left, top, rectWidth, rectHeight);
+  strokeOwnLine(ctx, drawing);
+  fillOwnArea(ctx, drawing);
 
-  const bodyFill = drawing.presentation?.fills?.body;
-  if (bodyFill && bodyFill.visible !== false && (bodyFill.opacity ?? 0.12) > 0) {
-    ctx.save();
-    ctx.fillStyle = resolveTransparentColor(bodyFill.color || drawing.color, bodyFill.opacity ?? 0.12);
-    ctx.fillRect(left, top, rectWidth, rectHeight);
-    ctx.restore();
-  }
-
-  if (selected) {
+  // A rectangle whose fill was never set gets a tint while it is selected.
+  if (selected && !drawing.presentation?.fills?.body) {
     ctx.save();
     ctx.fillStyle = `${drawing.color}22`;
     ctx.fillRect(left, top, rectWidth, rectHeight);
@@ -5208,10 +5338,11 @@ function getMeasureLabel(drawing: MeasureDrawing, scaleX: ScaleX, scaleY: ScaleY
 }
 
 /** Where the box of that result stands. It sets the font of the canvas. */
-function measureMeasureLabelBox(ctx: CanvasRenderingContext2D, label: LineLabel): LabelBox {
-  ctx.font = '12px "Segoe UI", sans-serif';
+function measureMeasureLabelBox(ctx: CanvasRenderingContext2D, label: LineLabel, fontSize: number): LabelBox {
+  ctx.font = `${fontSize}px "Segoe UI", sans-serif`;
   const width = ctx.measureText(label.text).width + 12;
-  return { left: label.x - width / 2, top: label.y - 16, width, height: 32 };
+  const height = fontSize + 20;
+  return { left: label.x - width / 2, top: label.y - height / 2, width, height };
 }
 
 export function drawMeasure(
@@ -5227,8 +5358,7 @@ export function drawMeasure(
   const endY = scaleY.toPixel(drawing.endPrice);
   
   ctx.save();
-  ctx.fillStyle = 'rgba(79, 167, 255, 0.15)';
-  ctx.fillRect(startX, startY, endX - startX, endY - startY);
+  fillOwnArea(ctx, drawing, () => ctx.fillRect(startX, startY, endX - startX, endY - startY));
   
   ctx.strokeStyle = drawing.color || '#4fa7ff';
   ctx.lineWidth = drawing.lineWidth ?? 1.5;
@@ -5238,11 +5368,11 @@ export function drawMeasure(
   }
   ctx.beginPath();
   ctx.rect(startX, startY, endX - startX, endY - startY);
-  ctx.stroke();
+  strokeOwnLine(ctx, drawing);
   
   const label = getMeasureLabel(drawing, scaleX, scaleY);
   if (label) {
-    const box = measureMeasureLabelBox(ctx, label);
+    const box = measureMeasureLabelBox(ctx, label, getDrawingLabelFontSize(drawing, 12));
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(26, 25, 24, 0.85)';
     ctx.beginPath();

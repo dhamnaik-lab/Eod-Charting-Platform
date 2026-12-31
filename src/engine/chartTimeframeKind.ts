@@ -6,6 +6,7 @@
 // one-form rules live in src/features/intraday/timeFrame.ts.
 
 import type { CalendarChartTimeframe, ChartTimeframe, IntradayChartTimeframe } from './types';
+import type { TimeframeGroup } from './UnifiedStyleContracts';
 
 export type ChartTimeframeUnit = 't' | 's' | 'm' | 'h' | 'r' | 'D' | 'W' | 'M' | 'Q' | 'Y';
 
@@ -27,12 +28,42 @@ export function chartTimeframeParts(timeframe: string): ChartTimeframeParts | nu
   return { count: Number(match[1]), unit };
 }
 
+const GROUP_OF_UNIT: Record<ChartTimeframeUnit, TimeframeGroup> = {
+  t: 'ticks', s: 'seconds', m: 'minutes', h: 'hours', r: 'ranges', D: 'D', W: 'W', M: 'M', Q: 'Q', Y: 'Y',
+};
+
+/** The groups, in the order in which a settings window shows them. */
+export const TIMEFRAME_GROUPS: ReadonlyArray<{ id: TimeframeGroup; label: string }> = [
+  { id: 'ticks', label: 'Ticks' },
+  { id: 'seconds', label: 'Seconds' },
+  { id: 'minutes', label: 'Minutes' },
+  { id: 'hours', label: 'Hours' },
+  { id: 'ranges', label: 'Ranges' },
+  { id: 'D', label: 'D' },
+  { id: 'W', label: 'W' },
+  { id: 'M', label: 'M' },
+  { id: 'Q', label: 'Q' },
+  { id: 'Y', label: 'Y' },
+];
+
+/** The group of a time frame, or `null` when the text is no time frame. */
+export function timeframeGroup(timeframe: string): TimeframeGroup | null {
+  const parts = chartTimeframeParts(timeframe);
+  return parts ? GROUP_OF_UNIT[parts.unit] : null;
+}
+
 /** True for tick, second, minute, hour and range time frames. */
 export function isIntradayChartTimeframe(timeframe: string): timeframe is IntradayChartTimeframe {
   const parts = chartTimeframeParts(timeframe);
   return parts !== null && (
     parts.unit === 't' || parts.unit === 's' || parts.unit === 'm' || parts.unit === 'h' || parts.unit === 'r'
   );
+}
+
+/** True for time-based intraday time frames (seconds, minutes, hours), excluding ticks and ranges. */
+export function isTimeBasedIntradayTimeframe(timeframe: string): boolean {
+  const unit = chartTimeframeParts(timeframe)?.unit;
+  return unit === 's' || unit === 'm' || unit === 'h';
 }
 
 /**

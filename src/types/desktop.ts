@@ -1372,6 +1372,7 @@ export interface QuoteInput {
   low: number;
   close: number;
   volume: number;
+  openInterest?: number;
 }
 
 export interface QuoteDeleteRangeInput {
@@ -1379,6 +1380,367 @@ export interface QuoteDeleteRangeInput {
   exchange: string;
   fromDate: string;
   toDate: string;
+}
+
+export type QuoteStoreKind =
+  | 'daily_raw'
+  | 'daily_adj'
+  | 'broker_daily'
+  | 'bars_1m'
+  | 'bars_1s'
+  | 'ticks';
+
+export interface QuoteEditorSymbolFilter {
+  query?: string;
+  exchange?: string;
+  storeFilter?: QuoteStoreKind | 'ALL';
+  includeInactive?: boolean;
+  watchlistId?: number;
+  limit?: number;
+}
+
+export interface QuoteEditorSymbolEntry {
+  symbol: string;
+  exchange: string;
+  name: string;
+  isActive: boolean;
+  hasEod: boolean;
+  hasAdjusted: boolean;
+  hasBrokerDaily: boolean;
+  hasBars1m: boolean;
+  hasBars1s: boolean;
+  hasTicks: boolean;
+  priceScale: number;
+  sizeScale: number;
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
+export interface QuoteRangeListInput {
+  exchange: string;
+  symbol: string;
+  fromDate?: string;
+  toDate?: string;
+  offset?: number;
+  limit?: number;
+  includeAdjustedDiff?: boolean;
+}
+
+export interface EodQuoteRow {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  prevClose: number | null;
+  volume: number;
+  openInterest: number;
+  adjOpen?: number | null;
+  adjHigh?: number | null;
+  adjLow?: number | null;
+  adjClose?: number | null;
+  adjFactor?: number | null;
+}
+
+export interface PagedQuoteRows<T> {
+  rows: T[];
+  totalCount: number;
+  offset: number;
+  limit: number;
+  priceScale: number;
+  sizeScale: number;
+  availablePartitions?: string[];
+}
+
+export interface BatchQuoteUpsertRow {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  openInterest?: number;
+}
+
+export interface BatchQuoteMutationRequest {
+  exchange: string;
+  symbol: string;
+  upserts: BatchQuoteUpsertRow[];
+  deletes: string[];
+  triggerAdjustedSync?: boolean;
+}
+
+export interface BatchQuoteMutationResult {
+  upsertedCount: number;
+  deletedCount: number;
+  adjustedRefreshed: boolean;
+  affectedMinDate: string | null;
+  affectedMaxDate: string | null;
+}
+
+export type IntradayQuoteStoreKind =
+  | 'bars_1m'
+  | 'bars_1s'
+  | 'ticks'
+  | 'broker_daily';
+
+export type QuoteTimezone =
+  | 'MARKET'
+  | 'UTC'
+  | 'LOCAL'
+  | { offsetMinutes: number };
+
+export interface IntradayQuoteRangeInput {
+  exchange: string;
+  symbol: string;
+  store: IntradayQuoteStoreKind;
+  partition?: string | null;
+  fromUs?: number | null;
+  toUs?: number | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  timezone?: QuoteTimezone | null;
+  offset?: number | null;
+  limit?: number | null;
+}
+
+export interface IntradayQuoteRow {
+  timeUs: number;
+  displayDate: string;
+  displayTime: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  prevClose: number | null;
+  price: number | null;
+  volume: number | null;
+  size: number | null;
+  openInterest: number | null;
+  tradeCount: number | null;
+  sequence: number | null;
+  side: 'UNKNOWN' | 'BUY' | 'SELL' | null;
+  flags: number;
+  manualFlag: boolean;
+}
+
+export interface IntradayQuotePage {
+  rows: IntradayQuoteRow[];
+  totalCount: number;
+  offset: number;
+  limit: number;
+  priceScale: number;
+  sizeScale: number;
+  availablePartitions: string[];
+  activePartition: string | null;
+  resolvedUtcOffsetMinutes: number;
+  liveFeedActive: boolean;
+  liveFeedReason: string | null;
+  brokerOwnerName: string | null;
+}
+
+export interface IntradayQuoteUpsertRow {
+  timeUs: number;
+  date?: string | null;
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  close?: number | null;
+  price?: number | null;
+  volume?: number | null;
+  size?: number | null;
+  openInterest?: number | null;
+  tradeCount?: number | null;
+  sequence?: number | null;
+  side?: 'UNKNOWN' | 'BUY' | 'SELL' | null;
+  flags?: number | null;
+}
+
+export interface IntradayQuoteDeleteKey {
+  timeUs: number;
+  sequence?: number | null;
+  date?: string | null;
+}
+
+export interface BatchIntradayQuoteMutationRequest {
+  exchange: string;
+  symbol: string;
+  store: IntradayQuoteStoreKind;
+  upserts: IntradayQuoteUpsertRow[];
+  deletes: IntradayQuoteDeleteKey[];
+  overwriteManualBars?: boolean;
+}
+
+export interface BatchIntradayQuoteMutationResult {
+  upsertedCount: number;
+  deletedCount: number;
+  partitionsWritten: number;
+  partitionsRemoved: number;
+  bars1mRebuilt: number;
+  dailyBuiltRefreshed: boolean;
+}
+
+export type QuoteExportFormat = 'csv' | 'txt' | 'json' | 'jsonl';
+
+export type QuoteExportPreset =
+  | 'generic'
+  | 'amibroker'
+  | 'ninjatrader'
+  | 'raw_tick';
+
+export type QuoteExportScope =
+  | 'current_symbol'
+  | 'selected_rows'
+  | 'symbol_list'
+  | 'entire_exchange';
+
+export type QuoteExportPriceBasis = 'raw' | 'adjusted';
+
+export type QuoteExportResampleTimeframe =
+  | 'native'
+  | '1m'
+  | '5m'
+  | '15m'
+  | '1h'
+  | '1d';
+
+export type QuoteExportFileLayout = 'single_file' | 'per_symbol_folder';
+
+export interface QuoteExportSymbolTarget {
+  exchange: string;
+  symbol: string;
+}
+
+export interface QuoteExportSelectedRow {
+  exchange?: string | null;
+  symbol?: string | null;
+  date?: string | null;
+  timeUs?: number | null;
+  displayDate?: string | null;
+  displayTime?: string | null;
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  close?: number | null;
+  prevClose?: number | null;
+  price?: number | null;
+  volume?: number | null;
+  size?: number | null;
+  openInterest?: number | null;
+  tradeCount?: number | null;
+  sequence?: number | null;
+  side?: 'UNKNOWN' | 'BUY' | 'SELL' | null;
+  flags?: number | null;
+}
+
+export interface QuoteExportRequest {
+  jobId: string;
+  format: QuoteExportFormat;
+  preset: QuoteExportPreset;
+  delimiter?: ',' | '\t' | ';' | '|' | null;
+  includeHeader: boolean;
+  timezone: QuoteTimezone;
+  priceBasis: QuoteExportPriceBasis;
+  resampleTimeframe: QuoteExportResampleTimeframe;
+  store: QuoteStoreKind;
+  scope: QuoteExportScope;
+  exchange?: string | null;
+  symbol?: string | null;
+  symbols?: QuoteExportSymbolTarget[] | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  selectedRows?: QuoteExportSelectedRow[] | null;
+  fileLayout: QuoteExportFileLayout;
+  targetPath: string;
+  includeInactive?: boolean | null;
+}
+
+export interface QuoteExportProgressEvent {
+  jobId: string;
+  processedSymbols: number;
+  totalSymbols: number;
+  writtenRows: number;
+  writtenFiles: number;
+  currentExchange: string | null;
+  currentSymbol: string | null;
+  percent: number;
+  status: string;
+  message: string;
+}
+
+export interface QuoteExportSummary {
+  jobId: string;
+  status: 'complete' | 'cancelled' | string;
+  targetPath: string;
+  writtenFiles: number;
+  writtenRows: number;
+  processedSymbols: number;
+  totalSymbols: number;
+  skippedSymbols: number;
+  elapsedMs: number;
+}
+
+export interface PickQuoteExportTargetInput {
+  fileLayout: QuoteExportFileLayout;
+  format: QuoteExportFormat;
+  suggestedFileName?: string | null;
+  title?: string | null;
+}
+
+export interface PickQuoteExportTargetResult {
+  selectedPath: string | null;
+}
+
+export interface QuoteEditorTarget {
+  exchange: string;
+  symbol: string;
+  store?: QuoteStoreKind;
+  targetDate?: string;
+  targetTimestampUs?: number;
+}
+
+export type QuoteAnomalyKind =
+  | 'OHLC_BOUNDS'
+  | 'ZERO_OR_NEG_PRICE'
+  | 'UNADJUSTED_SPIKE'
+  | 'ZERO_VOL_FLAT'
+  | 'CALENDAR_GAP';
+
+export type QuoteAnomalySeverity = 'error' | 'warning';
+
+export type QuoteAnomalySuggestedFix = 'CLAMP_HL' | 'INTERPOLATE' | 'DELETE';
+
+export interface QuoteAnomalyItem {
+  rowKey: string;
+  date: string;
+  time?: string;
+  timestampUs?: number;
+  kind: QuoteAnomalyKind;
+  severity: QuoteAnomalySeverity;
+  message: string;
+  suggestedFix?: QuoteAnomalySuggestedFix;
+}
+
+export interface ScanQuoteAnomaliesInput {
+  store: QuoteStoreKind;
+  exchange: string;
+  symbol: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  timezone?: QuoteTimezone | null;
+  spikeThresholdPct?: number | null;
+  maxCalendarGapDays?: number | null;
+  limit?: number | null;
+}
+
+export interface ScanQuoteAnomaliesResult {
+  items: QuoteAnomalyItem[];
+  scannedRows: number;
+  totalFound: number;
+  truncated: boolean;
+  errorCount: number;
+  warningCount: number;
+  resolvedOffsetMinutes: number;
 }
 
 export interface MergeSymbolsInput {
@@ -4241,9 +4603,27 @@ export interface DesktopBridgeApi {
     input: CancelMarketMoversSummaryInput,
   ): Promise<CancelMarketMoversSummaryResult>;
   clearMarketMoversCache(): Promise<void>;
+  listQuoteEditorSymbols(input?: QuoteEditorSymbolFilter): Promise<QuoteEditorSymbolEntry[]>;
   listQuotes(input: { symbol: string; exchange: string; limit?: number }): Promise<QuoteRow[]>;
+  listQuotesRange(input: QuoteRangeListInput): Promise<PagedQuoteRows<EodQuoteRow>>;
+  listIntradayQuotesRange(input: IntradayQuoteRangeInput): Promise<IntradayQuotePage>;
   listQuotesByDate(input: QuoteDateListInput): Promise<QuoteRow[]>;
   upsertQuote(input: QuoteInput): Promise<QuoteRow>;
+  batchMutateQuotes(input: BatchQuoteMutationRequest): Promise<BatchQuoteMutationResult>;
+  batchMutateIntradayQuotes(
+    input: BatchIntradayQuoteMutationRequest,
+  ): Promise<BatchIntradayQuoteMutationResult>;
+  exportQuotes(input: QuoteExportRequest): Promise<QuoteExportSummary>;
+  cancelQuoteExport(jobId: string): Promise<boolean>;
+  pickQuoteExportTarget(
+    input: PickQuoteExportTargetInput,
+  ): Promise<PickQuoteExportTargetResult>;
+  scanQuoteAnomalies(
+    input: ScanQuoteAnomaliesInput,
+  ): Promise<ScanQuoteAnomaliesResult>;
+  onQuoteExportProgress(
+    callback: (event: QuoteExportProgressEvent) => void,
+  ): () => void;
   deleteQuote(input: { symbol: string; exchange: string; date: string }): Promise<{ success: boolean; deleted: number }>;
   deleteQuoteRange(input: QuoteDeleteRangeInput): Promise<{ success: boolean; deleted: number }>;
   deleteQuoteDate(input: QuoteDeleteDateInput): Promise<{ success: boolean; deleted: number }>;

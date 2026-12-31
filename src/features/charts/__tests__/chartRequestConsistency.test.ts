@@ -235,12 +235,37 @@ describe('chart request ownership', () => {
     expect(h.getState().chartTabs[0].loadedAdjusted).toBeNull();
   });
   it('bounds recovery and reports repeated interruption instead of silently keeping stale prices', async () => {
+    vi.useFakeTimers();
     const h = harness(); h.read.mockRejectedValue(new ChartDataRequestSupersededError());
-    await h.hydration.hydrateChartTabData('one');
-    expect(h.read).toHaveBeenCalledTimes(2);
+    const loading = h.hydration.hydrateChartTabData('one');
+    await vi.runAllTimersAsync(); await loading;
+    expect(h.read).toHaveBeenCalledTimes(9);
     expect(h.toast).toHaveBeenCalledWith(expect.stringContaining('changed repeatedly during refresh'));
     expect(h.getState().isLoadingBars).toBe(false);
     expect(h.getState().chartTabs[0].loadedAdjusted).toBeNull();
+  });
+  it('waits while past prices are saved, and then shows the chart without a failure', async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    for (let save = 0; save < 5; save += 1) h.read.mockRejectedValueOnce(new ChartDataRequestSupersededError());
+    h.read.mockResolvedValueOnce(result());
+    const loading = h.hydration.hydrateChartTabData('one', { forceReload: true });
+    await vi.runAllTimersAsync(); await loading;
+    expect(h.read).toHaveBeenCalledTimes(6);
+    expect(h.getState().chartTabs[0].rawBars).toHaveLength(1);
+    expect(h.getState().isLoadingBars).toBe(false);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+  it('stops waiting when the chart no longer wants the data', async () => {
+    vi.useFakeTimers();
+    const h = harness(); h.read.mockRejectedValue(new ChartDataRequestSupersededError());
+    const loading = h.hydration.hydrateChartTabData('one');
+    await vi.advanceTimersByTimeAsync(150);
+    const tries = h.read.mock.calls.length;
+    h.setState({ adjustedMode: true });
+    await vi.runAllTimersAsync(); await loading;
+    expect(h.read).toHaveBeenCalledTimes(tries);
+    expect(h.toast).not.toHaveBeenCalled();
   });
   it('finishes into the initiating tab after the active tab changes', async () => {
     const h = harness(); const pending = deferred<EodDataResult>(); h.read.mockReturnValue(pending.promise);

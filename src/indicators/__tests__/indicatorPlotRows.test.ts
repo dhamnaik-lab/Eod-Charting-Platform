@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseColor } from '@/engine/colorUtils';
 import type { IndicatorPlotSettings, IndicatorPresentationSettings, OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { RenderableOverlay, RenderablePane, RenderableReferenceLine } from '@/indicators/base';
 import { createIndicatorFromKind, INDICATOR_CATALOG } from '@/indicators/catalog';
@@ -35,13 +36,61 @@ function makeBars(count: number): OHLCBar[] {
 }
 
 const BARS = makeBars(420);
+const ICT_BARS: OHLCBar[] = (() => {
+  let seed = 20261232;
+  const rand = () => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return seed / 4_294_967_296;
+  };
+  let close = 250;
+  return Array.from({ length: 1200 }, (_, i) => {
+    const date = new Date(Date.UTC(2024, 0, 1) + i * 86_400_000);
+    const bodyGap = i % 13 === 0 ? 4 : i % 19 === 0 ? -4 : 0;
+    const open = Math.max(50, close + bodyGap);
+    const streak = i % 40;
+    const jump =
+      streak === 1 || streak === 2 || streak === 3
+        ? 18
+        : streak === 20 || streak === 21 || streak === 22
+          ? -18
+          : i % 17 === 0
+            ? 20
+            : i % 23 === 0
+              ? -20
+              : (rand() - 0.49) * 8;
+    close = Math.max(50, open + jump);
+    const wick = streak >= 1 && streak <= 3 ? 0.5 : streak >= 20 && streak <= 22 ? 0.5 : rand() * 3.5;
+    return {
+      date: date.toISOString().slice(0, 10),
+      timestamp: date.getTime(),
+      open,
+      high: Math.max(open, close) + wick,
+      low: Math.min(open, close) - wick,
+      close,
+      volume: 10_000 + (i % 13) * 1_000,
+    };
+  });
+})();
+const ICT_PEER_BARS: OHLCBar[] = ICT_BARS.map((bar, index) => {
+  const wave = Math.sin(index / 7) * 35;
+  return {
+    ...bar,
+    open: bar.open + wave,
+    high: bar.high + wave,
+    low: bar.low + wave,
+    close: bar.close + wave,
+  };
+});
+const SMT_COMPARE_MAP = new Map<string, OHLCBar[]>([['NSE:PEER', ICT_PEER_BARS]]);
 const KINDS = INDICATOR_CATALOG.map((item) => item.kind);
 const NEW_COLOR = '#123456';
 
 type Built = RenderableOverlay & RenderablePane;
 
 function build(indicator: OverlayIndicator, presented = true): Built {
-  const bundle = buildRenderableIndicators(BARS, [indicator], { presented });
+  const bars = indicator.kind.startsWith('ICT_') ? ICT_BARS : BARS;
+  const compareSeriesMap = indicator.kind === 'ICT_SMT_DIVERGENCE' ? SMT_COMPARE_MAP : undefined;
+  const bundle = buildRenderableIndicators(bars, [indicator], { presented, compareSeriesMap });
   const result = bundle.overlays[0] ?? bundle.panes[0];
   expect(result, `${indicator.kind} draws something`).toBeDefined();
   return result as Built;
@@ -64,6 +113,14 @@ function drawing(result: Built): string {
     band: result.band && result.band.visible !== false && [result.band.color, result.band.opacity, result.band.downColor, result.band.downOpacity, values(result.band.upper)],
     points: result.points && [result.points.color, result.points.radius, values(result.points.values)],
     markers: result.markers?.map((marker) => [marker.index, marker.color]),
+    zones: result.zones?.map((zone) => [
+      zone.id,
+      zone.startIndex,
+      zone.endIndex,
+      parseColor(zone.fillColor).hex,
+      zone.borderColor ? parseColor(zone.borderColor).hex : null,
+      zone.midlineColor ? parseColor(zone.midlineColor).hex : null,
+    ]),
     levels: result.referenceLines,
     levelFill: result.levelFill,
   });
@@ -108,9 +165,24 @@ describe('the rows of the settings window and what is drawn', () => {
     if (raw.band) used.add(rows.find((item) => item.type === 'band')!.id);
     if (raw.points) used.add(rows.find((item) => item.type === 'points')!.id);
     for (const marker of raw.markers ?? []) {
-      const row = rows.find((item) => item.type === 'markers' && item.colors[0].value === marker.color);
+      const row = rows.find((item) => item.type === 'markers' && item.colors.some((color) => color.value === marker.color));
       expect(row, `${kind} mark ${marker.color}`).toBeDefined();
       used.add(row!.id);
+    }
+    if (raw.zones?.length) {
+      const zonesRow = rows.find((item) => item.type === 'zones');
+      expect(zonesRow, `${kind} zones`).toBeDefined();
+      used.add(zonesRow!.id);
+      const zonePalette = new Set(zonesRow!.colors.map((color) => parseColor(color.value).hex));
+      for (const zone of raw.zones) {
+        expect(zonePalette.has(parseColor(zone.fillColor).hex), `${kind} zone fill ${zone.fillColor}`).toBe(true);
+        if (zone.borderColor) {
+          expect(zonePalette.has(parseColor(zone.borderColor).hex), `${kind} zone border ${zone.borderColor}`).toBe(true);
+        }
+        if (zone.midlineColor) {
+          expect(zonePalette.has(parseColor(zone.midlineColor).hex), `${kind} zone midline ${zone.midlineColor}`).toBe(true);
+        }
+      }
     }
     expect([...used].sort()).toEqual(rows.map((row) => row.id).sort());
     for (const row of rows) {
@@ -125,7 +197,17 @@ describe('the rows of the settings window and what is drawn', () => {
       expect(drawing(build(withPlot(indicator, row.id, { visible: false }))), `${kind} ${row.id} hidden`).not.toBe(shown);
       for (const color of row.colors) {
         // The scanner of 9 states does not always meet all of them in the sample bars.
-        const drawn = JSON.stringify(build(indicator, false)).includes(JSON.stringify(color.value));
+        const raw = build(indicator, false);
+        const colorHex = parseColor(color.value).hex;
+        const drawnInZones = (raw.zones ?? []).some((zone) =>
+          parseColor(zone.fillColor).hex === colorHex
+          || (zone.borderColor !== undefined && parseColor(zone.borderColor).hex === colorHex)
+          || (zone.midlineColor !== undefined && parseColor(zone.midlineColor).hex === colorHex));
+        const drawn = row.type === 'zones'
+          ? drawnInZones
+          : row.type === 'markers'
+            ? (raw.markers ?? []).some((marker) => marker.color === color.value)
+            : JSON.stringify(raw).includes(JSON.stringify(color.value));
         if (!drawn) continue;
         const settings: IndicatorPlotSettings = color.slot ? { [color.slot]: NEW_COLOR } : { colors: { [color.id]: NEW_COLOR } };
         expect(drawing(build(withPlot(indicator, row.id, settings))), `${kind} ${row.id} ${color.id}`).toContain(NEW_COLOR);

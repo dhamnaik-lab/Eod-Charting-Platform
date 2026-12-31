@@ -1526,6 +1526,7 @@ fn main() {
         .manage(native_scanner::ipc::NativeScanState::default())
         .manage(backtester::job::BacktestState::default())
         .manage(native_scanner::numeric_history::NumericHistoryState::default())
+        .manage(QuoteExportCancelState::default())
         .setup(|app| {
             let handle = app.handle().clone();
             plugin_host::global_registry().on_degradation(move |id| {
@@ -1975,9 +1976,18 @@ fn main() {
             cancel_market_movers_summary,
             clear_market_movers_cache,
             export_dnn_research_dataset,
+            list_quote_editor_symbols,
             list_quotes,
+            list_quotes_range,
+            list_intraday_quotes_range,
             list_quotes_by_date,
             upsert_quote,
+            batch_mutate_quotes,
+            batch_mutate_intraday_quotes,
+            export_quotes,
+            cancel_quote_export,
+            pick_quote_export_target,
+            scan_quote_anomalies,
             delete_quote,
             delete_quote_range,
             delete_quote_date,

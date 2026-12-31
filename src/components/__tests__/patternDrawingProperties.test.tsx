@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ChartDrawingPropertiesDialog, type DrawingPropertiesState } from '@/components/ChartDrawingPropertiesDialog';
-import { createDrawingPresentationDraft } from '@/engine/DrawingStyleSchema';
+import { ChartDrawingPropertiesDialog } from '@/components/ChartDrawingPropertiesDialog';
+import { createDrawingPropertiesState } from '@/features/drawings/drawingPropertiesForm';
 import type { ChartDrawing } from '@/engine/types';
 
 // Advanced Charting plan, step 0.5: Drawing Properties offers every line and fill of a pattern
@@ -12,14 +12,10 @@ function openProperties(kind: ChartDrawing['kind']): string {
     id: 'p', kind, color: '#20d18b', lineWidth: 1.5, lineStyle: 'solid', locked: false,
     anchors: [{ barIndex: 1, price: 100 }, { barIndex: 3, price: 90 }, { barIndex: 5, price: 110 }],
   } as ChartDrawing;
-  const state = {
-    drawingId: 'p', color: '#20d18b', lineWidth: '1.5', lineStyle: 'solid', locked: false, anchorCoordinates: [],
-    presentation: createDrawingPresentationDraft(drawing), visibility: {},
-  } as unknown as DrawingPropertiesState;
   return renderToStaticMarkup(
     <ChartDrawingPropertiesDialog
       embedded
-      drawingProperties={state}
+      drawingProperties={createDrawingPropertiesState(drawing)}
       selectedDrawing={drawing}
       setDrawingProperties={() => undefined}
       onClose={() => undefined}
@@ -67,7 +63,7 @@ describe('the rows of the Style tab', () => {
     const row = rowOf(openProperties('xabcdPattern'), 'Pattern Lines');
     const controls = widths(row).filter((width) => width > 14);
     // Colour, width, line style and opacity.
-    expect(controls).toEqual([26, 48, 75, 50]);
+    expect(controls).toEqual([26, 48, 75, 48]);
     // The window is 340px at least, 318px within its edges. The gaps are 5px, and "%" is about 14px.
     expect(318 - controls.reduce((sum, width) => sum + width, 14 + 5 * 5)).toBeGreaterThanOrEqual(80);
   });

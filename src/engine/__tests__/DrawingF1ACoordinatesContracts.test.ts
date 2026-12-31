@@ -13,10 +13,9 @@ describe('F1A editable multi-anchor Coordinates contracts', () => {
     expect(dialog).not.toContain('Multi-anchor date/price editing remains direct-on-chart in this correction phase.');
   });
 
-  it('ships an unmounted shared level editor with stable add/remove row support for later geometry waves', () => {
+  it('gives an added level a name of its own, not its number, and stops at the most levels a tool can keep', () => {
     const editor = readFileSync(resolve(process.cwd(), 'src/components/drawings/FibonacciLevelEditor.tsx'), 'utf8');
-    expect(editor).toContain('createFibonacciLevelId(slotPrefix)');
-    expect(editor).toContain('+ Add Level');
+    expect(editor).toContain('id: createFibonacciLevelId()');
     expect(editor).toContain('FIBONACCI_MAX_LEVEL_ROWS');
   });
 

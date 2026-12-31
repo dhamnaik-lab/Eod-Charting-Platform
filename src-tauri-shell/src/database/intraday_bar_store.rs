@@ -22,8 +22,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use super::intraday_format::{
     bar_partition_bounds_us, civil_from_days, days_from_civil, decode_bar_partition,
-    decode_intraday_header, BarRecord, IntradayHeader, IntradayStore, INTRADAY_HEADER_SIZE,
-    MICROS_PER_DAY,
+    decode_intraday_header, BarRecord, IntradayHeader, IntradayStore, BAR_FLAG_MANUAL,
+    INTRADAY_HEADER_SIZE, MICROS_PER_DAY,
 };
 use super::intraday_store::{
     tick_partition_names, tick_partition_path, PartitionState, INTRADAY_ROOT_DIR,
@@ -456,6 +456,40 @@ pub fn symbol_months(
         }
     }
     Ok(months)
+}
+
+/// Returns whether the bar partition file at `path` exists and contains at
+/// least one record flagged with `BAR_FLAG_MANUAL`.
+pub fn partition_has_manual_bars(path: &Path) -> Result<bool, String> {
+    let Some((_, records)) = read_bar_partition(path)? else {
+        return Ok(false);
+    };
+    Ok(records
+        .iter()
+        .any(|record| record.flags & BAR_FLAG_MANUAL != 0))
+}
+
+/// Returns the first stored `(price_scale, size_scale)` for a symbol across
+/// `ticks`, `bars_1m`, and `bars_1s` in `intraday_partition_state`, if any.
+pub fn symbol_intraday_scales(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> Result<Option<(u32, u32)>, String> {
+    connection
+        .query_row(
+            "
+            SELECT price_scale, size_scale
+            FROM intraday_partition_state
+            WHERE exchange = ? AND symbol = ? AND store IN ('ticks', 'bars_1m', 'bars_1s')
+            ORDER BY store, partition_name
+            LIMIT 1
+            ",
+            params![exchange, symbol],
+            |row| Ok((row.get::<_, u32>(0)?, row.get::<_, u32>(1)?)),
+        )
+        .optional()
+        .map_err(|error| format!("Cannot read the intraday partition table: {error}"))
 }
 
 #[cfg(test)]

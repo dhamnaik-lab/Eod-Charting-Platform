@@ -462,6 +462,15 @@ describe('the run', () => {
     expect(button(section({ running: true }), 'Cancel')).not.toContain('disabled');
   });
 
+  it('scrolls its fields and keeps the buttons in place, so that they never squeeze the strategy away', () => {
+    const html = section({ onSecondaryExchange: nothing, onSecondarySymbol: nothing });
+    const fields = /<section[^>]*><div style="([^"]*)"/.exec(html)![1]!;
+    expect(fields).toContain('overflow-y:auto');
+    expect(fields).toContain('min-height:0');
+    // The buttons stand after the scrolling part, not in it.
+    expect(html.slice(html.lastIndexOf('</fieldset>'))).toMatch(/<\/div><div style="[^"]*flex:none[^"]*"><button/);
+  });
+
   it('shows the reasons that belong to no field', () => {
     const shown = text(section({
       target: null,
@@ -494,6 +503,21 @@ describe('the run', () => {
     expect(shown).toContain('Market regime filter (entry only)');
     expect(shown).toContain('Benchmark symbol');
     expect(shown).toContain('Regime formula');
+  });
+
+  it('renders optional secondary peer symbol inputs and keeps secondarySymbol refusal at its field', () => {
+    const html = section({
+      secondaryExchange: 'NSE',
+      secondarySymbol: '',
+      refusals: [{ field: 'secondarySymbol', code: 'not-ready', message: 'Enter both exchange and symbol for the secondary peer symbol.' }],
+      onSecondaryExchange: nothing,
+      onSecondarySymbol: nothing,
+    });
+    const shown = text(html);
+    expect(shown).toContain('Secondary peer symbol (optional)');
+    expect(shown).toContain('Secondary exchange');
+    expect(shown).toContain('Secondary symbol');
+    expect(shown.match(/Enter both exchange and symbol for the secondary peer symbol\./g)).toHaveLength(1);
   });
 });
 

@@ -22,16 +22,18 @@ use std::path::{Path, PathBuf};
 use eod_broker_host::AskedPeriod;
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::intraday_bar_refresh::{with_refresh_lock, BarRefreshReport};
+use super::intraday_bar_refresh::{with_refresh_lock, BarRefreshReport, BarStore};
 use super::intraday_daily_build::{
     decode_daily_file, encode_daily_file, DailyBarClock, DailyRecord,
 };
-use super::intraday_format::crc32;
+use super::intraday_format::{crc32, days_from_civil, MICROS_PER_DAY};
 use super::intraday_store::{replace_file, write_synced_file, INTRADAY_ROOT_DIR};
 use super::intraday_tick_csv::TICK_CSV_PRICE_SCALE;
 use super::storage_paths;
 
 pub const BROKER_DAILY_DIR: &str = "broker_daily";
+pub(crate) const MANUAL_EDITOR_BROKER_ID: &str = "manual_editor";
+pub(crate) const MANUAL_EDITOR_BROKER_NAME: &str = "Manual Quote Editor";
 
 /// Which bars were asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -325,6 +327,145 @@ pub fn store_broker_days(
         store.refresh_daily(exchange, symbol, clock, &mut report)?;
         Ok(report)
     })
+}
+
+fn day_us_from_yyyymmdd(date: u32) -> Result<i64, String> {
+    let year = i64::from(date / 10_000);
+    let month = i64::from((date / 100) % 100);
+    let day = i64::from(date % 100);
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(format!("Invalid broker daily date {date}."));
+    }
+    Ok(days_from_civil(year, month, day) * MICROS_PER_DAY)
+}
+
+/// Reads the broker daily file for the Quote Editor even if its
+/// `intraday_broker_history` owner row is missing.
+pub(crate) fn read_broker_days_for_editor(
+    database_folder: &Path,
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> Result<Option<(Option<DaysOwner>, u32, Vec<DailyRecord>)>, String> {
+    let path = broker_daily_path(database_folder, exchange, symbol)?;
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Cannot read {}: {error}", path.display())),
+    };
+    let (stored_symbol, stored_exchange, price_scale, records) = decode_daily_file(&bytes)
+        .map_err(|error| {
+            format!(
+                "The broker daily file {} is damaged. {error}",
+                path.display()
+            )
+        })?;
+    if stored_symbol != symbol || stored_exchange != exchange {
+        return Err(format!(
+            "The broker daily file {} belongs to {stored_exchange}:{stored_symbol}, not {exchange}:{symbol}.",
+            path.display()
+        ));
+    }
+    let owner = broker_days_owner(database_folder, connection, exchange, symbol)?;
+    Ok(Some((owner, price_scale, records)))
+}
+
+/// Atomically writes or removes the symbol's `broker_daily` file while preserving
+/// any existing `bars = '1d'` owner row (or assigning `MANUAL_EDITOR_BROKER_ID`
+/// when none exists), then refreshes `daily_built/`.
+///
+/// The caller must hold the refresh lock (`with_refresh_lock`).
+pub(crate) fn save_broker_days_locked(
+    store: &BarStore<'_>,
+    database_folder: &Path,
+    connection: &Connection,
+    (exchange, symbol): (&str, &str),
+    days: &[DailyRecord],
+    price_scale: u32,
+    clock: &DailyBarClock,
+) -> Result<BarRefreshReport, String> {
+    let path = broker_daily_path(database_folder, exchange, symbol)?;
+    if days.is_empty() {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Cannot remove {}: {error}", path.display())),
+        }
+        let exchange_dir = storage_paths::directory(
+            database_folder,
+            &[INTRADAY_ROOT_DIR, BROKER_DAILY_DIR, exchange],
+        )?;
+        let _ = fs::remove_dir(&exchange_dir);
+        let root_dir =
+            storage_paths::directory(database_folder, &[INTRADAY_ROOT_DIR, BROKER_DAILY_DIR])?;
+        let _ = fs::remove_dir(&root_dir);
+        if has_table(connection)? {
+            connection
+                .execute(
+                    "DELETE FROM intraday_broker_history
+                     WHERE exchange = ?1 AND symbol = ?2 AND bars = '1d'",
+                    params![exchange, symbol],
+                )
+                .map_err(failed)?;
+        }
+    } else {
+        let first_us = day_us_from_yyyymmdd(days[0].date)?;
+        let last_us = day_us_from_yyyymmdd(days[days.len() - 1].date)?
+            .checked_add(MICROS_PER_DAY)
+            .ok_or_else(|| "Broker daily date range overflows.".to_string())?;
+        let existing_owner = broker_days_owner(database_folder, connection, exchange, symbol)?;
+        let (owner, period) = match existing_owner {
+            Some(owner) => {
+                let period = match asked_period(
+                    connection,
+                    &owner.broker,
+                    exchange,
+                    symbol,
+                    BrokerBars::Days,
+                )? {
+                    Some(existing_period) => AskedPeriod {
+                        from_us: existing_period.from_us.min(first_us),
+                        to_us: existing_period.to_us.max(last_us),
+                    },
+                    None => AskedPeriod {
+                        from_us: first_us,
+                        to_us: last_us,
+                    },
+                };
+                (owner, period)
+            }
+            None => (
+                DaysOwner {
+                    broker: MANUAL_EDITOR_BROKER_ID.to_string(),
+                    name: MANUAL_EDITOR_BROKER_NAME.to_string(),
+                    adjusted: false,
+                },
+                AskedPeriod {
+                    from_us: first_us,
+                    to_us: last_us,
+                },
+            ),
+        };
+        let bytes = encode_daily_file(symbol, exchange, price_scale, days)?;
+        let staged_file = store.staged_file("eod")?;
+        write_synced_file(&staged_file, &bytes)?;
+        if let Some(directory) = path.parent() {
+            fs::create_dir_all(directory)
+                .map_err(|error| format!("Cannot create {}: {error}", directory.display()))?;
+        }
+        replace_file(&staged_file, &path)?;
+        note_asked(
+            connection,
+            &owner,
+            exchange,
+            symbol,
+            BrokerBars::Days,
+            period,
+        )?;
+    }
+    let mut report = BarRefreshReport::default();
+    store.refresh_daily(exchange, symbol, clock, &mut report)?;
+    Ok(report)
 }
 
 #[cfg(test)]

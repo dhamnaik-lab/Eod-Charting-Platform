@@ -404,7 +404,7 @@ export function createChartInstrumentCompareController(
           compareOverlays: tab.compareOverlays.map((overlay) =>
             overlay.id === compareOverlay.id
               ? applyCompareOverlayResult(
-                  compareOverlay,
+                  overlay,
                   result,
                   tab.timeframe,
                   tab.chartType,
