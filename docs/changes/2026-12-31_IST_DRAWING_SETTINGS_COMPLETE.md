@@ -2,7 +2,7 @@
 
 On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`, joined with `main @ 8e999de0` (pull request 474).
 
-**State on 31 December, 16:50 IST: pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (build 20261231.154420, from `d4936cf0`) and tested in the Windows application by Claude. The test found two faults, both corrected on the branch after that build (see "What the test in the application found"). A second build with them (build 20261231.163357, from `896e142a`, EXE SHA-256 `48885CAC0150A1A68F3E42961CD38D8FF82267F4DFE452C78CE2F2B59CAD2B87`) was checked by Claude in the application: both are right. Not merged.**
+**State: merged on the owner's word "Merge 475" on 31 December, 16:50 IST (`main @ 87aef1f2`). Pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (build 20261231.154420, from `d4936cf0`) and tested in the Windows application by Claude. The test found two faults, both corrected on the branch after that build (see "What the test in the application found"). A second build with them (build 20261231.163357, from `896e142a`, EXE SHA-256 `48885CAC0150A1A68F3E42961CD38D8FF82267F4DFE452C78CE2F2B59CAD2B87`) was checked by Claude in the application: both are right. `main @ 87aef1f2` differs from `896e142a` in documents only, so that build holds all of its code.**
 
 ## The three faults
 
