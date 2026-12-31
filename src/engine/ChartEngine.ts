@@ -63,9 +63,10 @@ import {
   showsAnchorGuide,
 } from './Renderer';
 import { alignSecondPoint, DRAG_START_PX, DRAW_BY_DRAG_PX, resolveMagnetPrice, type MagnetStrength } from './drawingPointerRules';
+import { newDrawingStyle } from './newDrawingStyle';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
-import { isDrawingVisibleOnTimeframe, resolveDrawingFillPresentationForSlot } from './DrawingStyleSchema';
+import { isDrawingVisibleOnTimeframe, resolveDrawingFillPresentationForSlot, resolveOwnLine } from './DrawingStyleSchema';
 import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorAhead, renkoAnchorOfBar } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
 import { extendInfiniteLineToRect, extendSegmentHorizontally, isHorizontalRayHit, limitDrawingShift } from './DrawingGeometry';
@@ -195,7 +196,6 @@ function lineColorAt(line: RenderablePane['lines'][number], index: number): stri
 const INDICATOR_PANE_SCALE_PADDING = 0.12;
 export const SHARED_AXIS_WIDTH = 80;
 export const PRICE_AXIS_HEADER_HEIGHT = 34;
-const DEFAULT_DRAWING_COLOR = '#3b82f6';
 const DEFAULT_DRAWING_PREVIEW_COLOR = 'rgba(59, 130, 246, 0.9)';
 
 export interface ChartLayout {
@@ -370,10 +370,6 @@ export class ChartEngine {
   private drawingDragState: DrawingDragState | null = null;
   private panStartX = 0;
   private panStartViewport: Viewport = { startIndex: 0, endIndex: 120 };
-  private panVelocity = 0;
-  private panLastX = 0;
-  private panLastTime = 0;
-  private kineticAnimationId: number | null = null;
   private rafId: number | null = null;
   private renderLoopActive = false;
   private renderingFrame = false;
@@ -399,6 +395,7 @@ export class ChartEngine {
   private paneScaleOverrides: PaneScaleOverrides = {};
   private magnetEnabled = false;
   private magnetStrength: MagnetStrength = 'weak';
+  private newDrawingStyler: (drawing: ChartDrawing) => ChartDrawing = (drawing) => drawing;
   private baseTheme: ChartTheme = DARK_THEME;
   private theme: ChartTheme = DARK_THEME;
   private visualSettings: ChartVisualSettings = DEFAULT_CHART_VISUAL_SETTINGS;
@@ -524,10 +521,6 @@ export class ChartEngine {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
-    }
-    if (this.kineticAnimationId !== null) {
-      cancelAnimationFrame(this.kineticAnimationId);
-      this.kineticAnimationId = null;
     }
     this.clearCachedRenderState();
     this.baseCanvas.width = 0;
@@ -809,6 +802,11 @@ export class ChartEngine {
     this.markDirty();
   }
 
+  /** Gives the drawings that the user makes here, and their previews, the style they are to begin with. */
+  setNewDrawingStyler(styler: (drawing: ChartDrawing) => ChartDrawing): void {
+    this.newDrawingStyler = styler;
+  }
+
   setCanvasPriceLegendEnabled(enabled: boolean): void {
     if (this.canvasPriceLegendEnabled === enabled) {
       return;
@@ -965,15 +963,6 @@ export class ChartEngine {
       }
 
       if (this.isPanning) {
-        const now = performance.now();
-        const dt = now - this.panLastTime;
-        if (dt > 0) {
-          const v = (x - this.panLastX) / dt;
-          this.panVelocity = this.panVelocity * 0.4 + v * 0.6;
-        }
-        this.panLastX = x;
-        this.panLastTime = now;
-
         const scaleX = buildScaleX(this.panStartViewport, pointerState.layout.chartWidth);
         this.viewport = panViewport(
           this.panStartViewport,
@@ -1091,13 +1080,6 @@ export class ChartEngine {
       this.isPanning = true;
       this.panStartX = x;
       this.panStartViewport = this.viewport;
-      this.panLastX = x;
-      this.panLastTime = performance.now();
-      this.panVelocity = 0;
-      if (this.kineticAnimationId) {
-        cancelAnimationFrame(this.kineticAnimationId);
-        this.kineticAnimationId = null;
-      }
       this.overlayCanvas.style.cursor = 'grabbing';
     };
 
@@ -1114,9 +1096,6 @@ export class ChartEngine {
     };
 
     const onMouseUp = (event: MouseEvent) => {
-      if (this.isPanning && Math.abs(this.panVelocity) > 0.05) {
-        this.startKineticScroll();
-      }
       const { drawPress, insidePress } = this;
       endPress();
       if (insidePress) {
@@ -1939,7 +1918,7 @@ export class ChartEngine {
     if (this.drawingTool === 'hline' && under) {
       const preview = this.buildHorizontalLinePreview(under);
       if (preview) {
-        this.drawDrawingInPane(this.overlayCtx, preview, activePane, scaleX, layout);
+        this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), activePane, scaleX, layout);
       }
     }
 
@@ -1948,7 +1927,7 @@ export class ChartEngine {
       this.overlayCtx.beginPath();
       this.overlayCtx.rect(0, 0, layout.chartWidth, layout.contentHeight);
       this.overlayCtx.clip();
-      drawDrawing(this.overlayCtx, this.buildVerticalLinePreview(under), this.viewport, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight, false, this.bars);
+      drawDrawing(this.overlayCtx, this.newDrawingStyler(this.buildVerticalLinePreview(under)), this.viewport, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight, false, this.bars);
       this.overlayCtx.restore();
     }
 
@@ -1957,7 +1936,7 @@ export class ChartEngine {
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
-          this.drawDrawingInPane(this.overlayCtx, preview, previewPane, scaleX, layout);
+          this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
         }
       }
     }
@@ -1967,7 +1946,7 @@ export class ChartEngine {
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
-          this.drawDrawingInPane(this.overlayCtx, preview, previewPane, scaleX, layout);
+          this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
         }
       }
     }
@@ -1977,7 +1956,7 @@ export class ChartEngine {
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
-          this.drawDrawingInPane(this.overlayCtx, preview, previewPane, scaleX, layout);
+          this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
         }
       }
     }
@@ -1996,7 +1975,7 @@ export class ChartEngine {
         if (this.pendingChannelBase.paneId === this.crosshair.paneId) {
           const previewPane = this.findPaneContext(renderState, this.pendingChannelBase.paneId);
           if (previewPane) {
-            this.drawDrawingInPane(this.overlayCtx, preview, previewPane, scaleX, layout);
+            this.drawDrawingInPane(this.overlayCtx, this.newDrawingStyler(preview), previewPane, scaleX, layout);
           }
         }
       } else if (this.pendingAnchorStart && this.pendingAnchorStart.paneId === this.crosshair.paneId) {
@@ -3468,9 +3447,11 @@ export class ChartEngine {
       const held: DrawingHitTarget | null = lockedPatternHit ?? insideHit;
       const selected = drawing.id === this.selectedDrawingId;
       /** Holds a pointer inside a shape. The inside of a shape without a fill is empty until it is selected. */
-      const holdInside = (isInside: boolean, isFilled = true) => {
+      const holdInside = (isInside: boolean, isFilled: boolean) => {
         if (isInside && (isFilled || selected)) insideHit ??= { drawing, mode: 'move', inside: !selected };
       };
+      const { visible: hasBorder, opacity: borderOpacity } = resolveOwnLine(drawing);
+      const borderShown = hasBorder && borderOpacity > 0;
       if (held && !isTemporaryDrawing(held.drawing) && isTemporaryDrawing(drawing)) break;
       if (this.scannerLabelBoxes.get(drawing.id) === null) continue;
       const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
@@ -3514,8 +3495,8 @@ export class ChartEngine {
             return { drawing, mode: 'move' };
           }
         } else if (
-          Math.abs(pointerState.clampedX - x) <= tolerance ||
-          Math.abs(pointerState.localY - y) <= tolerance
+          (Math.abs(pointerState.clampedX - x) <= tolerance && isDrawingLineShown(drawing, 'vertical')) ||
+          (Math.abs(pointerState.localY - y) <= tolerance && isDrawingLineShown(drawing, 'horizontal'))
         ) {
           return { drawing, mode: 'move' };
         }
@@ -3534,6 +3515,14 @@ export class ChartEngine {
         const tipY = direction === 'up' ? y - size : y + size;
         const baseY = y;
         const halfBase = size * 0.55;
+        const corners = [{ x, y: tipY }, { x: x - halfBase, y: baseY }, { x: x + halfBase, y: baseY }];
+        const onBorder = () => borderShown && corners.some((corner, at) => {
+          const next = corners[(at + 1) % corners.length];
+          return distanceToSegment(pointerState.clampedX, pointerState.localY, corner.x, corner.y, next.x, next.y) <= tolerance;
+        });
+        if (distanceBetween(pointerState.clampedX, pointerState.localY, x, y) <= tolerance) return { drawing, mode: 'move' };
+        // An Arrow Marker without its fill is a triangle of three lines.
+        if (drawing.kind === 'arrowMarker' && !isFillShown(drawing, 'body') && !onBorder()) continue;
         if (isInBox(
           { x: pointerState.clampedX, y: pointerState.localY },
           { x: x - halfBase - tolerance / 2, y: tipY + Math.sign(tipY - baseY) * (tolerance / 2) },
@@ -3581,7 +3570,7 @@ export class ChartEngine {
             ? { drawing, mode: 'anchor', anchorOrdinal: part }
             : { drawing, mode: 'move' };
           if (part === 'fill') {
-            holdInside(true);
+            holdInside(true, true);
           } else if (drawing.locked) {
             lockedPatternHit ??= hit;
           } else {
@@ -3635,20 +3624,20 @@ export class ChartEngine {
         }
         if (drawing.kind === 'triangle') {
           const edges = [[0, 1], [1, 2], [2, 0]] as const;
-          if (anchorPoints.length >= 3 && edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
+          if (borderShown && anchorPoints.length >= 3 && edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
-          holdInside(pointInDrawingPolygon(pointer, anchorPoints.slice(0, 3)));
+          holdInside(pointInDrawingPolygon(pointer, anchorPoints.slice(0, 3)), isFillShown(drawing, 'body'));
           continue;
         }
         if (drawing.kind === 'rotatedRect') {
           const corners = getRotatedRectangleCorners(anchorPoints);
           if (corners) {
-            if (corners.some((corner, index) => {
+            if (borderShown && corners.some((corner, index) => {
               const next = corners[(index + 1) % corners.length];
               return distanceToSegment(pointer.x, pointer.y, corner.x, corner.y, next.x, next.y) <= tolerance;
             })) return { drawing, mode: 'move' };
-            holdInside(pointInDrawingPolygon(pointer, corners));
+            holdInside(pointInDrawingPolygon(pointer, corners), isFillShown(drawing, 'body'));
           }
           continue;
         }
@@ -3674,6 +3663,7 @@ export class ChartEngine {
             drawing.extendLeft === true,
             drawing.extendRight === true,
             resolveFibonacciOptions(drawing).reverse,
+            resolveFibonacciOptions(drawing).logScaleLevels,
           );
           const onLevel = geometry.some((entry) => {
             const y = pointerState.pane.scaleY.toPixel(entry.price);
@@ -3757,7 +3747,9 @@ export class ChartEngine {
           continue;
         }
         if (isD3CDrawingKind(drawing.kind)) {
-          const segments = buildD3CHitSegments(drawing.kind, anchorPoints);
+          const parts = ['source', 'projection', 'connectors', 'connectors'];
+          const segments = buildD3CHitSegments(drawing.kind, anchorPoints)
+            .filter((_, index) => drawing.kind !== 'projection' || isDrawingLineShown(drawing, parts[index]));
           if (segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
@@ -3768,7 +3760,7 @@ export class ChartEngine {
             }
           } else {
             const geometry = buildProjectionPixelGeometry(anchorPoints);
-            holdInside(geometry !== null && isInBox(pointer, geometry.c, geometry.d));
+            holdInside(geometry !== null && isInBox(pointer, geometry.c, geometry.d), isFillShown(drawing, 'zone'));
           }
           continue;
         }
@@ -3799,7 +3791,9 @@ export class ChartEngine {
           );
         }
       }
-      if (drawing.kind === 'dateRange') {
+      // The points of a Date Range are painted at half the height of its pane, not at their prices.
+      if (drawing.kind === 'dateRange') startY = endY = pointerState.pane.plotHeight / 2;
+      if (drawing.kind === 'dateRange' && borderShown) {
         if (Math.abs(pointerState.clampedX - startX) <= tolerance) {
           return { drawing, mode: 'start' };
         }
@@ -3970,8 +3964,8 @@ export class ChartEngine {
       if (drawing.kind === 'circle') {
         const radius = Math.hypot(endX - startX, endY - startY);
         const distance = Math.hypot(pointer.x - startX, pointer.y - startY);
-        if (Math.abs(distance - radius) <= tolerance) return { drawing, mode: 'move' };
-        holdInside(distance < radius);
+        if (borderShown && Math.abs(distance - radius) <= tolerance) return { drawing, mode: 'move' };
+        holdInside(distance < radius, isFillShown(drawing, 'body'));
         continue;
       }
 
@@ -3980,10 +3974,10 @@ export class ChartEngine {
         const centerY = (startY + endY) / 2;
         const radiusX = Math.max(Math.abs(endX - startX) / 2, 1);
         const radiusY = Math.max(Math.abs(endY - startY) / 2, 1);
-        if (distanceToEllipseBoundary(pointer, { x: centerX, y: centerY }, radiusX, radiusY) <= tolerance) {
+        if (borderShown && distanceToEllipseBoundary(pointer, { x: centerX, y: centerY }, radiusX, radiusY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
-        holdInside(((pointer.x - centerX) / radiusX) ** 2 + ((pointer.y - centerY) / radiusY) ** 2 < 1);
+        holdInside(((pointer.x - centerX) / radiusX) ** 2 + ((pointer.y - centerY) / radiusY) ** 2 < 1, isFillShown(drawing, 'body'));
         continue;
       }
 
@@ -4004,14 +3998,14 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'forecast') {
-        if (
+        if (borderShown && (
           distanceToSegment(pointer.x, pointer.y, startX, startY, endX, startY) <= tolerance ||
           distanceToSegment(pointer.x, pointer.y, endX, startY, endX, endY) <= tolerance ||
           distanceToSegment(pointer.x, pointer.y, startX, startY, endX, endY) <= tolerance
-        ) {
+        )) {
           return { drawing, mode: 'move' };
         }
-        holdInside(isInBox(pointer, start, end));
+        holdInside(isInBox(pointer, start, end), isFillShown(drawing, 'body'));
         continue;
       }
 
@@ -4061,15 +4055,15 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'priceRange') {
-        if (Math.abs(pointer.y - startY) <= tolerance || Math.abs(pointer.y - endY) <= tolerance) {
+        if (borderShown && (Math.abs(pointer.y - startY) <= tolerance || Math.abs(pointer.y - endY) <= tolerance)) {
           return { drawing, mode: 'move' };
         }
-        holdInside(isInBox({ x: 0, y: pointer.y }, { x: 0, y: startY }, { x: 0, y: endY }));
+        holdInside(isInBox({ x: 0, y: pointer.y }, { x: 0, y: startY }, { x: 0, y: endY }), isFillShown(drawing, 'range'));
         continue;
       }
 
       if (drawing.kind === 'dateRange') {
-        holdInside(isInBox({ x: pointer.x, y: 0 }, { x: startX, y: 0 }, { x: endX, y: 0 }));
+        holdInside(isInBox({ x: pointer.x, y: 0 }, { x: startX, y: 0 }, { x: endX, y: 0 }), isFillShown(drawing, 'range'));
         continue;
       }
 
@@ -4102,16 +4096,15 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'rect' || drawing.kind === 'measure') {
-        const onEdge =
+        const onEdge = borderShown && (
           distanceToSegment(pointer.x, pointer.y, startX, startY, endX, startY) <= tolerance ||
           distanceToSegment(pointer.x, pointer.y, endX, startY, endX, endY) <= tolerance ||
           distanceToSegment(pointer.x, pointer.y, endX, endY, startX, endY) <= tolerance ||
-          distanceToSegment(pointer.x, pointer.y, startX, endY, startX, startY) <= tolerance;
+          distanceToSegment(pointer.x, pointer.y, startX, endY, startX, startY) <= tolerance);
         if (onEdge || this.isOnDrawingLabel(renderDrawing, pointerState)) {
           return { drawing, mode: 'move' };
         }
-        const fill = drawing.presentation?.fills?.body;
-        holdInside(isInBox(pointer, start, end), drawing.kind === 'measure' || (fill !== undefined && fill.visible !== false && (fill.opacity ?? 0.12) > 0));
+        holdInside(isInBox(pointer, start, end), isFillShown(drawing, drawing.kind === 'measure' ? 'range' : 'body'));
         continue;
       }
 
@@ -4179,6 +4172,7 @@ export class ChartEngine {
           drawing.extendLeft === true,
           getEffectiveDrawingExtendRight(drawing),
           options.reverse,
+          options.logScaleLevels,
         );
         const matchedLevel = geometry.some((entry) => {
           if (pointerState.clampedX < entry.segment.start.x - tolerance || pointerState.clampedX > entry.segment.end.x + tolerance) {
@@ -4429,7 +4423,8 @@ export class ChartEngine {
 
   /** Puts a point of the chosen tool at a place of the canvas. The last point completes the drawing. */
   private placePoint(offsetX: number, offsetY: number): void {
-    const drawing = this.buildDrawingFromPointer(offsetX, offsetY);
+    const built = this.buildDrawingFromPointer(offsetX, offsetY);
+    const drawing = built && this.newDrawingStyler(built);
     if (!this.isDrawingInProgress()) {
       this.lastPlaced = null;
       this.drawPress = null;
@@ -4469,11 +4464,8 @@ export class ChartEngine {
         kind: 'hline',
         paneId: pointerState.pane.id,
         price,
-        color: DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.4,
-        lineStyle: 'solid',
-        locked: false,
-      };
+        ...newDrawingStyle('hline'),
+      } as ChartDrawing;
     }
 
     if (this.drawingTool === 'vline') {
@@ -4481,11 +4473,8 @@ export class ChartEngine {
         id: crypto.randomUUID(),
         kind: 'vline',
         barIndex,
-        color: DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.4,
-        lineStyle: 'solid',
-        locked: false,
-      });
+        ...newDrawingStyle('vline'),
+      } as ChartDrawing);
     }
 
     if (this.drawingTool === 'horizontalRay' || this.drawingTool === 'crossLine' || this.drawingTool === 'arrowMarker' || this.drawingTool === 'arrowUp' || this.drawingTool === 'arrowDown') {
@@ -4495,11 +4484,8 @@ export class ChartEngine {
         paneId: pointerState.pane.id,
         barIndex,
         price,
-        color: DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.4,
-        lineStyle: 'solid',
-        locked: false,
-      });
+        ...newDrawingStyle(this.drawingTool),
+      } as ChartDrawing);
     }
 
     if (this.drawingTool === 'text') {
@@ -4600,10 +4586,9 @@ export class ChartEngine {
       kind: 'hline',
       paneId: this.crosshair.paneId,
       price: under.price,
+      ...newDrawingStyle('hline'),
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
-      lineWidth: 1.4,
-      lineStyle: 'solid',
-    };
+    } as ChartDrawing;
   }
 
   private buildVerticalLinePreview(under: DrawingAnchor): ChartDrawing {
@@ -4611,10 +4596,9 @@ export class ChartEngine {
       id: 'preview-vline',
       kind: 'vline',
       barIndex: under.barIndex,
+      ...newDrawingStyle('vline'),
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
-      lineWidth: 1.4,
-      lineStyle: 'solid',
-    };
+    } as ChartDrawing;
   }
 
   private buildPointDrawingPreview(
@@ -4630,11 +4614,9 @@ export class ChartEngine {
       kind: tool,
       paneId: this.crosshair.paneId,
       ...under,
+      ...newDrawingStyle(tool),
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
-      lineWidth: 1.4,
-      lineStyle: 'solid',
-      locked: false,
-    };
+    } as ChartDrawing;
   }
 
   private buildAnchoredDrawingPreview(
@@ -4689,19 +4671,8 @@ export class ChartEngine {
       kind,
       paneId,
       anchors: normalized,
-      color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-      lineWidth: 1.4,
-      lineStyle: 'solid',
-      locked: false,
-      extendLeft: false,
-      extendRight:
-        kind === 'andrewsPitchfork' ||
-        kind === 'schiffPitchfork' ||
-        kind === 'modifiedSchiffPitchfork' ||
-        kind === 'insidePitchfork' ||
-        kind === 'trendFibExtension' ||
-        kind === 'pitchfan',
-      ...(isFibonacciToolKind(kind) ? { toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) } } : {}),
+      ...newDrawingStyle(kind),
+      ...(preview ? { color: DEFAULT_DRAWING_PREVIEW_COLOR } : {}),
       showLabel: true,
     } as ChartDrawing;
   }
@@ -4727,205 +4698,21 @@ export class ChartEngine {
     paneId: ChartPaneId,
     preview = false,
   ): ChartDrawing {
-    const normalizedEndIndex = normalizeAnchoredEndIndex(startIndex, endIndex);
-    const drawingId = preview ? `preview-${kind}` : crypto.randomUUID();
-
-    if (kind === 'trendline') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.6,
-        lineStyle: 'solid',
-        locked: false,
-      };
-    }
-
-    if (
-      kind === 'extendedLine' ||
-      kind === 'infoLine' ||
-      kind === 'trendAngle' ||
-      kind === 'priceRange' ||
-      kind === 'dateRange' ||
-      kind === 'regressionTrend' ||
-      kind === 'fibTimeZone' ||
-      kind === 'fibCircles' ||
-      kind === 'fibSpiral' ||
-      kind === 'fibArcs' ||
-      kind === 'gannBox' ||
-      kind === 'circle' ||
-      kind === 'ellipse' ||
-      kind === 'forecast'
-    ) {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: kind === 'priceRange' || kind === 'dateRange' || kind === 'fibTimeZone' || kind === 'fibCircles' || kind === 'fibSpiral' || kind === 'fibArcs' ? 1.2 : 1.5,
-        lineStyle: 'solid',
-        locked: false,
-        ...(isFibonacciToolKind(kind) ? { toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) } } : {}),
-      };
-    }
-
-    if (kind === 'ray') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.6,
-        lineStyle: 'solid',
-        locked: false,
-      };
-    }
-
-    if (kind === 'arrow') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.6,
-        lineStyle: 'solid',
-        locked: false,
-      };
-    }
-
-    if (kind === 'rect') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.4,
-        lineStyle: 'solid',
-        locked: false,
-      };
-    }
-
-    if (kind === 'fib') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.2,
-        lineStyle: 'solid',
-        locked: false,
-        extendLeft: false,
-        extendRight: true,
-        toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) },
-      };
-    }
-
-    if (kind === 'fibExtension') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.2,
-        lineStyle: 'solid',
-        locked: false,
-        toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) },
-      };
-    }
-
-    if (kind === 'fibFan') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.2,
-        lineStyle: 'solid',
-        locked: false,
-        toolSettings: { fibonacci: createDefaultFibonacciSettings(kind) },
-      };
-    }
-
-    if (kind === 'gann') {
-      return {
-        id: drawingId,
-        kind,
-        paneId,
-        startIndex,
-        startPrice,
-        endIndex: normalizedEndIndex,
-        endPrice,
-        color: DEFAULT_DRAWING_COLOR,
-        lineWidth: 1.4,
-        lineStyle: 'solid',
-        locked: false,
-      };
-    }
-
     return {
-      id: drawingId,
-      kind: 'measure',
+      id: preview ? `preview-${kind}` : crypto.randomUUID(),
+      kind,
       paneId,
       startIndex,
       startPrice,
-      endIndex: normalizedEndIndex,
+      endIndex: normalizeAnchoredEndIndex(startIndex, endIndex),
       endPrice,
-      color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-      lineWidth: 1.2,
-      lineStyle: 'solid',
-      locked: false,
-    };
+      ...newDrawingStyle(kind),
+      ...(preview ? { color: DEFAULT_DRAWING_PREVIEW_COLOR } : {}),
+    } as ChartDrawing;
   }
 
-  private createTextDrawing(barIndex: number, price: number, paneId: ChartPaneId, preview = false): ChartDrawing {
-    return {
-      id: preview ? 'preview-text' : crypto.randomUUID(),
-      kind: 'text',
-      paneId,
-      barIndex,
-      price,
-      text: 'Text',
-      fontSize: 13,
-      width: 180,
-      height: 32,
-      fontFamily: 'sans',
-      textAlign: 'left',
-      color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-      locked: false,
-    };
+  private createTextDrawing(barIndex: number, price: number, paneId: ChartPaneId): ChartDrawing {
+    return { id: crypto.randomUUID(), kind: 'text', paneId, barIndex, price, text: 'Text', ...newDrawingStyle('text') } as ChartDrawing;
   }
 
   private createChannelDrawing(
@@ -4946,11 +4733,9 @@ export class ChartEngine {
       endIndex: normalizeAnchoredEndIndex(startIndex, endIndex),
       endPrice,
       offset,
-      color: preview ? DEFAULT_DRAWING_PREVIEW_COLOR : DEFAULT_DRAWING_COLOR,
-      lineWidth: 1.4,
-      lineStyle: 'solid',
-      locked: false,
-    };
+      ...newDrawingStyle('channel'),
+      ...(preview ? { color: DEFAULT_DRAWING_PREVIEW_COLOR } : {}),
+    } as ChartDrawing;
   }
 
   private computeChannelOffset(
@@ -5002,40 +4787,6 @@ export class ChartEngine {
     }
 
     return this.bars.length - 1;
-  }
-
-  private startKineticScroll() {
-    let lastTime = performance.now();
-    const friction = 0.92;
-    
-    const animate = (time: number) => {
-      if (Math.abs(this.panVelocity) < 0.01) {
-        this.kineticAnimationId = null;
-        return;
-      }
-      
-      const dt = time - lastTime;
-      lastTime = time;
-      
-      const dx = this.panVelocity * dt;
-      const { width, height } = this.overlayCanvas.getBoundingClientRect();
-      const { scaleX } = this.getCachedOrFreshRenderState(width, height);
-      
-      this.viewport = panViewport(
-        this.viewport,
-        dx,
-        scaleX,
-        this.bars.length,
-        this.futureMarginMode,
-      );
-      this.scheduleViewportChangeEmit();
-      this.markDirty();
-      
-      this.panVelocity *= Math.pow(friction, dt / 16.666);
-      this.kineticAnimationId = requestAnimationFrame(animate);
-    };
-    
-    this.kineticAnimationId = requestAnimationFrame(animate);
   }
 }
 

@@ -1,3 +1,9 @@
+## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
+
+- **Completed, pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (`20261231.154420`) and tested in the application by Claude (18 of 19 tests pass; the two faults it found are corrected, and right in the application in build `20261231.163357`), not merged:** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word. Batches 5 to 8 of the audit wait for the owner's word.
+
 ## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
 - **Completed, merged as [PR #474](https://github.com/dhamnaik-lab/TickAnvil/pull/474) (`main @ 8e999de0`), built by the owner (`20261231.151112`) and tested in the application by Claude (no check failed):** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).

@@ -7,11 +7,13 @@ import {
   applyDrawingPropertiesToDrawing,
   previewDrawingProperties,
   withDraggedPlace,
+  withMyDefaultStyle,
   withoutPreviewEdits,
   createDrawingPropertiesState,
   isDrawingPropertiesOfChart,
   mergeDrawingPropertiesEdits,
 } from '@/features/drawings/drawingPropertiesForm';
+import { barDatesOf } from '@/features/drawings/barDates';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartHasNothingStored, intradayChartNotice, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
@@ -230,7 +232,7 @@ export function ChartCanvas({
   const barCompression = useUiPreference('barCompression');
   const bhavcopyActive = usePluginActive('india-bhavcopy');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
-  const inlineTextInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineTextInputRef = useRef<HTMLTextAreaElement | null>(null);
   const inlineTextEditorCancelledRef = useRef(false);
   const handledScreenshotRequestRef = useRef(
     useUiStore.getState().chartScreenshotRequest?.requestCount ?? 0,
@@ -761,6 +763,10 @@ export function ChartCanvas({
     const shown = previewDrawingProperties(stored, opened, drawingProperties, bars, barCalendarForExchange(instrument?.exchange, timeframe));
     return shown && { stored, shown };
   }, [bars, drawingProperties, drawings, instrument?.exchange, timeframe]);
+  const drawingBarDates = useMemo(
+    () => (drawingProperties ? barDatesOf(bars, barCalendarForExchange(instrument?.exchange, timeframe)) : null),
+    [bars, drawingProperties?.drawingId, instrument?.exchange, timeframe],
+  );
   const drawingPreviewRef = useRef(drawingPreview);
   drawingPreviewRef.current = drawingPreview;
   const renderDrawings = useMemo(
@@ -1361,6 +1367,7 @@ export function ChartCanvas({
     });
     const offDrawingActivity = registerDrawingActivity(() => engine.isDrawingInProgress());
     engine.mount();
+    engine.setNewDrawingStyler(withMyDefaultStyle);
     setDisplayEngine(engine);
 
     return () => {
@@ -1974,8 +1981,8 @@ export function ChartCanvas({
           releaseDrawingTool();
           setDrawingContextMenu({
             drawingId: drawing.id,
-            x: Math.min(event.clientX - rect.left, Math.max(rect.width - 150, 8)),
-            y: Math.min(event.clientY - rect.top, Math.max(rect.height - 122, 8)),
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
           });
         }}
         onMouseDownCapture={(event) => {
@@ -2065,19 +2072,19 @@ export function ChartCanvas({
         <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative', background: 'var(--chart-bg)' }} />
         <TypedTimeframeBox text={typedTimeframe} />
         {inlineTextEditor ? (
-          <input
+          <textarea
             ref={inlineTextInputRef}
-            type="text"
             value={inlineTextEditor.text}
-            placeholder="Text"
+            rows={inlineTextEditor.text.split('\n').length}
+            placeholder="Text (Shift+Enter: new line)"
             aria-label="Chart text"
-            style={inlineTextEditorStyle(inlineTextEditor.x, inlineTextEditor.y, viewportSize.width, viewportSize.height)}
+            style={inlineTextEditorStyle(inlineTextEditor, viewportSize.width, viewportSize.height)}
             onMouseDown={(event) => event.stopPropagation()}
             onChange={(event) =>
               setInlineTextEditor((editor) => (editor ? { ...editor, text: event.target.value } : editor))
             }
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 finishInlineTextEditor(inlineTextEditor);
               }
@@ -2453,6 +2460,7 @@ export function ChartCanvas({
               closeDrawingProperties();
             }}
             onSave={applyDrawingProperties}
+            barDates={drawingBarDates}
             subtitle={instrument ? [instrument.symbol, chartTab ? chartTabTimeframeLabel(chartTab) : null].filter(Boolean).join(', ') : undefined}
             openAt={settingsWindowPlace()}
           />
@@ -3687,18 +3695,32 @@ const dropHintStyle: React.CSSProperties = {
 };
 
 const inlineTextEditorStyle = (
-  x: number,
-  y: number,
+  { x, y, text }: InlineTextEditorState,
   viewportWidth: number,
   viewportHeight: number,
-): React.CSSProperties => ({
+): React.CSSProperties => {
+  // The field grows upward, as the text on the chart does: its last line stays over the point.
+  const height = text.split('\n').length * INLINE_TEXT_LINE_HEIGHT + 8;
+  return {
+    ...inlineTextFieldStyle,
+    left: Math.max(6, Math.min(x + 4, Math.max(6, viewportWidth - 210))),
+    top: Math.max(6, Math.min(y - 4 - height, Math.max(6, viewportHeight - height - 6))),
+    height,
+  };
+};
+
+const INLINE_TEXT_LINE_HEIGHT = 17;
+
+const inlineTextFieldStyle: React.CSSProperties = {
   position: 'absolute',
-  left: Math.max(6, Math.min(x + 4, Math.max(6, viewportWidth - 190))),
-  top: Math.max(6, Math.min(y - 28, Math.max(6, viewportHeight - 30))),
   zIndex: 20,
-  width: 180,
-  height: 24,
-  padding: '2px 6px',
+  width: 200,
+  boxSizing: 'border-box',
+  padding: '3px 6px',
+  lineHeight: `${INLINE_TEXT_LINE_HEIGHT}px`,
+  resize: 'none',
+  overflow: 'hidden',
+  whiteSpace: 'pre',
   border: '1px solid var(--accent)',
   borderRadius: 3,
   outline: 'none',
@@ -3707,7 +3729,7 @@ const inlineTextEditorStyle = (
   fontSize: 13,
   fontFamily: '"Segoe UI", sans-serif',
   boxShadow: 'var(--shadow-lg)',
-});
+};
 
 const hoverReadoutCardStyle: React.CSSProperties = {
   position: 'absolute',

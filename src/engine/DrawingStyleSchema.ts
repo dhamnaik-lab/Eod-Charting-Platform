@@ -6,9 +6,10 @@ import {
   PITCHFAN_LEVELS,
   TREND_FIB_EXTENSION_LEVELS,
 } from './DrawingD3BGeometry';
+import { calculateProjectionMetrics } from './DrawingD3CGeometry';
 import type { FibonacciLevelDefinition } from './DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings } from './DrawingFibonacciMigration';
-import { calendarTimeframeFor } from './chartTimeframeKind';
+import { calendarTimeframeFor, timeframeGroup } from './chartTimeframeKind';
 import type { ChartDrawing, ChartTimeframe } from './types';
 import type {
   DrawingPresentationSettings,
@@ -223,10 +224,16 @@ const baseSchema = (
 const schemas: Record<DrawingKind, DrawingStyleSchema> = {
   hline: baseSchema('hline', 'horizontal-price'),
   vline: baseSchema('vline', 'vertical-time'),
-  text: baseSchema('text', 'point', [], [], { supportsTextStyle: true, supportsUseOneColor: false }),
+  text: baseSchema(
+    'text',
+    'point',
+    [slot('border', 'Border', 'primary', { defaultVisible: false, defaultLineWidth: 1 })],
+    [fill('background', 'Background', { defaultVisible: false, defaultOpacity: 0.15 })],
+    { supportsTextStyle: true, supportsUseOneColor: false },
+  ),
   horizontalRay: baseSchema('horizontalRay', 'point'),
   crossLine: baseSchema('crossLine', 'point', [slot('horizontal', 'Horizontal', 'primary'), slot('vertical', 'Vertical', 'secondary')]),
-  arrowMarker: baseSchema('arrowMarker', 'point'),
+  arrowMarker: baseSchema('arrowMarker', 'point', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultOpacity: 0.22 })]),
   arrowUp: baseSchema('arrowUp', 'point'),
   arrowDown: baseSchema('arrowDown', 'point'),
   flatChannel: baseSchema(
@@ -241,8 +248,8 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     [slot('first', 'First Line', 'primary'), slot('second', 'Second Line', 'secondary')],
     [fill('channel', 'Channel Fill', { defaultVisible: true, defaultOpacity: 0.08 })],
   ),
-  triangle: baseSchema('triangle', 'multi-anchor', [slot('outline', 'Outline')], [fill('body', 'Fill')]),
-  rotatedRect: baseSchema('rotatedRect', 'multi-anchor', [slot('outline', 'Outline')], [fill('body', 'Fill')]),
+  triangle: baseSchema('triangle', 'multi-anchor', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultOpacity: 0.08 })]),
+  rotatedRect: baseSchema('rotatedRect', 'multi-anchor', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultOpacity: 0.08 })]),
   arc: baseSchema('arc', 'multi-anchor'),
   andrewsPitchfork: baseSchema('andrewsPitchfork', 'multi-anchor', pitchforkSlots()),
   schiffPitchfork: baseSchema('schiffPitchfork', 'multi-anchor', pitchforkSlots()),
@@ -329,16 +336,20 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
   projection: baseSchema(
     'projection',
     'multi-anchor',
-    [slot('source', 'Measured Move', 'primary'), slot('projection', 'Projection', 'secondary'), slot('target', 'Target', 'target')],
-    [],
+    [
+      slot('source', 'Measured', 'primary'),
+      slot('projection', 'Projection', 'secondary'),
+      slot('connectors', 'Connectors', 'secondary', { defaultOpacity: 0.45 }),
+    ],
+    [fill('zone', 'Fill', { defaultOpacity: 0.08 })],
     { supportsLabelStyle: true },
   ),
   trendline: baseSchema('trendline', 'two-anchor'),
   extendedLine: baseSchema('extendedLine', 'two-anchor'),
   infoLine: baseSchema('infoLine', 'two-anchor', [slot('primary', 'Line')], [], { supportsLabelStyle: true }),
   trendAngle: baseSchema('trendAngle', 'two-anchor', [slot('primary', 'Line')], [], { supportsLabelStyle: true }),
-  priceRange: baseSchema('priceRange', 'two-anchor', [slot('primary', 'Range')], [fill('range', 'Range Fill')], { supportsLabelStyle: true }),
-  dateRange: baseSchema('dateRange', 'two-anchor', [slot('primary', 'Range')], [fill('range', 'Range Fill')], { supportsLabelStyle: true }),
+  priceRange: baseSchema('priceRange', 'two-anchor', [slot('primary', 'Lines')], [fill('range', 'Fill', { defaultOpacity: 0.12 })], { supportsLabelStyle: true }),
+  dateRange: baseSchema('dateRange', 'two-anchor', [slot('primary', 'Lines')], [fill('range', 'Fill', { defaultOpacity: 0.1 })], { supportsLabelStyle: true }),
   regressionTrend: baseSchema(
     'regressionTrend',
     'two-anchor',
@@ -398,12 +409,12 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     gannBoxSlots(),
     [fill('box', 'Box Fill', { defaultVisible: false, defaultOpacity: 0.08 })],
   ),
-  circle: baseSchema('circle', 'two-anchor', [slot('outline', 'Outline')], [fill('body', 'Fill')]),
-  ellipse: baseSchema('ellipse', 'two-anchor', [slot('outline', 'Outline')], [fill('body', 'Fill')]),
-  forecast: baseSchema('forecast', 'two-anchor', [slot('primary', 'Forecast')], [], { supportsLabelStyle: true }),
+  circle: baseSchema('circle', 'two-anchor', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultOpacity: 0.08 })]),
+  ellipse: baseSchema('ellipse', 'two-anchor', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultOpacity: 0.08 })]),
+  forecast: baseSchema('forecast', 'two-anchor', [slot('primary', 'Lines')], [fill('body', 'Fill', { defaultOpacity: 0.08 })], { supportsLabelStyle: true }),
   ray: baseSchema('ray', 'two-anchor'),
   arrow: baseSchema('arrow', 'two-anchor'),
-  rect: baseSchema('rect', 'two-anchor', [slot('outline', 'Outline')], [fill('body', 'Fill')]),
+  rect: baseSchema('rect', 'two-anchor', [slot('outline', 'Border')], [fill('body', 'Fill', { defaultVisible: false, defaultOpacity: 0.12 })]),
   channel: baseSchema(
     'channel',
     'two-anchor',
@@ -442,7 +453,7 @@ const schemas: Record<DrawingKind, DrawingStyleSchema> = {
     [],
     { supportsLabelStyle: true },
   ),
-  measure: baseSchema('measure', 'two-anchor', [slot('primary', 'Measure')], [fill('range', 'Range Fill')], { supportsLabelStyle: true }),
+  measure: baseSchema('measure', 'two-anchor', [slot('primary', 'Border')], [fill('range', 'Fill', { defaultOpacity: 0.15, defaultColor: '#4fa7ff' })], { supportsLabelStyle: true }),
   // Only XABCD has labels that follow the font size; the point letters have a fixed size.
   xabcdPattern: baseSchema(
     'xabcdPattern',
@@ -518,12 +529,40 @@ export const ADVANCED_DRAWING_STYLE_KINDS = [
   'tripleTopBottomPattern',
   'elliottImpulse',
   'elliottCorrection',
+  'crossLine',
+  'projection',
 ] as const satisfies readonly DrawingKind[];
 
 export type AdvancedDrawingStyleKind = (typeof ADVANCED_DRAWING_STYLE_KINDS)[number];
 
 export function isAdvancedDrawingStyleKind(kind: DrawingKind): kind is AdvancedDrawingStyleKind {
   return (ADVANCED_DRAWING_STYLE_KINDS as readonly DrawingKind[]).includes(kind);
+}
+
+/** Shapes and ranges: their border can be switched off, as the tool can still be seen by its fill or its label. */
+const KINDS_WITH_A_BORDER: readonly DrawingKind[] = [
+  'arrowMarker', 'triangle', 'rotatedRect', 'circle', 'ellipse', 'rect', 'priceRange', 'dateRange', 'forecast', 'measure',
+];
+
+export function hasDrawingBorder(kind: DrawingKind): boolean {
+  return KINDS_WITH_A_BORDER.includes(kind);
+}
+
+/**
+ * The one line of a simple tool. Its color, width and style are those of the drawing itself; only
+ * the opacity, and whether a border is shown, are in its presentation.
+ */
+export function resolveOwnLine(drawing: ChartDrawing): { visible: boolean; opacity: number } {
+  const line = drawing.presentation?.lines?.[getDrawingStyleSchema(drawing.kind).lines[0]?.id ?? ''];
+  return {
+    visible: !hasDrawingBorder(drawing.kind) || line?.visible !== false,
+    opacity: Math.max(normalizeUnitOpacity(line?.opacity, 1), leastLineOpacity(drawing.kind)),
+  };
+}
+
+/** A tool that is only a line can be made faint, but not lost: it could be clicked where nothing is seen. */
+export function leastLineOpacity(kind: DrawingKind): number {
+  return hasDrawingBorder(kind) || kind === 'text' ? 0 : 0.05;
 }
 
 export function getDrawingStyleSchema(kind: DrawingKind): DrawingStyleSchema {
@@ -615,6 +654,12 @@ export type ResolvedDrawingFillPresentation = Required<
   Pick<UnifiedFillPresentationSettings, 'visible' | 'color' | 'opacity'>
 >;
 
+/** The target of a Projection is green above its start and red below it, until it gets a color of its own. */
+export function directionColor(drawing: ChartDrawing, slotId: string): string | undefined {
+  if (drawing.kind !== 'projection' || (slotId !== 'projection' && slotId !== 'zone')) return undefined;
+  return calculateProjectionMetrics(drawing.anchors)?.isUp === false ? '#ef5350' : '#26a69a';
+}
+
 export function getDrawingLinePresentationDefaults(
   drawing: ChartDrawing,
   slotId: string,
@@ -622,7 +667,7 @@ export function getDrawingLinePresentationDefaults(
   const slotDefinition = getDrawingStyleSchema(drawing.kind).lines.find((slot) => slot.id === slotId);
   return {
     visible: slotDefinition?.defaultVisible !== false,
-    color: slotDefinition?.defaultColor ?? drawing.color,
+    color: slotDefinition?.defaultColor ?? directionColor(drawing, slotId) ?? drawing.color,
     lineWidth: drawing.lineWidth ?? slotDefinition?.defaultLineWidth ?? 1.4,
     lineStyle: slotDefinition?.defaultLineStyle ?? drawing.lineStyle ?? 'solid',
     opacity: normalizeUnitOpacity(slotDefinition?.defaultOpacity, 1),
@@ -636,7 +681,7 @@ export function getDrawingFillPresentationDefaults(
   const slotDefinition = getDrawingStyleSchema(drawing.kind).fills.find((slot) => slot.id === slotId);
   return {
     visible: slotDefinition?.defaultVisible !== false,
-    color: slotDefinition?.defaultColor ?? drawing.color,
+    color: slotDefinition?.defaultColor ?? directionColor(drawing, slotId) ?? drawing.color,
     opacity: normalizeUnitOpacity(slotDefinition?.defaultOpacity, 0.08),
   };
 }
@@ -728,11 +773,12 @@ export function resolveDrawingFillPresentation(
 }
 
 export function isDrawingVisibleOnTimeframe(drawing: ChartDrawing, timeframe: ChartTimeframe): boolean {
-  // IEOD-01 I6: a drawing has one switch for each of D, W, M, Q and Y. Intraday
-  // and several-day charts follow the D switch, several weeks W, several months M.
+  // A drawing has one switch for each group of time frames: ticks, seconds, minutes, hours and
+  // ranges, and D, W, M, Q and Y. Several-day charts follow the D switch, several weeks W, several
+  // months M. An intraday group that was never set follows D.
   // IEOD-01 I7: a drawing with an anchor at an unknown distance from the bars that are loaded is
   // not drawn: its place on the chart is not known until they are. A horizontal ray that begins
   // before them runs through all of them at its price, wherever it begins.
   if (drawing.offLoadedBars === true && !(drawing.kind === 'horizontalRay' && drawing.barIndex < 0)) return false;
-  return isVisibleOnTimeframe(drawing.visibility, calendarTimeframeFor(timeframe));
+  return isVisibleOnTimeframe(drawing.visibility, calendarTimeframeFor(timeframe), timeframeGroup(timeframe) ?? undefined);
 }

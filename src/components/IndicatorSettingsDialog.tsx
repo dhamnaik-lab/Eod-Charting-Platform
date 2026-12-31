@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { TIMEFRAME_GROUPS } from '@/engine/chartTimeframeKind';
 import type { IndicatorSmoothingType, OHLCBar, OverlayIndicator } from '@/engine/types';
 import { getEligibleStudySourceChoices, studySourceOptionValue } from '@/indicators/studySourceChoices';
 import type { IndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
@@ -15,7 +16,6 @@ import {
   bandFillOpacity,
   DEFAULT_LEVEL_COLOR,
   DEFAULT_LEVEL_FILL_OPACITY,
-  INDICATOR_TIMEFRAME_GROUPS,
   isPlotRowShown,
   MAX_INDICATOR_SHIFT,
   plotColorOf,
@@ -882,7 +882,7 @@ function ShowPanel({ draft, setDraft, scaleMode, scaleValuesShown }: {
       </SettingsRow>
       <SettingsRow label="Time frames" alignTop>
         <ToggleChips
-          items={INDICATOR_TIMEFRAME_GROUPS}
+          items={TIMEFRAME_GROUPS}
           label="Time frames that show this indicator"
           isOn={(group) => presentation?.timeframes?.[group] !== false}
           onToggle={(group, shown) => setDraft((state) => withTimeframeShown(state, group, shown))}

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  applyDrawingTemplate,
   deleteDrawingTemplate,
   getDefaultDrawingTemplate,
   getDrawingTemplates,
@@ -9,6 +8,8 @@ import {
   saveStoredDrawingTemplates,
   setDefaultDrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
+import { withTemplateStyle } from '@/features/drawings/drawingPropertiesForm';
+import { drawingOf } from '@/engine/__tests__/engineHarness';
 import type { DrawingPropertiesState } from '@/components/ChartDrawingPropertiesDialog';
 
 function createMockDrawingProps(): DrawingPropertiesState {
@@ -54,6 +55,11 @@ function createMockDrawingProps(): DrawingPropertiesState {
     positionEntry: '100',
     positionTarget: '120',
     positionStop: '90',
+    fibLevels: [],
+    fibCoefficientFormat: 'coefficient',
+    fibReverse: false,
+    fibShowPrices: true,
+    fibLogLevels: false,
     fibArcFullCircles: false,
     fibArcCoefficientFormat: 'coefficient',
     fibArcLabelSides: { left: true, right: true, top: false, bottom: false },
@@ -148,7 +154,7 @@ describe('Drawing Templates Service', () => {
     currentProps.lineStyle = 'solid';
     currentProps.price = '250.50'; // drawing coordinate should be preserved
 
-    const applied = applyDrawingTemplate(template, currentProps);
+    const applied = withTemplateStyle(drawingOf('hline'), currentProps, template.style);
     expect(applied.color).toBe('#22c55e');
     expect(applied.lineWidth).toBe('4');
     expect(applied.lineStyle).toBe('dashed');
