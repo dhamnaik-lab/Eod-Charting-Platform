@@ -3,6 +3,7 @@
 // read their bars again when some were stored.
 
 import { create } from 'zustand';
+import { asFutureOf } from '@/features/charts/indexFuturesVolume';
 import { notifyIntradayImported } from '@/features/intraday/intradayImportEvents';
 import type { DesktopApi, InstrumentKey, PastPricesStatus } from '@/platform';
 import { isBrokerConnectedHere, useDataSourceStore } from './dataSourceStore';
@@ -49,8 +50,10 @@ export function followPastPrices(api: Pick<DesktopApi, 'loadPastPrices' | 'onPas
     // Another database can be open. Its charts have other prices.
     if (past.databasePath !== useDataSourceStore.getState().source?.database?.path) return;
     changedAny ||= past.changed.length > 0;
-    const shown = new Set(charts.all().map(nameOf));
-    const symbols = new Set(past.changed.map(nameOf).filter((name) => shown.has(name)));
+    const changed = new Set(past.changed.map(nameOf));
+    // The chart of an index can show the volume of its future.
+    const takesNew = (chart: InstrumentKey) => changed.has(nameOf(chart)) || past.changed.some((one) => asFutureOf(chart, one));
+    const symbols = new Set(charts.all().filter(takesNew).map(nameOf));
     // At the end also without a chart, so that the lists of symbols are read again.
     const ended = !past.loading && changedAny;
     if (ended) changedAny = false;

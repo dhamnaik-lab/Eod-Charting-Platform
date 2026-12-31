@@ -1,0 +1,70 @@
+# Volume on the intraday chart of an index, from its nearest future — 31 December 2026 IST
+
+The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Draft, not merged, not built, not seen in the application.**
+
+## Why the volume is missing
+
+It is no fault. Nobody trades an index, so no broker sends a volume for it. The Definedge plugin hands over "no volume" for an index, live and past, and DhamTaHub-X does so for a volume of 0. So the volume bars were empty, and VWAP, AVWAP and VWMA had no value.
+
+## What is different
+
+- **An intraday chart of an index shows the volume of its nearest future,** bar by bar, in seconds, minutes and hours: `NIFTY`, `BANKNIFTY`, `FINNIFTY` and `MIDCPNIFTY` from `NFO`, `SENSEX` and the others of `BSE_INDEX` from `BFO`. The four of NSE also under the exchange name `NSE`, as an import from AmiBroker can have them.
+- **The chart says whose volume it is:** "Vol (JAN FUT)" in the legend, with the whole name in its tooltip, and "V (JAN FUT)" in the floating data panel. Without a future, the tooltip says how to get one.
+- **It moves with the live prices,** when the future is in the live watchlist too.
+- **VWAP, AVWAP, VWMA and the other volume indicators work on such a chart.** They join the price of the index with the volume of the future, so they are close to those of the future, and not the same.
+- **A switch:** Chart Settings, "Volume of an index (all charts)", "Intraday: show the volume of its nearest future". On by default. As the switch for bar compression, it is kept with OK only, and then works at once on open charts.
+
+## Rules
+
+1. **Nothing is stored.** The volume is joined to the bars that a chart holds. The files of the index and of the future stay as they are.
+2. **The nearest contract of each day.** On its last day it still counts, from the next day on the one after it. A contract whose last day is more than 35 days away is never taken for the nearest one.
+3. **One day, one kind of volume.** A day on which the index has a volume of its own, such as an imported one, keeps it.
+4. **Only bars that begin at the same moment go together.** Nothing is estimated. A bar in which the future was not traded has the volume 0.
+5. **Only the exact name,** `NIFTY-25JAN2027-FUT` for `NIFTY`. Which exchange has the futures of an index is said by its exchange profile (`indexFutures`), so no market is named in the code of the charts.
+6. **A read that fails** leaves the prices, and the volume that the chart has already.
+
+## To know
+
+- **The future has to be in the database.** Add the three `NIFTY` futures in the Symbol Manager to the live watchlist at once: the chart then goes from one to the next by itself. They count for the 500 symbols of Definedge.
+- **Older volume begins with the contracts that are stored.** Definedge gives a future only from the day after the contract before it ended (plugin 0.5.1), so the January contract begins on 30 December 2026.
+- **Units or lots is not known.** Definedge does not document what the volume of `NFO` counts. It is shown as it comes. If live and past minutes count differently, there is a step in the volume where they meet.
+- **In the last days of a contract** much of the trading is in the next one already, so the volume falls before the change.
+- **Seconds:** a second without a price of the index has no bar, and the volume of the future in it is not shown.
+
+## Not part of it
+
+- **Renko from every price** (charts in seconds and ticks), and charts in ticks and ranges. Their bars have times of their own. Renko made of minute bars has the volume.
+- **Daily and longer charts.** With an official daily file they show the volume of NSE's own index file, which counts shares, and not contracts.
+- **The Scanner, alerts and the Backtester.** They read the stored bars, so a volume rule still finds none for an index.
+
+## Files
+
+- New `src/features/charts/indexFuturesVolume.ts`: the rules, the reads, and the list of contracts.
+- `src/features/charts/chartIntradayBarsService.ts`: first, older, newest and live bars take the volume.
+- `src/plugins/types.ts`, `src/plugins/india-ca/exchangeProfiles.ts`: `indexFutures`.
+- `src/engine/types.ts`: `volumeFrom` of a bar. `src/features/charts/chartTypeTransformService.ts`: Renko bricks keep it.
+- `src/components/ChartPriceLegendOverlay.tsx`, `src/features/charts/crosshairDataPanel.ts`: the name.
+- `src/features/app/uiPreferences.ts`, `src/components/ChartSettingsDialog.tsx`, `src/store/chartStore.ts`, `src/RootApp.tsx`: the switch.
+- `src/features/dataSource/pastPrices.ts`: past prices of a future have the chart of its index read again.
+- Tests: new `src/features/charts/__tests__/indexFuturesVolume.test.ts`; changed `ChartPriceLegendOverlay.test.tsx`, `pastPrices.test.ts`, `uiPreferences.test.ts`, and `BarCompressionCandleBatch.test.ts`, because both switches for all charts are kept in one write now (`saveForAllCharts`): of two at the same time, one could be lost.
+- No Rust file, no plugin of a broker, and nothing in a database.
+
+## Checks (cloud)
+
+- PASS: `npm run typecheck:renderer` and `vite build`.
+- PASS: all renderer tests on this branch with pull request 474: 7,284 passed, 1 skipped.
+- Not run: Rust (no Rust file is changed), and anything in the Windows application or with the real account.
+- Not measured: the time it takes. A chart of an index asks the feed for two symbols in place of one, and reads the list of contracts once a minute at most.
+
+## Left to do
+
+The owner's portable build from this branch, and then on a trading day, with `NIFTY` and its futures in the live watchlist:
+
+1. The 1m and 5m chart of `NSE_INDEX:NIFTY`: volume bars, "Vol (JAN FUT)", and the newest bar grows.
+2. The same minutes on the chart of `NFO:NIFTY-25JAN2027-FUT`: the same numbers.
+3. **Units or lots:** one full minute seen live, and the same minute after a restart. The numbers have to agree.
+4. The switch off and on, each with OK, and once with Cancel. A chart of a share is as before.
+5. `BANKNIFTY` and `SENSEX`.
+6. Eight charts of an index at once: still smooth.
+
+**Recovery:** turn the switch off, or revert the commit. Nothing in a database has to be put back. **Backup:** none, the backup script runs on Windows only; the branch holds the code of before.

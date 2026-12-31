@@ -90,13 +90,17 @@ export function ChartSettingsDialog({
     showLeftAxis, futureMarginMode, chartEventVisibility,
   }));
   const initialSettingsRef = useRef(draftSettings);
-  // One setting for all charts, so it is not part of the chart's own draft. Null: not touched here.
+  // Settings for all charts, so they are not part of the chart's own draft. Null: not touched here.
   const savedBarCompression = useUiPreference('barCompression');
   const [draftBarCompression, setDraftBarCompression] = useState<boolean | null>(null);
-  const saveBarCompression = () => {
-    if (draftBarCompression !== null && draftBarCompression !== savedBarCompression) {
-      void setUiPreferences({ barCompression: draftBarCompression });
-    }
+  const savedIndexFuturesVolume = useUiPreference('indexFuturesVolume');
+  const [draftIndexFuturesVolume, setDraftIndexFuturesVolume] = useState<boolean | null>(null);
+  const saveForAllCharts = () => {
+    const barCompression = draftBarCompression ?? savedBarCompression;
+    const indexFuturesVolume = draftIndexFuturesVolume ?? savedIndexFuturesVolume;
+    if (barCompression === savedBarCompression && indexFuturesVolume === savedIndexFuturesVolume) return;
+    // In one write: of two at the same time, one could be lost.
+    void setUiPreferences({ barCompression, indexFuturesVolume });
   };
   const editDraft = (patch: Partial<ChartSettingsDraft>) =>
     setDraftSettings((current) => ({ ...current, ...patch }));
@@ -197,7 +201,7 @@ export function ChartSettingsDialog({
         setValueError(error);
         return;
       }
-      saveBarCompression();
+      saveForAllCharts();
       return;
     }
 
@@ -220,7 +224,7 @@ export function ChartSettingsDialog({
       setValueError(error);
       return;
     }
-    saveBarCompression();
+    saveForAllCharts();
   };
 
   return (
@@ -303,6 +307,8 @@ export function ChartSettingsDialog({
                 visualSettings={draftSettings.visualSettings}
                 barCompression={draftBarCompression ?? savedBarCompression}
                 onSetBarCompression={setDraftBarCompression}
+                indexFuturesVolume={draftIndexFuturesVolume ?? savedIndexFuturesVolume}
+                onSetIndexFuturesVolume={setDraftIndexFuturesVolume}
                 onSetShowVolume={(showVolume) => editDraft({ showVolume })}
                 onSetChartVisualSettings={editVisualSettings}
               />
@@ -697,6 +703,8 @@ function CanvasSettings({
   visualSettings,
   barCompression,
   onSetBarCompression,
+  indexFuturesVolume,
+  onSetIndexFuturesVolume,
   onSetShowVolume,
   onSetChartVisualSettings,
 }: {
@@ -704,6 +712,8 @@ function CanvasSettings({
   visualSettings: ChartVisualSettings;
   barCompression: boolean;
   onSetBarCompression: (enabled: boolean) => void;
+  indexFuturesVolume: boolean;
+  onSetIndexFuturesVolume: (enabled: boolean) => void;
   onSetShowVolume: (show: boolean) => void;
   onSetChartVisualSettings: (settings: Partial<ChartVisualSettings>) => void;
 }) {
@@ -758,6 +768,13 @@ function CanvasSettings({
         label="Watermark color"
         value={visualSettings.watermarkColor}
         onChange={(watermarkColor) => onSetChartVisualSettings({ watermarkColor })}
+      />
+
+      <div style={sectionEyebrowStyle}>Volume of an index (all charts)</div>
+      <ToggleRow
+        label="Intraday: show the volume of its nearest future"
+        checked={indexFuturesVolume}
+        onChange={onSetIndexFuturesVolume}
       />
 
       <div style={sectionEyebrowStyle}>Performance (all charts)</div>

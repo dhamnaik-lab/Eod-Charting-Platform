@@ -31,6 +31,8 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     defaultScannerSeriesFilter: 'nseEquity',
     corporateActionEventTypes: EQUITY_EVENT_TYPES,
     suppressPrevCloseFallback: false,
+    // Imports from AmiBroker can have these indices under the name of the share market.
+    indexFutures: { exchange: 'NFO', onlySymbols: ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'] },
   },
   NSE_INDEX: {
     exchange: 'NSE_INDEX',
@@ -42,6 +44,7 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     timezoneLabel: 'IST',
     defaultSeriesFilters: [],
     suppressPrevCloseFallback: true,
+    indexFutures: { exchange: 'NFO' },
   },
   BSE: {
     exchange: 'BSE',
@@ -67,6 +70,7 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     timezoneLabel: 'IST',
     defaultSeriesFilters: [],
     suppressPrevCloseFallback: false,
+    indexFutures: { exchange: 'BFO' },
   },
   MCX: {
     exchange: 'MCX',

@@ -171,6 +171,11 @@ export interface ExchangeProfileContribution {
   excludedSearchSymbolSuffixes?: readonly string[];
   defaultScannerSeriesFilter?: SymbolSeriesFilter;
   suppressPrevCloseFallback?: boolean;
+  /**
+   * For an exchange name with indices: the exchange that has their futures, under the same underlying name. With
+   * `onlySymbols`, only these symbols of it are indices.
+   */
+  indexFutures?: { exchange: string; onlySymbols?: readonly string[] };
   corporateActionEventTypes?: readonly string[];
   settlementCloseNote?: (
     symbol: string,

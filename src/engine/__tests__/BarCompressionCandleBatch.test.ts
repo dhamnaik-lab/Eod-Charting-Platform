@@ -165,10 +165,14 @@ describe('the switch in Chart Settings', () => {
     const dialog = readFileSync(resolve(process.cwd(), 'src/components/ChartSettingsDialog.tsx'), 'utf8').replace(/\r\n/g, '\n');
     expect(dialog).toContain('onChange={onSetBarCompression}');
     expect(dialog).toContain('onSetBarCompression={setDraftBarCompression}');
+    // The switch for the volume of an index is kept in the same way, and in the same write.
+    expect(dialog).toContain('onChange={onSetIndexFuturesVolume}');
+    expect(dialog).toContain('onSetIndexFuturesVolume={setDraftIndexFuturesVolume}');
+    expect(dialog.match(/setUiPreferences\(\{[^}]*indexFuturesVolume/g)).toHaveLength(1);
     // One place writes it, and only the two ways through applyDraft call that place, after the check for an error.
     expect(dialog.match(/setUiPreferences\(\{ barCompression/g)).toHaveLength(1);
-    expect(dialog.match(/saveBarCompression\(\);/g)).toHaveLength(2);
-    expect(dialog.match(/setValueError\(error\);\n\s+return;\n\s+\}\n\s+saveBarCompression\(\);/g)).toHaveLength(2);
+    expect(dialog.match(/saveForAllCharts\(\);/g)).toHaveLength(2);
+    expect(dialog.match(/setValueError\(error\);\n\s+return;\n\s+\}\n\s+saveForAllCharts\(\);/g)).toHaveLength(2);
   });
 });
 

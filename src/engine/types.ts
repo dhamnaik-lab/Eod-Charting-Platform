@@ -52,6 +52,11 @@ export interface OHLCBar {
    * counted from 1 January 1970. Left out when that day is not known.
    */
   prevCloseDay?: number;
+  /**
+   * Intraday bars of an index only: the future whose volume this is, such as
+   * `NIFTY-25JAN2027-FUT`. An index has none of its own. It is never stored.
+   */
+  volumeFrom?: string;
 }
 
 export interface ThemeVariables {

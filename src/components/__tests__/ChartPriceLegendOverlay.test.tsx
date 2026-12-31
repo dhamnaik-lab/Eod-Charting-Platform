@@ -361,6 +361,26 @@ describe('F-01 price legend volume', () => {
     expect(snapshot.segments.at(-1)?.text).toContain('+5.50');
   });
 
+  it('names the future whose volume an index shows, and says how to get one', () => {
+    const index = { symbol: 'NIFTY', exchange: 'NSE_INDEX' };
+    const volumeOf = (bar: OHLCBar, overrides: Parameters<typeof buildProps>[0] = {}) =>
+      buildChartPriceLegendSnapshot(buildProps({
+        instrument: index, timeframe: '5m', bars: [bar], viewport: { startIndex: 0, endIndex: 1 }, ...overrides,
+      })).segments.slice(-3, -1);
+
+    const [label, value] = volumeOf({ ...bars[0], volume: 1300, volumeFrom: 'NIFTY-25JAN2027-FUT' });
+    expect(label.text).toBe('Vol (JAN FUT)');
+    expect(value).toMatchObject({ text: '1.3K', tooltip: expect.stringContaining('Volume 1,300 of NIFTY-25JAN2027-FUT') });
+
+    const without = { ...bars[0], volume: 0 };
+    expect(volumeOf(without)[0].text).toBe('Vol');
+    expect(volumeOf(without)[1].tooltip).toContain('Add its nearest future to the live watchlist');
+    // Where a future cannot help: daily bars, a share, and bricks made of every price.
+    expect(volumeOf(without, { timeframe: 'D' })[1].tooltip).toBe('Volume 0');
+    expect(volumeOf(without, { instrument: { symbol: 'SBIN', exchange: 'NSE' } })[1].tooltip).toBe('Volume 0');
+    expect(volumeOf(without, { timeframe: '1s', chartType: 'renko' })[1].tooltip).toBe('Volume 0');
+  });
+
   it('tracks the hovered bar instead of retaining the latest-bar volume', () => {
     const props = buildProps({ hoverBarIndex: 0 });
     const markup = renderToStaticMarkup(<ChartPriceLegendOverlay {...props} />);

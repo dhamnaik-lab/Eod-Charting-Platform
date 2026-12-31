@@ -24,6 +24,14 @@ import {
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
+  canTakeFuturesVolume,
+  createIndexFuturesList,
+  keepFuturesVolume,
+  liveFutureOf,
+  withLiveFuturesVolume,
+  withStoredFuturesVolume,
+} from '@/features/charts/indexFuturesVolume';
+import {
   buildIntradayDailyCloses,
   withPreviousDayCloses,
   type IntradayDailyCloses,
@@ -419,7 +427,7 @@ const MAX_REFRESH_PAGES = 8;
 function isSameBar(left: OHLCBar, right: OHLCBar): boolean {
   return left.timestamp === right.timestamp && left.date === right.date
     && left.open === right.open && left.high === right.high && left.low === right.low && left.close === right.close
-    && left.volume === right.volume && left.dayKey === right.dayKey && left.sessionKey === right.sessionKey
+    && left.volume === right.volume && left.volumeFrom === right.volumeFrom && left.dayKey === right.dayKey && left.sessionKey === right.sessionKey
     && left.unfinished === right.unfinished
     && left.renkoComplete === right.renkoComplete && left.renkoBrickOrdinal === right.renkoBrickOrdinal;
 }
@@ -532,7 +540,8 @@ function withNewestBars(
   const held = intraday.bars;
   const kept = meeting === null ? [] : held.slice(0, meeting);
   // A bar that did not change stays the same object, so a chart without news is not drawn again.
-  const read = page.bars.map((bar, index) => {
+  const newest = meeting === null ? page.bars : keepFuturesVolume(held, meeting, page.bars);
+  const read = newest.map((bar, index) => {
     const known = meeting === null ? undefined : held[meeting + index];
     return known && isSameBar(known, bar) ? known : bar;
   });
@@ -748,7 +757,7 @@ export function intradayChartNeedsImport(
 }
 
 interface IntradayControllerDeps {
-  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars' | 'getLiveDayBar'>>) | null;
+  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars' | 'getLiveDayBar' | 'getSymbolManager'>>) | null;
   getState: () => Pick<ChartStoreState, 'chartTabs'> & Partial<Pick<ChartStoreState, 'snapshot'>>;
   setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
   /** How bars of this exchange name are shown: the chart clock and the Intraday settings. */
@@ -762,6 +771,8 @@ interface IntradayControllerDeps {
   onNoDataForTimeframe?: (tabId: string) => void;
   /** UX-26: the ids of the charts on screen. Every chart counts as on screen when absent. */
   getShownTabIds?: () => ReadonlySet<string>;
+  /** Whether the chart of an index shows the volume of its nearest future. It does not when this is absent. */
+  usesFuturesVolume?: () => boolean;
   /** Runs a change that only takes in live prices, so that it does not count as one of the workspace. */
   whileLive?: (apply: () => void) => void;
 }
@@ -800,6 +811,19 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     });
   };
   const findTab = (tabId: string) => deps.getState().chartTabs.find((tab) => tab.id === tabId) ?? null;
+  const indexFutures = createIndexFuturesList(deps.getApi, () => deps.getState().snapshot?.activeDatabasePath ?? null);
+  /** Bricks made of every price have times of their own, which no bar of a future shares. */
+  const takesFuturesVolume = (instrument: InstrumentKey, timeframe: string, renko: IntradayRenkoInput | null) =>
+    renko === null && canTakeFuturesVolume(instrument, timeframe) && deps.usesFuturesVolume?.() === true;
+
+  /** A page of stored bars, for an index with the volume of its futures. */
+  const readPage: typeof readIntradayChartPage = async (api, instrument, timeframe, before, view, options = {}) => {
+    const page = await readIntradayChartPage(api, instrument, timeframe, before, view, options);
+    if (page.bars.length === 0 || !takesFuturesVolume(instrument, timeframe, options.renko ?? null)) return page;
+    const bars = await withStoredFuturesVolume(api, await indexFutures.of(instrument), timeframe, page.bars);
+    return { ...page, bars };
+  };
+
   /** Counts reloads. A page read before a reload was shown another way, or is of older data, and is dropped. */
   let generation = 0;
 
@@ -822,7 +846,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         if (startedIn !== generation) return;
       }
       const view = deps.getView?.(instrument.exchange);
-      const page = await readIntradayChartPage(api, instrument, timeframe, before, view, { renko, feedRuns });
+      const page = await readPage(api, instrument, timeframe, before, view, { renko, feedRuns });
       if (startedIn !== generation) return;
       updateTab(tabId, (current) => {
         // An older page only fits the bars it was read behind.
@@ -873,7 +897,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const view = deps.getView?.(instrument.exchange);
     let page: IntradayChartPage = { bars: [], nextBefore: null, finestTimeFrame: null };
     for (let read = 0; read < MAX_REFRESH_PAGES; read += 1) {
-      const older = await readIntradayChartPage(api, instrument, timeframe, page.nextBefore, view, { renko, feedRuns });
+      const older = await readPage(api, instrument, timeframe, page.nextBefore, view, { renko, feedRuns });
       const current = findTab(tabId);
       if (startedIn !== generation || !current || !isCurrent(current, key) || current.intraday?.key !== key) return;
       const notes = joinIntradayChartNotes(page.notes, older.notes);
@@ -929,17 +953,27 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const renko = renkoFromEveryPrice(tab, timeframe);
     const key = intradayChartKey(instrument, timeframe, renko);
     const startedIn = generation;
+    const futures = takesFuturesVolume(instrument, timeframe, renko) ? indexFutures.known(instrument) : [];
+    const future = liveFutureOf(futures, tab.intraday?.bars ?? []);
     try {
-      const result = await api.getLiveChartBars({
-        databasePath, exchange: instrument.exchange, symbol: instrument.symbol, timeFrame: timeframe,
-        ...(renko ? { renko } : {}),
-      });
+      const [result, ofFuture] = await Promise.all([
+        api.getLiveChartBars({
+          databasePath, exchange: instrument.exchange, symbol: instrument.symbol, timeFrame: timeframe,
+          ...(renko ? { renko } : {}),
+        }),
+        // Without an answer the bars keep the volume that the chart has for them.
+        future
+          ? api.getLiveChartBars({ databasePath, exchange: future.exchange, symbol: future.symbol, timeFrame: timeframe }).catch(() => null)
+          : null,
+      ]);
       if (!result || startedIn !== generation || following.get(id) !== mine) return;
       const mark = createIntradayBarMarker(deps.getView?.(instrument.exchange) ?? DEFAULT_INTRADAY_CHART_VIEW);
       // The time of a replay is not that of the clock, and a counted bar has no time to be over.
-      const bars = toChartBars(result, mark, { feedRuns: true, untilNext: isReplay || COUNTED_TIMEFRAME.test(timeframe) });
-      liveBars.set(id, { key, bars, at: Date.now() });
+      const ownBars = toChartBars(result, mark, { feedRuns: true, untilNext: isReplay || COUNTED_TIMEFRAME.test(timeframe) });
       const current = findTab(id);
+      const held = current?.intraday?.key === key ? current.intraday.bars : [];
+      const bars = future && ofFuture ? withLiveFuturesVolume(ownBars, held, futures, future, ofFuture.bars) : ownBars;
+      liveBars.set(id, { key, bars, at: Date.now() });
       if (!current || refreshing.has(id) || markedForRefresh.has(id)) return;
       const apply = () => updateTab(id, (now) => applyLiveBarsToTab(now, key, bars));
       if (deps.whileLive) deps.whileLive(apply);
@@ -1018,6 +1052,8 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
     /** After an import or a change of settings: open intraday charts drop their bars and read again. */
     reloadIntradayCharts: (symbols?: ReadonlySet<string>) => {
+      // A future can be new in the database.
+      indexFutures.forget();
       if (symbols) {
         // Only these charts. A read of another one that is under way goes on.
         const isMeant = ({ instrument }: ChartTabState) =>

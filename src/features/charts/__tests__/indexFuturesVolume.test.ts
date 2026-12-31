@@ -1,0 +1,326 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { OHLCBar } from '@/engine/types';
+import { createChartIntradayController } from '@/features/charts/chartIntradayBarsService';
+import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
+import { buildChartDisplayBars } from '@/features/charts/chartTypeTransformService';
+import { formatCrosshairReadout } from '@/features/charts/crosshairDataPanel';
+import {
+  asFutureOf,
+  canTakeFuturesVolume,
+  createIndexFuturesList,
+  nearestFuture,
+  shortFutureName,
+} from '@/features/charts/indexFuturesVolume';
+import type {
+  InstrumentKey, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryResult, SymbolManagerOverview,
+} from '@/platform';
+import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
+
+const NIFTY = { symbol: 'NIFTY', exchange: 'NSE_INDEX' };
+const DEC = 'NIFTY-29DEC2026-FUT';
+const JAN = 'NIFTY-25JAN2027-FUT';
+const FEB = 'NIFTY-23FEB2027-FUT';
+const MINUTE = 60_000;
+/** 09:15 in India on these days of December 2026: the last day of the December contract, and the day after it. */
+const TUESDAY = Date.UTC(2026, 11, 29, 3, 45);
+const WEDNESDAY = Date.UTC(2026, 11, 30, 3, 45);
+const dayOf = (timeMs: number) => Math.floor(timeMs / 86_400_000);
+
+function bar(startMs: number, volume: number, close = 26_000, lengthMs = MINUTE): IntradayHistoryBar {
+  return {
+    startUs: startMs * 1_000, endUs: (startMs + lengthMs) * 1_000, open: 26_000, high: close + 5, low: 25_990, close,
+    volume, openInterest: 0, tradeCount: 1, flags: 0,
+  };
+}
+const minutes = (startMs: number, volumes: number[]) => volumes.map((volume, index) => bar(startMs + index * MINUTE, volume));
+const answer = (bars: IntradayHistoryBar[], nextBefore: string | null = null) => ({
+  version: 1, bars, finestTimeFrame: '1t', historyPage: { version: 1, nextBefore },
+}) as unknown as IntradayHistoryResult;
+
+/** A chart of one symbol over a store that cuts its answers by time and by page, as the backend does. */
+function setup(
+  stored: Record<string, IntradayHistoryBar[]>,
+  { tab = {}, instrument = NIFTY, on = true, contracts = [DEC, JAN, FEB], pageBars = 4_096 }: {
+    tab?: Partial<ChartTabState>; instrument?: InstrumentKey; on?: boolean; contracts?: string[]; pageBars?: number;
+  } = {},
+) {
+  const store = { stored, live: {} as Record<string, IntradayHistoryBar[] | null>, contracts, broken: new Set<string>(), on };
+  const getIntradayHistory = vi.fn(async (input: IntradayHistoryInput) => {
+    if (store.broken.has(input.symbol)) throw new Error('The store is busy.');
+    const all = (store.stored[input.symbol] ?? []).filter((one) => one.startUs >= input.fromUs && one.startUs < input.toUs);
+    const end = input.before === undefined ? all.length : Number(input.before);
+    const start = Math.max(0, end - pageBars);
+    return answer(all.slice(start, end), start === 0 ? null : String(start));
+  });
+  const getLiveChartBars = vi.fn(async ({ symbol }: InstrumentKey) => {
+    if (store.broken.has(symbol)) throw new Error('The feed is busy.');
+    const live = store.live[symbol];
+    return live ? answer(live) : null;
+  });
+  const getSymbolManager = vi.fn(async () => ({
+    symbols: [NIFTY, ...store.contracts.map((symbol) => ({ exchange: 'NFO', symbol }))],
+  }) as unknown as SymbolManagerOverview);
+  let state = {
+    chartTabs: [{ ...createBlankChartTab(1), id: 'tab-1', instrument, timeframe: '1m', ...tab }],
+    snapshot: { activeDatabasePath: 'E:\\Live' },
+  } as unknown as ChartStoreState;
+  const controller = createChartIntradayController({
+    getApi: () => ({ getIntradayHistory, getLiveChartBars, getSymbolManager }),
+    getState: () => state,
+    setState: (updater) => { state = { ...state, ...updater(state) }; },
+    usesFuturesVolume: () => store.on,
+  });
+  const settle = async () => { for (let turn = 0; turn < 120; turn += 1) await Promise.resolve(); };
+  return {
+    store, controller, getIntradayHistory, getLiveChartBars, getSymbolManager, settle,
+    tab: () => state.chartTabs[0]!,
+    load: async () => { await controller.ensureIntradayBars('tab-1'); await settle(); },
+    save: async () => { controller.refreshIntradayCharts(); await settle(); },
+    price: async (live: Record<string, IntradayHistoryBar[] | null>) => {
+      store.live = live;
+      controller.followLiveCharts();
+      await settle();
+    },
+    volumes: () => state.chartTabs[0]!.displayBars.map((one) => one.volume),
+    from: () => state.chartTabs[0]!.displayBars.map((one) => one.volumeFrom),
+  };
+}
+
+describe('which future is that of an index', () => {
+  it('takes only the exact name on the exchange of its futures', () => {
+    expect(asFutureOf(NIFTY, { exchange: 'NFO', symbol: JAN })).toEqual({
+      exchange: 'NFO', symbol: JAN, lastDay: Date.UTC(2027, 0, 25) / 86_400_000,
+    });
+    for (const other of [
+      { exchange: 'NFO', symbol: 'BANKNIFTY-25JAN2027-FUT' },
+      { exchange: 'NFO', symbol: 'NIFTYNXT50-25JAN2027-FUT' },
+      { exchange: 'NFO', symbol: 'NIFTY-25JAN2027-26000-CE' },
+      { exchange: 'BFO', symbol: JAN },
+      { exchange: 'NFO', symbol: 'NIFTY-25XXX2027-FUT' },
+      NIFTY,
+    ]) expect(asFutureOf(NIFTY, other), other.symbol).toBeNull();
+    const sensex = { exchange: 'BSE_INDEX', symbol: 'SENSEX' };
+    expect(asFutureOf(sensex, { exchange: 'BFO', symbol: 'SENSEX-28JAN2027-FUT' })).not.toBeNull();
+  });
+
+  it('knows the indices that an import put under NSE, and no share', () => {
+    expect(canTakeFuturesVolume({ exchange: 'NSE', symbol: 'NIFTY' }, '5m')).toBe(true);
+    // RELIANCE has futures too, and a volume of its own.
+    expect(canTakeFuturesVolume({ exchange: 'NSE', symbol: 'RELIANCE' }, '5m')).toBe(false);
+    expect(canTakeFuturesVolume({ exchange: 'MCX', symbol: 'GOLD' }, '5m')).toBe(false);
+    expect(canTakeFuturesVolume(null, '5m')).toBe(false);
+  });
+
+  it('works on bars of the clock only', () => {
+    expect(['1s', '30s', '1m', '5m', '1h'].every((one) => canTakeFuturesVolume(NIFTY, one))).toBe(true);
+    expect(['1t', '100t', '10r', 'D', 'W'].some((one) => canTakeFuturesVolume(NIFTY, one))).toBe(false);
+  });
+
+  it('goes to the next contract on the day after the last day', () => {
+    const futures = [FEB, JAN, DEC].map((symbol) => asFutureOf(NIFTY, { exchange: 'NFO', symbol })!);
+    expect(nearestFuture(futures, dayOf(TUESDAY))?.symbol).toBe(DEC);
+    expect(nearestFuture(futures, dayOf(WEDNESDAY))?.symbol).toBe(JAN);
+    // Only a contract that is far away: its volume is not that of the nearest one.
+    expect(nearestFuture([futures[0]], dayOf(WEDNESDAY))).toBeNull();
+    expect(nearestFuture(futures, dayOf(Date.UTC(2027, 1, 24)))).toBeNull();
+    expect(nearestFuture(futures, undefined)).toBeNull();
+    expect(shortFutureName(JAN)).toBe('JAN FUT');
+  });
+});
+
+describe('stored volume on the chart of an index', () => {
+  it('takes each day from its nearest contract, and says from which', async () => {
+    const chart = setup({
+      NIFTY: [...minutes(TUESDAY, [0, 0, 0]), ...minutes(WEDNESDAY, [0, 0])],
+      [DEC]: minutes(TUESDAY, [100, 200, 300]),
+      [JAN]: [...minutes(TUESDAY, [7, 7, 7]), ...minutes(WEDNESDAY, [400, 500])],
+    });
+    await chart.load();
+    expect(chart.volumes()).toEqual([100, 200, 300, 400, 500]);
+    expect(chart.from()).toEqual([DEC, DEC, DEC, JAN, JAN]);
+    expect(chart.tab().displayBars.map((one) => one.close)).toEqual(Array(5).fill(26_000));
+    // Only the time that the contract is needed for is read.
+    const reads = chart.getIntradayHistory.mock.calls.map(([input]) => input).filter((input) => input.symbol !== 'NIFTY');
+    expect(reads.map(({ symbol, fromUs, toUs }) => [symbol, fromUs, toUs])).toEqual([
+      [DEC, TUESDAY * 1_000, (TUESDAY + 3 * MINUTE) * 1_000],
+      [JAN, WEDNESDAY * 1_000, (WEDNESDAY + 2 * MINUTE) * 1_000],
+    ]);
+  });
+
+  it('shows 0 for a minute in which the future was not traded, and leaves a day without its bars alone', async () => {
+    const chart = setup({
+      NIFTY: [...minutes(TUESDAY, [0, 0]), ...minutes(WEDNESDAY, [0, 0, 0])],
+      [JAN]: [bar(WEDNESDAY, 40), bar(WEDNESDAY + 2 * MINUTE, 60)],
+    });
+    await chart.load();
+    expect(chart.volumes()).toEqual([0, 0, 40, 0, 60]);
+    expect(chart.from()).toEqual([undefined, undefined, JAN, JAN, JAN]);
+  });
+
+  it('keeps a day on which the index came with a volume of its own', async () => {
+    const chart = setup({
+      NIFTY: [...minutes(TUESDAY, [9_000, 0]), ...minutes(WEDNESDAY, [0])],
+      [DEC]: minutes(TUESDAY, [100, 200]),
+      [JAN]: minutes(WEDNESDAY, [400]),
+    });
+    await chart.load();
+    expect(chart.volumes()).toEqual([9_000, 0, 400]);
+    expect(chart.from()).toEqual([undefined, undefined, JAN]);
+  });
+
+  it('reads all pages of the future, and older pages of the index with their volume', async () => {
+    const count = 10;
+    const volumes = Array.from({ length: count }, (_, index) => index + 1);
+    const chart = setup(
+      { NIFTY: minutes(WEDNESDAY, volumes.map(() => 0)), [JAN]: minutes(WEDNESDAY, volumes) },
+      { pageBars: 4 },
+    );
+    await chart.load();
+    expect(chart.volumes()).toEqual([7, 8, 9, 10]);
+    await chart.controller.loadOlderIntradayBars('tab-1');
+    expect(chart.volumes()).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('shows the prices without a volume when the future cannot be read, or none is there', async () => {
+    const stored = { NIFTY: minutes(WEDNESDAY, [0, 0]), [JAN]: minutes(WEDNESDAY, [1, 2]) };
+    const broken = setup(stored);
+    broken.store.broken.add(JAN);
+    await broken.load();
+    expect(broken.tab().intraday?.status).toBe('ready');
+    expect(broken.volumes()).toEqual([0, 0]);
+    const none = setup(stored, { contracts: [] });
+    await none.load();
+    expect(none.volumes()).toEqual([0, 0]);
+    expect(none.from()).toEqual([undefined, undefined]);
+  });
+
+  it('asks for nothing more when it is off, for a share, and for bricks made of every price', async () => {
+    const stored = { NIFTY: minutes(WEDNESDAY, [0]), RELIANCE: minutes(WEDNESDAY, [0]), [JAN]: minutes(WEDNESDAY, [5]) };
+    for (const chart of [
+      setup(stored, { on: false }),
+      setup(stored, { instrument: { exchange: 'NSE', symbol: 'RELIANCE' } }),
+      setup(stored, { tab: { timeframe: '1s', chartType: 'renko' } }),
+    ]) {
+      await chart.load();
+      expect(chart.getSymbolManager).not.toHaveBeenCalled();
+      expect(chart.getIntradayHistory).toHaveBeenCalledTimes(1);
+      expect(chart.tab().intraday?.bars.map((one) => [one.volume, one.volumeFrom])).toEqual([[0, undefined]]);
+    }
+  });
+
+  it('takes a contract that was added later, after the charts read again', async () => {
+    const chart = setup({ NIFTY: minutes(WEDNESDAY, [0]), [JAN]: minutes(WEDNESDAY, [5]) }, { contracts: [] });
+    await chart.load();
+    expect(chart.volumes()).toEqual([0]);
+    chart.store.contracts = [JAN];
+    chart.controller.reloadIntradayCharts(new Set(['NSE_INDEX:NIFTY']));
+    await chart.load();
+    expect(chart.volumes()).toEqual([5]);
+  });
+});
+
+describe('live volume on the chart of an index', () => {
+  const stored = () => ({ NIFTY: minutes(WEDNESDAY, [0, 0]), [JAN]: minutes(WEDNESDAY, [400, 500]) });
+
+  it('moves with the trades of the future', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    const older = chart.tab().displayBars[0];
+    await chart.price({ NIFTY: minutes(WEDNESDAY + MINUTE, [0, 0]), [JAN]: minutes(WEDNESDAY + MINUTE, [550, 20]) });
+    expect(chart.volumes()).toEqual([400, 550, 20]);
+    expect(chart.from()).toEqual([JAN, JAN, JAN]);
+    expect(chart.tab().displayBars[0]).toBe(older);
+    // The price of the index stands still, and the future is traded.
+    await chart.price({ NIFTY: minutes(WEDNESDAY + MINUTE, [0, 0]), [JAN]: minutes(WEDNESDAY + MINUTE, [550, 35]) });
+    expect(chart.volumes()).toEqual([400, 550, 35]);
+    // Without news it is not drawn again.
+    const before = chart.tab();
+    await chart.price({ NIFTY: minutes(WEDNESDAY + MINUTE, [0, 0]), [JAN]: minutes(WEDNESDAY + MINUTE, [550, 35]) });
+    expect(chart.tab()).toBe(before);
+  });
+
+  it('keeps the volume that is there when the future has no news, no feed or no answer', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    const index = minutes(WEDNESDAY, [0, 0, 0]);
+    await chart.price({ NIFTY: index, [JAN]: [bar(WEDNESDAY + 2 * MINUTE, 30)] });
+    expect(chart.volumes()).toEqual([400, 500, 30]);
+    await chart.price({ NIFTY: index, [JAN]: null });
+    expect(chart.volumes()).toEqual([400, 500, 30]);
+    chart.store.broken.add(JAN);
+    await chart.price({ NIFTY: index });
+    expect(chart.volumes()).toEqual([400, 500, 30]);
+    // A save while the future cannot be read.
+    chart.store.stored = { ...chart.store.stored, NIFTY: index };
+    await chart.save();
+    expect(chart.volumes()).toEqual([400, 500, 30]);
+    expect(chart.from()).toEqual([JAN, JAN, JAN]);
+  });
+
+  it('does not mix the day of an index that has a volume of its own', async () => {
+    const chart = setup({ NIFTY: minutes(WEDNESDAY, [8_000, 9_000]), [JAN]: minutes(WEDNESDAY, [400, 500]) });
+    await chart.load();
+    await chart.price({ NIFTY: [bar(WEDNESDAY + 2 * MINUTE, 0)], [JAN]: [bar(WEDNESDAY + 2 * MINUTE, 30)] });
+    expect(chart.volumes()).toEqual([8_000, 9_000, 0]);
+  });
+
+  it('asks the feed for one symbol only when no future is known', async () => {
+    const chart = setup(stored(), { contracts: [] });
+    await chart.load();
+    await chart.price({ NIFTY: minutes(WEDNESDAY + MINUTE, [0]) });
+    expect(chart.getLiveChartBars).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the list of futures', () => {
+  it('is read once for many charts, again after a minute, and for another database', async () => {
+    let now = 0;
+    let path = 'E:\\One';
+    const getSymbolManager = vi.fn(async () => ({ symbols: [{ exchange: 'NFO', symbol: JAN }] }) as unknown as SymbolManagerOverview);
+    const list = createIndexFuturesList(() => ({ getSymbolManager }), () => path, () => now);
+    expect(list.known(NIFTY)).toEqual([]);
+    await Promise.all([list.of(NIFTY), list.of(NIFTY), list.of({ exchange: 'NSE_INDEX', symbol: 'BANKNIFTY' })]);
+    expect(getSymbolManager).toHaveBeenCalledTimes(1);
+    expect(list.known(NIFTY).map((one) => one.symbol)).toEqual([JAN]);
+    // It is not searched again with each live price.
+    expect(list.known(NIFTY)).toBe(list.known(NIFTY));
+    now = 60_000;
+    await list.of(NIFTY);
+    expect(getSymbolManager).toHaveBeenCalledTimes(2);
+    path = 'E:\\Two';
+    expect(list.known(NIFTY)).toEqual([]);
+    await list.of(NIFTY);
+    expect(getSymbolManager).toHaveBeenCalledTimes(3);
+  });
+
+  it('tries again after a failure', async () => {
+    const getSymbolManager = vi.fn(async (): Promise<SymbolManagerOverview> => { throw new Error('Busy.'); });
+    const list = createIndexFuturesList(() => ({ getSymbolManager }), () => 'E:\\One', () => 0);
+    expect(await list.of(NIFTY)).toEqual([]);
+    expect(await list.of(NIFTY)).toEqual([]);
+    expect(getSymbolManager).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the name of the future', () => {
+  const chartBar = (index: number): OHLCBar => ({
+    date: `2026-12-30T09:${15 + index}:00`, timestamp: WEDNESDAY + index * MINUTE, dayKey: dayOf(WEDNESDAY), sessionKey: 0,
+    open: 26_000 + index * 30, high: 26_030 + index * 30, low: 26_000 + index * 30, close: 26_030 + index * 30,
+    volume: 100, volumeFrom: JAN,
+  });
+
+  it('stays on Heikin Ashi bars and on Renko bricks made of the bars', () => {
+    const bars = [0, 1, 2, 3].map(chartBar);
+    for (const type of ['heikinAshi', 'renko'] as const) {
+      const shown = buildChartDisplayBars(bars, '1m', type, 10);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(new Set(shown.map((one) => one.volumeFrom))).toEqual(new Set([JAN]));
+    }
+  });
+
+  it('stands beside the volume in the data panel', () => {
+    const labels = (one: OHLCBar) => formatCrosshairReadout(one, null)!.rows.map((row) => row.label);
+    expect(labels(chartBar(0))).toContain('V (JAN FUT)');
+    expect(labels({ ...chartBar(0), volumeFrom: undefined })).toContain('V');
+  });
+});

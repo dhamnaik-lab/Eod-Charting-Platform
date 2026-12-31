@@ -1,3 +1,9 @@
+## Volume of an index from its nearest future — 31 December 2026 IST
+
+- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
+- **Running:** nothing.
+- **Next:** the owner builds the branch and tries the six points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+
 ## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
 - **Completed on the branch `claude/bar-compression-fixes`, pushed with a pull request, not merged, not built:** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).

@@ -76,6 +76,19 @@ it('has only the charts read again whose bars came', () => {
   stopHearing();
 });
 
+it('has the chart of an index read again when bars of its future came', () => {
+  useDataSourceStore.setState({ source: SOURCE, brokers: brokers('connected') });
+  const heard: IntradayImportEvent[] = [];
+  const stopHearing = onIntradayImported((event) => heard.push(event));
+  const { state, stop } = follow([{ exchange: 'NSE_INDEX', symbol: 'NIFTY' }, chart('ABC')]);
+  state.tell({ ...PAST, changed: [{ exchange: 'NFO', symbol: 'BANKNIFTY-25JAN2027-FUT' }] });
+  expect(heard).toEqual([]);
+  state.tell({ ...PAST, changed: [{ exchange: 'NFO', symbol: 'NIFTY-25JAN2027-FUT' }] });
+  expect(heard).toEqual([{ newestTicksOnly: false, symbols: new Set(['NSE_INDEX:NIFTY']) }]);
+  stop();
+  stopHearing();
+});
+
 it('says how far it is, and what could not be loaded', () => {
   const text = (change: Partial<PastPricesStatus>) => pastPricesText({ ...PAST, ...change }, LIVE_DB.path);
   expect(text({})).toBe('Loading past data: 7 of 16 symbols');

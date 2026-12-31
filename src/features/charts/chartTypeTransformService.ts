@@ -674,6 +674,7 @@ function createRenkoBrick(
     low: Number(low.toFixed(6)),
     close: Number(close.toFixed(6)),
     volume: sourceBar.volume,
+    ...(sourceBar.volumeFrom !== undefined ? { volumeFrom: sourceBar.volumeFrom } : {}),
     prevClose: sourceBar.prevClose,
     ...(sourceBar.prevCloseDay !== undefined ? { prevCloseDay: sourceBar.prevCloseDay } : {}),
     renkoDirection: options.direction,
