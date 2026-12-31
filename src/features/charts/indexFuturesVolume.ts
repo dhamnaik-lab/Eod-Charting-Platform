@@ -8,19 +8,19 @@
 // - It is joined only to the bars that a chart holds. Nothing is stored, and the index's own files stay as they are.
 // - Only a day on which the index has no volume of its own takes it, so that one day never mixes two kinds of volume.
 // - Only bars that begin at the same moment go together. Nothing is estimated.
-// - Which exchange has the futures of an index is said by its exchange profile. No market is named here.
+// - Which exchange has the futures of an index, under which name, and how far apart its contracts end, is said by the
+//   exchange profile of a market plugin. No market is named here, and none is assumed.
 
 import { chartTimeframeParts } from '@/engine/chartTimeframeKind';
 import type { OHLCBar } from '@/engine/types';
 import type { DesktopApi, InstrumentKey, IntradayHistoryBar } from '@/platform';
-import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
+import { normalizeExchangeCode, resolveExchangeProfile } from '@/plugins/exchangeProfiles';
+import type { IndexFuturesSource } from '@/plugins/types';
 
 const DAY_MS = 86_400_000;
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 /** The name of a future in the app, such as `NIFTY-29DEC2026-FUT`. */
 const FUTURE_NAME = /^(.+)-(\d{2})([A-Z]{3})(\d{4})-FUT$/;
-/** Two last days of monthly contracts are at most five weeks apart. Further away it is not the nearest contract. */
-const MOST_DAYS_AHEAD = 35;
 const PAGE_BARS = 4_096;
 const MOST_PAGES = 64;
 /** The list of contracts is read again after this time: one can be added while a chart is open. */
@@ -30,6 +30,8 @@ const UNIT_US: Partial<Record<string, number>> = { s: 1_000_000, m: 60_000_000, 
 export interface IndexFuture extends InstrumentKey {
   /** Its last day, counted from 1 January 1970, as `dayKey` of a bar. */
   lastDay: number;
+  /** Before this day it is not taken for the nearest one. Null without such a day. */
+  firstDay: number | null;
 }
 
 const upper = (text: string) => text.trim().toUpperCase();
@@ -41,25 +43,28 @@ function barLengthUs(timeframe: string): number | null {
   return parts && unit ? parts.count * unit : null;
 }
 
-/** The exchange that has the futures of this symbol, or null when it is no index with futures. */
-function futuresExchangeOf(instrument: InstrumentKey): string | null {
+/** Where the futures of this symbol are, or null when it is no index with futures. */
+function futuresSourceOf(instrument: InstrumentKey): IndexFuturesSource | null {
   const futures = resolveExchangeProfile(instrument.exchange).indexFutures;
   if (!futures || (futures.onlySymbols && !futures.onlySymbols.includes(upper(instrument.symbol)))) return null;
-  return futures.exchange;
+  return futures;
 }
 
 /** True when a chart of this symbol and time frame can take the volume of a future. */
 export function canTakeFuturesVolume(instrument: InstrumentKey | null, timeframe: string): boolean {
-  return instrument !== null && barLengthUs(timeframe) !== null && futuresExchangeOf(instrument) !== null;
+  return instrument !== null && barLengthUs(timeframe) !== null && futuresSourceOf(instrument) !== null;
 }
 
 /** This symbol as a future of the index, or null when it is something else. Only the exact name counts. */
 export function asFutureOf(index: InstrumentKey, other: InstrumentKey): IndexFuture | null {
-  if (upper(other.exchange) !== futuresExchangeOf(index)) return null;
+  const source = futuresSourceOf(index);
+  if (!source || normalizeExchangeCode(other.exchange) !== normalizeExchangeCode(source.exchange)) return null;
   const [, underlying, day, month, year] = FUTURE_NAME.exec(upper(other.symbol)) ?? [];
-  if (underlying !== upper(index.symbol) || !MONTHS.includes(month)) return null;
+  const wanted = source.underlyings?.[upper(index.symbol)] ?? index.symbol;
+  if (underlying !== upper(wanted) || !MONTHS.includes(month)) return null;
   const lastDay = Date.UTC(Number(year), MONTHS.indexOf(month), Number(day)) / DAY_MS;
-  return { exchange: other.exchange, symbol: other.symbol, lastDay };
+  const firstDay = source.mostDaysAhead === undefined ? null : lastDay - source.mostDaysAhead;
+  return { exchange: other.exchange, symbol: other.symbol, lastDay, firstDay };
 }
 
 /** The future that is the nearest one on this day. On its last day it still is. */
@@ -67,7 +72,7 @@ export function nearestFuture(futures: readonly IndexFuture[], dayKey: number | 
   if (dayKey === undefined) return null;
   let nearest: IndexFuture | null = null;
   for (const future of futures) {
-    if (future.lastDay < dayKey || future.lastDay - dayKey > MOST_DAYS_AHEAD) continue;
+    if (future.lastDay < dayKey || (future.firstDay !== null && future.firstDay > dayKey)) continue;
     if (!nearest || future.lastDay < nearest.lastDay) nearest = future;
   }
   return nearest;

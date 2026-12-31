@@ -14,6 +14,8 @@ import {
 import type {
   InstrumentKey, IntradayHistoryBar, IntradayHistoryInput, IntradayHistoryResult, SymbolManagerOverview,
 } from '@/platform';
+import { pluginHost } from '@/plugins/hostRuntime';
+import type { ExchangeProfileContribution } from '@/plugins/types';
 import type { ChartStoreState, ChartTabState } from '@/store/chartStoreTypes';
 
 const NIFTY = { symbol: 'NIFTY', exchange: 'NSE_INDEX' };
@@ -40,8 +42,8 @@ const answer = (bars: IntradayHistoryBar[], nextBefore: string | null = null) =>
 /** A chart of one symbol over a store that cuts its answers by time and by page, as the backend does. */
 function setup(
   stored: Record<string, IntradayHistoryBar[]>,
-  { tab = {}, instrument = NIFTY, on = true, contracts = [DEC, JAN, FEB], pageBars = 4_096 }: {
-    tab?: Partial<ChartTabState>; instrument?: InstrumentKey; on?: boolean; contracts?: string[]; pageBars?: number;
+  { tab = {}, instrument = NIFTY, on = true, contracts = [DEC, JAN, FEB], exchange = 'NFO', pageBars = 4_096 }: {
+    tab?: Partial<ChartTabState>; instrument?: InstrumentKey; on?: boolean; contracts?: string[]; exchange?: string; pageBars?: number;
   } = {},
 ) {
   const store = { stored, live: {} as Record<string, IntradayHistoryBar[] | null>, contracts, broken: new Set<string>(), on };
@@ -58,7 +60,7 @@ function setup(
     return live ? answer(live) : null;
   });
   const getSymbolManager = vi.fn(async () => ({
-    symbols: [NIFTY, ...store.contracts.map((symbol) => ({ exchange: 'NFO', symbol }))],
+    symbols: [NIFTY, ...store.contracts.map((symbol) => ({ exchange, symbol }))],
   }) as unknown as SymbolManagerOverview);
   let state = {
     chartTabs: [{ ...createBlankChartTab(1), id: 'tab-1', instrument, timeframe: '1m', ...tab }],
@@ -89,7 +91,7 @@ function setup(
 describe('which future is that of an index', () => {
   it('takes only the exact name on the exchange of its futures', () => {
     expect(asFutureOf(NIFTY, { exchange: 'NFO', symbol: JAN })).toEqual({
-      exchange: 'NFO', symbol: JAN, lastDay: Date.UTC(2027, 0, 25) / 86_400_000,
+      exchange: 'NFO', symbol: JAN, lastDay: Date.UTC(2027, 0, 25) / 86_400_000, firstDay: Date.UTC(2026, 11, 21) / 86_400_000,
     });
     for (const other of [
       { exchange: 'NFO', symbol: 'BANKNIFTY-25JAN2027-FUT' },
@@ -216,6 +218,67 @@ describe('stored volume on the chart of an index', () => {
     chart.controller.reloadIntradayCharts(new Set(['NSE_INDEX:NIFTY']));
     await chart.load();
     expect(chart.volumes()).toEqual([5]);
+  });
+});
+
+describe('a market that is not Indian', () => {
+  const SPX = { symbol: 'SPX', exchange: 'CBOE_INDEX' };
+  const ES_DEC = 'ES-18DEC2026-FUT';
+  const ES_MAR = 'ES-19MAR2027-FUT';
+  /** 09:30 in New York on 30 December 2026. */
+  const OPEN = Date.UTC(2026, 11, 30, 14, 30);
+
+  async function withProfile(indexFutures: ExchangeProfileContribution['indexFutures'], run: () => Promise<void>) {
+    pluginHost.register({
+      manifest: {
+        id: 'us-index-futures-test', name: 'US test', version: '1.0.0', type: 'ui-window', status: 'bundled',
+        description: 'Where the futures of US indices are', capabilities: [],
+      },
+      externalLoadingSupported: false,
+      defaultEnabled: true,
+      instance: {
+        onload: (context) => { context.registerExchangeProfile({ exchange: 'CBOE_INDEX', label: 'US indices', indexFutures }); },
+      },
+    });
+    await pluginHost.startPlugin('us-index-futures-test');
+    try {
+      await run();
+    } finally {
+      await pluginHost.unregister('us-index-futures-test');
+    }
+  }
+
+  it('has quarterly futures under another name, from its own plugin alone', async () => {
+    await withProfile({ exchange: 'CME', underlyings: { SPX: 'ES' }, mostDaysAhead: 98 }, async () => {
+      expect(asFutureOf(SPX, { exchange: 'CME', symbol: 'SPX-19MAR2027-FUT' })).toBeNull();
+      expect(asFutureOf(SPX, { exchange: 'NFO', symbol: ES_MAR })).toBeNull();
+      const chart = setup(
+        { SPX: minutes(OPEN, [0, 0]), [ES_MAR]: minutes(OPEN, [1_200, 900]) },
+        { instrument: SPX, contracts: [ES_DEC, ES_MAR], exchange: 'CME' },
+      );
+      await chart.load();
+      expect(chart.volumes()).toEqual([1_200, 900]);
+      expect(chart.from()).toEqual([ES_MAR, ES_MAR]);
+      await chart.price({ SPX: minutes(OPEN + MINUTE, [0, 0]), [ES_MAR]: minutes(OPEN + MINUTE, [950, 40]) });
+      expect(chart.volumes()).toEqual([1_200, 950, 40]);
+    });
+  });
+
+  it('takes the nearest contract that is there when its profile names no most days', async () => {
+    await withProfile({ exchange: 'CME', underlyings: { SPX: 'ES' } }, async () => {
+      const futures = [ES_MAR, ES_DEC].map((symbol) => asFutureOf(SPX, { exchange: 'CME', symbol })!);
+      expect(nearestFuture(futures, dayOf(OPEN))?.symbol).toBe(ES_MAR);
+      expect(nearestFuture(futures, dayOf(Date.UTC(2026, 11, 18)))?.symbol).toBe(ES_DEC);
+    });
+  });
+
+  it('is left alone when no plugin names its futures', async () => {
+    expect(canTakeFuturesVolume(SPX, '1m')).toBe(false);
+    expect(canTakeFuturesVolume({ symbol: 'BTCUSD', exchange: 'CRYPTO' }, '1m')).toBe(false);
+    const chart = setup({ SPX: minutes(OPEN, [0]) }, { instrument: SPX, contracts: [ES_MAR], exchange: 'CME' });
+    await chart.load();
+    expect(chart.volumes()).toEqual([0]);
+    expect(chart.getSymbolManager).not.toHaveBeenCalled();
   });
 });
 

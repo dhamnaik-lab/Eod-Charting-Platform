@@ -1,5 +1,8 @@
 import type { ExchangeProfileContribution, PluginBar } from '@/plugins/types';
 
+/** The futures of the indices are monthly: two last days are at most five weeks apart. */
+const MONTHLY_FUTURES_DAYS = 35;
+
 const EQUITY_EVENT_TYPES = ['SPLIT', 'BONUS', 'DIVIDEND', 'RIGHTS', 'DEMERGER', 'SYMBOL_CHANGE', 'NAME_CHANGE'] as const;
 
 function bseSettlementCloseNote(
@@ -32,7 +35,11 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     corporateActionEventTypes: EQUITY_EVENT_TYPES,
     suppressPrevCloseFallback: false,
     // Imports from AmiBroker can have these indices under the name of the share market.
-    indexFutures: { exchange: 'NFO', onlySymbols: ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'] },
+    indexFutures: {
+      exchange: 'NFO',
+      onlySymbols: ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'],
+      mostDaysAhead: MONTHLY_FUTURES_DAYS,
+    },
   },
   NSE_INDEX: {
     exchange: 'NSE_INDEX',
@@ -44,7 +51,7 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     timezoneLabel: 'IST',
     defaultSeriesFilters: [],
     suppressPrevCloseFallback: true,
-    indexFutures: { exchange: 'NFO' },
+    indexFutures: { exchange: 'NFO', mostDaysAhead: MONTHLY_FUTURES_DAYS },
   },
   BSE: {
     exchange: 'BSE',
@@ -70,7 +77,7 @@ export const BUILT_IN_INDIA_EXCHANGE_PROFILES: Readonly<Record<string, ExchangeP
     timezoneLabel: 'IST',
     defaultSeriesFilters: [],
     suppressPrevCloseFallback: false,
-    indexFutures: { exchange: 'BFO' },
+    indexFutures: { exchange: 'BFO', mostDaysAhead: MONTHLY_FUTURES_DAYS },
   },
   MCX: {
     exchange: 'MCX',

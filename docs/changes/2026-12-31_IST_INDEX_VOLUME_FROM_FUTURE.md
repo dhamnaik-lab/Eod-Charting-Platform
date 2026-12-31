@@ -17,11 +17,25 @@ It is no fault. Nobody trades an index, so no broker sends a volume for it. The 
 ## Rules
 
 1. **Nothing is stored.** The volume is joined to the bars that a chart holds. The files of the index and of the future stay as they are.
-2. **The nearest contract of each day.** On its last day it still counts, from the next day on the one after it. A contract whose last day is more than 35 days away is never taken for the nearest one.
+2. **The nearest contract of each day.** On its last day it still counts, from the next day on the one after it. A contract that ends later than the market's contracts can be apart is not taken for the nearest one (35 days for NSE and BSE).
 3. **One day, one kind of volume.** A day on which the index has a volume of its own, such as an imported one, keeps it.
 4. **Only bars that begin at the same moment go together.** Nothing is estimated. A bar in which the future was not traded has the volume 0.
-5. **Only the exact name,** `NIFTY-25JAN2027-FUT` for `NIFTY`. Which exchange has the futures of an index is said by its exchange profile (`indexFutures`), so no market is named in the code of the charts.
-6. **A read that fails** leaves the prices, and the volume that the chart has already.
+5. **Only the exact name,** `NIFTY-25JAN2027-FUT` for `NIFTY`.
+6. **No market is named or assumed in the code of the charts.** See the next section.
+7. **A read that fails** leaves the prices, and the volume that the chart has already.
+
+## Any market, by its plugin
+
+The owner on the same day: "we trying to make this app all data type not only hard coded NSE BSE". The first commit named no market in the code of the charts, but it assumed two things of India: contracts at most 35 days apart, and futures with the name of their index. Both are said by the exchange profile of a market plugin now, in `indexFutures`:
+
+| Field | Meaning | NSE and BSE | Example for another market |
+| --- | --- | --- | --- |
+| `exchange` | Who has the futures | `NFO`, `BFO` | `CME` |
+| `onlySymbols` | Which symbols of the exchange name are indices, when not all are | Four for `NSE` | Left out |
+| `underlyings` | The futures' own name, where it is another one | Left out | `{ SPX: 'ES' }` |
+| `mostDaysAhead` | The most days between two contracts | 35, monthly | 98, quarterly |
+
+A market whose profile has no `indexFutures` is not touched, and nothing more is read for it. No such plugin for another market exists yet; the example is a test. The contract has to be named as the application names every contract, `ES-19MAR2027-FUT`, and it needs a last day: a future without one, as in crypto, does not count.
 
 ## To know
 
@@ -41,7 +55,7 @@ It is no fault. Nobody trades an index, so no broker sends a volume for it. The 
 
 - New `src/features/charts/indexFuturesVolume.ts`: the rules, the reads, and the list of contracts.
 - `src/features/charts/chartIntradayBarsService.ts`: first, older, newest and live bars take the volume.
-- `src/plugins/types.ts`, `src/plugins/india-ca/exchangeProfiles.ts`: `indexFutures`.
+- `src/plugins/types.ts`, `src/plugins/india-ca/exchangeProfiles.ts`: `indexFutures`, all that is Indian about it.
 - `src/engine/types.ts`: `volumeFrom` of a bar. `src/features/charts/chartTypeTransformService.ts`: Renko bricks keep it.
 - `src/components/ChartPriceLegendOverlay.tsx`, `src/features/charts/crosshairDataPanel.ts`: the name.
 - `src/features/app/uiPreferences.ts`, `src/components/ChartSettingsDialog.tsx`, `src/store/chartStore.ts`, `src/RootApp.tsx`: the switch.
@@ -52,7 +66,7 @@ It is no fault. Nobody trades an index, so no broker sends a volume for it. The 
 ## Checks (cloud)
 
 - PASS: `npm run typecheck:renderer` and `vite build`.
-- PASS: all renderer tests on this branch with pull request 474: 7,284 passed, 1 skipped.
+- PASS: all renderer tests on this branch with pull request 474: 7,287 passed, 1 skipped. Three of them are a made-up US market with quarterly futures under another name.
 - Not run: Rust (no Rust file is changed), and anything in the Windows application or with the real account.
 - Not measured: the time it takes. A chart of an index asks the feed for two symbols in place of one, and reads the list of contracts once a minute at most.
 
