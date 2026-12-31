@@ -276,13 +276,12 @@ describe('a pane that is not on the chart', () => {
         paneIndicators={[pane('a')]}
         hiddenPaneIndicators={[hidden, otherTimeframe]}
         layout={{ paneTops: [400], priceHeight: 400, volumeHeight: 0, axisWidth: 70 }}
-        indicatorPaneHeights={{}}
-        indicatorPaneHeight={100}
         collapsedIndicatorPanes={{}}
         paneScaleOverrides={{}}
         paneSettingsIndicator={null}
         onStartPaneResize={() => undefined}
         onResizePane={() => undefined}
+        onResetPaneHeight={() => undefined}
         onTogglePaneCollapsed={() => undefined}
         onResetPaneScale={() => undefined}
         onMovePane={() => undefined}

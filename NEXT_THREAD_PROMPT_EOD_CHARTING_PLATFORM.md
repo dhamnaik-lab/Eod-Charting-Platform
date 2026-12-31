@@ -1,3 +1,9 @@
+## Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
+
+- **Completed, [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), not merged, not built:** an indicator pane has no greatest height, the dragging of its line is corrected, and the bar in the middle of the line is seen only with the mouse on it. An indicator in the sidebar goes on the chart with a double-click, not with one click. Branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
+- **Running:** nothing.
+- **Next:** on the owner's word, the merge; the portable build; a test in the application. Left out by the owner: maximize a pane, equal heights.
+
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
 - **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). The owner built commit `f19ab050` (build 20261231.005341), and it was tested in the application on 31 December: 18 of 21 tests PASS, 2 FAIL in one part each, 1 not tested. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).

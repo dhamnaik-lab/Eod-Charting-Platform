@@ -2,7 +2,6 @@ import { Fragment, type CSSProperties, type MouseEvent, type SyntheticEvent } fr
 import { createPortal } from 'react-dom';
 import type {
   CollapsedIndicatorPanes,
-  IndicatorPaneHeights,
   OHLCBar,
   OverlayIndicator,
   PaneScaleOverrides,
@@ -27,8 +26,6 @@ interface ChartPaneControlsOverlayProps {
     axisWidth: number;
     leftAxisWidth?: number;
   };
-  indicatorPaneHeights: IndicatorPaneHeights;
-  indicatorPaneHeight: number;
   collapsedIndicatorPanes: CollapsedIndicatorPanes;
   paneScaleOverrides: PaneScaleOverrides;
   paneSettingsIndicator: OverlayIndicator | null;
@@ -45,8 +42,10 @@ interface ChartPaneControlsOverlayProps {
   paneSettingsWindowScope?: string | null;
   /** Review item 3: Remove inside the settings window (defaults to `onRemoveIndicator`). */
   onRemoveSettingsIndicator?: (indicatorId: string) => void;
-  onStartPaneResize: (paneId: string, startHeight: number, startY: number) => void;
-  onResizePane: (paneId: string, height: number) => void;
+  onStartPaneResize: (paneId: string, startY: number) => void;
+  /** Moves the line above the pane by so many pixels. Down is positive. */
+  onResizePane: (paneId: string, delta: number) => void;
+  onResetPaneHeight: (paneId: string) => void;
   onTogglePaneCollapsed: (paneId: string, nextCollapsed: boolean) => void;
   onResetPaneScale: (paneId: string) => void;
   onMovePane: (paneId: string, direction: 'up' | 'down') => void;
@@ -70,8 +69,6 @@ export function ChartPaneControlsOverlay({
   allIndicators = paneIndicators,
   sourceBars = [],
   layout,
-  indicatorPaneHeights,
-  indicatorPaneHeight,
   collapsedIndicatorPanes,
   paneScaleOverrides,
   paneSettingsIndicator,
@@ -83,6 +80,7 @@ export function ChartPaneControlsOverlay({
   onRemoveSettingsIndicator,
   onStartPaneResize,
   onResizePane,
+  onResetPaneHeight,
   onTogglePaneCollapsed,
   onResetPaneScale,
   onMovePane,
@@ -139,7 +137,6 @@ export function ChartPaneControlsOverlay({
       {paneIndicators.map((indicator, index) => {
         const indicatorLabel = getCompactIndicatorDisplayLabel(indicator);
         const paneTop = layout.paneTops[index] ?? layout.priceHeight + layout.volumeHeight;
-        const paneHeightValue = indicatorPaneHeights[indicator.id] ?? indicatorPaneHeight;
         const isCollapsed = collapsedIndicatorPanes[indicator.id] === true;
         const isVisible = indicator.visible !== false;
         const hasManualScaleOverride = Boolean(paneScaleOverrides[indicator.id]);
@@ -161,21 +158,24 @@ export function ChartPaneControlsOverlay({
                   ...paneResizeHandleStyle,
                   left: layout.leftAxisWidth ?? 0,
                   right: layout.axisWidth,
-                  top: Math.max(paneTop - 2, 0),
+                  top: Math.max(paneTop - 5, 0),
                 }}
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  onStartPaneResize(indicator.id, paneHeightValue, event.clientY);
+                  onStartPaneResize(indicator.id, event.clientY);
                 }}
-                onDoubleClick={stopPaneControlPointer}
+                onDoubleClick={(event) => {
+                  stopPaneControlPointer(event);
+                  onResetPaneHeight(indicator.id);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                     event.preventDefault();
                     event.stopPropagation();
-                    onResizePane(indicator.id, paneHeightValue + (event.key === 'ArrowUp' ? 12 : -12));
+                    onResizePane(indicator.id, event.key === 'ArrowUp' ? -12 : 12);
                   }
                 }}
-                title={`Drag to resize ${indicatorLabel} pane`}
+                title={`Drag to resize ${indicatorLabel} pane. Double-click to reset its height.`}
               >
                 <div style={paneResizeGripStyle} />
               </div>
@@ -518,7 +518,8 @@ const paneResizeHandleStyle: CSSProperties = {
   position: 'absolute',
   left: 0,
   right: 66,
-  height: 4,
+  // Ends above the buttons of the pane, which start 3 pixels below the line.
+  height: 9,
   cursor: 'row-resize',
   zIndex: 10,
   display: 'flex',
@@ -534,7 +535,8 @@ const paneResizeGripStyle: CSSProperties = {
   width: 40,
   height: 2,
   borderRadius: 999,
-  background: 'var(--border2)',
+  // Not seen until the mouse or the keyboard is on the line: global.css gives it the colour then.
+  background: 'transparent',
 };
 
 const hiddenPaneListStyle: CSSProperties = {

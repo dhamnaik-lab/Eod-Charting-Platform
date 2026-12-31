@@ -10,6 +10,7 @@ import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } fr
 import { changeReferenceOf, lastPriceColorReference } from './barChange';
 import { timeOfBarIndex, type BarCalendar } from './barTimes';
 import { isIntradayChartTimeframe } from './chartTimeframeKind';
+import { COLLAPSED_INDICATOR_PANE_HEIGHT, fitPaneHeights, MIN_INDICATOR_PANE_HEIGHT, minimumPaneHeights } from './indicatorPaneLayout';
 import {
   drawAxisValueTags,
   computeAxisValueTagsLayout,
@@ -158,9 +159,6 @@ const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.61
 const FIB_FAN_LEVELS = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const GANN_FAN_FACTORS = [0.125, 0.25, 1 / 3, 0.5, 1, 2, 3, 4, 8];
 
-const MIN_INDICATOR_PANE_HEIGHT = 72;
-const MAX_INDICATOR_PANE_HEIGHT = 168;
-const COLLAPSED_INDICATOR_PANE_HEIGHT = 32;
 export const PRICE_LEGEND_HEIGHT = 48;
 export const PRICE_LEGEND_IN_PLOT_CLEARANCE = 34;
 
@@ -4996,26 +4994,15 @@ export function computeChartLayout(
       ? Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.min(148, Math.floor(contentHeight / (extraPaneCount + 2.9))))
       : 0;
   const volumeHeight = volumePct > 0 ? Math.max(42, Math.min(64, Math.floor(contentHeight * volumePct))) : 0;
-  const availablePaneArea = contentHeight;
-  const desiredMinPriceHeight = Math.min(180, Math.max(72, Math.floor(availablePaneArea * 0.34)));
-  const guaranteedPriceHeight = Math.max(availablePaneArea - extraPaneCount * MIN_INDICATOR_PANE_HEIGHT, 0);
-  const minPriceHeight = extraPaneCount > 0 ? Math.min(desiredMinPriceHeight, guaranteedPriceHeight) : availablePaneArea;
-  const maxPaneTotal = Math.max(availablePaneArea - minPriceHeight, 0);
   const desiredPaneHeights = paneIds.map((paneId) =>
     collapsedIndicatorPanes[paneId]
       ? COLLAPSED_INDICATOR_PANE_HEIGHT
-      : Math.max(
-          MIN_INDICATOR_PANE_HEIGHT,
-          Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(paneHeightOverrides[paneId] ?? defaultPaneHeight)),
-        ),
-  );
-  const minPaneHeights = paneIds.map((paneId) =>
-    collapsedIndicatorPanes[paneId] ? COLLAPSED_INDICATOR_PANE_HEIGHT : MIN_INDICATOR_PANE_HEIGHT,
+      : Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.round(paneHeightOverrides[paneId] ?? defaultPaneHeight)),
   );
   const paneHeights = fitPaneHeights(
     desiredPaneHeights,
-    minPaneHeights,
-    maxPaneTotal,
+    minimumPaneHeights(paneIds, collapsedIndicatorPanes),
+    contentHeight,
   );
   const occupiedAuxHeight = paneHeights.reduce((sum, paneHeight) => sum + paneHeight, 0);
   const priceHeight = Math.max(contentHeight - occupiedAuxHeight, 0);
@@ -5039,31 +5026,6 @@ export function computeChartLayout(
     paneTops,
     priceAxisGap,
   };
-}
-
-function fitPaneHeights(rawPaneHeights: number[], minPaneHeights: number[], maxPaneTotal: number): number[] {
-  const nextPaneHeights = [...rawPaneHeights];
-  let total = nextPaneHeights.reduce((sum, paneHeight) => sum + paneHeight, 0);
-  if (total <= maxPaneTotal) {
-    return nextPaneHeights;
-  }
-
-  while (total > maxPaneTotal) {
-    let reducedThisPass = false;
-    for (let index = nextPaneHeights.length - 1; index >= 0 && total > maxPaneTotal; index -= 1) {
-      if (nextPaneHeights[index] > (minPaneHeights[index] ?? MIN_INDICATOR_PANE_HEIGHT)) {
-        nextPaneHeights[index] -= 1;
-        total -= 1;
-        reducedThisPass = true;
-      }
-    }
-
-    if (!reducedThisPass) {
-      break;
-    }
-  }
-
-  return nextPaneHeights;
 }
 
 function computePriceLegendTopPadding(plotHeight: number): number {

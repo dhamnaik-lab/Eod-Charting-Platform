@@ -24,8 +24,7 @@ import {
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import {
   DEFAULT_INDICATOR_PANE_HEIGHT,
-  MAX_INDICATOR_PANE_HEIGHT,
-  MIN_INDICATOR_PANE_HEIGHT,
+  normalizeIndicatorPaneHeight,
 } from '@/features/charts/chartIndicatorPaneService';
 import {
   normalizeChartType,
@@ -452,7 +451,7 @@ function sanitizePersistedChartContent(value: unknown, index: number): Persisted
   const compareOverlays = sanitizeCompareOverlays(value.compareOverlays);
   const indicatorPaneHeight =
     typeof value.indicatorPaneHeight === 'number'
-      ? Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(value.indicatorPaneHeight)))
+      ? normalizeIndicatorPaneHeight(value.indicatorPaneHeight)
       : DEFAULT_INDICATOR_PANE_HEIGHT;
   const indicatorPaneHeights = sanitizeIndicatorPaneHeights(
     value.indicatorPaneHeights,
@@ -572,10 +571,7 @@ function sanitizeIndicatorPaneHeights(
   if (isRecord(value)) {
     Object.entries(value).forEach(([paneId, height]) => {
       if (typeof height === 'number' && Number.isFinite(height)) {
-        next[paneId] = Math.max(
-          MIN_INDICATOR_PANE_HEIGHT,
-          Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(height)),
-        );
+        next[paneId] = normalizeIndicatorPaneHeight(height);
       }
     });
   }
