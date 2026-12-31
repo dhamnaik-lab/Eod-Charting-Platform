@@ -1,8 +1,8 @@
 # The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 
-On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`.
+On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`, joined with `main @ 8e999de0` (pull request 474).
 
-**State on 31 December, 15:30 IST: written and tested in the cloud, not pushed, not built, not seen in the Windows application.**
+**State on 31 December, 15:20 IST: written and tested in the cloud, not pushed, not built, not seen in the Windows application.**
 
 ## The three faults
 
@@ -52,7 +52,7 @@ On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batc
 
 | Check | Result |
 | --- | --- |
-| All renderer tests: 7,481 pass, 1 skipped as before. `renkoLive.test.ts` "sits at multiples of its size" and `toolbarChartPatternWorkerCHIP01.test.ts` "produces exact result parity" went over their time limit in the full run on a busy computer, and pass alone | PASS |
+| All renderer tests, joined with `main @ 8e999de0` (#474): 7,485 pass, 1 skipped as before, with `--testTimeout 30000`. With the usual limits two slow tests can go over them when everything runs at once on a busy computer (`renkoLive.test.ts` "sits at multiples of its size", `toolbarChartPatternWorkerCHIP01.test.ts` "produces exact result parity"); both pass alone | PASS |
 | Type check | PASS |
 | For each of the 56 kinds: every control of the window changes what is painted; the default, the reset, levels, dates, time frames (`drawingSettings.test.ts`) | PASS |
 | For each of the 56 kinds: painted by the code of `main` and by this branch, in several styles. Only the lines of the Projection and the preview of filled shapes differ | PASS |

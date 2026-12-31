@@ -804,6 +804,23 @@ export function drawVolume(
   const end = Math.min(Math.ceil(viewport.endIndex), bars.length - 1);
   const bodyWidth = bars.length === 1 ? Math.min(scaleX.bodyWidth, 16) : scaleX.bodyWidth;
 
+  // A bar this narrow rounds to no width at all. Each pixel column shows its largest volume, once:
+  // the colours let the background through, and bars on top of each other would grow dark.
+  if (Math.round(bodyWidth) < 1) {
+    let index = start;
+    while (index <= end) {
+      const column = Math.floor(scaleX.toPixel(index));
+      let largest = bars[index];
+      for (index += 1; index <= end && Math.floor(scaleX.toPixel(index)) === column; index += 1) {
+        if (bars[index].volume > largest.volume) largest = bars[index];
+      }
+      const top = scale.toPixel(largest.volume);
+      ctx.fillStyle = largest.close >= largest.open ? theme.volumeUp : theme.volumeDown;
+      ctx.fillRect(column, Math.round(paneTop + top), 1, Math.round(paneHeight - top));
+    }
+    return;
+  }
+
   for (let index = start; index <= end; index += 1) {
     const bar = bars[index];
     const xPixel = scaleX.toPixel(index);
