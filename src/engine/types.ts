@@ -170,6 +170,7 @@ export interface ChartCompareOverlay extends PersistedCompareOverlay {
   displayBars: OHLCBar[];
 }
 
+/** Heights as shares of the chart, written for a chart of one size: see `indicatorPaneLayout.ts`. */
 export type IndicatorPaneHeights = Record<string, number>;
 export type CollapsedIndicatorPanes = Record<string, boolean>;
 export type PaneScaleOverrides = Record<string, PaneScaleRange>;

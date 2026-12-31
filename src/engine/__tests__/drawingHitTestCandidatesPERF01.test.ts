@@ -880,7 +880,8 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
       tileA.engine.flushRenderFrame();
       tileB.engine.flushRenderFrame();
 
-      const pricePointerMiss = buildPointerForPaneValue(tileA.engine, 'price', 55, priceMid + 45);
+      // Between p-3 and the top of the price pane.
+      const pricePointerMiss = buildPointerForPaneValue(tileA.engine, 'price', 55, priceMid + 30);
       const candidatesPriceA = tileA.engine.getHitTestDrawingCandidates(pricePointerMiss.pointerState);
       // Only the 3 D-visible price drawings + 1 D-visible vline should be candidates in price pane (in reverse order)
       expect(candidatesPriceA.map((d) => d.id)).toEqual(['v-1', 'p-3', 'p-2', 'p-1']);

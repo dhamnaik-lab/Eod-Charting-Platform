@@ -1732,7 +1732,7 @@ export function ChartCanvas({
 
   // Every step of a drag starts from the heights on the screen when the button went down.
   const dragPaneFromHere = (paneId: string, delta: number) =>
-    dragPaneEdge(layout, paneIndicators.map((indicator) => indicator.id), collapsedIndicatorPanes, paneId, delta);
+    dragPaneEdge(layout, paneIndicators.map((indicator) => indicator.id), indicatorPaneHeights, collapsedIndicatorPanes, paneId, delta);
 
   const startPaneSeparatorResize = (paneId: string, startY: number) => {
     const startTop = layout.paneTops[paneIndicators.findIndex((indicator) => indicator.id === paneId)];

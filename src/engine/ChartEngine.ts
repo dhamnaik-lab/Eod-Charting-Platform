@@ -10,7 +10,7 @@ import { drawIntradaySeparators, intradaySeparators, type IntradaySeparator } fr
 import { changeReferenceOf, lastPriceColorReference } from './barChange';
 import { timeOfBarIndex, type BarCalendar } from './barTimes';
 import { isIntradayChartTimeframe } from './chartTimeframeKind';
-import { COLLAPSED_INDICATOR_PANE_HEIGHT, fitPaneHeights, MIN_INDICATOR_PANE_HEIGHT, minimumPaneHeights } from './indicatorPaneLayout';
+import { fitPaneHeights, minimumPaneHeights, wantedPaneHeights } from './indicatorPaneLayout';
 import {
   drawAxisValueTags,
   computeAxisValueTagsLayout,
@@ -5052,19 +5052,9 @@ export function computeChartLayout(
 ): ChartLayout {
   const chartWidth = Math.max(width - axisWidth - leftAxisWidth, 0);
   const contentHeight = Math.max(height - xAxisHeight, 0);
-  const extraPaneCount = paneIds.length;
-  const defaultPaneHeight =
-    extraPaneCount > 0
-      ? Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.min(148, Math.floor(contentHeight / (extraPaneCount + 2.9))))
-      : 0;
   const volumeHeight = volumePct > 0 ? Math.max(42, Math.min(64, Math.floor(contentHeight * volumePct))) : 0;
-  const desiredPaneHeights = paneIds.map((paneId) =>
-    collapsedIndicatorPanes[paneId]
-      ? COLLAPSED_INDICATOR_PANE_HEIGHT
-      : Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.round(paneHeightOverrides[paneId] ?? defaultPaneHeight)),
-  );
   const paneHeights = fitPaneHeights(
-    desiredPaneHeights,
+    wantedPaneHeights(paneIds, paneHeightOverrides, collapsedIndicatorPanes, contentHeight),
     minimumPaneHeights(paneIds, collapsedIndicatorPanes),
     contentHeight,
   );

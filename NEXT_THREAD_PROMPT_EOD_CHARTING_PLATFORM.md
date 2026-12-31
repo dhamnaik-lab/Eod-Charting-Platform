@@ -4,11 +4,17 @@
 - **Running:** nothing.
 - **Next:** a build by the owner and the ten looks of the record in the application, then the merge on the owner's word. After that batch 4 of the audit, also only on the owner's word.
 
+## Pane heights as a share of the chart, for tabs with several charts — 31 December 2026 IST
+
+- **Completed, [PR #471](https://github.com/dhamnaik-lab/TickAnvil/pull/471), merged on 31 December (`main @ 717582dc`), not built:** the height of an indicator pane is a share of the chart, a pane starts at a fifth of a low chart, and the price chart keeps 60 pixels. Branch `claude/tile-pane-share-height`, from `main @ 5a7ea3da`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_PANE_HEIGHT_SHARE_IN_TILES.md).
+- **Running:** nothing.
+- **Next:** on the owner's word, the portable build and a test in the application.
+
 ## Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
 
-- **Completed, [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), merged on 31 December, not built:** an indicator pane has no greatest height, the dragging of its line is corrected, and the bar in the middle of the line is seen only with the mouse on it. An indicator in the sidebar goes on the chart with a double-click, not with one click. Branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
+- **Completed, [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), merged (`main @ 5a7ea3da`) and built (`20261231.111813`):** an indicator pane has no greatest height, the dragging of its line is corrected, and the bar in the middle of the line is seen only with the mouse on it. An indicator in the sidebar goes on the chart with a double-click, not with one click. Branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
 - **Running:** nothing.
-- **Next:** the portable build; a test in the application. Left out by the owner: maximize a pane, equal heights.
+- **Next:** the owner tests that build in the application. Left out by the owner: maximize a pane, equal heights.
 
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
@@ -16,7 +22,7 @@
 - **Completed after that test:** `main @ 455ee525` (pull request 467) merged into the branch; the corrections F1 to F5 (time under the crosshair right of the last candle on intraday charts, a wrong number marked red, a chart at its saved place, no label for a range outside the picture, no end time after the last Renko brick); the owner's six points of the display G1 to G6 (pane buttons only on their own place and smaller, name and values of an indicator over the plot, thin Fibonacci labels, the line from anchor to anchor only while placed or selected, five line types, every tool and plot starts as a plain line). All renderer tests and the type check pass on Windows; one Renko test passes only when run alone.
 - **Built, tested and merged on 31 December:** build 20261231.084426 from `75ee0dad`, made by Claude on the owner's word; 16 of 17 tests PASS in the application on both databases, none failed, the scroll bar was only to report; merged as `main @ f41bc4c1` on the owner's word. The build holds all of `main`.
 - **Running:** nothing.
-- **Next:** on the owner's word, the seven points seen in the test (the first: an extra tab after closing a tab whose symbol was changed with the Command Palette), listed at the top of [HANDOFF.md](HANDOFF.md). Batch 3 is in the section at the top; batches 4 to 8 of the audit wait for the owner's word.
+- **Next:** on the owner's word, the seven points seen in the test (the first: an extra tab after closing a tab whose symbol was changed with the Command Palette), listed at the top of [HANDOFF.md](HANDOFF.md). Batches 3 to 8 of the audit wait for the owner's word.
 
 ## Candles drawn by direction, and a "Bar compression" switch — 31 December 2026 IST
 
