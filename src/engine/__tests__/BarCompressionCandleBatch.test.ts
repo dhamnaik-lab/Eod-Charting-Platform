@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChartEngine } from '../ChartEngine';
 import { MAX_CONFLATION_FACTOR, conflateBars, pickConflationFactor } from '../DataConflation';
@@ -105,6 +107,68 @@ describe('bar compression: how many bars are drawn as one', () => {
     });
     expect(merged[2]).toMatchObject({ date: 'bar-8', open: bars[8].open, close: bars[9].close, volume: 18 + 19 });
     expect(conflateBars(bars, 1)).toBe(bars);
+  });
+
+  /** Bars of the given days, one price level for each day: any bar over two days shows as a tall one. */
+  function daysOf(lengths: number[]): OHLCBar[] {
+    return lengths.flatMap((length, day) => Array.from({ length }, (_, i) => ({
+      date: `day ${day} bar ${i}`, timestamp: day * 86_400_000 + i * 60_000, dayKey: 20_000 + day,
+      open: 1000 * (day + 1), high: 1000 * (day + 1) + 5, low: 1000 * (day + 1) - 5, close: 1000 * (day + 1) + 1, volume: 1,
+    })));
+  }
+
+  it('does not merge the end of a day with the start of the next', () => {
+    for (const lengths of [[375, 375, 375], [370, 13, 401], [3, 90, 90], [8, 8, 8], [100, 1]]) {
+      const bars = daysOf(lengths);
+      for (const factor of [2, 4, 8]) {
+        const merged = conflateBars(bars, factor);
+        expect(merged).toHaveLength(Math.ceil(bars.length / factor));
+        expect(Math.max(...merged.map((bar) => bar.high - bar.low))).toBe(10);
+        // No bar is lost or counted twice.
+        expect(merged.reduce((sum, bar) => sum + bar.volume, 0)).toBe(bars.length);
+      }
+    }
+  });
+
+  it('merges whole days that are too narrow to tell apart, and daily bars as before', () => {
+    const narrow = daysOf([3, 3, 3, 3, 3, 3]);
+    const merged = conflateBars(narrow, 16);
+    expect(merged.reduce((sum, bar) => sum + bar.volume, 0)).toBe(18);
+    expect(Math.max(...merged.map((bar) => bar.high))).toBe(6005);
+    expect(Math.min(...merged.map((bar) => bar.low))).toBe(995);
+    expect(conflateBars(sampleBars(10), 4).map((bar) => bar.date)).toEqual(['bar-0', 'bar-4', 'bar-8']);
+  });
+});
+
+describe('volume of bars narrower than half a pixel', () => {
+  it('shows the largest volume of each pixel column, once', () => {
+    const bars = sampleBars(1000).map((bar, i) => ({ ...bar, volume: i % 7 === 0 ? 700 : 10 }));
+    const viewport = { startIndex: 0, endIndex: 1000 };
+    const drawn: Array<{ x: number; width: number; height: number; color: string }> = [];
+    const ctx = { fillStyle: '', fillRect(x: number, _y: number, width: number, height: number) { drawn.push({ x, width, height, color: this.fillStyle }); } };
+    const scaleX = buildScaleX(viewport, 8 + 100);
+    expect(scaleX.barWidth).toBeCloseTo(0.1, 6);
+    Renderer.drawVolume(ctx as unknown as CanvasRenderingContext2D, bars, viewport, scaleX, 80, 600, DARK_THEME);
+    expect(drawn.length).toBeGreaterThanOrEqual(100);
+    expect(drawn.length).toBeLessThanOrEqual(101);
+    expect(new Set(drawn.map((bar) => bar.x)).size).toBe(drawn.length);
+    expect(drawn.every((bar) => bar.width === 1)).toBe(true);
+    // Every column of ten bars holds a large one.
+    expect(new Set(drawn.slice(1, -1).map((bar) => bar.height)).size).toBe(1);
+    expect(drawn[1].height).toBeGreaterThan(40);
+    expect(new Set(drawn.map((bar) => bar.color))).toEqual(new Set([DARK_THEME.volumeUp, DARK_THEME.volumeDown]));
+  });
+});
+
+describe('the switch in Chart Settings', () => {
+  it('is kept with OK only, so Cancel leaves it as it was', () => {
+    const dialog = readFileSync(resolve(process.cwd(), 'src/components/ChartSettingsDialog.tsx'), 'utf8').replace(/\r\n/g, '\n');
+    expect(dialog).toContain('onChange={onSetBarCompression}');
+    expect(dialog).toContain('onSetBarCompression={setDraftBarCompression}');
+    // One place writes it, and only the two ways through applyDraft call that place, after the check for an error.
+    expect(dialog.match(/setUiPreferences\(\{ barCompression/g)).toHaveLength(1);
+    expect(dialog.match(/saveBarCompression\(\);/g)).toHaveLength(2);
+    expect(dialog.match(/setValueError\(error\);\n\s+return;\n\s+\}\n\s+saveBarCompression\(\);/g)).toHaveLength(2);
   });
 });
 
