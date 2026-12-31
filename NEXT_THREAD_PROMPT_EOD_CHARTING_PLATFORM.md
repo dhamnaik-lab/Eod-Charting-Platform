@@ -1,10 +1,16 @@
+## Steady clicks and a better magnet — 31 December 2026 IST
+
+- **Completed:** batch 3 of the drawing tools audit on the branch `claude/drawing-batch3-clicks-magnet`, written and tested in the cloud. Not pushed, not built, not merged. See the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
+- **Running:** nothing.
+- **Next:** on the owner's word: push and pull request, then a build by the owner and the ten looks of the record in the application, then the merge. After that batch 4 of the audit, also only on the owner's word.
+
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
 - **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). The owner built commit `f19ab050` (build 20261231.005341), and it was tested in the application on 31 December: 18 of 21 tests PASS, 2 FAIL in one part each, 1 not tested. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
 - **Completed after that test:** `main @ 455ee525` (pull request 467) merged into the branch; the corrections F1 to F5 (time under the crosshair right of the last candle on intraday charts, a wrong number marked red, a chart at its saved place, no label for a range outside the picture, no end time after the last Renko brick); the owner's six points of the display G1 to G6 (pane buttons only on their own place and smaller, name and values of an indicator over the plot, thin Fibonacci labels, the line from anchor to anchor only while placed or selected, five line types, every tool and plot starts as a plain line). All renderer tests and the type check pass on Windows; one Renko test passes only when run alone.
 - **Built, tested and merged on 31 December:** build 20261231.084426 from `75ee0dad`, made by Claude on the owner's word; 16 of 17 tests PASS in the application on both databases, none failed, the scroll bar was only to report; merged as `main @ f41bc4c1` on the owner's word. The build holds all of `main`.
 - **Running:** nothing.
-- **Next:** on the owner's word, the seven points seen in the test (the first: an extra tab after closing a tab whose symbol was changed with the Command Palette), listed at the top of [HANDOFF.md](HANDOFF.md). Batches 3 to 8 of the audit wait for the owner's word.
+- **Next:** on the owner's word, the seven points seen in the test (the first: an extra tab after closing a tab whose symbol was changed with the Command Palette), listed at the top of [HANDOFF.md](HANDOFF.md). Batch 3 is in the section at the top; batches 4 to 8 of the audit wait for the owner's word.
 
 ## Candles drawn by direction, and a "Bar compression" switch — 31 December 2026 IST
 
