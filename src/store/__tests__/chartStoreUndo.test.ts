@@ -112,18 +112,18 @@ describe('undo and redo in the chart store', () => {
     store().addIndicatorCatalog('macd');
     const [chartId, rsi, macd] = [store().activeChartTabId!, studyId('RSI'), studyId('MACD')];
     store().createChartTab();
-    store().setIndicatorPaneHeights({ [rsi]: 640, [macd]: 45, gone: 300 }, chartId);
+    store().setIndicatorPaneHeights({ [rsi]: 640, [macd]: 25.78, gone: 300 }, chartId);
     expect(tab().indicatorPaneHeights).toEqual({});
     store().activateChartTab(chartId);
-    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 45 });
+    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 25.78 });
     expect(tab().history?.done).toHaveLength(2);
 
     const saved = parsePersistedWorkspace(stringifyWorkspaceState(store()));
-    expect(saved?.chartTabs.find((item) => item.id === chartId)?.indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 45 });
+    expect(saved?.chartTabs.find((item) => item.id === chartId)?.indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 25.78 });
 
     // A double-click on the line resets one pane, the button of the dock resets all.
     store().setIndicatorPaneHeight(tab().indicatorPaneHeight, rsi);
-    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 104, [macd]: 45 });
+    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 104, [macd]: 25.78 });
     store().resetIndicatorPaneHeights();
     expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 104, [macd]: 104 });
   });
