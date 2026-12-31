@@ -377,9 +377,9 @@ describe('a bar number that is typed past the last bar', () => {
     expect(point).toMatchObject({ barIndex: last + 5, timestamp: timeOfBarIndex(days, last + 5) });
   });
 
-  it('stops 500 bars after the last one, and at the first bar', () => {
+  it('stops 5,000 bars after the last one, and at the first bar', () => {
     const drawing = drawingOf('vline', days);
-    expect(placeOf(save(drawing, { barIndex: '99999' }, days)).barIndex).toBe(last + 500);
+    expect(placeOf(save(drawing, { barIndex: '99999' }, days)).barIndex).toBe(last + 5_000);
     expect(placeOf(save(drawing, { barIndex: '-3' }, days)).barIndex).toBe(0);
   });
 });

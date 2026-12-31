@@ -145,6 +145,8 @@ function mergeEdits(opened: unknown, edited: unknown, latest: unknown): unknown 
     for (const key of new Set([...Object.keys(latest), ...Object.keys(edited)])) {
       // A key that only the user's copy has was either added by the user or removed from the drawing since.
       if (!(key in latest) && key in before && isSame(before[key], edited[key])) continue;
+      // One that only the drawing has was taken out by the user, as with "Reset to default", or is new.
+      if (!(key in edited) && key in before && isSame(before[key], latest[key])) continue;
       merged[key] = key in edited ? mergeEdits(before[key], edited[key], latest[key]) : latest[key];
     }
     return merged;
@@ -364,12 +366,12 @@ export function withTemplateStyle(
   const { presentation } = drawingProperties;
   const styled = { ...drawingProperties, ...style, presentation };
   if (!style.presentation) return styled;
-  return {
-    ...styled,
-    presentation: isAdvancedDrawingStyleKind(drawing.kind)
-      ? adaptTemplatePresentation(withEditedStyle(drawing, styled), presentation, style.presentation)
-      : style.presentation,
-  };
+  if (!isAdvancedDrawingStyleKind(drawing.kind)) return { ...styled, presentation: style.presentation };
+  // Older templates of a Cross Line and a Projection have one style for all lines, that of the tool.
+  const presentationOfTemplate = style.presentation.lines
+    ? adaptTemplatePresentation(withEditedStyle(drawing, styled), presentation, style.presentation)
+    : createDrawingPresentationDraft(withEditedStyle(drawing, { ...styled, presentation: style.presentation }));
+  return { ...styled, presentation: presentationOfTemplate };
 }
 
 /** What tells a drawing and its place. All else is its style. */

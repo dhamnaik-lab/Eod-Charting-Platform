@@ -233,7 +233,7 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
       onFocus={() => { beforeTyping.current = value; }}
       onBlur={() => setText(null)}
       className={grow ? 'compact-plain-number' : undefined}
-      style={{ ...compactInputStyle, ...(grow ? { flex: '1 1 0', width: 0, minWidth: 34 } : { flex: 'none', width }), ...(badText !== undefined ? { border: '1px solid var(--red-text)' } : {}) }}
+      style={{ ...compactInputStyle, ...(grow ? { flex: '1 1 0', width: 0, minWidth: 34, padding: '0 2px 0 4px' } : { flex: 'none', width }), ...(badText !== undefined ? { border: '1px solid var(--red-text)' } : {}) }}
     />
   );
 }
@@ -278,8 +278,10 @@ export function BarDateInput({ bar, onChange, label, dates }: {
 }
 
 /** A number of 0 to 100 with its sign, for a value kept as 0 to 1. */
-export function OpacityInput({ value, onChange, label, short = false }: {
+export function OpacityInput({ value, onChange, label, short = false, least = 0 }: {
   value: number;
+  /** The least opacity, from 0 to 1. */
+  least?: number;
   onChange: (value: number) => void;
   label: string;
   /** Without the word, where the line has no room for it. */
@@ -290,12 +292,12 @@ export function OpacityInput({ value, onChange, label, short = false }: {
       {short ? null : <span>Opacity</span>}
       <TypedNumberInput
         value={Math.round(value * 100)}
-        min={0}
+        min={least * 100}
         max={100}
         step={5}
-        accept={(next) => next >= 0}
+        accept={(next) => next >= least * 100}
         label={label}
-        width={50}
+        width={short ? 48 : 50}
         onChange={(next) => onChange(Math.min(next, 100) / 100)}
       />
       <span>%</span>

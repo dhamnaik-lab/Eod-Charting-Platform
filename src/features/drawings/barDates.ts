@@ -8,6 +8,7 @@ import {
   timeOfBarIndex,
   type BarCalendar,
 } from '@/engine/barTimes';
+import { MAX_BARS_AHEAD } from '@/features/charts/drawingTimeframeAnchorService';
 import { isIntradayBarSeries, isRenkoBarSeries } from '@/engine/drawingAnchorBars';
 import type { OHLCBar } from '@/engine/types';
 
@@ -50,7 +51,7 @@ export function barDatesOf(bars: readonly OHLCBar[], calendar: BarCalendar = {})
         // The week or the month of the first bar can hold an earlier day, and that of the last one a later day.
         if (barHoldsEarlierDay(bars, 0, day, calendar)) return 0;
         const place = isIntraday ? placeOfMoment(bars, time, calendar) : placeOfDay(bars, day, calendar);
-        return place.known && place.index >= 0 ? Math.round(place.index) : null;
+        return place.known && place.index >= 0 && place.index <= last + MAX_BARS_AHEAD ? Math.round(place.index) : null;
       }
       let [low, high] = [0, last];
       while (low < high) {

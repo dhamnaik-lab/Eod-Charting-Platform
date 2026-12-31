@@ -14,6 +14,7 @@ import {
   applyDrawingPropertiesToDrawing,
   createDrawingPropertiesState,
   fibonacciLevelName,
+  mergeDrawingPropertiesEdits,
   withMyDefaultStyle,
   withTemplateStyle,
   withTickAnvilStyle,
@@ -187,6 +188,24 @@ describe('the style of a new drawing', () => {
     expect(applied.fibLevels).toEqual(state.fibLevels);
     expect(applied.color).toBe('#123456');
   });
+
+  it.each(['crossLine', 'projection'] as const)('comes from a template that was saved when the tool had one line style: %s', (kind) => {
+    const older = { color: '#ff0000', lineWidth: '4', lineStyle: 'dashed' as const, presentation: {} };
+    const applied = edited(drawingOf(kind), (state) => withTemplateStyle(drawingOf(kind), state, older));
+    const lines = painted(applied).filter((entry) => entry.startsWith('line'));
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.filter((entry) => entry.includes('#3b82f6'))).toEqual([]);
+    expect(lines.some((entry) => entry.startsWith('line #ff0000 1.000 4'))).toBe(true);
+  });
+
+  it('stays when the drawing is dragged, or a candle comes, while the window is open', () => {
+    const drawing = edited(edited(drawingOf('rect'), fill('fill', { visible: true, color: '#ff0000', opacity: 0.4 })), line('border', { visible: false }));
+    const opened = createDrawingPropertiesState(drawing);
+    const reset = withTickAnvilStyle(drawing, opened);
+    const dragged = createDrawingPropertiesState({ ...drawing, startIndex: 41 } as ChartDrawing);
+    expect(opened.presentation).not.toEqual({});
+    expect(mergeDrawingPropertiesEdits(opened, reset, dragged)).toEqual({ ...reset, startIndex: '41' });
+  });
 });
 
 describe('the levels of a Fibonacci tool', () => {
@@ -292,6 +311,18 @@ describe('the date of a point', () => {
     expect(daily.barOf('1999-01-01')).toBeNull();
     expect(minutes.barOf('2026-01-18T10:00')).toBeNull();
     expect(daily.barOf('')).toBeNull();
+  });
+
+  it('is not taken when it is too far ahead to be kept', () => {
+    const vertical = drawingOf('vline');
+    for (const date of ['2026-03-20', '2029-01-01', '2044-12-30']) {
+      const index = daily.barOf(date)!;
+      const placed = edited(vertical, () => ({ barIndex: String(index) })) as Extract<ChartDrawing, { kind: 'vline' }>;
+      expect(daily.dateOf(placed.barIndex), date).toBe(daily.dateOf(index));
+    }
+    expect(daily.barOf('2050-01-01')).toBeNull();
+    expect(minutes.barOf('2026-02-10T09:15')).toBeGreaterThan(150 + 500);
+    expect(minutes.barOf('2027-01-19T09:15')).toBeNull();
   });
 
   it('finds the week or the month that holds a day', () => {

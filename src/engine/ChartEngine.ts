@@ -3791,6 +3791,8 @@ export class ChartEngine {
           );
         }
       }
+      // The points of a Date Range are painted at half the height of its pane, not at their prices.
+      if (drawing.kind === 'dateRange') startY = endY = pointerState.pane.plotHeight / 2;
       if (drawing.kind === 'dateRange' && borderShown) {
         if (Math.abs(pointerState.clampedX - startX) <= tolerance) {
           return { drawing, mode: 'start' };

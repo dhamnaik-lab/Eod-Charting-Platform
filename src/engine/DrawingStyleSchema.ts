@@ -556,8 +556,13 @@ export function resolveOwnLine(drawing: ChartDrawing): { visible: boolean; opaci
   const line = drawing.presentation?.lines?.[getDrawingStyleSchema(drawing.kind).lines[0]?.id ?? ''];
   return {
     visible: !hasDrawingBorder(drawing.kind) || line?.visible !== false,
-    opacity: normalizeUnitOpacity(line?.opacity, 1),
+    opacity: Math.max(normalizeUnitOpacity(line?.opacity, 1), leastLineOpacity(drawing.kind)),
   };
+}
+
+/** A tool that is only a line can be made faint, but not lost: it could be clicked where nothing is seen. */
+export function leastLineOpacity(kind: DrawingKind): number {
+  return hasDrawingBorder(kind) || kind === 'text' ? 0 : 0.05;
 }
 
 export function getDrawingStyleSchema(kind: DrawingKind): DrawingStyleSchema {

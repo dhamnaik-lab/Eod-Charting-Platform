@@ -11,6 +11,7 @@ import {
   isAdvancedDrawingStyleKind,
   resolveDrawingFillPresentationForSlot,
   resolveDrawingLinePresentationForSlot,
+  leastLineOpacity,
   resolveOwnLine,
   type DrawingLineSlotDefinition,
   type DrawingSettingsTab,
@@ -513,7 +514,7 @@ export function ChartDrawingPropertiesDialog({
           {isArrow ? null : (
             <LineStyleSelect value={drawingProperties.lineStyle} onChange={(lineStyle) => update({ lineStyle })} label="Line style" />
           )}
-          <OpacityInput short value={line.opacity} onChange={(opacity) => updateLinePresentation(slot.id, { opacity })} label="Line opacity percent" />
+          <OpacityInput short least={leastLineOpacity(styledDrawing.kind)} value={line.opacity} onChange={(opacity) => updateLinePresentation(slot.id, { opacity })} label="Line opacity percent" />
         </div>
         {fillRows}
       </>

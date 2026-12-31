@@ -85,8 +85,8 @@ function clampIndex(index: number, bars: readonly OHLCBar[]): number {
   return Math.max(0, Math.min(bars.length - 1, Math.round(index)));
 }
 
-/** How far past the last bar a point can be typed in Drawing Properties. */
-export const MAX_BARS_AHEAD = 500;
+/** How far past the last bar a point can be typed in Drawing Properties: about three months of 5 minute bars. */
+export const MAX_BARS_AHEAD = 5_000;
 
 /** The bar number for a typed one: past the last bar too, but not before the first bar unless the point is there already. */
 export function typedBarIndex(value: number, own: number, bars: readonly OHLCBar[]): number {

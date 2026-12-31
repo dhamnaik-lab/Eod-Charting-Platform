@@ -1,3 +1,9 @@
+## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
+
+- **Completed, not pushed:** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).
+- **Running:** nothing.
+- **Next:** the owner's word for push and pull request, then a build by the owner and a test in the application. Batches 5 to 8 of the audit wait for the owner's word.
+
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
 - **Completed, merged as [PR #470](https://github.com/dhamnaik-lab/TickAnvil/pull/470) (`main @ 6e4e9b53`), built by the owner (`20261231.130750`) and tested in the application by Claude (21 checks pass, none failed):** batch 3 of the drawing tools audit, from the branch `claude/drawing-batch3-clicks-magnet`. `main` has no file that differs from the built commit `cc9576b0`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
