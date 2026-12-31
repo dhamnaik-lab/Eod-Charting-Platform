@@ -291,14 +291,15 @@ describe('where a point is put', () => {
   });
 
   it('does not snap a point after the last candle to the prices of that candle', () => {
-    const { engine, at, click, finished } = mount();
-    engine.setMagnetEnabled(true);
+    const bars = dailyBars();
+    const { engine, at, click, finished } = mount({ bars });
+    engine.setMagnet(true, 'strong');
     engine.setDrawingTool('horizontalRay');
     click(at(LAST, 0.5));
-    click(at(LAST + 4, 0.5));
+    click(at(LAST + 4, 0.55));
     const [onCandle, after] = finished() as Array<Extract<ChartDrawing, { kind: 'horizontalRay' }>>;
-    expect([70, 130]).toContain(onCandle.price);
-    expect([70, 130]).not.toContain(after.price);
+    expect([bars[LAST].open, bars[LAST].high, bars[LAST].low, bars[LAST].close]).toContain(onCandle.price);
+    expect([bars[LAST].open, bars[LAST].high, bars[LAST].low, bars[LAST].close]).not.toContain(after.price);
   });
 
   describe('a drawing that is dragged', () => {
@@ -403,7 +404,7 @@ describe('where a point is put', () => {
       const drawing = { id: 'line', kind: 'vline', color: '#fff', lineWidth: 2, locked: false, barIndex: 50 } as ChartDrawing;
       const { engine, inner, at, move, updated } = mount({ bars: all.slice(200) });
       const base = { ...drawing, id: 'two', kind: 'trendline', startIndex: 50, startPrice: 100, endIndex: 70, endPrice: 100 } as unknown as ChartDrawing;
-      inner.drawingDragState = { dragId: 1, drawingId: 'two', mode: 'move', anchorIndex: 60, anchorPrice: 100, baseDrawing: base };
+      inner.drawingDragState = { dragId: 1, drawingId: 'two', mode: 'move', anchorIndex: 60, anchorPrice: 100, started: true, baseDrawing: base, givenDrawing: base };
       engine.loadBars(all);
       engine.setViewport({ startIndex: 210, endIndex: all.length + 12 });
       move(at(265, 0.5));

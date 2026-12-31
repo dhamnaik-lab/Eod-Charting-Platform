@@ -22,6 +22,14 @@ describe('UX-13: the menus', () => {
     expect(drawItems('crosshair').filter((item) => item.kind === 'command' && item.command === 'menu:setDrawingTool' && item.checked)).toEqual([]);
   });
 
+  it('ticks the magnet that is on, weak or strong', () => {
+    const ticked = (state: Partial<AppMenuBarState>) => (buildAppMenuBar({ ...STATE, ...state }, []).find((menu) => menu.id === 'draw')?.items ?? [])
+      .filter((item) => item.kind === 'command' && item.checked).map((item) => item.id);
+    expect(ticked({ magnetStrength: 'strong' })).toEqual([]);
+    expect(ticked({ magnetEnabled: true })).toEqual(['draw-magnet', 'draw-magnet-weak']);
+    expect(ticked({ magnetEnabled: true, magnetStrength: 'strong' })).toEqual(['draw-magnet', 'draw-magnet-strong']);
+  });
+
   it('shows the keys that work', () => {
     const shortcuts = Object.fromEntries(drawItems().map((item) => [item.id, menuItemShortcut(item)]));
     expect(shortcuts).toMatchObject({ 'draw-hline': 'H', 'draw-trendline': 'L', 'draw-undo': 'Ctrl+Z' });

@@ -185,6 +185,7 @@ describe('Review item 9: dragging the chart from inside a locked drawing', () =>
       endPrice: low,
       color: '#38bdf8',
       locked,
+      presentation: { fills: { body: { visible: true, color: '#38bdf8', opacity: 0.12 } } },
     };
     engine.setDrawings([zone]);
     engine.flushRenderFrame();
@@ -202,43 +203,57 @@ describe('Review item 9: dragging the chart from inside a locked drawing', () =>
     return { engine, zone, events, press, dragBy, release };
   }
 
-  it('pans the chart when the drag starts inside a locked box, and keeps the box selected and unmoved', () => {
-    const { engine, events, press, dragBy, release } = mountWithZone(true);
+  const selected = (events: EngineEvent[]) => events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId);
+
+  it.each([true, false])('pans the chart when the drag starts inside a box that is not selected (locked: %s)', (locked) => {
+    const { engine, events, press, dragBy, release } = mountWithZone(locked);
     try {
       const before = { ...engine.viewport };
       press();
-      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual(['autodraw-preview:zone:0']);
-
       dragBy(120);
       release();
-      const pans = events.filter((event) => event.type === 'viewportChange');
-      expect(pans.length).toBeGreaterThan(0);
+      expect(events.some((event) => event.type === 'viewportChange')).toBe(true);
       // Dragging right shows earlier bars.
       expect(engine.viewport.startIndex).toBeLessThan(before.startIndex);
       expect(engine.viewport.endIndex - engine.viewport.startIndex).toBeCloseTo(before.endIndex - before.startIndex, 6);
       expect(events.some((event) => event.type === 'drawingUpdate')).toBe(false);
-      // The press on the box did not clear the selection.
-      expect(events.some((event) => event.type === 'drawingSelect' && event.drawingId === null)).toBe(false);
+      expect(selected(events)).toEqual([]);
     } finally {
       engine.unmount();
     }
   });
 
-  it('still moves an unlocked box instead of panning', () => {
-    const { engine, events, press, dragBy, release } = mountWithZone(false);
+  it.each([true, false])('selects the box on a click inside it (locked: %s)', (locked) => {
+    const { engine, zone, events, press, dragBy, release } = mountWithZone(locked);
     try {
-      const before = { ...engine.viewport };
       press();
-      dragBy(120);
+      dragBy(2);
       release();
-      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual(['user-rect']);
-      const updates = events.filter((event) => event.type === 'drawingUpdate');
-      expect(updates.length).toBeGreaterThan(0);
-      expect(updates[0]!.drawing!.id).toBe('user-rect');
-      expect(events.some((event) => event.type === 'viewportChange')).toBe(false);
-      expect(engine.viewport).toEqual(before);
+      expect(selected(events)).toEqual([zone.id]);
+      expect(events.some((event) => event.type === 'drawingUpdate')).toBe(false);
     } finally {
       engine.unmount();
+    }
+  });
+
+  it('moves the box when it is selected, and pans when it is locked', () => {
+    for (const locked of [false, true]) {
+      const { engine, zone, events, press, dragBy, release } = mountWithZone(locked);
+      try {
+        const before = { ...engine.viewport };
+        press();
+        release();
+        press();
+        dragBy(120);
+        release();
+        const updates = events.filter((event) => event.type === 'drawingUpdate');
+        expect(updates.map((event) => event.drawing!.id)).toEqual(locked ? [] : [zone.id]);
+        expect(engine.viewport.startIndex < before.startIndex).toBe(locked);
+        // The press on the locked box did not clear the selection.
+        expect(selected(events)).toEqual([zone.id, zone.id]);
+      } finally {
+        engine.unmount();
+      }
     }
   });
 });

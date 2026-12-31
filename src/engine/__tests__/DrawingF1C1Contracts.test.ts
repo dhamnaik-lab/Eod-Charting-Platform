@@ -31,8 +31,8 @@ describe('F1C.1 Fib Circles TradingView-fidelity contracts', () => {
     expect(renderer).toContain("resolveDrawingLinePresentationForSlot(drawing, 'trend')");
     expect(engine).toContain('buildF1CFibCirclesGeometry(');
     expect(engine).toContain('distanceToEllipseBoundary(');
-    expect(engine).toContain('snapFibCirclePointTo45Degrees(');
-    expect(engine).toContain('event.shiftKey');
+    expect(source('src/engine/drawingPointerRules.ts')).toContain('snapFibCirclePointTo45Degrees(');
+    expect(engine).toContain('alignSecondPoint(');
   });
 
   it('formats labels through F1 coefficient/percent options and fixes them at circle bottom-center', () => {

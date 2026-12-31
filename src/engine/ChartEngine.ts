@@ -56,15 +56,20 @@ import {
   resolveMutedChartText,
   type TextResizeHandle,
   type TextBoxBounds,
+  GANN_FAN_LINES,
+  getDrawingLabelBox,
+  isDrawingLineShown,
+  isFibonacciLevelShown,
   showsAnchorGuide,
 } from './Renderer';
+import { alignSecondPoint, DRAG_START_PX, DRAW_BY_DRAG_PX, resolveMagnetPrice, type MagnetStrength } from './drawingPointerRules';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
-import { isDrawingVisibleOnTimeframe } from './DrawingStyleSchema';
+import { isDrawingVisibleOnTimeframe, resolveDrawingFillPresentationForSlot } from './DrawingStyleSchema';
 import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorAhead, renkoAnchorOfBar } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
 import { extendInfiniteLineToRect, extendSegmentHorizontally, isHorizontalRayHit, limitDrawingShift } from './DrawingGeometry';
-import { calculateRegressionChannel, distanceToEllipseBoundary, pointInTriangle } from './DrawingAdvancedGeometry';
+import { calculateRegressionChannel, distanceToEllipseBoundary, GANN_BOX_LEVELS } from './DrawingAdvancedGeometry';
 import {
   buildDisjointChannelSegments,
   buildFlatChannelSegments,
@@ -77,7 +82,7 @@ import {
   type MultiAnchorDrawingTool,
 } from './DrawingMultiAnchorGeometry';
 import { getPatternHitAreas, isPatternDrawing, type PatternDrawing } from './DrawingPatternGeometry';
-import { buildD3BHitSegments, isD3BDrawingKind } from './DrawingD3BGeometry';
+import { buildD3BHitSegments, isD3BDrawingKind, PITCHFAN_LEVELS } from './DrawingD3BGeometry';
 import {
   buildF1BFibChannelLevels,
   buildF1BFibTimeZoneLevels,
@@ -92,16 +97,15 @@ import {
   projectF1CFibWedgeGeometry,
   distanceToF1CFibWedgeLevel,
   isPointInsideF1CFibArcSweep,
-  snapFibCirclePointTo45Degrees,
 } from './DrawingF1CGeometry';
 import { resolveFibonacciLevels, resolveFibonacciOptions } from './DrawingF1BRuntime';
 
 import {
   buildD3CHitSegments,
   buildPositionPixelGeometry,
+  buildProjectionPixelGeometry,
   isD3CDrawingKind,
   normalizePositionAnchors,
-  pointInPositionGeometry,
 } from './DrawingD3CGeometry';
 import { createDefaultFibonacciSettings, FIB_CIRCLES_DEFAULT_VALUES, FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES, FIB_WEDGE_DEFAULT_VALUES } from './DrawingFibonacciDefaults';
 import { isFibonacciToolKind, type FibonacciSpeedResistanceFanSettings } from './DrawingFibonacciContracts';
@@ -157,7 +161,6 @@ import {
 const FIB_RETRACEMENT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
 const FIB_FAN_LEVELS = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const GANN_FAN_FACTORS = [0.125, 0.25, 1 / 3, 0.5, 1, 2, 3, 4, 8];
 
 export const PRICE_LEGEND_HEIGHT = 48;
 export const PRICE_LEGEND_IN_PLOT_CLEARANCE = 34;
@@ -212,6 +215,8 @@ interface DrawingHitTarget {
   drawing: ChartDrawing;
   mode: 'move' | 'start' | 'end' | 'anchor' | TextResizeHandle;
   anchorOrdinal?: number;
+  /** The pointer is inside the shape of a drawing that is not selected, on none of its lines. */
+  inside?: boolean;
 }
 
 /** Counts the drags of all charts, so that a drag can be told from every other one. */
@@ -222,9 +227,17 @@ interface DrawingDragState {
   drawingId: string;
   mode: 'move' | 'start' | 'end' | 'anchor' | TextResizeHandle;
   anchorOrdinal?: number;
+  /** The place of the press, on the page and on the chart. */
+  pressX: number;
+  pressY: number;
   anchorIndex: number;
   anchorPrice: number;
+  /** False until the pointer has moved far enough to be no click. */
+  started: boolean;
+  /** The drawing as it was at the press, on the bars of this chart. */
   baseDrawing: ChartDrawing;
+  /** The same drawing as it was given to the chart, for Esc. */
+  givenDrawing: ChartDrawing;
 }
 
 interface AxisDragState {
@@ -316,6 +329,8 @@ export class ChartEngine {
   private overlays: OverlayIndicator[] = [];
   private chartEvents: ChartMarkerEvent[] = [];
   private drawings: ChartDrawing[] = [];
+  /** The drawings as they were given. On Renko those above also have the bricks they stand on. */
+  private givenDrawings: ChartDrawing[] = [];
   private drawingHitTestCandidateIndex: DrawingHitTestCandidateIndex | null = null;
   private scannerLabelBoxes = new Map<string, TextBoxBounds | null>();
   private selectedDrawingId: string | null = null;
@@ -330,7 +345,14 @@ export class ChartEngine {
   private followedCrosshair: CrosshairState | null = null;
   private crosshair: CrosshairState = { visible: false, x: 0, y: 0, barIndex: -1, logicalIndex: -1, dateLabel: null, paneId: 'price', paneTop: 0, paneHeight: 0, value: 0, bar: null };
   private pendingAnchorStart: { paneId: ChartPaneId; index: number; price: number } | null = null;
-  private fibCircleShiftPreview: { index: number; price: number } | null = null;
+  /** Where the last of these points was put, as a place under the pointer. */
+  private lastPlaced: { index: number; price: number } | null = null;
+  /** The press that put the first point. Released far from it, the second point is put there. */
+  private drawPress: { x: number; y: number } | null = null;
+  /** The press inside a shape. It selects the shape when it turns out to be a click. */
+  private insidePress: { drawingId: string; x: number; y: number } | null = null;
+  /** The keys that are held: Shift for straight lines, Ctrl or Cmd to turn the magnet round. */
+  private keys = { shift: false, magnet: false };
   private volumeProfileConfig: import('./types').VolumeProfileConfig | null = null;
   private heatmapConfig: import('./types').HeatmapConfig | null = null;
   private pendingChannelBase: { paneId: ChartPaneId; startIndex: number; startPrice: number; endIndex: number; endPrice: number } | null = null;
@@ -376,6 +398,7 @@ export class ChartEngine {
   private collapsedIndicatorPanes: CollapsedIndicatorPanes = {};
   private paneScaleOverrides: PaneScaleOverrides = {};
   private magnetEnabled = false;
+  private magnetStrength: MagnetStrength = 'weak';
   private baseTheme: ChartTheme = DARK_THEME;
   private theme: ChartTheme = DARK_THEME;
   private visualSettings: ChartVisualSettings = DEFAULT_CHART_VISUAL_SETTINGS;
@@ -568,6 +591,7 @@ export class ChartEngine {
       const points = this.pendingMultiAnchors;
       const drag = this.drawingDragState;
       this.pendingAnchorStart = start && { ...start, index: start.index + added };
+      this.lastPlaced = this.lastPlaced && { ...this.lastPlaced, index: this.lastPlaced.index + added };
       this.pendingChannelBase = base && { ...base, startIndex: base.startIndex + added, endIndex: base.endIndex + added };
       this.pendingMultiAnchors = points && {
         ...points,
@@ -577,6 +601,7 @@ export class ChartEngine {
         ...drag,
         anchorIndex: drag.anchorIndex + added,
         baseDrawing: shiftDrawing(drag.baseDrawing, added),
+        givenDrawing: shiftDrawing(drag.givenDrawing, added),
       };
     }
   }
@@ -586,7 +611,9 @@ export class ChartEngine {
     this.pendingAnchorStart = null;
     this.pendingChannelBase = null;
     this.pendingMultiAnchors = null;
-    this.fibCircleShiftPreview = null;
+    this.lastPlaced = null;
+    this.drawPress = null;
+    this.insidePress = null;
     this.drawingDragState = null;
   }
 
@@ -650,6 +677,7 @@ export class ChartEngine {
   }
 
   setDrawings(drawings: ChartDrawing[]): void {
+    this.givenDrawings = drawings;
     const normalizedDrawings = drawings.map((drawing) =>
       drawing.kind === 'longPosition' || drawing.kind === 'shortPosition'
         ? { ...drawing, anchors: normalizePositionAnchors(drawing.kind, drawing.anchors) }
@@ -691,7 +719,6 @@ export class ChartEngine {
     // The points placed so far belong to the tool they were placed with.
     if (tool !== this.drawingTool) this.dropPlacedPoints();
     this.drawingTool = tool;
-    this.fibCircleShiftPreview = null;
     this.overlayCanvas.style.cursor = resolvePointerCursor(tool);
     this.markOverlayDirty();
   }
@@ -776,8 +803,9 @@ export class ChartEngine {
     this.markDirty();
   }
 
-  setMagnetEnabled(enabled: boolean): void {
+  setMagnet(enabled: boolean, strength: MagnetStrength): void {
     this.magnetEnabled = enabled;
+    this.magnetStrength = strength;
     this.markDirty();
   }
 
@@ -853,11 +881,19 @@ export class ChartEngine {
     resizeObserver.observe(this.container);
     this.cleanupFns.push(() => resizeObserver.disconnect());
 
-    const onMouseMove = (event: MouseEvent) => {
-      const rect = this.overlayCanvas.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      const pointerState = this.getPointerState(x, y, rect.width, rect.height);
+    let lastMove: { clientX: number; clientY: number } | null = null;
+
+    /** The place of the pointer on the canvas. */
+    const placeOf = (event: { clientX: number; clientY: number }) => {
+      const { left, top } = this.overlayCanvas.getBoundingClientRect();
+      return { x: event.clientX - left, y: event.clientY - top };
+    };
+
+    const onMouseMove = (event: Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey'>) => {
+      lastMove = { clientX: event.clientX, clientY: event.clientY };
+      this.readKeys(event);
+      const { x, y } = placeOf(event);
+      const pointerState = this.getPointerState(x, y);
       if (!pointerState) {
         return;
       }
@@ -886,14 +922,6 @@ export class ChartEngine {
 
       this.emit({ type: 'crosshairMove', crosshair: this.crosshair });
 
-      this.fibCircleShiftPreview =
-        this.drawingTool === 'fibCircles' &&
-        this.pendingAnchorStart &&
-        event.shiftKey &&
-        this.pendingAnchorStart.paneId === pointerState.pane.id
-          ? this.buildFibCircle45DegreeEndpoint(pointerState)
-          : null;
-
       if (this.axisDragState) {
         const nextRange = this.buildAxisDraggedScaleRange(this.axisDragState, event.clientY);
         if (nextRange) {
@@ -912,14 +940,28 @@ export class ChartEngine {
         return;
       }
 
-      if (this.drawingDragState) {
-        const updatedDrawing = this.buildUpdatedDrawingFromPointer(this.drawingDragState, pointerState);
+      const drag = this.drawingDragState;
+      if (drag) {
+        if (!drag.started && Math.hypot(x - drag.pressX, y - drag.pressY) < DRAG_START_PX) {
+          this.markOverlayDirty();
+          return;
+        }
+        drag.started = true;
+        const updatedDrawing = this.buildUpdatedDrawingFromPointer(drag, pointerState, { x: x - drag.pressX, y: y - drag.pressY });
         if (updatedDrawing) {
-          this.emit({ type: 'drawingUpdate', drawing: updatedDrawing, dragId: this.drawingDragState.dragId });
+          this.emit({ type: 'drawingUpdate', drawing: updatedDrawing, dragId: drag.dragId });
         }
         this.overlayCanvas.style.cursor = 'grabbing';
         this.markDirty();
         return;
+      }
+
+      if (this.insidePress) {
+        if (Math.hypot(x - this.insidePress.x, y - this.insidePress.y) < DRAG_START_PX) {
+          this.markOverlayDirty();
+          return;
+        }
+        this.insidePress = null;
       }
 
       if (this.isPanning) {
@@ -946,13 +988,11 @@ export class ChartEngine {
         return;
       }
 
-      if (this.drawingTool === 'cursor' || this.drawingTool === 'crosshair') {
-        if (pointerState.isInAxis && pointerState.isInPlot && this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
-          this.overlayCanvas.style.cursor = 'ns-resize';
-        } else {
-          const hit = this.hitTestDrawing(pointerState);
-          this.overlayCanvas.style.cursor = hit ? resolveDrawingHitCursor(hit.mode) : resolvePointerCursor(this.drawingTool);
-        }
+      if (pointerState.isInAxis && pointerState.isInPlot && this.canAdjustPaneScale(pointerState.renderState, pointerState.pane.id)) {
+        this.overlayCanvas.style.cursor = 'ns-resize';
+      } else {
+        const hit = this.isPointing() ? this.hitTestDrawing(pointerState) : null;
+        this.overlayCanvas.style.cursor = hit ? resolveDrawingHitCursor(hit) : resolvePointerCursor(this.drawingTool);
       }
       this.markOverlayDirty();
     };
@@ -973,15 +1013,9 @@ export class ChartEngine {
         return;
       }
 
-      if (this.drawingTool !== 'cursor' && this.drawingTool !== 'crosshair') {
-        const drawing = this.buildDrawingFromPointer(event.offsetX, event.offsetY, event.shiftKey);
-        if (drawing) {
-          this.emit({ type: 'drawingComplete', drawing });
-        }
-        return;
-      }
-
-      const pointerState = this.getPointerState(event.offsetX, event.offsetY);
+      this.readKeys(event);
+      const { x, y } = placeOf(event);
+      const pointerState = this.getPointerState(x, y);
       if (!pointerState) {
         return;
       }
@@ -1005,12 +1039,22 @@ export class ChartEngine {
         return;
       }
 
+      if (!this.isPointing()) {
+        const isFirstPoint = !this.isDrawingInProgress();
+        this.placePoint(x, y);
+        this.drawPress = isFirstPoint && this.pendingAnchorStart ? { x, y } : null;
+        return;
+      }
+
       const hit = this.hitTestDrawing(pointerState);
       // Review item 9: a locked drawing cannot be moved, so pressing on one selects it and the
       // drag then pans the chart (before, the press was swallowed and nothing moved). This is
       // what lets the chart be dragged from inside an Auto Draw preview zone.
-      const lockedHit = Boolean(hit?.drawing.locked);
-      if (hit && lockedHit) {
+      const lockedHit = Boolean(hit?.drawing.locked && !hit.inside);
+      if (hit?.inside) {
+        // Inside a shape the chart is moved, as beside it. A click there selects the shape.
+        this.insidePress = { drawingId: hit.drawing.id, x, y };
+      } else if (hit && lockedHit) {
         this.selectedDrawingId = hit.drawing.id;
         this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
         this.markDirty();
@@ -1022,14 +1066,13 @@ export class ChartEngine {
           drawingId: hit.drawing.id,
           mode: hit.mode,
           anchorOrdinal: hit.anchorOrdinal,
-          anchorIndex: pointerState.barIndex,
-          anchorPrice: this.snapValue(
-            pointerState.barIndex,
-            pointerState.price,
-            this.getDrawingPaneId(hit.drawing),
-            hit.drawing.kind,
-          ),
+          pressX: x,
+          pressY: y,
+          anchorIndex: pointerState.scaleX.toIndex(pointerState.clampedX),
+          anchorPrice: pointerState.price,
+          started: false,
           baseDrawing: hit.drawing,
+          givenDrawing: this.givenDrawings.find((drawing) => drawing.id === hit.drawing.id) ?? hit.drawing,
         };
         this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
         this.markDirty();
@@ -1046,9 +1089,9 @@ export class ChartEngine {
       }
 
       this.isPanning = true;
-      this.panStartX = event.offsetX;
+      this.panStartX = x;
       this.panStartViewport = this.viewport;
-      this.panLastX = event.offsetX;
+      this.panLastX = x;
       this.panLastTime = performance.now();
       this.panVelocity = 0;
       if (this.kineticAnimationId) {
@@ -1058,36 +1101,66 @@ export class ChartEngine {
       this.overlayCanvas.style.cursor = 'grabbing';
     };
 
-    const onMouseUp = () => {
+    /** Ends a pan or a drag, and gives the pointer its cursor back. */
+    const endPress = () => {
+      this.isPanning = false;
+      this.drawingDragState = null;
+      this.insidePress = null;
+      this.drawPress = null;
+      this.axisDragState = null;
+      this.flushPendingViewportEmit();
+      this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
+      this.markOverlayDirty();
+    };
+
+    const onMouseUp = (event: MouseEvent) => {
       if (this.isPanning && Math.abs(this.panVelocity) > 0.05) {
         this.startKineticScroll();
       }
-      this.isPanning = false;
-      this.drawingDragState = null;
-      this.axisDragState = null;
-      this.flushPendingViewportEmit();
-      this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
-      this.markOverlayDirty();
+      const { drawPress, insidePress } = this;
+      endPress();
+      if (insidePress) {
+        this.selectedDrawingId = insidePress.drawingId;
+        this.emit({ type: 'drawingSelect', drawingId: insidePress.drawingId });
+        this.markDirty();
+      }
+      if (drawPress) {
+        const { x, y } = placeOf(event);
+        if (Math.hypot(x - drawPress.x, y - drawPress.y) >= DRAW_BY_DRAG_PX) {
+          this.readKeys(event);
+          this.placePoint(x, y);
+        }
+      }
     };
 
     const onWindowBlur = () => {
-      if (!this.isPanning && !this.drawingDragState && !this.axisDragState) {
+      this.keys = { shift: false, magnet: false };
+      if (this.isPanning || this.drawingDragState || this.axisDragState || this.drawPress) endPress();
+    };
+
+    /** Shift and Ctrl work at once, also while the pointer stands still. Esc gives up a drag. */
+    const onKey = (event: KeyboardEvent) => {
+      const drag = this.drawingDragState;
+      if (event.key === 'Escape' && event.type === 'keydown' && drag) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (drag.started) this.emit({ type: 'drawingUpdate', drawing: drag.givenDrawing, dragId: drag.dragId });
+        endPress();
         return;
       }
-      this.isPanning = false;
-      this.drawingDragState = null;
-      this.axisDragState = null;
-      this.flushPendingViewportEmit();
-      this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
-      this.markOverlayDirty();
+      if (event.repeat || !['Shift', 'Control', 'Meta'].includes(event.key) || this.isPanning || this.axisDragState) return;
+      if (lastMove && (drag?.started || (!this.isPointing() && this.crosshair.visible))) {
+        const { shiftKey, ctrlKey, metaKey } = event;
+        onMouseMove({ ...lastMove, shiftKey, ctrlKey, metaKey });
+      }
     };
 
     const onMouseLeave = () => {
+      lastMove = null;
       if (this.isPanning || this.drawingDragState || this.axisDragState) {
         return;
       }
       this.crosshair = { visible: false, x: 0, y: 0, barIndex: -1, logicalIndex: -1, dateLabel: null, paneId: 'price', paneTop: 0, paneHeight: 0, value: 0, bar: null };
-      this.fibCircleShiftPreview = null;
       this.overlayCanvas.style.cursor = resolvePointerCursor(this.drawingTool);
       this.emit({ type: 'crosshairMove', crosshair: this.crosshair });
       this.markOverlayDirty();
@@ -1202,10 +1275,8 @@ export class ChartEngine {
       }
 
       // 3. Double-click during drawing mode -> cancel pending anchors
-      if (this.drawingTool !== 'cursor') {
-        this.pendingAnchorStart = null;
-        this.pendingChannelBase = null;
-        this.pendingMultiAnchors = null;
+      if (!this.isPointing()) {
+        this.dropPlacedPoints();
         this.markDirty();
         return;
       }
@@ -1223,6 +1294,8 @@ export class ChartEngine {
     this.overlayCanvas.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
     this.overlayCanvas.addEventListener('mouseleave', onMouseLeave);
     this.overlayCanvas.addEventListener('wheel', onWheel, { passive: false });
     this.overlayCanvas.addEventListener('dblclick', onDoubleClick);
@@ -1232,6 +1305,8 @@ export class ChartEngine {
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('mousedown', onMouseDown));
     this.cleanupFns.push(() => window.removeEventListener('mouseup', onMouseUp));
     this.cleanupFns.push(() => window.removeEventListener('blur', onWindowBlur));
+    this.cleanupFns.push(() => window.removeEventListener('keydown', onKey, true));
+    this.cleanupFns.push(() => window.removeEventListener('keyup', onKey, true));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('mouseleave', onMouseLeave));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('wheel', onWheel));
     this.cleanupFns.push(() => this.overlayCanvas.removeEventListener('dblclick', onDoubleClick));
@@ -1851,27 +1926,34 @@ export class ChartEngine {
     }
     this.drawIndicatorPaneLegends(this.overlayCtx, renderState, valueIndex);
 
-    if (this.drawingTool === 'hline' && this.crosshair.visible) {
-      const preview = this.buildHorizontalLineFromCrosshair();
+    /** The point under the pointer, as a click there puts it. Every preview is made from it. */
+    const under = this.isPointing() || !this.crosshair.visible ? null : this.pointAt(
+      this.drawingTool,
+      this.crosshair.paneId,
+      { index: this.crosshair.logicalIndex, price: this.crosshair.value },
+      scaleX,
+      activePane.scaleY,
+      this.pendingAnchorStart,
+    );
+
+    if (this.drawingTool === 'hline' && under) {
+      const preview = this.buildHorizontalLinePreview(under);
       if (preview) {
         this.drawDrawingInPane(this.overlayCtx, preview, activePane, scaleX, layout);
       }
     }
 
-    if (this.drawingTool === 'vline' && this.crosshair.visible) {
-      const preview = this.buildVerticalLineFromCrosshair();
-      if (preview) {
-        this.overlayCtx.save();
-        this.overlayCtx.beginPath();
-        this.overlayCtx.rect(0, 0, layout.chartWidth, layout.contentHeight);
-        this.overlayCtx.clip();
-        drawDrawing(this.overlayCtx, preview, this.viewport, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight, false, this.bars);
-        this.overlayCtx.restore();
-      }
+    if (this.drawingTool === 'vline' && under) {
+      this.overlayCtx.save();
+      this.overlayCtx.beginPath();
+      this.overlayCtx.rect(0, 0, layout.chartWidth, layout.contentHeight);
+      this.overlayCtx.clip();
+      drawDrawing(this.overlayCtx, this.buildVerticalLinePreview(under), this.viewport, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight, false, this.bars);
+      this.overlayCtx.restore();
     }
 
-    if ((this.drawingTool === 'horizontalRay' || this.drawingTool === 'crossLine' || this.drawingTool === 'arrowMarker' || this.drawingTool === 'arrowUp' || this.drawingTool === 'arrowDown') && this.crosshair.visible) {
-      const preview = this.buildPointDrawingFromCrosshair(this.drawingTool);
+    if ((this.drawingTool === 'horizontalRay' || this.drawingTool === 'crossLine' || this.drawingTool === 'arrowMarker' || this.drawingTool === 'arrowUp' || this.drawingTool === 'arrowDown') && under) {
+      const preview = this.buildPointDrawingPreview(this.drawingTool, under);
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
@@ -1880,8 +1962,8 @@ export class ChartEngine {
       }
     }
 
-    if (isTwoPointDrawingTool(this.drawingTool) && this.pendingAnchorStart && this.crosshair.visible) {
-      const preview = this.buildAnchoredDrawingPreview(this.drawingTool as Extract<DrawingTool, 'trendline' | 'extendedLine' | 'infoLine' | 'trendAngle' | 'priceRange' | 'dateRange' | 'regressionTrend' | 'fibTimeZone' | 'fibCircles' | 'fibSpiral' | 'fibArcs' | 'gannBox' | 'circle' | 'ellipse' | 'forecast' | 'ray' | 'arrow' | 'rect' | 'fib' | 'fibExtension' | 'fibFan' | 'gann' | 'measure'>);
+    if (isTwoPointDrawingTool(this.drawingTool) && under) {
+      const preview = this.buildAnchoredDrawingPreview(this.drawingTool as Extract<DrawingTool, 'trendline' | 'extendedLine' | 'infoLine' | 'trendAngle' | 'priceRange' | 'dateRange' | 'regressionTrend' | 'fibTimeZone' | 'fibCircles' | 'fibSpiral' | 'fibArcs' | 'gannBox' | 'circle' | 'ellipse' | 'forecast' | 'ray' | 'arrow' | 'rect' | 'fib' | 'fibExtension' | 'fibFan' | 'gann' | 'measure'>, under);
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
@@ -1890,8 +1972,8 @@ export class ChartEngine {
       }
     }
 
-    if (isMultiAnchorDrawingTool(this.drawingTool) && this.pendingMultiAnchors && this.crosshair.visible) {
-      const preview = this.buildMultiAnchorDrawingPreview(this.drawingTool);
+    if (isMultiAnchorDrawingTool(this.drawingTool) && under) {
+      const preview = this.buildMultiAnchorDrawingPreview(this.drawingTool, under);
       if (preview) {
         const previewPane = this.findPaneContext(renderState, this.getDrawingPaneId(preview));
         if (previewPane) {
@@ -1900,8 +1982,7 @@ export class ChartEngine {
       }
     }
 
-    if (this.drawingTool === 'channel' && this.crosshair.visible) {
-      const under = this.pointUnderCrosshair();
+    if (this.drawingTool === 'channel' && under) {
       if (this.pendingChannelBase) {
         const preview = this.createChannelDrawing(
           this.pendingChannelBase.startIndex,
@@ -3376,15 +3457,20 @@ export class ChartEngine {
   private hitTestDrawing(pointerState: PointerState): DrawingHitTarget | null {
     const tolerance = 8;
     const candidates = this.getHitTestDrawingCandidates(pointerState);
-    // A pattern covers a large area. So its filled area, and all of a locked pattern, are only
-    // taken when the pointer is on no other drawing. The temporary drawings (live ones and
+    // A shape covers a large area. So its inside, and the lines of a locked pattern, are only
+    // taken when the pointer is on no line of another drawing. The temporary drawings (live ones and
     // the Auto Draw preview) are the last candidates: every drawing of the user, also a held one,
     // wins over them.
-    let patternFillHit: DrawingHitTarget | null = null;
+    let insideHit: DrawingHitTarget | null = null;
     let lockedPatternHit: DrawingHitTarget | null = null;
     for (let index = 0; index < candidates.length; index += 1) {
       const drawing = candidates[index];
-      const held: DrawingHitTarget | null = patternFillHit ?? lockedPatternHit;
+      const held: DrawingHitTarget | null = lockedPatternHit ?? insideHit;
+      const selected = drawing.id === this.selectedDrawingId;
+      /** Holds a pointer inside a shape. The inside of a shape without a fill is empty until it is selected. */
+      const holdInside = (isInside: boolean, isFilled = true) => {
+        if (isInside && (isFilled || selected)) insideHit ??= { drawing, mode: 'move', inside: !selected };
+      };
       if (held && !isTemporaryDrawing(held.drawing) && isTemporaryDrawing(drawing)) break;
       if (this.scannerLabelBoxes.get(drawing.id) === null) continue;
       const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
@@ -3448,15 +3534,11 @@ export class ChartEngine {
         const tipY = direction === 'up' ? y - size : y + size;
         const baseY = y;
         const halfBase = size * 0.55;
-        if (
-          pointInTriangle(
-            { x: pointerState.clampedX, y: pointerState.localY },
-            { x, y: tipY },
-            { x: x - halfBase, y: baseY },
-            { x: x + halfBase, y: baseY },
-          ) ||
-          distanceBetween(pointerState.clampedX, pointerState.localY, x, y) <= tolerance
-        ) {
+        if (isInBox(
+          { x: pointerState.clampedX, y: pointerState.localY },
+          { x: x - halfBase - tolerance / 2, y: tipY + Math.sign(tipY - baseY) * (tolerance / 2) },
+          { x: x + halfBase + tolerance / 2, y: baseY - Math.sign(tipY - baseY) * tolerance },
+        )) {
           return { drawing, mode: 'move' };
         }
         continue;
@@ -3465,7 +3547,7 @@ export class ChartEngine {
       if (drawing.kind === 'text') {
         const renderText = renderDrawing.kind === 'text' ? renderDrawing : drawing;
         const box = getTextBoxBounds(renderText, pointerState.scaleX, pointerState.pane.scaleY);
-        if (this.selectedDrawingId === drawing.id) {
+        if (selected) {
           const resizeHandle = getTextResizeHandle(pointerState.clampedX, pointerState.localY, box, tolerance);
           if (resizeHandle) {
             return { drawing, mode: resizeHandle };
@@ -3498,10 +3580,10 @@ export class ChartEngine {
           const hit: DrawingHitTarget = typeof part === 'number'
             ? { drawing, mode: 'anchor', anchorOrdinal: part }
             : { drawing, mode: 'move' };
-          if (drawing.locked) {
+          if (part === 'fill') {
+            holdInside(true);
+          } else if (drawing.locked) {
             lockedPatternHit ??= hit;
-          } else if (part === 'fill') {
-            patternFillHit ??= hit;
           } else {
             return hit;
           }
@@ -3509,7 +3591,8 @@ export class ChartEngine {
         }
 
         // The points and the guide of a Fibonacci tool cannot be seen, or clicked, before it is selected.
-        const guideShown = !isFibonacciToolKind(drawing.kind) || showsAnchorGuide(drawing, drawing.id === this.selectedDrawingId);
+        const guideShown = !isFibonacciToolKind(drawing.kind) || showsAnchorGuide(drawing, selected);
+        const guideLineShown = () => guideShown && isDrawingLineShown(drawing, 'trend');
         const hitAnchorPoints = guideShown ? anchorPoints : [];
         for (let anchorOrdinal = 0; anchorOrdinal < hitAnchorPoints.length; anchorOrdinal += 1) {
           const anchorPoint = hitAnchorPoints[anchorOrdinal];
@@ -3526,8 +3609,12 @@ export class ChartEngine {
             drawing.extendLeft === true,
             drawing.extendRight === true,
           );
-          if (segments && segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
+          if (segments && segments.some((segment, index) => isDrawingLineShown(drawing, index ? 'flat' : 'trend') && distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
+          }
+          if (segments) {
+            const [trend, flat] = segments;
+            holdInside(pointInDrawingPolygon(pointer, [trend.start, trend.end, flat.end, flat.start]), isFillShown(drawing, 'channel'));
           }
           continue;
         }
@@ -3538,32 +3625,30 @@ export class ChartEngine {
             drawing.extendLeft === true,
             drawing.extendRight === true,
           );
-          if (segments && segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
+          if (segments && segments.some((segment, index) => isDrawingLineShown(drawing, index ? 'second' : 'first') && distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
-          if (anchorPoints.length >= 4 && pointInDrawingPolygon(pointer, [anchorPoints[0], anchorPoints[1], anchorPoints[3], anchorPoints[2]])) {
-            return { drawing, mode: 'move' };
+          if (anchorPoints.length >= 4) {
+            holdInside(pointInDrawingPolygon(pointer, [anchorPoints[0], anchorPoints[1], anchorPoints[3], anchorPoints[2]]), isFillShown(drawing, 'channel'));
           }
           continue;
         }
         if (drawing.kind === 'triangle') {
-          if (pointInDrawingPolygon(pointer, anchorPoints.slice(0, 3))) {
-            return { drawing, mode: 'move' };
-          }
           const edges = [[0, 1], [1, 2], [2, 0]] as const;
-          if (edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
+          if (anchorPoints.length >= 3 && edges.some(([a, b]) => distanceToSegment(pointer.x, pointer.y, anchorPoints[a].x, anchorPoints[a].y, anchorPoints[b].x, anchorPoints[b].y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
+          holdInside(pointInDrawingPolygon(pointer, anchorPoints.slice(0, 3)));
           continue;
         }
         if (drawing.kind === 'rotatedRect') {
           const corners = getRotatedRectangleCorners(anchorPoints);
           if (corners) {
-            if (pointInDrawingPolygon(pointer, corners)) return { drawing, mode: 'move' };
             if (corners.some((corner, index) => {
               const next = corners[(index + 1) % corners.length];
               return distanceToSegment(pointer.x, pointer.y, corner.x, corner.y, next.x, next.y) <= tolerance;
             })) return { drawing, mode: 'move' };
+            holdInside(pointInDrawingPolygon(pointer, corners));
           }
           continue;
         }
@@ -3580,7 +3665,7 @@ export class ChartEngine {
           continue;
         }
         if (drawing.kind === 'trendFibExtension') {
-          const levels = resolveFibonacciLevels(drawing, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618]);
+          const levels = resolveFibonacciLevels(drawing, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618]).filter((level) => isFibonacciLevelShown(drawing, level));
           const geometry = buildF1BTrendFibExtensionLevels(
             anchorPoints,
             renderDrawing.anchors.map((anchor) => anchor.price),
@@ -3594,7 +3679,7 @@ export class ChartEngine {
             const y = pointerState.pane.scaleY.toPixel(entry.price);
             return distanceToSegment(pointer.x, pointer.y, entry.segment.start.x, y, entry.segment.end.x, y) <= tolerance;
           });
-          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideLineShown() && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3602,7 +3687,7 @@ export class ChartEngine {
           continue;
         }
         if (drawing.kind === 'fibChannel') {
-          const levels = resolveFibonacciLevels(drawing, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]);
+          const levels = resolveFibonacciLevels(drawing, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]).filter((level) => isFibonacciLevelShown(drawing, level));
           const geometry = buildF1BFibChannelLevels(
             anchorPoints,
             pointerState.layout.chartWidth,
@@ -3616,12 +3701,12 @@ export class ChartEngine {
           continue;
         }
         if (drawing.kind === 'fibTimeExtension') {
-          const levels = resolveFibonacciLevels(drawing, [0, 0.382, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3]);
+          const levels = resolveFibonacciLevels(drawing, [0, 0.382, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3]).filter((level) => isFibonacciLevelShown(drawing, level));
           const geometry = buildF1BTrendFibTimeLevels(anchorPoints, levels);
           const onLevel = geometry.some(({ x }) =>
             x >= -tolerance && x <= pointerState.layout.chartWidth + tolerance && Math.abs(pointer.x - x) <= tolerance
           );
-          const onTrend = guideShown && anchorPoints.slice(0, -1).some((point, index) => {
+          const onTrend = guideLineShown() && anchorPoints.slice(0, -1).some((point, index) => {
             const next = anchorPoints[index + 1];
             return distanceToSegment(pointer.x, pointer.y, point.x, point.y, next.x, next.y) <= tolerance;
           });
@@ -3629,7 +3714,7 @@ export class ChartEngine {
           continue;
         }
         if (drawing.kind === 'fibWedge') {
-          const levels = resolveFibonacciLevels(drawing, FIB_WEDGE_DEFAULT_VALUES);
+          const levels = resolveFibonacciLevels(drawing, FIB_WEDGE_DEFAULT_VALUES).filter((level) => isFibonacciLevelShown(drawing, level));
           const dataAnchors = drawing.anchors.map((anchor) => ({ x: anchor.barIndex, y: anchor.price }));
           const dataGeometry = buildF1CFibWedgeGeometry(dataAnchors, levels);
           const geometry = dataGeometry
@@ -3639,7 +3724,7 @@ export class ChartEngine {
               }))
             : null;
           if (geometry) {
-            const onBoundary = [geometry.firstBoundary, geometry.secondBoundary].some((segment) =>
+            const onBoundary = isDrawingLineShown(drawing, 'trend') && [geometry.firstBoundary, geometry.secondBoundary].some((segment) =>
               distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance
             );
             const onArc = geometry.levels.some((entry) =>
@@ -3650,6 +3735,10 @@ export class ChartEngine {
           continue;
         }
         if (isD3BDrawingKind(drawing.kind)) {
+          const isFirstUpper = anchorPoints[1]?.y <= anchorPoints[2]?.y;
+          const slots = drawing.kind === 'pitchfan'
+            ? PITCHFAN_LEVELS.map((level) => `ray:${level}`)
+            : ['median', isFirstUpper ? 'upper' : 'lower', isFirstUpper ? 'lower' : 'upper'];
           const segments = buildD3BHitSegments(
             drawing.kind,
             anchorPoints,
@@ -3657,7 +3746,11 @@ export class ChartEngine {
             pointerState.pane.plotHeight,
             drawing.extendLeft === true,
             drawing.extendRight === true,
-          );
+          ).filter((_, index) => isDrawingLineShown(drawing, slots[index]));
+          // The faint line over the points of a pitchfork, and over the last two of a Pitchfan.
+          for (let ordinal = drawing.kind === 'pitchfan' ? 1 : 0; ordinal < anchorPoints.length - 1; ordinal += 1) {
+            segments.push({ start: anchorPoints[ordinal], end: anchorPoints[ordinal + 1] });
+          }
           if (segments.some((segment) => distanceToSegment(pointer.x, pointer.y, segment.start.x, segment.start.y, segment.end.x, segment.end.y) <= tolerance)) {
             return { drawing, mode: 'move' };
           }
@@ -3670,9 +3763,12 @@ export class ChartEngine {
           }
           if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
             const geometry = buildPositionPixelGeometry(anchorPoints);
-            if (geometry && pointInPositionGeometry(pointer, geometry)) {
-              return { drawing, mode: 'move' };
+            for (const [fill, edgeY] of geometry ? [['reward', geometry.targetY], ['risk', geometry.stopY]] as const : []) {
+              holdInside(isInBox(pointer, { x: geometry!.left, y: geometry!.entryY }, { x: geometry!.right, y: edgeY }), isFillShown(drawing, fill));
             }
+          } else {
+            const geometry = buildProjectionPixelGeometry(anchorPoints);
+            holdInside(geometry !== null && isInBox(pointer, geometry.c, geometry.d));
           }
           continue;
         }
@@ -3711,7 +3807,11 @@ export class ChartEngine {
           return { drawing, mode: 'end' };
         }
       }
-      const guideShown = !(isFibonacciToolKind(drawing.kind) || drawing.kind === 'gann') || showsAnchorGuide(drawing, drawing.id === this.selectedDrawingId);
+      const pointer = { x: pointerState.clampedX, y: pointerState.localY };
+      const start = { x: startX, y: startY };
+      const end = { x: endX, y: endY };
+      const guideShown = !(isFibonacciToolKind(drawing.kind) || drawing.kind === 'gann') || showsAnchorGuide(drawing, selected);
+      const guideLineShown = () => guideShown && isDrawingLineShown(drawing, drawing.kind === 'fibTimeZone' ? 'initial' : 'trend');
       if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance) {
         return { drawing, mode: 'start' };
       }
@@ -3725,12 +3825,12 @@ export class ChartEngine {
           const rx1 = pointerState.scaleX.toPixel(regression.startIndex);
           const rx2 = pointerState.scaleX.toPixel(regression.endIndex);
           const lines = [
-            [regression.centerStart, regression.centerEnd],
-            [regression.upperStart, regression.upperEnd],
-            [regression.lowerStart, regression.lowerEnd],
+            ['basis', regression.centerStart, regression.centerEnd],
+            ['upper', regression.upperStart, regression.upperEnd],
+            ['lower', regression.lowerStart, regression.lowerEnd],
           ] as const;
           if (
-            lines.some(([price1, price2]) => {
+            lines.some(([slotId, price1, price2]) => {
               const segment = extendSegmentHorizontally(
                 { x: rx1, y: pointerState.pane.scaleY.toPixel(price1) },
                 { x: rx2, y: pointerState.pane.scaleY.toPixel(price2) },
@@ -3738,7 +3838,7 @@ export class ChartEngine {
                 drawing.extendLeft === true,
                 drawing.extendRight === true,
               );
-              return distanceToSegment(
+              return isDrawingLineShown(drawing, slotId) && distanceToSegment(
                 pointerState.clampedX,
                 pointerState.localY,
                 segment.start.x,
@@ -3755,13 +3855,13 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'fibTimeZone') {
-        const levels = resolveFibonacciLevels(drawing, [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]);
+        const levels = resolveFibonacciLevels(drawing, [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]).filter((level) => isFibonacciLevelShown(drawing, level));
         const matchedZone = buildF1BFibTimeZoneLevels(renderDrawing.startIndex, renderDrawing.endIndex, levels).some(({ index }) => {
           if (index < this.viewport.startIndex - 1 || index > this.viewport.endIndex + 1) return false;
           const x = pointerState.scaleX.toPixel(index);
           return Math.abs(pointerState.clampedX - x) <= tolerance;
         });
-        const initialLineHit = guideShown && distanceToSegment(
+        const initialLineHit = guideLineShown() && distanceToSegment(
           pointerState.clampedX,
           pointerState.localY,
           startX,
@@ -3774,14 +3874,14 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'fibCircles') {
-        const levels = resolveFibonacciLevels(drawing, FIB_CIRCLES_DEFAULT_VALUES);
+        const levels = resolveFibonacciLevels(drawing, FIB_CIRCLES_DEFAULT_VALUES).filter((level) => isFibonacciLevelShown(drawing, level));
         const geometry = buildF1CFibCirclesGeometry(
           { x: startX, y: startY },
           { x: endX, y: endY },
           levels,
         );
         if (geometry) {
-          const trendHit = guideShown && distanceToSegment(
+          const trendHit = guideLineShown() && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -3823,7 +3923,7 @@ export class ChartEngine {
               y: pointerState.pane.scaleY.toPixel(point.y),
             }))
           : null;
-        if (geometry && geometry.points.slice(1).some((point, index) => {
+        if (geometry && isDrawingLineShown(drawing, 'spiral') && geometry.points.slice(1).some((point, index) => {
           const previous = geometry.points[index];
           return distanceToSegment(pointerState.clampedX, pointerState.localY, previous.x, previous.y, point.x, point.y) <= tolerance;
         })) {
@@ -3835,7 +3935,7 @@ export class ChartEngine {
       if (drawing.kind === 'fibArcs') {
         const settings = getNormalizedFibonacciSettings(drawing);
         const fullCircles = settings?.kind === 'fibArcs' && settings.fullCircles === true;
-        const levels = resolveFibonacciLevels(drawing, FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES);
+        const levels = resolveFibonacciLevels(drawing, FIB_SPEED_RESISTANCE_ARCS_DEFAULT_VALUES).filter((level) => isFibonacciLevelShown(drawing, level));
         const geometry = buildF1CFibArcsGeometry(
           { x: startX, y: startY },
           { x: endX, y: endY },
@@ -3843,7 +3943,7 @@ export class ChartEngine {
           fullCircles,
         );
         if (geometry) {
-          const trendHit = guideShown && distanceToSegment(
+          const trendHit = guideLineShown() && distanceToSegment(
             pointerState.clampedX,
             pointerState.localY,
             geometry.trend.start.x,
@@ -3869,8 +3969,9 @@ export class ChartEngine {
 
       if (drawing.kind === 'circle') {
         const radius = Math.hypot(endX - startX, endY - startY);
-        const distance = Math.hypot(pointerState.clampedX - startX, pointerState.localY - startY);
-        if (distance <= radius + tolerance) return { drawing, mode: 'move' };
+        const distance = Math.hypot(pointer.x - startX, pointer.y - startY);
+        if (Math.abs(distance - radius) <= tolerance) return { drawing, mode: 'move' };
+        holdInside(distance < radius);
         continue;
       }
 
@@ -3879,30 +3980,38 @@ export class ChartEngine {
         const centerY = (startY + endY) / 2;
         const radiusX = Math.max(Math.abs(endX - startX) / 2, 1);
         const radiusY = Math.max(Math.abs(endY - startY) / 2, 1);
-        const dx = (pointerState.clampedX - centerX) / radiusX;
-        const dy = (pointerState.localY - centerY) / radiusY;
-        if (dx * dx + dy * dy <= 1.05 || distanceToEllipseBoundary(
-          { x: pointerState.clampedX, y: pointerState.localY },
-          { x: centerX, y: centerY },
-          radiusX,
-          radiusY,
-        ) <= tolerance) {
+        if (distanceToEllipseBoundary(pointer, { x: centerX, y: centerY }, radiusX, radiusY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
+        holdInside(((pointer.x - centerX) / radiusX) ** 2 + ((pointer.y - centerY) / radiusY) ** 2 < 1);
         continue;
       }
 
-      if (drawing.kind === 'gannBox' || drawing.kind === 'forecast') {
-        const left = Math.min(startX, endX);
-        const right = Math.max(startX, endX);
-        const top = Math.min(startY, endY);
-        const bottom = Math.max(startY, endY);
-        const inside =
-          pointerState.clampedX >= left - tolerance &&
-          pointerState.clampedX <= right + tolerance &&
-          pointerState.localY >= top - tolerance &&
-          pointerState.localY <= bottom + tolerance;
-        if (inside) return { drawing, mode: 'move' };
+      if (drawing.kind === 'gannBox') {
+        const [left, right] = [Math.min(startX, endX), Math.max(startX, endX)];
+        const [top, bottom] = [Math.min(startY, endY), Math.max(startY, endY)];
+        const isNear = isInBox(pointer, { x: left - tolerance, y: top - tolerance }, { x: right + tolerance, y: bottom + tolerance });
+        const onLine = isNear && GANN_BOX_LEVELS.some((level) => isDrawingLineShown(drawing, level % 1 ? `grid:${level}` : 'border') && (
+          Math.abs(pointer.x - (left + (right - left) * level)) <= tolerance || Math.abs(pointer.y - (top + (bottom - top) * level)) <= tolerance));
+        if (onLine || (isDrawingLineShown(drawing, 'diagonals') && (
+          distanceToSegment(pointer.x, pointer.y, left, top, right, bottom) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, right, top, left, bottom) <= tolerance
+        ))) {
+          return { drawing, mode: 'move' };
+        }
+        holdInside(isInBox(pointer, start, end), isFillShown(drawing, 'box'));
+        continue;
+      }
+
+      if (drawing.kind === 'forecast') {
+        if (
+          distanceToSegment(pointer.x, pointer.y, startX, startY, endX, startY) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, endX, startY, endX, endY) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, startX, startY, endX, endY) <= tolerance
+        ) {
+          return { drawing, mode: 'move' };
+        }
+        holdInside(isInBox(pointer, start, end));
         continue;
       }
 
@@ -3947,24 +4056,20 @@ export class ChartEngine {
         ) <= tolerance) {
           return { drawing, mode: 'move' };
         }
+        if (this.isOnDrawingLabel(renderDrawing, pointerState)) return { drawing, mode: 'move' };
         continue;
       }
 
       if (drawing.kind === 'priceRange') {
-        const top = Math.min(startY, endY);
-        const bottom = Math.max(startY, endY);
-        if (pointerState.localY >= top - tolerance && pointerState.localY <= bottom + tolerance) {
+        if (Math.abs(pointer.y - startY) <= tolerance || Math.abs(pointer.y - endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
+        holdInside(isInBox({ x: 0, y: pointer.y }, { x: 0, y: startY }, { x: 0, y: endY }));
         continue;
       }
 
       if (drawing.kind === 'dateRange') {
-        const left = Math.min(startX, endX);
-        const right = Math.max(startX, endX);
-        if (pointerState.clampedX >= left - tolerance && pointerState.clampedX <= right + tolerance) {
-          return { drawing, mode: 'move' };
-        }
+        holdInside(isInBox({ x: pointer.x, y: 0 }, { x: startX, y: 0 }, { x: endX, y: 0 }));
         continue;
       }
 
@@ -3996,24 +4101,17 @@ export class ChartEngine {
         continue;
       }
 
-      if (drawing.kind === 'rect') {
-        const left = Math.min(startX, endX);
-        const right = Math.max(startX, endX);
-        const top = Math.min(startY, endY);
-        const bottom = Math.max(startY, endY);
+      if (drawing.kind === 'rect' || drawing.kind === 'measure') {
         const onEdge =
-          distanceToSegment(pointerState.clampedX, pointerState.localY, left, top, right, top) <= tolerance ||
-          distanceToSegment(pointerState.clampedX, pointerState.localY, right, top, right, bottom) <= tolerance ||
-          distanceToSegment(pointerState.clampedX, pointerState.localY, right, bottom, left, bottom) <= tolerance ||
-          distanceToSegment(pointerState.clampedX, pointerState.localY, left, bottom, left, top) <= tolerance;
-        const inside =
-          pointerState.clampedX >= left &&
-          pointerState.clampedX <= right &&
-          pointerState.localY >= top &&
-          pointerState.localY <= bottom;
-        if (onEdge || inside) {
+          distanceToSegment(pointer.x, pointer.y, startX, startY, endX, startY) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, endX, startY, endX, endY) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, endX, endY, startX, endY) <= tolerance ||
+          distanceToSegment(pointer.x, pointer.y, startX, endY, startX, startY) <= tolerance;
+        if (onEdge || this.isOnDrawingLabel(renderDrawing, pointerState)) {
           return { drawing, mode: 'move' };
         }
+        const fill = drawing.presentation?.fills?.body;
+        holdInside(isInBox(pointer, start, end), drawing.kind === 'measure' || (fill !== undefined && fill.visible !== false && (fill.opacity ?? 0.12) > 0));
         continue;
       }
 
@@ -4034,35 +4132,20 @@ export class ChartEngine {
           drawing.extendLeft === true,
           drawing.extendRight === true,
         );
-        const onLine =
-          distanceToSegment(
-            pointerState.clampedX,
-            pointerState.localY,
-            base.start.x,
-            base.start.y,
-            base.end.x,
-            base.end.y,
-          ) <= tolerance ||
-          distanceToSegment(
-            pointerState.clampedX,
-            pointerState.localY,
-            offset.start.x,
-            offset.start.y,
-            offset.end.x,
-            offset.end.y,
-          ) <= tolerance;
-        const top = Math.min(base.start.y, base.end.y, offset.start.y, offset.end.y);
-        const bottom = Math.max(base.start.y, base.end.y, offset.start.y, offset.end.y);
-        const left = Math.min(base.start.x, base.end.x, offset.start.x, offset.end.x);
-        const right = Math.max(base.start.x, base.end.x, offset.start.x, offset.end.x);
-        const inside =
-          pointerState.clampedX >= left &&
-          pointerState.clampedX <= right &&
-          pointerState.localY >= top &&
-          pointerState.localY <= bottom;
-        if (onLine || inside) {
+        const center = extendSegmentHorizontally(
+          { x: startX, y: pointerState.pane.scaleY.toPixel(renderDrawing.startPrice + drawing.offset / 2) },
+          { x: endX, y: pointerState.pane.scaleY.toPixel(renderDrawing.endPrice + drawing.offset / 2) },
+          pointerState.layout.chartWidth,
+          drawing.extendLeft === true,
+          drawing.extendRight === true,
+        );
+        const onLine = Object.entries({ base, offset, center }).some(([slotId, line]) =>
+          isDrawingLineShown(drawing, slotId) &&
+          distanceToSegment(pointer.x, pointer.y, line.start.x, line.start.y, line.end.x, line.end.y) <= tolerance);
+        if (onLine) {
           return { drawing, mode: 'move' };
         }
+        holdInside(pointInDrawingPolygon(pointer, [base.start, base.end, offset.end, offset.start]), isFillShown(drawing, 'channel'));
         continue;
       }
 
@@ -4081,10 +4164,10 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'fib') {
-        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideLineShown() && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
-        const levels = resolveFibonacciLevels(drawing, FIB_RETRACEMENT_LEVELS);
+        const levels = resolveFibonacciLevels(drawing, FIB_RETRACEMENT_LEVELS).filter((level) => isFibonacciLevelShown(drawing, level));
         const options = resolveFibonacciOptions(drawing);
         const geometry = buildF1BRetracementLevels(
           renderDrawing.startPrice,
@@ -4110,7 +4193,7 @@ export class ChartEngine {
 
       if (drawing.kind === 'fibExtension') {
         const priceDelta = renderDrawing.startPrice - renderDrawing.endPrice;
-        if (guideShown && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
+        if (guideLineShown() && distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, endX, endY) <= tolerance) {
           return { drawing, mode: 'move' };
         }
         const boundaryX = pointerState.scaleX.toPixel(renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex);
@@ -4120,7 +4203,7 @@ export class ChartEngine {
           maxX: drawing.extendRight === true ? pointerState.layout.chartWidth : baseLevelRange.maxX,
         };
         if (pointerState.clampedX >= levelRange.minX - tolerance && pointerState.clampedX <= levelRange.maxX + tolerance) {
-          const matchedLevel = FIB_EXTENSION_LEVELS.some((level) => {
+          const matchedLevel = FIB_EXTENSION_LEVELS.filter((level) => isDrawingLineShown(drawing, `level:${level}`)).some((level) => {
             const levelY = pointerState.pane.scaleY.toPixel(renderDrawing.endPrice + priceDelta * level);
             return Math.abs(pointerState.localY - levelY) <= tolerance;
           });
@@ -4147,16 +4230,23 @@ export class ChartEngine {
           pointerState.pane.plotHeight,
           this.viewport,
         );
-        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, geometry, tolerance, guideShown)) {
+        const shown = {
+          ...geometry,
+          priceRays: geometry.priceRays.filter((ray) => isDrawingLineShown(drawing, `price:${ray.level.id}`)),
+          timeRays: geometry.timeRays.filter((ray) => isDrawingLineShown(drawing, `time:${ray.level.id}`)),
+        };
+        if (hitTestF1EFibSpeedResistanceFan({ x: pointerState.clampedX, y: pointerState.localY }, shown, tolerance, guideLineShown())) {
           return { drawing, mode: 'move' };
         }
         continue;
       }
 
+      // Only the Gann Fan is left.
+      if (drawing.kind !== 'gann') continue;
       const boundaryIndex = renderDrawing.endIndex >= renderDrawing.startIndex ? this.viewport.endIndex : this.viewport.startIndex;
       const boundaryX = pointerState.scaleX.toPixel(boundaryIndex);
       const baseSlope = (renderDrawing.endPrice - renderDrawing.startPrice) / normalizeIndexDelta(renderDrawing.endIndex - renderDrawing.startIndex);
-      const matchedFanLine = GANN_FAN_FACTORS.some((factor) => {
+      const matchedFanLine = GANN_FAN_LINES.filter(({ label }) => isDrawingLineShown(drawing, `ray:${label}`)).some(({ factor }) => {
         const projectedPrice = renderDrawing.startPrice + (boundaryIndex - renderDrawing.startIndex) * baseSlope * factor;
         const projectedY = pointerState.pane.scaleY.toPixel(projectedPrice);
         return distanceToSegment(pointerState.clampedX, pointerState.localY, startX, startY, boundaryX, projectedY) <= tolerance;
@@ -4166,122 +4256,91 @@ export class ChartEngine {
       }
     }
 
-    return patternFillHit ?? lockedPatternHit;
+    return lockedPatternHit ?? insideHit;
   }
 
+  private isOnDrawingLabel(drawing: ChartDrawing, { scaleX, pane, layout, clampedX, localY }: PointerState): boolean {
+    const box = getDrawingLabelBox(this.overlayCtx, drawing, scaleX, pane.scaleY, layout.chartWidth, this.bars);
+    return box !== null && isInBox({ x: clampedX, y: localY }, { x: box.left - 5, y: box.top - 5 }, { x: box.left + box.width + 5, y: box.top + box.height + 5 });
+  }
+
+  /** The dragged drawing with the pointer at a new place. `moved` is how far the pointer is from the press. */
   private buildUpdatedDrawingFromPointer(
-    dragState: DrawingDragState,
+    { baseDrawing, mode, anchorOrdinal, anchorIndex, anchorPrice }: DrawingDragState,
     pointerState: PointerState,
+    moved: { x: number; y: number },
   ): ChartDrawing | null {
-    if (dragState.baseDrawing.kind !== 'vline' && this.getDrawingPaneId(dragState.baseDrawing) !== pointerState.pane.id) {
+    if (baseDrawing.kind !== 'vline' && this.getDrawingPaneId(baseDrawing) !== pointerState.pane.id) {
       return null;
     }
 
-    const snappedPrice = this.snapValue(
-      pointerState.barIndex,
-      pointerState.price,
-      this.getDrawingPaneId(dragState.baseDrawing),
-      dragState.baseDrawing.kind,
+    const { scaleX, pane, barIndex } = pointerState;
+    // On Renko the drawing is on other bars than it was saved with.
+    const drawing = this.resolveDrawingAnchorsForCurrentChart(baseDrawing);
+    if (drawing.kind === 'text' && isTextResizeHandle(mode)) {
+      return this.withCurrentRenkoAnchors(this.resizeTextDrawing(drawing, mode, pointerState));
+    }
+
+    /** One point of the drawing follows the pointer. */
+    const pointTo = (first: { index: number; price: number } | null) => this.pointAt(
+      drawing.kind,
+      pane.id,
+      { index: scaleX.toIndex(pointerState.clampedX), price: pointerState.price },
+      scaleX,
+      pane.scaleY,
+      first,
     );
-    if (dragState.baseDrawing.kind === 'hline') {
-      return {
-        ...dragState.baseDrawing,
-        price: snappedPrice,
-      };
-    }
-
-    if (dragState.baseDrawing.kind === 'vline') {
-      return this.withCurrentRenkoAnchors({
-        ...dragState.baseDrawing,
-        barIndex: pointerState.barIndex,
-      });
-    }
-
-    if (
-      dragState.baseDrawing.kind === 'horizontalRay' ||
-      dragState.baseDrawing.kind === 'crossLine' ||
-      dragState.baseDrawing.kind === 'arrowMarker' ||
-      dragState.baseDrawing.kind === 'arrowUp' ||
-      dragState.baseDrawing.kind === 'arrowDown'
-    ) {
-      return this.withCurrentRenkoAnchors({
-        ...dragState.baseDrawing,
-        barIndex: pointerState.barIndex,
-        price: snappedPrice,
-      });
-    }
-
-    if (dragState.baseDrawing.kind === 'text') {
-      if (isTextResizeHandle(dragState.mode)) {
-        return this.withCurrentRenkoAnchors(this.resizeTextDrawing(dragState.baseDrawing, dragState.mode, pointerState));
+    if (isMultiAnchorDrawing(drawing) && mode === 'anchor' && typeof anchorOrdinal === 'number') {
+      const point = pointTo(null);
+      let anchors = drawing.anchors.map((anchor, index) => (index === anchorOrdinal ? { ...anchor, ...point } : anchor));
+      if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
+        anchors = normalizePositionAnchors(drawing.kind, anchors);
       }
+      return this.withCurrentRenkoAnchors({ ...drawing, anchors });
+    }
+    if (isAnchoredDrawing(drawing) && (mode === 'start' || mode === 'end')) {
+      const point = pointTo(mode === 'start'
+        ? { index: drawing.endIndex, price: drawing.endPrice }
+        : { index: drawing.startIndex, price: drawing.startPrice });
+      const updated = mode === 'start'
+        ? { ...drawing, startIndex: point.barIndex, startPrice: point.price }
+        : { ...drawing, endIndex: point.barIndex, endPrice: point.price };
+      return this.withCurrentRenkoAnchors(updated.kind === 'fibSpiral' ? this.withFibSpiralBasis(updated, scaleX, pane.scaleY) : updated);
+    }
+
+    // The whole drawing goes as far as the pointer, with Shift only sideways or only up and down.
+    const isLevel = this.keys.shift && Math.abs(moved.x) >= Math.abs(moved.y);
+    const isUpright = this.keys.shift && !isLevel;
+    const bars = isUpright ? 0 : Math.round(scaleX.toIndex(pointerState.clampedX) - anchorIndex);
+    // Counted in pixels, so that its points stay where they are to each other on a log scale too.
+    const isSameHeight = isLevel || moved.y === 0;
+    const down = pointerState.localY - pane.scaleY.toPixel(anchorPrice);
+    const shiftPrice = (price: number) => (isSameHeight ? price : pane.scaleY.toPrice(pane.scaleY.toPixel(price) + down));
+    if (isMultiAnchorDrawing(drawing)) {
+      const shift = limitDrawingShift(drawing.anchors.map((anchor) => anchor.barIndex), bars);
       return this.withCurrentRenkoAnchors({
-        ...dragState.baseDrawing,
-        barIndex: pointerState.barIndex,
-        price: snappedPrice,
+        ...drawing,
+        anchors: drawing.anchors.map((anchor) => ({ ...anchor, barIndex: anchor.barIndex + shift, price: shiftPrice(anchor.price) })),
+      });
+    }
+    if (isAnchoredDrawing(drawing)) {
+      const shift = limitDrawingShift([drawing.startIndex, drawing.endIndex], bars);
+      return this.withCurrentRenkoAnchors({
+        ...drawing,
+        startIndex: drawing.startIndex + shift,
+        endIndex: drawing.endIndex + shift,
+        startPrice: shiftPrice(drawing.startPrice),
+        endPrice: shiftPrice(drawing.endPrice),
       });
     }
 
-    if (isMultiAnchorDrawing(dragState.baseDrawing)) {
-      if (dragState.mode === 'anchor' && typeof dragState.anchorOrdinal === 'number') {
-        let anchors = dragState.baseDrawing.anchors.map((anchor, index) =>
-          index === dragState.anchorOrdinal
-            ? { ...anchor, barIndex: pointerState.barIndex, price: snappedPrice }
-            : anchor,
-        );
-        if (dragState.baseDrawing.kind === 'longPosition' || dragState.baseDrawing.kind === 'shortPosition') {
-          anchors = normalizePositionAnchors(dragState.baseDrawing.kind, anchors);
-        }
-        return this.withCurrentRenkoAnchors({ ...dragState.baseDrawing, anchors });
-      }
-
-      const deltaIndex = pointerState.barIndex - dragState.anchorIndex;
-      const deltaPrice = snappedPrice - dragState.anchorPrice;
-      const shift = limitDrawingShift(dragState.baseDrawing.anchors.map((anchor) => anchor.barIndex), deltaIndex);
-      const anchors = dragState.baseDrawing.anchors.map((anchor) => ({
-        ...anchor,
-        barIndex: anchor.barIndex + shift,
-        price: anchor.price + deltaPrice,
-      }));
-      return this.withCurrentRenkoAnchors({ ...dragState.baseDrawing, anchors });
-    }
-
-    if (dragState.baseDrawing.kind === 'fibSpiral' && (dragState.mode === 'start' || dragState.mode === 'end')) {
-      const updated = {
-        ...dragState.baseDrawing,
-        ...(dragState.mode === 'start'
-          ? { startIndex: pointerState.barIndex, startPrice: snappedPrice }
-          : { endIndex: pointerState.barIndex, endPrice: snappedPrice }),
-      } as Extract<ChartDrawing, { kind: 'fibSpiral' }>;
-      return this.withCurrentRenkoAnchors(this.withFibSpiralBasis(updated, pointerState.scaleX, pointerState.pane.scaleY));
-    }
-
-    if (dragState.mode === 'start') {
-      return this.withCurrentRenkoAnchors({
-        ...dragState.baseDrawing,
-        startIndex: pointerState.barIndex,
-        startPrice: snappedPrice,
-      });
-    }
-
-    if (dragState.mode === 'end') {
-      return this.withCurrentRenkoAnchors({
-        ...dragState.baseDrawing,
-        endIndex: pointerState.barIndex,
-        endPrice: snappedPrice,
-      });
-    }
-
-    const { startIndex, endIndex } = dragState.baseDrawing;
-    const shift = limitDrawingShift([startIndex, endIndex], pointerState.barIndex - dragState.anchorIndex);
-    const deltaPrice = snappedPrice - dragState.anchorPrice;
-    return this.withCurrentRenkoAnchors({
-      ...dragState.baseDrawing,
-      startIndex: startIndex + shift,
-      endIndex: endIndex + shift,
-      startPrice: dragState.baseDrawing.startPrice + deltaPrice,
-      endPrice: dragState.baseDrawing.endPrice + deltaPrice,
-    });
+    // A drawing with one point is a point too, so the magnet can take it.
+    const index = 'barIndex' in drawing ? anchorIndexAt(drawing.barIndex + bars) : barIndex;
+    if (drawing.kind === 'vline') return this.withCurrentRenkoAnchors({ ...drawing, barIndex: index });
+    const shifted = shiftPrice(drawing.price);
+    const price = isLevel ? shifted : this.snapValue(index, shifted, pane.id, drawing.kind, pane.scaleY);
+    if (drawing.kind === 'hline') return { ...drawing, price };
+    return this.withCurrentRenkoAnchors({ ...drawing, barIndex: index, price });
   }
 
   private withFibSpiralBasis(
@@ -4335,31 +4394,50 @@ export class ChartEngine {
     };
   }
 
-  private buildFibCircle45DegreeEndpoint(pointerState: PointerState): { index: number; price: number } | null {
-    if (!this.pendingAnchorStart || this.pendingAnchorStart.paneId !== pointerState.pane.id) {
-      return null;
-    }
-
-    const startX = pointerState.scaleX.toPixel(this.pendingAnchorStart.index);
-    const startY = pointerState.pane.scaleY.toPixel(this.pendingAnchorStart.price);
-    const snappedPixel = snapFibCirclePointTo45Degrees(
-      { x: startX, y: startY },
-      { x: pointerState.clampedX, y: pointerState.localY },
-    );
-    const index = normalizeAnchoredEndIndex(
-      this.pendingAnchorStart.index,
-      Math.round(pointerState.scaleX.toIndex(snappedPixel.x)),
-    );
-    const resolvedX = pointerState.scaleX.toPixel(index);
-    const yDirection = snappedPixel.y < startY ? -1 : 1;
-    const resolvedY = startY + yDirection * Math.abs(resolvedX - startX);
-    return {
-      index,
-      price: pointerState.pane.scaleY.toPrice(resolvedY),
-    };
+  /** Whether the pointer selects and moves, with no tool that draws. */
+  private isPointing(): boolean {
+    return this.drawingTool === 'cursor' || this.drawingTool === 'crosshair';
   }
 
-  private buildDrawingFromPointer(offsetX: number, offsetY: number, shiftKey = false): ChartDrawing | null {
+  private readKeys(event: Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>): void {
+    this.keys = { shift: event.shiftKey === true, magnet: event.ctrlKey === true || event.metaKey === true };
+  }
+
+  /** The point that a place on the chart gives: in line with the first point while Shift is held, else by the magnet. */
+  private pointAt(
+    kind: DrawingTool | ChartDrawing['kind'],
+    paneId: ChartPaneId,
+    place: { index: number; price: number },
+    scaleX: ScaleX,
+    scaleY: ScaleY,
+    first: { index: number; price: number } | null,
+  ): DrawingAnchor {
+    const aligned = this.keys.shift && first
+      ? alignSecondPoint(
+        kind,
+        { barIndex: first.index, price: first.price },
+        { x: scaleX.toPixel(place.index), y: scaleY.toPixel(place.price) },
+        scaleX,
+        scaleY,
+        (index) => normalizeAnchoredEndIndex(first.index, anchorIndexAt(index)),
+      )
+      : null;
+    if (aligned) return aligned;
+    const barIndex = anchorIndexAt(place.index);
+    return { barIndex, price: this.snapValue(barIndex, place.price, paneId, kind, scaleY) };
+  }
+
+  /** Puts a point of the chosen tool at a place of the canvas. The last point completes the drawing. */
+  private placePoint(offsetX: number, offsetY: number): void {
+    const drawing = this.buildDrawingFromPointer(offsetX, offsetY);
+    if (!this.isDrawingInProgress()) {
+      this.lastPlaced = null;
+      this.drawPress = null;
+    }
+    if (drawing) this.emit({ type: 'drawingComplete', drawing });
+  }
+
+  private buildDrawingFromPointer(offsetX: number, offsetY: number): ChartDrawing | null {
     const pointerState = this.getPointerState(offsetX, offsetY);
     if (!pointerState || pointerState.isInAxis || pointerState.pane.collapsed || !pointerState.isInPlot) {
       return null;
@@ -4369,19 +4447,28 @@ export class ChartEngine {
       return null;
     }
 
-    const snappedPrice = this.snapValue(
-      pointerState.barIndex,
-      pointerState.price,
-      pointerState.pane.id,
-      this.drawingTool,
-    );
+    const { scaleX, pane } = pointerState;
+    const pending = this.pendingAnchorStart ?? this.pendingChannelBase ?? this.pendingMultiAnchors;
+    if (pending && pending.paneId !== pane.id) {
+      return null;
+    }
+    const place = { index: scaleX.toIndex(pointerState.clampedX), price: pointerState.price };
+    // The second press of a double click is no second point.
+    if (this.lastPlaced && Math.hypot(
+      scaleX.toPixel(this.lastPlaced.index) - pointerState.clampedX,
+      pane.scaleY.toPixel(this.lastPlaced.price) - pointerState.localY,
+    ) < DRAG_START_PX) {
+      return null;
+    }
+    const { barIndex, price } = this.pointAt(this.drawingTool, pane.id, place, scaleX, pane.scaleY, this.pendingAnchorStart);
+    this.lastPlaced = place;
 
     if (this.drawingTool === 'hline') {
       return {
         id: crypto.randomUUID(),
         kind: 'hline',
         paneId: pointerState.pane.id,
-        price: snappedPrice,
+        price,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
         lineStyle: 'solid',
@@ -4393,7 +4480,7 @@ export class ChartEngine {
       return this.withCurrentRenkoAnchors({
         id: crypto.randomUUID(),
         kind: 'vline',
-        barIndex: pointerState.barIndex,
+        barIndex,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
         lineStyle: 'solid',
@@ -4406,8 +4493,8 @@ export class ChartEngine {
         id: crypto.randomUUID(),
         kind: this.drawingTool,
         paneId: pointerState.pane.id,
-        barIndex: pointerState.barIndex,
-        price: snappedPrice,
+        barIndex,
+        price,
         color: DEFAULT_DRAWING_COLOR,
         lineWidth: 1.4,
         lineStyle: 'solid',
@@ -4416,18 +4503,15 @@ export class ChartEngine {
     }
 
     if (this.drawingTool === 'text') {
-      return this.withCurrentRenkoAnchors(this.createTextDrawing(pointerState.barIndex, snappedPrice, pointerState.pane.id));
+      return this.withCurrentRenkoAnchors(this.createTextDrawing(barIndex, price, pointerState.pane.id));
     }
 
     if (isMultiAnchorDrawingTool(this.drawingTool)) {
       const paneId = pointerState.pane.id;
-      const nextAnchor: DrawingAnchor = { barIndex: pointerState.barIndex, price: snappedPrice };
+      const nextAnchor: DrawingAnchor = { barIndex, price };
       if (!this.pendingMultiAnchors) {
         this.pendingMultiAnchors = { paneId, anchors: [nextAnchor] };
         this.markDirty();
-        return null;
-      }
-      if (this.pendingMultiAnchors.paneId !== paneId) {
         return null;
       }
       const anchors = [...this.pendingMultiAnchors.anchors, nextAnchor];
@@ -4447,21 +4531,18 @@ export class ChartEngine {
 
     if (this.drawingTool === 'channel') {
       if (!this.pendingAnchorStart && !this.pendingChannelBase) {
-        this.pendingAnchorStart = { paneId: pointerState.pane.id, index: pointerState.barIndex, price: snappedPrice };
+        this.pendingAnchorStart = { paneId: pointerState.pane.id, index: barIndex, price };
         this.markDirty();
         return null;
       }
 
       if (this.pendingAnchorStart && !this.pendingChannelBase) {
-        if (this.pendingAnchorStart.paneId !== pointerState.pane.id) {
-          return null;
-        }
         this.pendingChannelBase = {
           paneId: this.pendingAnchorStart.paneId,
           startIndex: this.pendingAnchorStart.index,
           startPrice: this.pendingAnchorStart.price,
-          endIndex: normalizeAnchoredEndIndex(this.pendingAnchorStart.index, pointerState.barIndex),
-          endPrice: snappedPrice,
+          endIndex: normalizeAnchoredEndIndex(this.pendingAnchorStart.index, barIndex),
+          endPrice: price,
         };
         this.pendingAnchorStart = null;
         this.markDirty();
@@ -4474,7 +4555,7 @@ export class ChartEngine {
           this.pendingChannelBase.startPrice,
           this.pendingChannelBase.endIndex,
           this.pendingChannelBase.endPrice,
-          this.computeChannelOffset(this.pendingChannelBase, pointerState.barIndex, snappedPrice),
+          this.computeChannelOffset(this.pendingChannelBase, barIndex, price),
           this.pendingChannelBase.paneId,
         ));
         this.pendingChannelBase = null;
@@ -4485,32 +4566,23 @@ export class ChartEngine {
 
     if (isTwoPointDrawingTool(this.drawingTool)) {
       if (!this.pendingAnchorStart) {
-        this.pendingAnchorStart = { paneId: pointerState.pane.id, index: pointerState.barIndex, price: snappedPrice };
+        this.pendingAnchorStart = { paneId: pointerState.pane.id, index: barIndex, price };
         this.markDirty();
         return null;
       }
 
-      if (this.pendingAnchorStart.paneId !== pointerState.pane.id) {
-        return null;
-      }
-
-      const fibCircleEnd =
-        this.drawingTool === 'fibCircles' && shiftKey
-          ? this.buildFibCircle45DegreeEndpoint(pointerState)
-          : null;
       let drawing = this.withCurrentRenkoAnchors(this.createAnchoredDrawing(
         this.drawingTool as Extract<DrawingTool, 'trendline' | 'extendedLine' | 'infoLine' | 'trendAngle' | 'priceRange' | 'dateRange' | 'regressionTrend' | 'fibTimeZone' | 'fibCircles' | 'fibSpiral' | 'fibArcs' | 'gannBox' | 'circle' | 'ellipse' | 'forecast' | 'ray' | 'arrow' | 'rect' | 'fib' | 'fibExtension' | 'fibFan' | 'gann' | 'measure'>,
         this.pendingAnchorStart.index,
         this.pendingAnchorStart.price,
-        fibCircleEnd?.index ?? pointerState.barIndex,
-        fibCircleEnd?.price ?? snappedPrice,
+        barIndex,
+        price,
         this.pendingAnchorStart.paneId,
       ));
       if (drawing.kind === 'fibSpiral') {
         drawing = this.withFibSpiralBasis(drawing, pointerState.scaleX, pointerState.pane.scaleY);
       }
       this.pendingAnchorStart = null;
-      this.fibCircleShiftPreview = null;
       this.markDirty();
       return drawing;
     }
@@ -4518,14 +4590,8 @@ export class ChartEngine {
     return null;
   }
 
-  /** The point under the pointer, as a click there puts it. Every preview is made from it. */
-  private pointUnderCrosshair(): DrawingAnchor {
-    const barIndex = anchorIndexAt(this.crosshair.logicalIndex);
-    return { barIndex, price: this.snapValue(barIndex, this.crosshair.value, this.crosshair.paneId, this.drawingTool) };
-  }
-
-  private buildHorizontalLineFromCrosshair(): ChartDrawing | null {
-    if (!this.crosshair.visible || !this.isDrawingToolAllowedInPane('hline', this.crosshair.paneId)) {
+  private buildHorizontalLinePreview(under: DrawingAnchor): ChartDrawing | null {
+    if (!this.isDrawingToolAllowedInPane('hline', this.crosshair.paneId)) {
       return null;
     }
 
@@ -4533,30 +4599,29 @@ export class ChartEngine {
       id: 'preview-hline',
       kind: 'hline',
       paneId: this.crosshair.paneId,
-      price: this.pointUnderCrosshair().price,
+      price: under.price,
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
       lineStyle: 'solid',
     };
   }
 
-  private buildVerticalLineFromCrosshair(): ChartDrawing | null {
-    if (!this.crosshair.visible) {
-      return null;
-    }
-
+  private buildVerticalLinePreview(under: DrawingAnchor): ChartDrawing {
     return {
       id: 'preview-vline',
       kind: 'vline',
-      barIndex: this.pointUnderCrosshair().barIndex,
+      barIndex: under.barIndex,
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
       lineStyle: 'solid',
     };
   }
 
-  private buildPointDrawingFromCrosshair(tool: Extract<DrawingTool, 'horizontalRay' | 'crossLine' | 'arrowMarker' | 'arrowUp' | 'arrowDown'>): ChartDrawing | null {
-    if (!this.crosshair.visible || !this.isDrawingToolAllowedInPane(tool, this.crosshair.paneId)) {
+  private buildPointDrawingPreview(
+    tool: Extract<DrawingTool, 'horizontalRay' | 'crossLine' | 'arrowMarker' | 'arrowUp' | 'arrowDown'>,
+    under: DrawingAnchor,
+  ): ChartDrawing | null {
+    if (!this.isDrawingToolAllowedInPane(tool, this.crosshair.paneId)) {
       return null;
     }
 
@@ -4564,7 +4629,7 @@ export class ChartEngine {
       id: `preview-${tool}`,
       kind: tool,
       paneId: this.crosshair.paneId,
-      ...this.pointUnderCrosshair(),
+      ...under,
       color: DEFAULT_DRAWING_PREVIEW_COLOR,
       lineWidth: 1.4,
       lineStyle: 'solid',
@@ -4574,36 +4639,33 @@ export class ChartEngine {
 
   private buildAnchoredDrawingPreview(
     tool: Extract<DrawingTool, 'trendline' | 'extendedLine' | 'infoLine' | 'trendAngle' | 'priceRange' | 'dateRange' | 'regressionTrend' | 'fibTimeZone' | 'fibCircles' | 'fibSpiral' | 'fibArcs' | 'gannBox' | 'circle' | 'ellipse' | 'forecast' | 'ray' | 'arrow' | 'rect' | 'fib' | 'fibExtension' | 'fibFan' | 'gann' | 'measure'>,
+    under: DrawingAnchor,
   ): ChartDrawing | null {
-    if (!this.pendingAnchorStart || !this.crosshair.visible || this.pendingAnchorStart.paneId !== this.crosshair.paneId) {
+    if (!this.pendingAnchorStart || this.pendingAnchorStart.paneId !== this.crosshair.paneId) {
       return null;
     }
-
-    const previewEnd = tool === 'fibCircles' ? this.fibCircleShiftPreview : null;
-    const under = this.pointUnderCrosshair();
 
     return this.createAnchoredDrawing(
       tool,
       this.pendingAnchorStart.index,
       this.pendingAnchorStart.price,
-      previewEnd?.index ?? under.barIndex,
-      previewEnd?.price ?? under.price,
+      under.barIndex,
+      under.price,
       this.pendingAnchorStart.paneId,
       true,
     );
   }
 
-  private buildMultiAnchorDrawingPreview(tool: MultiAnchorDrawingTool): ChartDrawing | null {
-    if (!this.pendingMultiAnchors || !this.crosshair.visible || this.pendingMultiAnchors.paneId !== this.crosshair.paneId) {
+  private buildMultiAnchorDrawingPreview(tool: MultiAnchorDrawingTool, under: DrawingAnchor): ChartDrawing | null {
+    if (!this.pendingMultiAnchors || this.pendingMultiAnchors.paneId !== this.crosshair.paneId) {
       return null;
     }
 
     const paneId = this.pendingMultiAnchors.paneId;
-    const liveAnchor = this.pointUnderCrosshair();
     const required = getRequiredMultiAnchorCount(tool);
-    const anchors = [...this.pendingMultiAnchors.anchors, liveAnchor];
+    const anchors = [...this.pendingMultiAnchors.anchors, under];
     while (anchors.length < required) {
-      anchors.push({ ...liveAnchor });
+      anchors.push({ ...under });
     }
     return this.createMultiAnchorDrawing(tool, anchors.slice(0, required), paneId, true);
   }
@@ -4647,11 +4709,13 @@ export class ChartEngine {
   private snapValue(
     barIndex: number,
     rawPrice: number,
-    paneId: ChartPaneId = 'price',
-    drawingKind?: DrawingTool | ChartDrawing['kind'],
+    paneId: ChartPaneId,
+    drawingKind: DrawingTool | ChartDrawing['kind'],
+    scaleY: ScaleY,
   ): number {
+    const magnet = this.magnetEnabled !== this.keys.magnet ? this.magnetStrength : null;
     // After the last bar there is no price to snap to.
-    return resolveMagnetPrice(this.magnetEnabled, drawingKind, paneId, this.bars[barIndex], rawPrice);
+    return resolveMagnetPrice(magnet, drawingKind, paneId, this.bars[barIndex], rawPrice, (price) => scaleY.toPixel(price));
   }
 
   private createAnchoredDrawing(
@@ -5076,20 +5140,6 @@ function isChannelDrawingTool(tool: DrawingTool): tool is 'channel' {
   return tool === 'channel';
 }
 
-export function resolveMagnetPrice(
-  magnetEnabled: boolean,
-  drawingKind: DrawingTool | ChartDrawing['kind'] | undefined,
-  paneId: ChartPaneId,
-  bar: OHLCBar | undefined,
-  rawPrice: number,
-): number {
-  if (!magnetEnabled || drawingKind === 'text' || paneId !== 'price' || !bar) {
-    return rawPrice;
-  }
-
-  return Math.abs(bar.high - rawPrice) <= Math.abs(bar.low - rawPrice) ? bar.high : bar.low;
-}
-
 function resolvePointerCursor(tool: DrawingTool): string {
   if (tool === 'cursor') {
     return 'default';
@@ -5118,12 +5168,15 @@ function isTextResizeHandle(mode: DrawingHitTarget['mode']): mode is TextResizeH
   return mode.startsWith('text-');
 }
 
-function resolveDrawingHitCursor(mode: DrawingHitTarget['mode']): string {
-  if (mode === 'text-n' || mode === 'text-s') return 'ns-resize';
-  if (mode === 'text-e' || mode === 'text-w') return 'ew-resize';
+/** The cursor says what a press does: select, move, or take hold of a point. */
+function resolveDrawingHitCursor({ drawing, mode, inside }: DrawingHitTarget): string {
+  if (inside || drawing.locked) return 'pointer';
+  if (mode === 'text-n' || mode === 'text-s' || drawing.kind === 'hline') return 'ns-resize';
+  if (mode === 'text-e' || mode === 'text-w' || drawing.kind === 'vline') return 'ew-resize';
   if (mode === 'text-nw' || mode === 'text-se') return 'nwse-resize';
   if (mode === 'text-ne' || mode === 'text-sw') return 'nesw-resize';
-  return 'pointer';
+  if (mode === 'move') return 'move';
+  return drawing.kind === 'dateRange' ? 'ew-resize' : 'grab';
 }
 
 export function resolveChartTheme(baseTheme: ChartTheme, settings: ChartVisualSettings): ChartTheme {
@@ -5197,6 +5250,16 @@ function findPatternPart(
     return 'line';
   }
   return areas.fills.some((polygon) => pointInDrawingPolygon(pointer, polygon)) ? 'fill' : null;
+}
+
+/** Whether a place is in the box between two corners. */
+function isInBox(place: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  return place.x >= Math.min(a.x, b.x) && place.x <= Math.max(a.x, b.x) && place.y >= Math.min(a.y, b.y) && place.y <= Math.max(a.y, b.y);
+}
+
+function isFillShown(drawing: ChartDrawing, slotId: string): boolean {
+  const fill = resolveDrawingFillPresentationForSlot(drawing, slotId);
+  return fill.visible && fill.opacity > 0;
 }
 
 function isAnchoredDrawing(drawing: ChartDrawing): drawing is Extract<ChartDrawing, { startIndex: number }> {

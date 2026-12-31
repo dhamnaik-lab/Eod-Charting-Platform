@@ -118,8 +118,16 @@ const CHART_SHORTCUTS: ShortcutItem[] = [
     note: 'Requires chart focus.',
   },
   {
+    keys: 'Shift, held',
+    action: 'Draw a level or 45 degree line, or a square shape. Move a drawing only sideways, or only up and down',
+  },
+  {
+    keys: 'Ctrl, held',
+    action: 'Turn the magnet off, or on, for a moment while you draw or drag a point',
+  },
+  {
     keys: 'Esc',
-    action: 'Stop drawing, back to the cursor or crosshair used last',
+    action: 'Stop drawing, back to the cursor or crosshair used last. During a drag, put the drawing back',
     note: 'Requires chart focus.',
   },
 ];
