@@ -1,6 +1,6 @@
 # Volume on the intraday chart of an index, from its nearest future — 31 December 2026 IST
 
-The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Draft, not merged. Built and tested in the application with made-up prices on 1 January 2027; not seen with a real broker account.**
+The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Merged as [PR #476](https://github.com/dhamnaik-lab/TickAnvil/pull/476) (`main @ a6b21336`) on 1 January 2027, 02:07 IST. Built and tested in the application with made-up prices before it; not seen with a real broker account.**
 
 ## Why the volume is missing
 
@@ -96,9 +96,22 @@ Build `20270101.012939` from `34f9b677`, 01:46 to 02:01 IST. The market was clos
 
 ## Left to do
 
-Only point 3 is open. The list as it was tried:
+Only point 3 is open, and it needs live prices of `NFO`. It did not hold up the merge, for two reasons:
 
-The owner's portable build from this branch, and then on a trading day, with `NIFTY` and its futures in the live watchlist:
+- The `MCX` futures that Definedge stored from 29 to 31 December, average volume of a minute, lowest and highest of the three days:
+
+  | Future | Live | Past |
+  | --- | --- | --- |
+  | `CRUDEOIL-19JAN2027-FUT` | 28 to 34 | 30 to 37 |
+  | `GOLDM-05JAN2027-FUT` | 34 to 42 | 39 to 54 |
+  | `GOLD-05FEB2027-FUT` | 9 to 10 | 11 to 16 |
+
+  Lots on one side and units on the other would differ by the size of a lot, for crude oil about 100 times. This is a strong hint and no proof: they are other minutes, and `MCX` is another exchange than `NFO`.
+- A difference would come from the feed, and the future's own chart would show it too. The switch turns the volume off, and nothing is stored.
+
+The list as it was tried:
+
+A portable build, and then on a trading day, with `NIFTY` and its futures in the live watchlist:
 
 1. The 1m and 5m chart of `NSE_INDEX:NIFTY`: volume bars, "Vol (JAN FUT)", and the newest bar grows.
 2. The same minutes on the chart of `NFO:NIFTY-25JAN2027-FUT`: the same numbers.
