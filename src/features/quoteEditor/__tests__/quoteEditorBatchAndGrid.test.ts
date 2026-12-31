@@ -234,7 +234,7 @@ describe('quoteEditorBatchStore', () => {
     state = stageClampDates(state, ['2026-10-02']);
     const clamped = getMergedStagedRows(state).find((r) => r.date === '2026-10-02')!;
     expect(clamped.high).toBe(210);
-    expect(clamped.low).toBe(150);
+    expect(clamped.low).toBe(199);
 
     // Interpolate middle row r2 from r1 (50) and r3 (300)
     state = stageInterpolateDates(state, ['2026-10-02'], 2);

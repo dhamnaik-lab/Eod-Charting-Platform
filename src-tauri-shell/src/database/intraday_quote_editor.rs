@@ -23,7 +23,6 @@ use super::broker_daily::{read_broker_days_for_editor, save_broker_days_locked};
 use super::broker_minutes::SIZE_SCALE as DEFAULT_SECOND_SIZE_SCALE;
 use super::broker_seconds::{
     read_second_partition, second_file_days, second_partition_path, write_second_partition_locked,
-    PARTITION_STORE_SECONDS,
 };
 use super::intraday_bar_refresh::{
     refresh_symbol_months_locked, with_refresh_lock, BarRefreshReport,
@@ -340,7 +339,7 @@ pub(crate) fn parse_iso_date_to_day_number(text: &str) -> Result<i64, String> {
     }
     let day_number = days_from_civil(year, i64::from(month), i64::from(day));
     let (ry, rm, rd) = civil_from_days(day_number);
-    if ry != year || rm != month || rd != day {
+    if ry != year || rm != i64::from(month) || rd != i64::from(day) {
         return Err(format!("Date {trimmed:?} does not exist on the calendar."));
     }
     Ok(day_number)
@@ -349,7 +348,7 @@ pub(crate) fn parse_iso_date_to_day_number(text: &str) -> Result<i64, String> {
 pub(crate) fn parse_iso_date_to_yyyymmdd(text: &str) -> Result<u32, String> {
     let day_number = parse_iso_date_to_day_number(text)?;
     let (year, month, day) = civil_from_days(day_number);
-    Ok((year as u32) * 10_000 + month * 100 + day)
+    Ok((year as u32) * 10_000 + (month as u32) * 100 + (day as u32))
 }
 
 pub(crate) fn format_yyyymmdd_iso(date: u32) -> String {
@@ -1034,7 +1033,7 @@ fn daily_record_date_from_upsert(row: &IntradayQuoteUpsertRow) -> Result<u32, St
                 row.time_us
             ));
         }
-        Ok((year as u32) * 10_000 + month * 100 + day)
+        Ok((year as u32) * 10_000 + (month as u32) * 100 + (day as u32))
     }
 }
 
@@ -1050,7 +1049,7 @@ fn daily_record_date_from_delete(key: &IntradayQuoteDeleteKey) -> Result<u32, St
                 key.time_us
             ));
         }
-        Ok((year as u32) * 10_000 + month * 100 + day)
+        Ok((year as u32) * 10_000 + (month as u32) * 100 + (day as u32))
     }
 }
 
@@ -1607,6 +1606,7 @@ mod tests {
         broker_daily_path, broker_days_owner, note_asked, read_broker_days, BrokerBars, DaysOwner,
         MANUAL_EDITOR_BROKER_ID,
     };
+    use crate::database::broker_seconds::PARTITION_STORE_SECONDS;
     use crate::database::intraday_daily_build::daily_built_path;
     use crate::database::intraday_store::read_partition_state;
     use crate::database::live_tick_join::tests::{database, feed, OCT_1};

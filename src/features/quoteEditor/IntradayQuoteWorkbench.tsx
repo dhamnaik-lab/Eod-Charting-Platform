@@ -677,13 +677,13 @@ export function IntradayQuoteWorkbench({
       .slice(0, 5)
       .map((row) => ({
         label: row.displayTime ? `${row.displayDate} ${row.displayTime}` : row.displayDate,
-        open: row.open,
-        high: row.high,
-        low: row.low,
-        close: row.close,
-        price: row.price,
-        volume: row.volume,
-        size: row.size,
+        open: row.open ?? undefined,
+        high: row.high ?? undefined,
+        low: row.low ?? undefined,
+        close: row.close ?? undefined,
+        price: row.price ?? undefined,
+        volume: row.volume ?? undefined,
+        size: row.size ?? undefined,
       }));
   }, [mergedRows, transformTargetKeys]);
 

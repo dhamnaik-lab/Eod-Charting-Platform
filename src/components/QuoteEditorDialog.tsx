@@ -301,18 +301,6 @@ export function QuoteEditorDialog({
     [],
   );
 
-  const handleAfterIntradayMutation = useCallback(
-    async (symbol: string, exchange: string) => {
-      await loadSymbolCatalog();
-      await onRefresh();
-      await onReloadInstrument(symbol, exchange, {
-        forceReload: true,
-        preserveViewport: true,
-      });
-    },
-    [loadSymbolCatalog, onRefresh, onReloadInstrument],
-  );
-
   const mergedRows = useMemo(() => getMergedStagedRows(batchState), [batchState]);
   const batchSummary = useMemo(() => getBatchSummary(batchState), [batchState]);
   const decimalCount = useMemo(() => decimalsFromScale(priceScale), [priceScale]);
@@ -562,6 +550,18 @@ export function QuoteEditorDialog({
     railStoreFilter,
     railWatchlistId,
   ]);
+
+  const handleAfterIntradayMutation = useCallback(
+    async (symbol: string, exchange: string) => {
+      await loadSymbolCatalog();
+      await onRefresh();
+      await onReloadInstrument(symbol, exchange, {
+        forceReload: true,
+        preserveViewport: true,
+      });
+    },
+    [loadSymbolCatalog, onRefresh, onReloadInstrument],
+  );
 
   useEffect(() => {
     void loadSymbolCatalog();

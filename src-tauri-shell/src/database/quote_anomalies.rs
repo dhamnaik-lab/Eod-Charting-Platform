@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use super::adjusted_eod::try_read_fresh_adjusted_price_rows;
-use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord, DEFAULT_SCALE};
+use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, DEFAULT_SCALE};
 use super::broker_daily::read_broker_days_for_editor;
 use super::broker_seconds::{read_second_partition, second_file_days, second_partition_path};
 use super::eod_data::{
@@ -556,31 +556,43 @@ fn load_raw_daily_samples(
     to_date: Option<&str>,
 ) -> AppResult<Vec<OhlcSample>> {
     let storage_mode = get_price_storage_mode(connection)?;
-    let mut price_scale = DEFAULT_SCALE;
-    let mut merged: BTreeMap<u32, EodRecord> = BTreeMap::new();
+    let mut merged: BTreeMap<u32, OhlcSample> = BTreeMap::new();
 
-    if storage_mode != PriceStorageMode::Sqlite {
-        let bin_path = eod_path(database_folder, exchange, symbol)?;
-        if bin_path.exists() {
-            let bin_file = BinaryEodFile::open(&bin_path)?;
-            if bin_file.header.price_scale > 0 {
-                price_scale = bin_file.header.price_scale;
-            }
-            let start_u32 = from_date.map(date_to_u32).unwrap_or(0);
-            let end_u32 = to_date.map(date_to_u32).unwrap_or(99_999_999);
-            for record in bin_file.read_range(start_u32, end_u32)? {
-                merged.insert(record.date, record);
-            }
+    let bin_path = eod_path(database_folder, exchange, symbol)?;
+    if bin_path.exists() {
+        let bin_file = BinaryEodFile::open(&bin_path)?;
+        let price_scale = if bin_file.header.price_scale > 0 {
+            bin_file.header.price_scale
+        } else {
+            DEFAULT_SCALE
+        };
+        let scale = f64::from(price_scale);
+        let start_u32 = from_date.map(date_to_u32).unwrap_or(0);
+        let end_u32 = to_date.map(date_to_u32).unwrap_or(99_999_999);
+        for record in bin_file.read_range(start_u32, end_u32)? {
+            let date = u32_to_date(record.date);
+            merged.insert(
+                record.date,
+                OhlcSample {
+                    day_number: parse_iso_date_to_day_number(&date).ok(),
+                    row_key: date.clone(),
+                    date,
+                    time: None,
+                    timestamp_us: None,
+                    open: record.open as f64 / scale,
+                    high: record.high as f64 / scale,
+                    low: record.low as f64 / scale,
+                    close: record.close as f64 / scale,
+                    volume: record.volume as f64,
+                },
+            );
         }
     }
 
-    if matches!(
-        storage_mode,
-        PriceStorageMode::Hybrid | PriceStorageMode::Sqlite
-    ) {
+    if storage_mode == PriceStorageMode::Hybrid {
         let mut statement = connection
             .prepare(
-                "SELECT date, open, high, low, close, prev_close, volume, open_interest
+                "SELECT date, open, high, low, close, volume
                  FROM eod_prices
                  WHERE symbol = ?1 AND exchange = ?2
                    AND (?3 IS NULL OR date >= ?3)
@@ -588,7 +600,6 @@ fn load_raw_daily_samples(
                  ORDER BY date ASC",
             )
             .map_err(|error| error.to_string())?;
-        let scale = f64::from(price_scale);
         let rows = statement
             .query_map(params![symbol, exchange, from_date, to_date], |row| {
                 let date_str: String = row.get(0)?;
@@ -596,81 +607,30 @@ fn load_raw_daily_samples(
                 let high: f64 = row.get(2)?;
                 let low: f64 = row.get(3)?;
                 let close: f64 = row.get(4)?;
-                let prev_close: Option<f64> = row.get(5)?;
-                let volume: i64 = row.get(6)?;
-                let open_interest: i64 = row.get(7).unwrap_or(0);
-                Ok((
-                    date_str,
-                    open,
-                    high,
-                    low,
-                    close,
-                    prev_close,
-                    volume,
-                    open_interest,
-                ))
+                let volume: i64 = row.get(5)?;
+                Ok((date_str, open, high, low, close, volume))
             })
             .map_err(|error| error.to_string())?;
-        let mut sqlite_samples: BTreeMap<u32, OhlcSample> = BTreeMap::new();
         for row_res in rows {
-            let (date_str, open, high, low, close, prev_close, volume, open_interest) =
+            let (date_str, open, high, low, close, volume) =
                 row_res.map_err(|error| error.to_string())?;
             let date_u32 = date_to_u32(&date_str);
-            if storage_mode == PriceStorageMode::Sqlite {
-                sqlite_samples.insert(
-                    date_u32,
-                    OhlcSample {
-                        day_number: parse_iso_date_to_day_number(&date_str).ok(),
-                        row_key: date_str.clone(),
-                        date: date_str,
-                        time: None,
-                        timestamp_us: None,
-                        open,
-                        high,
-                        low,
-                        close,
-                        volume: volume as f64,
-                    },
-                );
-            } else {
-                let record = EodRecord {
-                    date: date_u32,
-                    flags: 0,
-                    open: (open * scale).round() as i64,
-                    high: (high * scale).round() as i64,
-                    low: (low * scale).round() as i64,
-                    close: (close * scale).round() as i64,
-                    prev_close: prev_close.map(|v| (v * scale).round() as i64).unwrap_or(0),
-                    volume: volume.max(0) as u64,
-                    oi: open_interest.max(0) as u64,
-                };
-                merged.entry(date_u32).or_insert(record);
-            }
-        }
-        if storage_mode == PriceStorageMode::Sqlite {
-            return Ok(sqlite_samples.into_values().collect());
+            merged.entry(date_u32).or_insert(OhlcSample {
+                day_number: parse_iso_date_to_day_number(&date_str).ok(),
+                row_key: date_str.clone(),
+                date: date_str,
+                time: None,
+                timestamp_us: None,
+                open,
+                high,
+                low,
+                close,
+                volume: volume as f64,
+            });
         }
     }
 
-    let scale = f64::from(price_scale);
-    Ok(merged
-        .into_values()
-        .map(|record| {
-            let date = u32_to_date(record.date);
-            OhlcSample {
-                day_number: parse_iso_date_to_day_number(&date).ok(),
-                row_key: date.clone(),
-                date,
-                time: None,
-                timestamp_us: None,
-                open: record.open as f64 / scale,
-                high: record.high as f64 / scale,
-                low: record.low as f64 / scale,
-                close: record.close as f64 / scale,
-                volume: record.volume as f64,
-            }
-        })
-        .collect())
+    Ok(merged.into_values().collect())
 }
 
 fn load_adjusted_daily_samples(
@@ -1125,7 +1085,7 @@ mod tests {
 
     fn seed_daily_fixture(folder: &Path) -> Connection {
         let conn = open_connection_for_folder(folder, true).unwrap();
-        set_price_storage_mode(&conn, PriceStorageMode::Sqlite).unwrap();
+        set_price_storage_mode(&conn, PriceStorageMode::Hybrid).unwrap();
         conn.execute(
             "INSERT INTO instruments (symbol, exchange, name, series, is_active)
              VALUES ('ABC', 'NSE', 'ABC Corp', 'EQ', 1)",

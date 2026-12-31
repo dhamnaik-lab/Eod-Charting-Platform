@@ -220,6 +220,10 @@ export function QuoteExportDialog(props: QuoteExportDialogProps) {
   };
 
   const handleBrowseTarget = async () => {
+    if (!api) {
+      setRuntimeError('Desktop API is unavailable.');
+      return;
+    }
     setRuntimeError(null);
     try {
       const result = await api.pickQuoteExportTarget({
@@ -238,6 +242,10 @@ export function QuoteExportDialog(props: QuoteExportDialogProps) {
 
   const handleStartExport = async () => {
     if (!validation.valid || exporting) return;
+    if (!api) {
+      setRuntimeError('Desktop API is unavailable.');
+      return;
+    }
     setRuntimeError(null);
     setSummary(null);
     setProgress(null);
@@ -276,7 +284,7 @@ export function QuoteExportDialog(props: QuoteExportDialogProps) {
 
   const handleCancelExport = async () => {
     const jobId = activeJobIdRef.current;
-    if (!jobId || cancelling) return;
+    if (!api || !jobId || cancelling) return;
     setCancelling(true);
     try {
       await api.cancelQuoteExport(jobId);
