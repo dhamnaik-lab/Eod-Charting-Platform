@@ -66,7 +66,7 @@ By Claude with computer use, in build 20261231.130750 (made from `cc9576b0`, whi
 | Volume profile, GOLDM 1m, 12,297 bars, off and on | PASS: looks the same |
 | Live prices with the switch on | PASS |
 | Heatmap, background zones | NOT TESTED: nothing in the app turns them on |
-| Speed; the switch after a restart | NOT TESTED |
+| Speed; the switch after a restart | NOT TESTED here; for the restart see the last section |
 
 The temporary rule and two test tabs were removed and the switch was set to off again. In the saved layout only the visible range of a few charts changed.
 
@@ -78,4 +78,19 @@ The temporary rule and two test tabs were removed and the switch was set to off 
 
 Left as they were: candle bodies under half a pixel are not drawn, only their wicks, which cover the same prices; and "Floating data panel" still changes at once.
 
-Checks of the fixes: `npm run typecheck:renderer` and the whole renderer suite with `--testTimeout 30000` pass (7,263 tests, 1 skipped). Not built, not seen in the application.
+Checks of the fixes: `npm run typecheck:renderer` and the whole renderer suite with `--testTimeout 30000` pass (7,263 tests, 1 skipped).
+
+## Test of the three fixes, 31 December 2026, 15:26 to 15:28 IST
+
+Merged as pull request 474 (`main @ 8e999de0`) and built by the owner (build 20261231.151112). Tested by Claude with computer use on the owner's profile and "Intraday Database Test", with Definedge live, on GOLDM 1m with 12,289 bars.
+
+| Check | Result |
+| --- | --- |
+| Gaps between days are open, switch on | PASS |
+| Volume is there when zoomed far out, switch off | PASS |
+| Cancel after a click on the switch: switch and chart as before | PASS |
+| OK keeps the switch, off and on | PASS |
+| The switch stays as it was after a restart | PASS on the owner's word: turned on before this build was started, and on when the test began |
+| Speed | NOT TESTED |
+
+The switch was left on, as the owner had it. In the saved layout only the visible range of some charts changed.

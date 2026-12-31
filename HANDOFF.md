@@ -1,6 +1,7 @@
 ## START HERE: three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
-- **Resume point:** the branch `claude/bar-compression-fixes`, from `main @ 08b55abb`. Pushed with a pull request on the owner's word. **Not merged, not built, not seen in the application.** Next: the merge on the owner's word, the owner's build, then the look named under Remaining.
+- **Resume point:** none, this is finished. **Merged** on the owner's word as [PR #474](https://github.com/dhamnaik-lab/TickAnvil/pull/474) (`main @ 8e999de0`) on 31 December, built by the owner (build 20261231.151112, EXE SHA-256 `5D9ADD5824DBC6FF539B2048F82D973829246119A138F5AE7F141022258B16F3`) and **tested in the application** by Claude with computer use on 31 December, 15:26 to 15:28 IST. It was the branch `claude/bar-compression-fixes`, from `main @ 08b55abb`.
+- **Seen in the application** (the owner's profile, "Intraday Database Test", Definedge live, GOLDM 1m with 12,289 bars): PASS: the gaps between days are open with the switch on; PASS: volume is there with the switch off; PASS: Cancel leaves the switch and the chart as they were; PASS: OK keeps the switch. The switch stays on after a restart: PASS on the owner's word, who had turned it on before this build was started. The owner uses the switch on.
 - **Why:** Claude tested the switch of #467 in the application on 31 December, 14:30 to 14:34 IST (build 20261231.130750, the owner's profile, "Intraday Database Test", Definedge live). No check failed, but three points came up, and the owner wrote: "Fix all three".
 - **Day gaps:** with the switch on, a merged bar could hold the end of one day and the start of the next, and the gap was drawn as one long candle. A merged bar now begins at the first bar of a day (`dayKey`, intraday bars only). It is drawn less than one merged bar away from its true place. Days too narrow to tell apart are still merged. If the first two merged bars of the loaded data both hold a new day, the first of those gaps is still filled.
 - **Vanishing volume:** with the switch off, volume bars under half a pixel rounded to no width. Now each pixel column shows its largest volume, once. This was older than #467.
@@ -9,7 +10,7 @@
 - **Affected:** `src/engine/DataConflation.ts`, `src/engine/Renderer.ts` (`drawVolume`), `src/components/ChartSettingsDialog.tsx`, `src/engine/__tests__/BarCompressionCandleBatch.test.ts`, the record, `ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md`, this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No Rust file.
 - **Backup:** `backups/pre_opencode_changes_20261231_145044_bar_compression_fixes`, in the worktree of the session.
 - **Checks:** PASS: `npm run typecheck:renderer`; PASS: the whole renderer suite with `--testTimeout 30000` (7,263 tests, 1 skipped).
-- **Remaining:** after the build: GOLDM 1m with all bars and the switch on (gaps open) and off (volume there), and Cancel after a click on the switch. All results of the test are in [the record](docs/changes/2026-12-31_IST_BAR_COMPRESSION_CANDLE_BATCH.md).
+- **Remaining:** nothing. Not tested: speed. All results of both tests are in [the record](docs/changes/2026-12-31_IST_BAR_COMPRESSION_CANDLE_BATCH.md).
 
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
