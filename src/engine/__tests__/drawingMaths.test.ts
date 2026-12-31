@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { getDrawingKindTitle } from '../DrawingMetadata';
 import { buildPitchforkSegments, pitchforkSideSlots } from '../DrawingD3BGeometry';
 import { buildChannelLines, channelOffsetAtPrice, channelOffsetThrough, rayToPaneEdge } from '../DrawingGeometry';
-import { priceDecimalsOf } from '../priceDecimals';
+import { priceDecimalsOf, roundToScreen } from '../priceDecimals';
 import { drawDrawing } from '../Renderer';
 import { buildScaleX, buildScaleY } from '../ScaleManager';
 import type { ChartDrawing, DrawingTool, OHLCBar } from '../types';
@@ -100,8 +100,8 @@ describe.each(SCALES)('on a %s scale', (_name, log) => {
     const { lines } = chart.paint(drawing);
     expect(lines).toHaveLength(3);
     lines.forEach((line) => expect(slopeOf(line)).toBeCloseTo(slopeOf(lines[0]), 6));
-    expect(Math.min(...lines.map((line) => Math.abs(offLine(chart.at(50, 200), line))))).toBeLessThan(0.01);
-    expect(lines.filter((line) => Math.abs(offLine(chart.at(30, 30), line)) < 0.01)).toHaveLength(1);
+    expect(Math.min(...lines.map((line) => Math.abs(offLine(chart.at(50, 200), line))))).toBeLessThan(0.3);
+    expect(lines.filter((line) => Math.abs(offLine(chart.at(30, 30), line)) < 0.3)).toHaveLength(1);
   });
 
   it('a channel keeps its width on the screen when it, or its first point, is moved', () => {
@@ -116,13 +116,13 @@ describe.each(SCALES)('on a %s scale', (_name, log) => {
     const from = chart.at(40, 60);
     const byPoint = chart.drag(from, { x: from.x, y: from.y - 40 });
     expect(byPoint).toMatchObject({ endPrice: 90 });
-    expect(widthOf(byPoint)).toBeCloseTo(widthOf(drawing), 4);
+    expect(Math.abs(widthOf(byPoint) - widthOf(drawing))).toBeLessThan(0.26);
 
     chart.engine.setDrawings([drawing]);
     const middle = { x: (from.x + chart.at(80, 90).x) / 2, y: (from.y + chart.at(80, 90).y) / 2 };
     const moved = chart.drag(middle, { x: middle.x, y: middle.y - 40 });
     expect((moved as { startPrice: number }).startPrice).toBeGreaterThan(60);
-    expect(widthOf(moved)).toBeCloseTo(widthOf(drawing), 4);
+    expect(Math.abs(widthOf(moved) - widthOf(drawing))).toBeLessThan(0.26);
     if (!log) expect((moved as { offset: number }).offset).toBe(60);
   });
 
@@ -140,7 +140,7 @@ describe.each(SCALES)('on a %s scale', (_name, log) => {
     const wider = chart.drag(widthHandle, to);
     expect(wider).toMatchObject({ startIndex: 40, startPrice: 60, endIndex: 80, endPrice: 90 });
     const lines = buildChannelLines(wider as never, scaleX, scaleY, 1000);
-    expect(offLine(to, [lines.offset.start, lines.offset.end])).toBeCloseTo(0, 3);
+    expect(Math.abs(offLine(to, [lines.offset.start, lines.offset.end]))).toBeLessThan(0.26);
     expect(slopeOf([lines.offset.start, lines.offset.end])).toBeCloseTo(slopeOf([offset.start, offset.end]), 6);
   });
 
@@ -272,8 +272,36 @@ describe('the geometry behind them', () => {
     const scaleY = buildScaleY([], 0, 0, 731, 0.05, 0.05, [], { min: 23000, max: 26000 });
     const base = { startIndex: 3, startPrice: 24850.35, endIndex: 40, endPrice: 25010.1 };
     const at = { x: scaleX.toPixel(3), y: scaleY.toPixel(24900.35) };
-    expect(channelOffsetThrough(base, at, scaleX, scaleY)).toBe(50);
-    expect(channelOffsetAtPrice({ ...base, offset: 50 }, 24851.2, scaleY)).toBe(50);
+    expect(channelOffsetThrough(base, at, scaleX, { ...scaleY, decimals: 2 })).toBe(50);
+    // One that was typed is not rounded when the channel is moved.
+    expect(channelOffsetAtPrice({ ...base, offset: 50.1234 }, 24851.2, scaleY)).toBe(50.1234);
+  });
+
+  it.each([
+    // The height of the pane, the least and the greatest price, the decimals, a price, and what is kept of it.
+    [400, 23000, 26000, 2, 24850.350001234, 24850.35],
+    [400, 23000, 26000, undefined, 24850.350001234, 24850],
+    [400, 0.8, 0.9, 2, 0.845612345, 0.8456],
+    [400, 83, 84, 4, 83.24761234, 83.2476],
+    [120, 0, 100, undefined, 62.3456789, 62.3],
+  ])('a price of a pane %i high, from %d to %d with %s decimals, is kept as it would be typed', (height, min, max, decimals, price, kept) => {
+    for (const log of [false, true]) {
+      const scaleY = { ...buildScaleY([], 0, 0, height, 0, 0, [], { min, max }, log), decimals };
+      expect(roundToScreen(price, scaleY)).toBe(kept);
+      expect(Math.abs(scaleY.toPixel(kept) - scaleY.toPixel(price))).toBeLessThan(0.26);
+    }
+  });
+
+  it('a click keeps a price as it would be typed, and the magnet the price of the bar', () => {
+    const chart = page.mount(bars.map((bar) => ({ ...bar, high: 130.123456 })));
+    chart.engine.setDrawingTool('hline');
+    const at = { ...chart.at(60, 101.23456789) };
+    chart.press(at);
+    expect(chart.last('drawingComplete')?.drawing).toMatchObject({ price: 101.23 });
+    chart.engine.setDrawingTool('hline');
+    chart.engine.setMagnet(true, 'weak');
+    chart.press(chart.at(60, 130));
+    expect(chart.last('drawingComplete')?.drawing).toMatchObject({ price: 130.123456 });
   });
 
   it('a Date Range over a million bars is drawn', () => {

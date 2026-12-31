@@ -1,6 +1,7 @@
 import { dateLikeBars } from './barTimes';
 import { isRenkoBarSeries } from './drawingAnchorBars';
 import type { OHLCBar } from './types';
+import { roundToScreen } from './priceDecimals';
 
 export interface DrawingPoint {
   x: number;
@@ -270,7 +271,7 @@ export function rayToPaneEdge(start: DrawingPoint, through: DrawingPoint, width:
 }
 
 type PixelScale = { toPixel: (value: number) => number };
-type PriceScale = PixelScale & { toPrice: (px: number) => number };
+type PriceScale = PixelScale & { toPrice: (px: number) => number; decimals?: number };
 
 /**
  * One line of a Gann Fan, from its first point to the edge of the pane. 1x1 goes through both points, and
@@ -343,18 +344,19 @@ export function channelOffsetThrough(
   const dx = end.x - start.x;
   const slope = Math.abs(dx) < EPSILON ? 0 : (end.y - start.y) / dx;
   const baseY = start.y + (place.x - start.x) * slope;
-  return withoutNoise(scaleY.toPrice(start.y + place.y - baseY) - base.startPrice, base.startPrice);
+  return offsetTo(scaleY.toPrice(start.y + place.y - baseY), base.startPrice, scaleY);
 }
 
 /** The offset that keeps the two lines as far apart on the screen when the first point gets another price. */
 export function channelOffsetAtPrice(channel: ChannelPlace, startPrice: number, scaleY: PriceScale): number {
-  if (startPrice === channel.startPrice) return channel.offset;
   const gap = scaleY.toPixel(channel.startPrice + channel.offset) - scaleY.toPixel(channel.startPrice);
-  return withoutNoise(scaleY.toPrice(scaleY.toPixel(startPrice) + gap) - startPrice, startPrice);
+  const price = scaleY.toPrice(scaleY.toPixel(startPrice) + gap);
+  // On a regular scale it is the same offset, but for a remainder far behind the point.
+  const isSame = Math.abs(price - startPrice - channel.offset) <= 1e-9 * Math.max(1, Math.abs(startPrice), Math.abs(channel.offset));
+  return isSame ? channel.offset : offsetTo(price, startPrice, scaleY);
 }
 
-/** Going from price to screen and back leaves a remainder far behind the point. It is cut off. */
-function withoutNoise(value: number, size: number): number {
-  const digits = 10 - Math.ceil(Math.log10(Math.max(Math.abs(size), Math.abs(value), 1e-6)));
-  return Number(value.toFixed(Math.min(12, Math.max(0, digits))));
+/** From one price to another, both as they are typed. */
+function offsetTo(price: number, startPrice: number, scaleY: PriceScale): number {
+  return Number((roundToScreen(price, scaleY) - startPrice).toPrecision(12));
 }

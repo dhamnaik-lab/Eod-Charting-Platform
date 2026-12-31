@@ -94,7 +94,7 @@ import {
 } from './DrawingMultiAnchorGeometry';
 import { getPatternHitAreas, isPatternDrawing, type PatternDrawing } from './DrawingPatternGeometry';
 import { buildD3BHitSegments, isD3BDrawingKind, PITCHFAN_LEVELS, pitchforkSideSlots, type PitchforkKind } from './DrawingD3BGeometry';
-import { priceDecimalsOf } from './priceDecimals';
+import { priceDecimalsOf, roundToScreen } from './priceDecimals';
 import {
   buildF1BFibChannelLevels,
   buildF1BFibTimeZoneLevels,
@@ -4302,11 +4302,12 @@ export class ChartEngine {
     }
 
     if (drawing.kind === 'channel' && mode === 'width') {
-      const point = pointTo(null);
-      // Only a price that the magnet took lies on a bar. Else the line stays under the pointer.
-      const place = point.price === pointerState.price
+      // A price that the magnet took lies on a bar. Else the line stays under the pointer.
+      const barIndex = anchorIndexAt(scaleX.toIndex(pointerState.clampedX));
+      const price = this.snapValue(barIndex, pointerState.price, pane.id, drawing.kind, pane.scaleY);
+      const place = price === pointerState.price
         ? { x: pointerState.clampedX, y: pointerState.localY }
-        : { x: scaleX.toPixel(point.barIndex), y: pane.scaleY.toPixel(point.price) };
+        : { x: scaleX.toPixel(barIndex), y: pane.scaleY.toPixel(price) };
       return this.withCurrentRenkoAnchors({ ...drawing, offset: channelOffsetThrough(drawing, place, scaleX, pane.scaleY) });
     }
 
@@ -4317,7 +4318,7 @@ export class ChartEngine {
     // Counted in pixels, so that its points stay where they are to each other on a log scale too.
     const isSameHeight = isLevel || moved.y === 0;
     const down = pointerState.localY - pane.scaleY.toPixel(anchorPrice);
-    const shiftPrice = (price: number) => (isSameHeight ? price : pane.scaleY.toPrice(pane.scaleY.toPixel(price) + down));
+    const shiftPrice = (price: number) => (isSameHeight ? price : roundToScreen(pane.scaleY.toPrice(pane.scaleY.toPixel(price) + down), pane.scaleY));
     if (isMultiAnchorDrawing(drawing)) {
       const shift = limitDrawingShift(drawing.anchors.map((anchor) => anchor.barIndex), bars);
       return this.withCurrentRenkoAnchors({
@@ -4425,9 +4426,11 @@ export class ChartEngine {
         (index) => normalizeAnchoredEndIndex(first.index, anchorIndexAt(index)),
       )
       : null;
-    if (aligned) return aligned;
+    if (aligned) return { ...aligned, price: first && aligned.price === first.price ? first.price : roundToScreen(aligned.price, scaleY) };
     const barIndex = anchorIndexAt(place.index);
-    return { barIndex, price: this.snapValue(barIndex, place.price, paneId, kind, scaleY) };
+    const price = this.snapValue(barIndex, place.price, paneId, kind, scaleY);
+    // A price of the bar, which the magnet took, stays as it is.
+    return { barIndex, price: price === place.price ? roundToScreen(price, scaleY) : price };
   }
 
   /** Puts a point of the chosen tool at a place of the canvas. The last point completes the drawing. */

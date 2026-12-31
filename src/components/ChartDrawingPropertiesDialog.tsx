@@ -778,8 +778,13 @@ export function ChartDrawingPropertiesDialog({
     </>
   );
 
+  const positionPrices = [drawingProperties.positionEntry, drawingProperties.positionTarget, drawingProperties.positionStop];
+  const positionMetrics = selectedDrawing && isPositionKind(selectedDrawing.kind) && positionPrices.every((price) => Number.isFinite(Number(price)) && price.trim())
+    ? calculatePositionMetrics(selectedDrawing.kind, positionPrices.map((price) => ({ price: Number(price) })))
+    : null;
+
   const renderInputsTab = () => {
-    if (!isPositionDrawing) return null;
+    if (!selectedDrawing || !isPositionKind(selectedDrawing.kind)) return null;
     return (
       <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
         {lockedHint}
@@ -797,7 +802,9 @@ export function ChartDrawingPropertiesDialog({
             {barInput(label, drawingProperties.anchorCoordinates[index]?.barIndex ?? '', (barIndex) => setAnchor(index, { barIndex }))}
           </SettingsRow>
         ))}
-        <SettingsNote>{selectedDrawing?.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}</SettingsNote>
+        <SettingsNote tone={positionMetrics?.validOrientation === false ? 'error' : 'quiet'}>
+          {selectedDrawing.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}
+        </SettingsNote>
       </fieldset>
     );
   };
@@ -824,11 +831,10 @@ export function ChartDrawingPropertiesDialog({
   /** How many to trade, and what that makes or loses. A lock holds the place of the drawing, not these. */
   const renderPositionSize = () => {
     if (!selectedDrawing || !isPositionKind(selectedDrawing.kind)) return null;
-    const prices = [drawingProperties.positionEntry, drawingProperties.positionTarget, drawingProperties.positionStop].map((price) => ({ price: Number(price) }));
-    const metrics = calculatePositionMetrics(selectedDrawing.kind, prices);
+    const metrics = positionMetrics?.validOrientation ? positionMetrics : null;
     const typed = readPositionSizing(sizing);
-    const size = metrics?.validOrientation && typed ? calculatePositionSize(metrics, typed) : null;
-    const fromRisk = metrics?.validOrientation && typed ? calculatePositionSize(metrics, { ...typed, quantity: undefined }) : null;
+    const size = metrics && typed ? calculatePositionSize(metrics, typed) : null;
+    const fromRisk = metrics && typed ? calculatePositionSize(metrics, { ...typed, quantity: undefined }) : null;
     return (
       <>
         <SettingsRow label="Account ₹">{sizeInput('Account in rupees', 'account')}</SettingsRow>
@@ -846,13 +852,13 @@ export function ChartDrawingPropertiesDialog({
         <SettingsRow label="Quantity" title="Left empty, it follows from the account, the risk and the lot size">
           {sizeInput('Quantity', 'quantity', fromRisk ? String(fromRisk.quantity) : '')}
         </SettingsRow>
-        <SettingsNote>
+        {metrics && typed ? <SettingsNote>
           {!size
             ? 'Type an account and a risk, and the quantity follows. Or type a quantity.'
             : size.quantity === 0
               ? 'One lot would lose more at the stop than this risk.'
               : `${formatPrice(size.quantity, 0, 2)} for ${formatMoney(size.value)}: +${formatMoney(size.profit)} at the target, -${formatMoney(size.loss)} at the stop, before costs.${typed?.accountSize && size.value > typed.accountSize ? ' That is more than the account.' : ''}`}
-        </SettingsNote>
+        </SettingsNote> : null}
         <SettingsNote>For planning on the chart only. No order is sent.</SettingsNote>
       </>
     );
