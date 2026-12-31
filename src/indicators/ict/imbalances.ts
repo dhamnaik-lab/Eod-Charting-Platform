@@ -490,7 +490,7 @@ export const buildICT_FVG: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ICT
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('fvgCe', 'FVG CE (50%)', suite.fvgCe, bars.length, ceColor, 1, 'dashed'),
+      buildLineSeries('fvgCe', 'FVG CE (50%)', suite.fvgCe, bars.length, ceColor, 1),
     ],
     zones: toRenderableZones(suite.fvgZones, bullColor, bearColor, 'FVG', ceColor),
   };

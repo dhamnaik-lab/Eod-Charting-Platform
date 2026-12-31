@@ -259,8 +259,8 @@ export const buildICT_MARKET_STRUCTURE: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1, 'dashed'),
-      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1, 'dashed'),
+      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1),
+      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1),
     ],
     markers,
   };
@@ -277,8 +277,8 @@ export const buildICT_BOS: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ICT
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1, 'dotted'),
-      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1, 'dotted'),
+      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1),
+      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1),
     ],
     markers: eventMarkers(series.bos, 'bos', 'BOS+', 'BOS-', bullColor, bearColor),
   };
@@ -295,8 +295,8 @@ export const buildICT_CHOCH: IndicatorBuilder<Extract<ChartIndicator, { kind: 'I
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1, 'dotted'),
-      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1, 'dotted'),
+      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1),
+      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1),
     ],
     markers: eventMarkers(series.choch, 'choch', 'CHoCH+', 'CHoCH-', bullColor, bearColor),
   };
@@ -318,8 +318,8 @@ export const buildICT_MSS: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ICT
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1, 'dashed'),
-      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1, 'dashed'),
+      buildLineSeries('swingHigh', 'Swing High', series.swingHigh, bars.length, bearColor, 1),
+      buildLineSeries('swingLow', 'Swing Low', series.swingLow, bars.length, bullColor, 1),
     ],
     markers: eventMarkers(series.mss, 'mss', 'MSS+', 'MSS-', bullColor, bearColor),
   };
@@ -336,8 +336,8 @@ export const buildICT_CISD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'IC
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('bullOpen', 'CISD Bull Open', series.bullLevel, bars.length, bullColor, 1, 'dotted'),
-      buildLineSeries('bearOpen', 'CISD Bear Open', series.bearLevel, bars.length, bearColor, 1, 'dotted'),
+      buildLineSeries('bullOpen', 'CISD Bull Open', series.bullLevel, bars.length, bullColor, 1),
+      buildLineSeries('bearOpen', 'CISD Bear Open', series.bearLevel, bars.length, bearColor, 1),
     ],
     markers: eventMarkers(series.cisd, 'cisd', 'CISD+', 'CISD-', bullColor, bearColor),
   };

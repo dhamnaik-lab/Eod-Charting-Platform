@@ -132,8 +132,8 @@ export const buildICT_TURTLE_SOUP: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('refHigh', 'Prior High', series.refHigh, bars.length, bearColor, 1, 'dashed'),
-      buildLineSeries('refLow', 'Prior Low', series.refLow, bars.length, bullColor, 1, 'dashed'),
+      buildLineSeries('refHigh', 'Prior High', series.refHigh, bars.length, bearColor, 1),
+      buildLineSeries('refLow', 'Prior Low', series.refLow, bars.length, bullColor, 1),
     ],
     markers,
   };

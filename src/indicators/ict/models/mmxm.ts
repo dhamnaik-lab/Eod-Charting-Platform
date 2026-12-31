@@ -240,7 +240,7 @@ export const buildICT_MMBM: IndicatorBuilder<Extract<ChartIndicator, { kind: 'IC
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('htfEq', 'HTF Eq (50%)', series.htfEq, bars.length, '#f4d35e', 1, 'dashed'),
+      buildLineSeries('htfEq', 'HTF Eq (50%)', series.htfEq, bars.length, '#f4d35e', 1),
     ],
     zones,
     markers,
@@ -281,7 +281,7 @@ export const buildICT_MMSM: IndicatorBuilder<Extract<ChartIndicator, { kind: 'IC
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('htfEq', 'HTF Eq (50%)', series.htfEq, bars.length, '#f4d35e', 1, 'dashed'),
+      buildLineSeries('htfEq', 'HTF Eq (50%)', series.htfEq, bars.length, '#f4d35e', 1),
     ],
     zones,
     markers,

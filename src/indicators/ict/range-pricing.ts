@@ -247,9 +247,9 @@ export const buildICT_PREMIUM_DISCOUNT: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('rangeHigh', 'Range High', series.rangeHigh, bars.length, '#ef5350', 1, 'dashed'),
-      buildLineSeries('eq', 'Equilibrium (50%)', series.eq, bars.length, eqColor, 1.3, 'dashed'),
-      buildLineSeries('rangeLow', 'Range Low', series.rangeLow, bars.length, '#26a69a', 1, 'dashed'),
+      buildLineSeries('rangeHigh', 'Range High', series.rangeHigh, bars.length, '#ef5350', 1),
+      buildLineSeries('eq', 'Equilibrium (50%)', series.eq, bars.length, eqColor, 1.3),
+      buildLineSeries('rangeLow', 'Range Low', series.rangeLow, bars.length, '#26a69a', 1),
     ],
     zones,
   };
@@ -267,10 +267,10 @@ export const buildICT_IPDA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'IC
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('ipdaShortHigh', `IPDA ${indicator.shortLen}H`, s20.high, bars.length, baseColor, 1.1, 'dotted'),
-      buildLineSeries('ipdaShortLow', `IPDA ${indicator.shortLen}L`, s20.low, bars.length, baseColor, 1.1, 'dotted'),
-      buildLineSeries('ipdaMidHigh', `IPDA ${indicator.midLen}H`, s40.high, bars.length, '#ff9f43', 1.1, 'dashed'),
-      buildLineSeries('ipdaMidLow', `IPDA ${indicator.midLen}L`, s40.low, bars.length, '#ff9f43', 1.1, 'dashed'),
+      buildLineSeries('ipdaShortHigh', `IPDA ${indicator.shortLen}H`, s20.high, bars.length, baseColor, 1.1),
+      buildLineSeries('ipdaShortLow', `IPDA ${indicator.shortLen}L`, s20.low, bars.length, baseColor, 1.1),
+      buildLineSeries('ipdaMidHigh', `IPDA ${indicator.midLen}H`, s40.high, bars.length, '#ff9f43', 1.1),
+      buildLineSeries('ipdaMidLow', `IPDA ${indicator.midLen}L`, s40.low, bars.length, '#ff9f43', 1.1),
       buildLineSeries('ipdaLongHigh', `IPDA ${indicator.longLen}H`, s60.high, bars.length, '#ab47bc', 1.3, 'solid'),
       buildLineSeries('ipdaLongLow', `IPDA ${indicator.longLen}L`, s60.low, bars.length, '#ab47bc', 1.3, 'solid'),
     ],
@@ -337,7 +337,7 @@ export const buildICT_DOL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ICT
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
       {
-        ...buildLineSeries('dol', 'DOL Target', dol, bars.length, bullColor, 1.4, 'dashed'),
+        ...buildLineSeries('dol', 'DOL Target', dol, bars.length, bullColor, 1.4),
         colorValues,
       },
     ],

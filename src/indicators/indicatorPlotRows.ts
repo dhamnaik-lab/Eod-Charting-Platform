@@ -494,8 +494,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ]),
   ],
   ICT_MARKET_STRUCTURE: [
-    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { lineStyle: 'dashed', shared: true }),
-    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { lineStyle: 'dashed', shared: true }),
+    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { shared: true }),
+    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
@@ -505,32 +505,32 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ], { shared: true }),
   ],
   ICT_BOS: [
-    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { lineStyle: 'dotted', shared: true }),
-    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { lineStyle: 'dotted', shared: true }),
+    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { shared: true }),
+    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
     ], { shared: true }),
   ],
   ICT_CHOCH: [
-    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { lineStyle: 'dotted', shared: true }),
-    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { lineStyle: 'dotted', shared: true }),
+    lineRow('swingHigh', 'Swing High', '#ef5350', 'bearColor', 1, { shared: true }),
+    lineRow('swingLow', 'Swing Low', '#26a69a', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
     ], { shared: true }),
   ],
   ICT_MSS: [
-    lineRow('swingHigh', 'Swing High', '#ef4444', 'bearColor', 1, { lineStyle: 'dashed', shared: true }),
-    lineRow('swingLow', 'Swing Low', '#22c55e', 'bullColor', 1, { lineStyle: 'dashed', shared: true }),
+    lineRow('swingHigh', 'Swing High', '#ef4444', 'bearColor', 1, { shared: true }),
+    lineRow('swingLow', 'Swing Low', '#22c55e', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#22c55e', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef4444', key: 'bearColor' },
     ], { shared: true }),
   ],
   ICT_CISD: [
-    lineRow('bullOpen', 'CISD Bull Open', '#26a69a', 'bullColor', 1, { lineStyle: 'dotted', shared: true }),
-    lineRow('bearOpen', 'CISD Bear Open', '#ef5350', 'bearColor', 1, { lineStyle: 'dotted', shared: true }),
+    lineRow('bullOpen', 'CISD Bull Open', '#26a69a', 'bullColor', 1, { shared: true }),
+    lineRow('bearOpen', 'CISD Bear Open', '#ef5350', 'bearColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
@@ -543,41 +543,41 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ]),
   ],
   ICT_LIQUIDITY: [
-    lineRow('bsl', 'BSL', '#ef5350', 'bslColor', 1.2, { lineStyle: 'dashed' }),
-    lineRow('ssl', 'SSL', '#26a69a', 'sslColor', 1.2, { lineStyle: 'dashed' }),
-    lineRow('eqh', 'EQH', '#ff9f43', undefined, 1.2, { lineStyle: 'dotted' }),
-    lineRow('eql', 'EQL', '#5dafff', undefined, 1.2, { lineStyle: 'dotted' }),
+    lineRow('bsl', 'BSL', '#ef5350', 'bslColor', 1.2),
+    lineRow('ssl', 'SSL', '#26a69a', 'sslColor', 1.2),
+    lineRow('eqh', 'EQH', '#ff9f43', undefined, 1.2),
+    lineRow('eql', 'EQL', '#5dafff', undefined, 1.2),
   ],
   ICT_LIQUIDITY_SWEEP: [
-    lineRow('bsl', 'BSL', '#ef5350', 'bearColor', 1, { lineStyle: 'dotted', shared: true }),
-    lineRow('ssl', 'SSL', '#26a69a', 'bullColor', 1, { lineStyle: 'dotted', shared: true }),
+    lineRow('bsl', 'BSL', '#ef5350', 'bearColor', 1, { shared: true }),
+    lineRow('ssl', 'SSL', '#26a69a', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
     ], { shared: true }),
   ],
   ICT_LIQUIDITY_RUN: [
-    lineRow('bsl', 'BSL', '#ef4444', 'bearColor', 1, { lineStyle: 'dotted', shared: true }),
-    lineRow('ssl', 'SSL', '#22c55e', 'bullColor', 1, { lineStyle: 'dotted', shared: true }),
+    lineRow('bsl', 'BSL', '#ef4444', 'bearColor', 1, { shared: true }),
+    lineRow('ssl', 'SSL', '#22c55e', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#22c55e', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef4444', key: 'bearColor' },
     ], { shared: true }),
   ],
   ICT_PREMIUM_DISCOUNT: [
-    lineRow('rangeHigh', 'Range High', '#ef5350', undefined, 1, { lineStyle: 'dashed' }),
-    lineRow('eq', 'Equilibrium (50%)', '#f4d35e', 'eqColor', 1.3, { lineStyle: 'dashed' }),
-    lineRow('rangeLow', 'Range Low', '#26a69a', undefined, 1, { lineStyle: 'dashed' }),
+    lineRow('rangeHigh', 'Range High', '#ef5350', undefined, 1),
+    lineRow('eq', 'Equilibrium (50%)', '#f4d35e', 'eqColor', 1.3),
+    lineRow('rangeLow', 'Range Low', '#26a69a', undefined, 1),
     statesRow('zones', 'zones', 'Zones', [
       { id: 'premium', label: 'Premium', value: 'rgba(239, 83, 80, 0.14)', key: 'premiumColor' },
       { id: 'discount', label: 'Discount', value: 'rgba(38, 166, 154, 0.14)', key: 'discountColor' },
     ]),
   ],
   ICT_IPDA: [
-    lineRow('ipdaShortHigh', 'Short High', '#5dafff', 'color', 1.1, { lineStyle: 'dotted', shared: true }),
-    lineRow('ipdaShortLow', 'Short Low', '#5dafff', 'color', 1.1, { lineStyle: 'dotted', shared: true }),
-    lineRow('ipdaMidHigh', 'Mid High', '#ff9f43', undefined, 1.1, { lineStyle: 'dashed' }),
-    lineRow('ipdaMidLow', 'Mid Low', '#ff9f43', undefined, 1.1, { lineStyle: 'dashed' }),
+    lineRow('ipdaShortHigh', 'Short High', '#5dafff', 'color', 1.1, { shared: true }),
+    lineRow('ipdaShortLow', 'Short Low', '#5dafff', 'color', 1.1, { shared: true }),
+    lineRow('ipdaMidHigh', 'Mid High', '#ff9f43', undefined, 1.1),
+    lineRow('ipdaMidLow', 'Mid Low', '#ff9f43', undefined, 1.1),
     lineRow('ipdaLongHigh', 'Long High', '#ab47bc', undefined, 1.3),
     lineRow('ipdaLongLow', 'Long Low', '#ab47bc', undefined, 1.3),
   ],
@@ -596,10 +596,10 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     statesRow('dol', 'line', 'DOL Target', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
-    ], { lineWidth: 1.4, lineStyle: 'dashed' }),
+    ], { lineWidth: 1.4 }),
   ],
   ICT_FVG: [
-    lineRow('fvgCe', 'FVG CE (50%)', '#f4d35e', 'ceColor', 1, { lineStyle: 'dashed', shared: true }),
+    lineRow('fvgCe', 'FVG CE (50%)', '#f4d35e', 'ceColor', 1, { shared: true }),
     statesRow('zones', 'zones', 'Zones', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
@@ -655,8 +655,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ]),
   ],
   ICT_MODEL_2022: [
-    lineRow('bslTarget', 'BSL Target', '#26a69a', 'bullColor', 1, { lineStyle: 'dashed', shared: true }),
-    lineRow('sslTarget', 'SSL Target', '#ef5350', 'bearColor', 1, { lineStyle: 'dashed', shared: true }),
+    lineRow('bslTarget', 'BSL Target', '#26a69a', 'bullColor', 1, { shared: true }),
+    lineRow('sslTarget', 'SSL Target', '#ef5350', 'bearColor', 1, { shared: true }),
     statesRow('zones', 'zones', 'Zones', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
@@ -668,8 +668,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ], { shared: true }),
   ],
   ICT_TURTLE_SOUP: [
-    lineRow('refHigh', 'Prior High', '#ef5350', 'bearColor', 1, { lineStyle: 'dashed', shared: true }),
-    lineRow('refLow', 'Prior Low', '#26a69a', 'bullColor', 1, { lineStyle: 'dashed', shared: true }),
+    lineRow('refHigh', 'Prior High', '#ef5350', 'bearColor', 1, { shared: true }),
+    lineRow('refLow', 'Prior Low', '#26a69a', 'bullColor', 1, { shared: true }),
     statesRow('markers', 'markers', 'Signals', [
       { id: 'bull', label: 'Bullish', value: '#26a69a', key: 'bullColor' },
       { id: 'bear', label: 'Bearish', value: '#ef5350', key: 'bearColor' },
@@ -707,7 +707,7 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ], { shared: true }),
   ],
   ICT_MMBM: [
-    lineRow('htfEq', 'HTF Eq (50%)', '#f4d35e', undefined, 1, { lineStyle: 'dashed' }),
+    lineRow('htfEq', 'HTF Eq (50%)', '#f4d35e', undefined, 1),
     statesRow('zones', 'zones', 'Zones', [
       { id: 'bull', label: 'MMBM', value: '#26a69a', key: 'bullColor' },
     ], { shared: true }),
@@ -716,7 +716,7 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     ], { shared: true }),
   ],
   ICT_MMSM: [
-    lineRow('htfEq', 'HTF Eq (50%)', '#f4d35e', undefined, 1, { lineStyle: 'dashed' }),
+    lineRow('htfEq', 'HTF Eq (50%)', '#f4d35e', undefined, 1),
     statesRow('zones', 'zones', 'Zones', [
       { id: 'bear', label: 'MMSM', value: '#ef5350', key: 'bearColor' },
     ], { shared: true }),

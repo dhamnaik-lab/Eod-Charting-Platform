@@ -306,8 +306,8 @@ export const buildICT_MODEL_2022: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('bslTarget', 'BSL Target', series.bsl, bars.length, bullColor, 1, 'dashed'),
-      buildLineSeries('sslTarget', 'SSL Target', series.ssl, bars.length, bearColor, 1, 'dashed'),
+      buildLineSeries('bslTarget', 'BSL Target', series.bsl, bars.length, bullColor, 1),
+      buildLineSeries('sslTarget', 'SSL Target', series.ssl, bars.length, bearColor, 1),
     ],
     zones,
     markers,

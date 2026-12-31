@@ -208,10 +208,10 @@ export const buildICT_LIQUIDITY: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bslColor, 1.2, 'dashed'),
-      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, sslColor, 1.2, 'dashed'),
-      buildLineSeries('eqh', 'EQH', series.eqh, bars.length, '#ff9f43', 1.2, 'dotted'),
-      buildLineSeries('eql', 'EQL', series.eql, bars.length, '#5dafff', 1.2, 'dotted'),
+      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bslColor, 1.2),
+      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, sslColor, 1.2),
+      buildLineSeries('eqh', 'EQH', series.eqh, bars.length, '#ff9f43', 1.2),
+      buildLineSeries('eql', 'EQL', series.eql, bars.length, '#5dafff', 1.2),
     ],
   };
 };
@@ -226,8 +226,8 @@ export const buildICT_LIQUIDITY_SWEEP: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bearColor, 1, 'dotted'),
-      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, bullColor, 1, 'dotted'),
+      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bearColor, 1),
+      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, bullColor, 1),
     ],
     markers: liquidityMarkers(series.sweep, 'swp', 'SWP+', 'SWP-', bullColor, bearColor),
   };
@@ -249,8 +249,8 @@ export const buildICT_LIQUIDITY_RUN: IndicatorBuilder<
     indicator,
     title: getCompactIndicatorDisplayLabel(indicator),
     lines: [
-      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bearColor, 1, 'dotted'),
-      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, bullColor, 1, 'dotted'),
+      buildLineSeries('bsl', 'BSL', series.bsl, bars.length, bearColor, 1),
+      buildLineSeries('ssl', 'SSL', series.ssl, bars.length, bullColor, 1),
     ],
     markers: liquidityMarkers(series.liqRun, 'run', 'RUN+', 'RUN-', bullColor, bearColor),
   };

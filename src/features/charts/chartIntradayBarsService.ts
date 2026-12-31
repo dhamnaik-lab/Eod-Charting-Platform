@@ -335,7 +335,7 @@ export function needsCompareIntradayLoad(
     'instrument' | 'timeframe' | 'chartType' | 'renkoSettings' | 'renkoBrickSize' | 'intraday' | 'compareOverlays'
   >,
 ): boolean {
-  if (!tab.compareOverlays.length) return false;
+  if (!tab.compareOverlays?.length) return false;
   const window = compareIntradayWindowForTab(tab);
   if (!window) return false;
   return tab.compareOverlays.some(
@@ -871,6 +871,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
   const inFlightCompare = new Set<string>();
 
   const clearTabCompareIntraday = (tab: ChartTabState, symbols?: ReadonlySet<string>): ChartTabState => {
+    if (!tab.compareOverlays?.length) return tab;
     let changed = false;
     const compareOverlays = tab.compareOverlays.map((overlay) => {
       if (!overlay.intraday) return overlay;
@@ -893,7 +894,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
   const syncCompareIntradayBars = async (tabId: string): Promise<void> => {
     const api = deps.getApi();
     const tab = findTab(tabId);
-    if (!api || !tab || !tab.compareOverlays.length) return;
+    if (!api || !tab || !tab.compareOverlays?.length) return;
     const window = compareIntradayWindowForTab(tab);
     if (!window) return;
     const databasePath = deps.getState().snapshot?.activeDatabasePath ?? null;
@@ -922,7 +923,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
           return;
         }
         updateTab(tabId, (current) => {
-          if (current.timeframe !== timeframe) return current;
+          if (current.timeframe !== timeframe || !current.compareOverlays?.length) return current;
           const curWindow = compareIntradayWindowForTab(current);
           if (!curWindow || compareIntradayKey(overlay.instrument, current.timeframe, curWindow) !== key) return current;
           let changed = false;
@@ -950,7 +951,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         }
         const message = intradayReadErrorText(error);
         updateTab(tabId, (current) => {
-          if (current.timeframe !== timeframe) return current;
+          if (current.timeframe !== timeframe || !current.compareOverlays?.length) return current;
           const curWindow = compareIntradayWindowForTab(current);
           if (!curWindow || compareIntradayKey(overlay.instrument, current.timeframe, curWindow) !== key) return current;
           let changed = false;
@@ -1197,7 +1198,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         const isMeant = ({ instrument }: ChartTabState) =>
           instrument !== null && symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase());
         const hasCompareMatch = deps.getState().chartTabs.some((tab) =>
-          tab.compareOverlays.some((overlay) =>
+          (tab.compareOverlays ?? []).some((overlay) =>
             symbols.has(`${overlay.instrument.exchange}:${overlay.instrument.symbol}`.toUpperCase()),
           ),
         );
@@ -1229,7 +1230,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
       // Every chart reads from the start, so no chart has newest bars to take in.
       markedForRefresh.clear();
       deps.setState((state) => {
-        if (!state.chartTabs.some((tab) => tab.intraday || tab.compareOverlays.some((overlay) => overlay.intraday))) {
+        if (!state.chartTabs.some((tab) => tab.intraday || (tab.compareOverlays ?? []).some((overlay) => overlay.intraday))) {
           return {};
         }
         return {
