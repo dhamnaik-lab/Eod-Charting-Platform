@@ -183,19 +183,22 @@ export function withLiveFuturesVolume(
 }
 
 /**
- * Newest bars that came without a volume keep the one of the future that the chart holds for them: after a save, the
- * future can have no trade yet that is only in memory, and a read of it can fail.
+ * Newest bars that came without a volume keep the one of the future that the chart holds for them: a read of the future
+ * can fail, and after a save its newest trades can still be only in memory. The read then has a 0 where the chart
+ * already shows a volume.
  */
 export function keepFuturesVolume(held: readonly OHLCBar[], from: number, bars: OHLCBar[]): OHLCBar[] {
-  if (!bars.some((bar) => bar.volume === 0 && bar.volumeFrom === undefined)) return bars;
+  if (!bars.some((bar) => bar.volume === 0)) return bars;
   const known = new Map<number, OHLCBar>();
   for (let index = from; index < held.length; index += 1) {
     if (held[index].volumeFrom !== undefined) known.set(held[index].timestamp, held[index]);
   }
   if (known.size === 0) return bars;
   return bars.map((bar) => {
-    const before = bar.volume === 0 && bar.volumeFrom === undefined ? known.get(bar.timestamp) : undefined;
-    return before ? { ...bar, volume: before.volume, volumeFrom: before.volumeFrom } : bar;
+    const before = bar.volume === 0 ? known.get(bar.timestamp) : undefined;
+    // A 0 of another future is news: the chart goes by another contract now.
+    if (!before || (bar.volumeFrom !== undefined && bar.volumeFrom !== before.volumeFrom)) return bar;
+    return { ...bar, volume: before.volume, volumeFrom: before.volumeFrom };
   });
 }
 

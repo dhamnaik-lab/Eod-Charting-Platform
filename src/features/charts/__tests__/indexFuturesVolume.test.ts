@@ -320,6 +320,98 @@ describe('live volume on the chart of an index', () => {
     expect(chart.from()).toEqual([JAN, JAN, JAN]);
   });
 
+  it('does not fall to 0 after a save that has the newest minute of the index, and not yet that of the future', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    await chart.price({ NIFTY: minutes(WEDNESDAY + MINUTE, [0, 0]), [JAN]: minutes(WEDNESDAY + MINUTE, [550, 20]) });
+    // The last live answer is too old to be put on the chart again.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+    try {
+      chart.store.stored = { NIFTY: minutes(WEDNESDAY, [0, 0, 0]), [JAN]: minutes(WEDNESDAY, [400, 550]) };
+      await chart.save();
+      expect(chart.volumes()).toEqual([400, 550, 20]);
+      expect(chart.from()).toEqual([JAN, JAN, JAN]);
+      // The next save has it, and counts.
+      chart.store.stored = { ...chart.store.stored, [JAN]: minutes(WEDNESDAY, [400, 550, 45]) };
+      await chart.save();
+      expect(chart.volumes()).toEqual([400, 550, 45]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  describe('when it is turned off while a feed runs', () => {
+    const live = () => ({ NIFTY: minutes(WEDNESDAY + MINUTE, [0, 0]), [JAN]: minutes(WEDNESDAY + MINUTE, [550, 20]) });
+    /** What Chart Settings does with OK. */
+    const turn = (chart: ReturnType<typeof setup>, on: boolean) => {
+      chart.store.on = on;
+      chart.controller.reloadIntradayCharts(new Set(['NSE_INDEX:NIFTY']));
+    };
+    const expectNoVolume = (chart: ReturnType<typeof setup>) => {
+      expect(chart.tab().displayBars.length).toBeGreaterThan(0);
+      expect(chart.volumes().every((volume) => volume === 0)).toBe(true);
+      expect(chart.from().every((from) => from === undefined)).toBe(true);
+    };
+
+    it('leaves no volume of the future on any bar, and brings it back when it is turned on', async () => {
+      const chart = setup(stored());
+      await chart.load();
+      await chart.price(live());
+      expect(chart.volumes()).toEqual([400, 550, 20]);
+      turn(chart, false);
+      await chart.load();
+      expectNoVolume(chart);
+      await chart.price(live());
+      expect(chart.volumes()).toEqual([0, 0, 0]);
+      expectNoVolume(chart);
+      chart.store.stored = { ...chart.store.stored, NIFTY: minutes(WEDNESDAY, [0, 0, 0]) };
+      await chart.save();
+      expectNoVolume(chart);
+      turn(chart, true);
+      await chart.load();
+      await chart.price(live());
+      expect(chart.volumes()).toEqual([400, 550, 20]);
+    });
+
+    it('takes no volume from an answer of the feed that was still out', async () => {
+      const chart = setup(stored());
+      await chart.load();
+      let answerNow = () => {};
+      const isOut = new Promise<void>((resolve) => { answerNow = resolve; });
+      const { NIFTY: ofIndex, [JAN]: ofFuture } = live();
+      chart.getLiveChartBars.mockImplementation(async ({ symbol }: InstrumentKey) => {
+        await isOut;
+        return answer(symbol === JAN ? ofFuture : ofIndex);
+      });
+      chart.controller.followLiveCharts();
+      turn(chart, false);
+      await chart.load();
+      answerNow();
+      await chart.settle();
+      expect(chart.volumes()).toEqual([0, 0, 0]);
+      expectNoVolume(chart);
+    });
+
+    it('takes no volume from a read of the future that was still out', async () => {
+      const chart = setup(stored());
+      const read = chart.getIntradayHistory.getMockImplementation()!;
+      let answerNow = () => {};
+      const isOut = new Promise<void>((resolve) => { answerNow = resolve; });
+      chart.getIntradayHistory.mockImplementation(async (input) => {
+        if (input.symbol === JAN) await isOut;
+        return read(input);
+      });
+      const first = chart.controller.ensureIntradayBars('tab-1');
+      await chart.settle();
+      turn(chart, false);
+      await chart.load();
+      answerNow();
+      await first;
+      expect(chart.volumes()).toEqual([0, 0]);
+      expectNoVolume(chart);
+    });
+  });
+
   it('does not mix the day of an index that has a volume of its own', async () => {
     const chart = setup({ NIFTY: minutes(WEDNESDAY, [8_000, 9_000]), [JAN]: minutes(WEDNESDAY, [400, 500]) });
     await chart.load();

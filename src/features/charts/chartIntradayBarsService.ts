@@ -886,7 +886,8 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const page = await readIntradayChartPage(api, instrument, timeframe, before, view, options);
     if (page.bars.length === 0 || !takesFuturesVolume(instrument, timeframe, options.renko ?? null)) return page;
     const bars = await withStoredFuturesVolume(api, await indexFutures.of(instrument), timeframe, page.bars);
-    return { ...page, bars };
+    // The switch can have been turned off meanwhile.
+    return takesFuturesVolume(instrument, timeframe, options.renko ?? null) ? { ...page, bars } : page;
   };
 
   /** Counts reloads. A page read before a reload was shown another way, or is of older data, and is dropped. */
@@ -1146,7 +1147,10 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
       const ownBars = toChartBars(result, mark, { feedRuns: true, untilNext: isReplay || COUNTED_TIMEFRAME.test(timeframe) });
       const current = findTab(id);
       const held = current?.intraday?.key === key ? current.intraday.bars : [];
-      const bars = future && ofFuture ? withLiveFuturesVolume(ownBars, held, futures, future, ofFuture.bars) : ownBars;
+      // The switch can have been turned off while the answer was out.
+      const bars = future && ofFuture && takesFuturesVolume(instrument, timeframe, renko)
+        ? withLiveFuturesVolume(ownBars, held, futures, future, ofFuture.bars)
+        : ownBars;
       liveBars.set(id, { key, bars, at: Date.now() });
       if (!current || refreshing.has(id) || markedForRefresh.has(id)) return;
       const apply = () => updateTab(id, (now) => applyLiveBarsToTab(now, key, bars));
@@ -1242,9 +1246,12 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
           compareGeneration += 1;
           inFlightCompare.clear();
         }
+        /** Live bars of before the switch was turned off. On the chart, their volume would be kept from then on. */
+        const haveUnwantedVolume = (tabId: string) => deps.usesFuturesVolume?.() !== true
+          && liveBars.get(tabId)?.bars.some(({ volumeFrom }) => volumeFrom !== undefined) === true;
         // Live bricks of before have other numbers than those that are read now. Nor does an answer under way count.
         for (const tab of deps.getState().chartTabs) {
-          if (!isMeant(tab) || !renkoFromEveryPrice(tab, tab.timeframe)) continue;
+          if (!isMeant(tab) || !(renkoFromEveryPrice(tab, tab.timeframe) || haveUnwantedVolume(tab.id))) continue;
           liveBars.delete(tab.id);
           following.delete(tab.id);
         }

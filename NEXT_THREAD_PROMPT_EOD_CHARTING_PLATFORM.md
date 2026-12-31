@@ -1,8 +1,9 @@
 ## Volume of an index from its nearest future — 31 December 2026 IST
 
-- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
+- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and two faults of live charts were corrected: the switch turned off during a feed, and a newest bar that fell to 0 after a save. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
 - **Running:** nothing.
-- **Next:** the owner builds the branch and tries the six points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+- **Next:** the owner builds the branch and tries the seven points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+
 ## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
 
 - **Completed, merged as [PR #486](https://github.com/dhamnaik-lab/TickAnvil/pull/486) (`main @ 6e4d3aee`), built by the owner (`20270101.002729`) and tested in the application by Claude (all seven steps pass):** D1 to D7 of the test of PR #483 (wrong symbol's rows, typing in intraday cells, Follow Chart, 1-Min and 1-Sec export and scan, the jump from a chart bar, paging, previous close). See the top of [HANDOFF.md](HANDOFF.md).
