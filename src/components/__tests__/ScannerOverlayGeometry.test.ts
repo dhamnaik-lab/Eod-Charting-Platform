@@ -193,12 +193,27 @@ describe('scanner geometry conversion', () => {
         const path: number[][] = [];
         const ctx = { save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {},
           moveTo(px:number, py:number) { path.push([px,py]); }, lineTo(px:number, py:number) { path.push([px,py]); } };
-        renderer.drawRay(ctx, drawing, x, y, width, 400, false);
+        renderer.drawRay(ctx, drawing, x, y, width, false);
         const [[startX, startY], [edgeX, edgeY]] = path;
         expect([startX, startY, edgeX]).toEqual([x.toPixel(drawing.startIndex), y.toPixel(drawing.startPrice), width]);
         const part = (x.toPixel(drawing.endIndex) - startX) / (edgeX - startX);
         expect(startY + (edgeY - startY) * part).toBeCloseTo(y.toPixel(drawing.endPrice), 6);
       });
+    }
+  });
+
+  it('keeps the target and the stop of a pattern on the newest bar level, where both points of the ray are one', () => {
+    const last = { ...overlay({ family: 'triangle', targetProjection: { targetPrice: 115, stopLossPrice: 95 } }), date: bars[24].date };
+    const rays = canvas.buildScannerOverlayDrawings(last, instrument, bars).filter((d: { id: string }) => /(target|stop)-price$/.test(d.id));
+    expect(rays.map((ray: { startIndex: number; endIndex: number }) => [ray.startIndex, ray.endIndex])).toEqual([[24, 24], [24, 24]]);
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'drawAnchorHandle', ...OWN_STYLE], { ...styles, rayToPaneEdge });
+    const x = buildScaleX({ startIndex: 0, endIndex: 30 }, 800);
+    const y = buildScaleY([], 0, 24, 400, 0, 0, [], { min: 80, max: 130 });
+    for (const ray of rays) {
+      const path: number[][] = [];
+      const point = (px: number, py: number) => { path.push([px, py]); };
+      renderer.drawRay({ save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {}, moveTo: point, lineTo: point }, ray, x, y, 800, false);
+      expect(path).toEqual([[x.toPixel(24), y.toPixel(ray.startPrice)], [800, y.toPixel(ray.startPrice)]]);
     }
   });
 

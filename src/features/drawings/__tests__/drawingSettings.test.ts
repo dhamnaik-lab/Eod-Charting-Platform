@@ -16,6 +16,7 @@ import {
   fibonacciLevelName,
   mergeDrawingPropertiesEdits,
   previewDrawingProperties,
+  savedAfterDrag,
   withMyDefaultStyle,
   withTemplateStyle,
   withTickAnvilStyle,
@@ -419,6 +420,28 @@ describe('the size of a position', () => {
     expect(withMyDefaultStyle(position).toolSettings).toEqual(sized.toolSettings);
     removeMyDefaultDrawingStyle('longPosition');
     expect(edited({ ...position, locked: true } as ChartDrawing, size({ quantity: '5' })).toolSettings).toEqual({ position: { quantity: 5 } });
+  });
+
+  it('stays when a template or "Reset to default" changes the colours, and a template carries no quantity', () => {
+    const sized = edited(position, size({ account: '100000', risk: '1' }));
+    const opened = createDrawingPropertiesState(sized);
+    const blue = extractTemplateStyle({ ...createDrawingPropertiesState(position), color: '#0000ff' });
+    expect(withTemplateStyle(sized, opened, blue)).toMatchObject({ color: '#0000ff', positionSizing: opened.positionSizing });
+    expect(withTickAnvilStyle(sized, opened).positionSizing).toEqual(opened.positionSizing);
+    const other = extractTemplateStyle(createDrawingPropertiesState(edited(sized, size({ account: '500000', quantity: '40' }))));
+    expect(withTemplateStyle(sized, opened, other).positionSizing).toEqual(opened.positionSizing);
+    // One without a size of its own takes the account and the risk, and not the quantity of another trade.
+    expect(withTemplateStyle(position, createDrawingPropertiesState(position), other).positionSizing)
+      .toEqual({ account: '500000', risk: '1', riskUnit: 'percent', lot: '', quantity: '' });
+  });
+
+  it('a level dragged against an entry that is only typed yet is saved with that entry', () => {
+    const typed = edited(position, () => ({ positionEntry: '105' })) as Extract<ChartDrawing, { kind: 'longPosition' }>;
+    const pricesOf = (drawing: ChartDrawing) => ('anchors' in drawing ? drawing.anchors.map(({ price }) => price) : []);
+    const stopAt = (price: number) => ({ ...typed, anchors: typed.anchors.map((anchor, index) => (index === 2 ? { ...anchor, price } : anchor)) });
+    expect(pricesOf(savedAfterDrag(position, typed, stopAt(103)))).toEqual([105, 115, 103]);
+    // Where it fits the saved entry, that one stays, and what is typed waits for OK.
+    expect(pricesOf(savedAfterDrag(position, typed, stopAt(97)))).toEqual([100, 115, 97]);
   });
 
   it.each([

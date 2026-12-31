@@ -10,7 +10,6 @@ import {
   chooseRangeLabelY,
   extendInfiniteLineToRect,
   extendSegmentHorizontally,
-  gannFanLine,
   rayToPaneEdge,
 } from './DrawingGeometry';
 import { FIB_TIME_RATIOS, GANN_BOX_LEVELS, calculateRegressionChannel } from './DrawingAdvancedGeometry';
@@ -1871,7 +1870,7 @@ export function drawDrawing(
   }
 
   if (drawing.kind === 'ray') {
-    drawRay(ctx, drawing, scaleX, scaleY, width, height, selected);
+    drawRay(ctx, drawing, scaleX, scaleY, width, selected);
     ctx.restore();
     return;
   }
@@ -3202,7 +3201,7 @@ function drawRegressionTrend(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(
-      `LR · 2σ ${priceText(regression.residualStdDev, scaleY)} · slope ${formatSignedValue(regression.slopePerBar)}/bar`,
+      `LR · 2σ ${priceText(2 * regression.residualStdDev, scaleY)} · slope ${formatSignedValue(regression.slopePerBar)}/bar`,
       Math.min(startX, endX) + 6,
       Math.min(centerStartY, centerEndY) - 5,
     );
@@ -4507,14 +4506,13 @@ function drawRay(
   scaleX: ScaleX,
   scaleY: ScaleY,
   width: number,
-  height: number,
   selected: boolean,
 ): void {
   const startX = scaleX.toPixel(drawing.startIndex);
   const startY = scaleY.toPixel(drawing.startPrice);
   const endX = scaleX.toPixel(drawing.endIndex);
   const endY = scaleY.toPixel(drawing.endPrice);
-  const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, width, height);
+  const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, scaleX, width);
   if (!ray) return;
 
   ctx.beginPath();
@@ -4678,7 +4676,7 @@ function drawGannFan(
     anchorGuidePresentation(drawing, selected),
   );
   for (const { label, factor } of GANN_FAN_LINES) {
-    const line = gannFanLine({ x: startX, y: startY }, { x: endX, y: endY }, factor, scaleX, width, height);
+    const line = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, scaleX, width, factor);
     if (!line) continue;
     const presentation = resolveDrawingLinePresentationForSlot(drawing, `ray:${label}`);
     strokeDrawingSegmentWithPresentation(ctx, line, presentation);

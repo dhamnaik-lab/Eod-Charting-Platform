@@ -1,18 +1,16 @@
-import type { OHLCBar, ScaleY } from './types';
+import type { ScaleY } from './types';
 
-/** How many of the newest bars tell the decimals of an instrument. */
-const BARS_TO_READ = 50;
+const TWO_DECIMALS = new Set(['NSE', 'NSE_INDEX', 'BSE', 'BSE_INDEX', 'NFO', 'BFO', 'MCX']);
+/** The currency markets of the two exchanges. */
+const FOUR_DECIMALS = new Set(['CDS', 'BCD']);
 
 /**
- * The decimals that the prices of these bars have: two for a share or an index, four for a currency pair.
- * No database holds the tick size of an instrument, so its own prices tell. Prices that were adjusted
- * for a split, or that a brick size gives, can have any number of decimals and do not count.
+ * The decimals of the prices of an exchange. No database holds the tick size of an instrument, and its bars do not
+ * tell it: prices that were adjusted for a split, bricks and Heikin Ashi candles have up to four decimals of their
+ * own. Undefined for another exchange: a label then takes them from the size of its number.
  */
-export function priceDecimalsOf(bars: readonly OHLCBar[]): number {
-  const newest = bars.slice(-BARS_TO_READ).flatMap(({ open, high, low, close }) => [open, high, low, close]).filter(Number.isFinite);
-  const isWhole = (value: number) => Math.abs(value - Math.round(value)) < 1e-4;
-  const decimals = [2, 3, 4].find((count) => newest.every((price) => isWhole(price * 10 ** count)));
-  return decimals ?? (Math.abs(newest[newest.length - 1] ?? 1) < 1 ? 4 : 2);
+export function decimalsOfExchange(exchange: string): number | undefined {
+  return TWO_DECIMALS.has(exchange) ? 2 : FOUR_DECIMALS.has(exchange) ? 4 : undefined;
 }
 
 /**

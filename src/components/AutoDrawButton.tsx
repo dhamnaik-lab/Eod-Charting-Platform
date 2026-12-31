@@ -30,6 +30,7 @@ export function AutoDrawButton({ style, activeStyle }: { style: CSSProperties; a
       instrumentKey: `${tab.instrument.exchange}:${tab.instrument.symbol}`,
       bars: tab.displayBars ?? [],
       viewport: { startIndex: tab.viewport.startIndex, endIndex: tab.viewport.endIndex },
+      logScale: tab.logScale === true,
       idSeed: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     });
     if (!outcome.ok) {

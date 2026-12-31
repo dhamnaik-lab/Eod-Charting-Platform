@@ -75,7 +75,6 @@ import {
   channelOffsetThrough,
   extendInfiniteLineToRect,
   extendSegmentHorizontally,
-  gannFanLine,
   isHorizontalRayHit,
   limitDrawingShift,
   rayToPaneEdge,
@@ -94,7 +93,7 @@ import {
 } from './DrawingMultiAnchorGeometry';
 import { getPatternHitAreas, isPatternDrawing, type PatternDrawing } from './DrawingPatternGeometry';
 import { buildD3BHitSegments, isD3BDrawingKind, PITCHFAN_LEVELS, pitchforkSideSlots, type PitchforkKind } from './DrawingD3BGeometry';
-import { priceDecimalsOf, roundToScreen } from './priceDecimals';
+import { decimalsOfExchange, roundToScreen } from './priceDecimals';
 import {
   buildF1BFibChannelLevels,
   buildF1BFibTimeZoneLevels,
@@ -2210,7 +2209,7 @@ export class ChartEngine {
     const priceLegendHeight = this.canvasPriceLegendEnabled ? PRICE_LEGEND_HEIGHT : 0;
     const pricePlotHeight = Math.max(layout.priceHeight - priceLegendHeight, 1);
     const priceTopPad = this.canvasPriceLegendEnabled ? 0.05 : computePriceLegendTopPadding(pricePlotHeight);
-    const priceScaleY: ScaleY = { decimals: priceDecimalsOf(this.bars), ...buildScaleY(
+    const priceScaleY: ScaleY = { decimals: decimalsOfExchange(this.symbol.split(':')[0]), ...buildScaleY(
       this.bars,
       this.viewport.startIndex,
       this.viewport.endIndex,
@@ -4146,7 +4145,7 @@ export class ChartEngine {
       }
 
       if (drawing.kind === 'ray') {
-        const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, pointerState.layout.chartWidth, pointerState.pane.plotHeight);
+        const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, pointerState.scaleX, pointerState.layout.chartWidth);
         if (ray && distanceToSegment(pointer.x, pointer.y, startX, startY, ray.end.x, ray.end.y) <= tolerance) {
           return { drawing, mode: 'move' };
         }
@@ -4235,14 +4234,7 @@ export class ChartEngine {
       // Only the Gann Fan is left.
       if (drawing.kind !== 'gann') continue;
       const matchedFanLine = GANN_FAN_LINES.filter(({ label }) => isDrawingLineShown(drawing, `ray:${label}`)).some(({ factor }) => {
-        const line = gannFanLine(
-          { x: startX, y: startY },
-          { x: endX, y: endY },
-          factor,
-          pointerState.scaleX,
-          pointerState.layout.chartWidth,
-          pointerState.pane.plotHeight,
-        );
+        const line = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, pointerState.scaleX, pointerState.layout.chartWidth, factor);
         return line !== null && distanceToSegment(pointer.x, pointer.y, startX, startY, line.end.x, line.end.y) <= tolerance;
       });
       if (matchedFanLine) {
@@ -4392,7 +4384,7 @@ export class ChartEngine {
     return {
       ...drawing,
       barIndex: handle.includes('w') ? Math.max(0, Math.round(pointerState.scaleX.toIndex(left - 2))) : drawing.barIndex,
-      price: handle.includes('s') ? pointerState.pane.scaleY.toPrice(bottom + 4) : drawing.price,
+      price: handle.includes('s') ? roundToScreen(pointerState.pane.scaleY.toPrice(bottom + 4), pointerState.pane.scaleY) : drawing.price,
       width: Math.round(right - left),
       height: Math.round(bottom - top),
     };

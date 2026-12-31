@@ -84,7 +84,7 @@ export const ADVANCED_DRAWING_TOOLS: DrawingToolMeta[] = [
   { id: 'fib', title: 'Fibonacci Retracement', hint: 'Click two points to project fib levels.' },
   { id: 'fibExtension', title: 'Fib Projection (Legacy)', hint: 'Legacy two-point EOD Fib projection. New work should use Fibonacci Retracement or Trend-Based Fib Extension.' },
   { id: 'fibFan', title: 'Fibonacci Fan', hint: 'Click two points to project Fibonacci fan rays.' },
-  { id: 'gann', title: 'Gann Fan', hint: 'Click two points for the 1x1 line. The others divide its height on the screen, so on a log scale the percent. Esc cancels.' },
+  { id: 'gann', title: 'Gann Fan', hint: 'Click two points for the 1x1 line. The other lines rise 2, 3, 4 and 8 times slower or faster on the screen. Esc cancels.' },
 ];
 
 export const DRAWING_TOOL_META_BY_ID = new Map<DrawingTool, DrawingToolMeta>(

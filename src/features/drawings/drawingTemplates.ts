@@ -70,7 +70,8 @@ export function extractTemplateStyle(props: DrawingPropertiesState): Partial<Dra
     italic: props.italic,
     textAlign: props.textAlign,
     presentation: props.presentation ? JSON.parse(JSON.stringify(props.presentation)) : undefined,
-    positionSizing: { ...props.positionSizing },
+    // A quantity is for one trade. The account, the risk and the lot size are for all.
+    positionSizing: { ...props.positionSizing, quantity: '' },
     fibLevels: props.fibLevels.map((level) => ({ ...level })),
     fibCoefficientFormat: props.fibCoefficientFormat,
     fibReverse: props.fibReverse,

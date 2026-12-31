@@ -7,7 +7,7 @@ import {
   getDrawingLabelPosition,
   getEffectiveDrawingExtendRight,
 } from '@/engine/DrawingCapabilities';
-import { calculatePositionMetrics, normalizePositionAnchors, type PositionDrawingKind, type PositionSizing } from '@/engine/DrawingD3CGeometry';
+import { calculatePositionMetrics, hasLevelsOnTheirSides, normalizePositionAnchors, type PositionDrawingKind, type PositionSizing } from '@/engine/DrawingD3CGeometry';
 import { resolveFibonacciOptions } from '@/engine/DrawingF1BRuntime';
 import type { FibonacciLevelDefinition, FibonacciToolSettings } from '@/engine/DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings, normalizeFibonacciDrawing } from '@/engine/DrawingFibonacciMigration';
@@ -209,6 +209,16 @@ export function withoutPreviewEdits<T>(stored: T, previewed: T, moved: T): T {
   return !isSame(stored, previewed) && isSame(moved, previewed) ? stored : moved;
 }
 
+/**
+ * A dragged drawing as it is saved while the window is open. A level of a position that was dragged against an
+ * entry that is only typed yet can lie on the wrong side of the saved one: then all three are saved as they are seen.
+ */
+export function savedAfterDrag(stored: ChartDrawing, previewed: ChartDrawing, moved: ChartDrawing): ChartDrawing {
+  const saved = withoutPreviewEdits(stored, previewed, moved);
+  const isWrong = isPositionKind(saved.kind) && 'anchors' in saved && !hasLevelsOnTheirSides(saved.kind, saved.anchors);
+  return isWrong && 'anchors' in moved ? ({ ...saved, anchors: moved.anchors } as ChartDrawing) : saved;
+}
+
 /** The fields of the window that say where the drawing is. */
 const PLACE_FIELDS = [
   'price', 'barIndex', 'startIndex', 'endIndex', 'startPrice', 'endPrice', 'anchorCoordinates', 'offset',
@@ -405,8 +415,10 @@ export function withTemplateStyle(
   drawingProperties: DrawingPropertiesState,
   style: Partial<DrawingPropertiesState>,
 ): DrawingPropertiesState {
-  const { presentation } = drawingProperties;
-  const styled = { ...drawingProperties, ...style, presentation };
+  const { presentation, positionSizing: own } = drawingProperties;
+  // The account and the risk of a template are for a position that has none yet. They are no style.
+  const hasSize = Object.values({ ...own, riskUnit: '' }).some((value) => value !== '');
+  const styled = { ...drawingProperties, ...style, presentation, positionSizing: hasSize ? own : style.positionSizing ?? own };
   if (!style.presentation) return styled;
   if (!isAdvancedDrawingStyleKind(drawing.kind)) return { ...styled, presentation: style.presentation };
   // Older templates of a Cross Line and a Projection have one style for all lines, that of the tool.
@@ -425,7 +437,7 @@ const PLACE_OF_A_DRAWING = new Set([
 export function withTickAnvilStyle(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): DrawingPropertiesState {
   const place = Object.fromEntries(Object.entries(drawing).filter(([name]) => PLACE_OF_A_DRAWING.has(name)));
   const fresh = createDrawingPropertiesState({ ...place, ...newDrawingStyle(drawing.kind) } as ChartDrawing);
-  return { ...drawingProperties, ...extractTemplateStyle(fresh) };
+  return { ...drawingProperties, ...extractTemplateStyle(fresh), positionSizing: drawingProperties.positionSizing };
 }
 
 /** A drawing the user just made, or its preview, in the default style they keep for its kind. */

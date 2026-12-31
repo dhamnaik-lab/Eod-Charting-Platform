@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { getDrawingKindTitle } from '../DrawingMetadata';
 import { buildPitchforkSegments, pitchforkSideSlots } from '../DrawingD3BGeometry';
+import { normalizePositionAnchors, placePositionAnchors } from '../DrawingD3CGeometry';
 import { buildChannelLines, channelOffsetAtPrice, channelOffsetThrough, rayToPaneEdge } from '../DrawingGeometry';
-import { priceDecimalsOf, roundToScreen } from '../priceDecimals';
+import { decimalsOfExchange, roundToScreen } from '../priceDecimals';
 import { drawDrawing } from '../Renderer';
 import { buildScaleX, buildScaleY } from '../ScaleManager';
 import type { ChartDrawing, DrawingTool, OHLCBar } from '../types';
@@ -168,10 +169,20 @@ describe('the size and the place of a position', () => {
     ['shortPosition', [90, 115], [100, 90, 115]],
     ['shortPosition', [115, 90], [100, 90, 115]],
     ['shortPosition', [115, 130], [100, 70, 115]],
+    ['longPosition', [100, 120], [100, 120, 100]],
+    ['longPosition', [100, 80], [100, 100, 80]],
   ] as const)('%s with clicks at 100 and %j is %j', (kind, [first, second], prices) => {
     const drawing = chart.draw(kind, [[40, 100], [60, first], [70, second]]);
     expect(pricesOf(drawing)).toEqual(prices);
     expect('anchors' in drawing && drawing.anchors.map(({ barIndex }) => barIndex)).toEqual([40, 60, 60]);
+  });
+
+  it('a mirrored level ends in no digits that nobody typed, and a level on its side is never touched', () => {
+    const at = (price: number) => ({ barIndex: 1, price });
+    const pricesOfAll = (anchors: Array<{ price: number }>) => anchors.map(({ price }) => price);
+    expect(pricesOfAll(placePositionAnchors('longPosition', [at(100.35), at(112.15), at(110.2)]))).toEqual([100.35, 112.15, 90.5]);
+    expect(pricesOfAll(normalizePositionAnchors('longPosition', [at(100.35), at(112.15), at(90.45)]))).toEqual([100.35, 112.15, 90.45]);
+    expect(pricesOfAll(normalizePositionAnchors('shortPosition', [at(100.35), at(112.15), at(90.45)]))).toEqual([100.35, 88.55, 110.25]);
   });
 
   it('a level that is dragged past the entry stops there, and the other keeps its price', () => {
@@ -196,6 +207,20 @@ describe('the size and the place of a position', () => {
     const sized = { ...position, toolSettings: { position: { accountSize: 100000, risk: 1, riskUnit: 'percent' } } } as ChartDrawing;
     expect(chart.paint(sized).words).toEqual(['Target 600.00  +50.00% · +₹2,000', 'LONG · Entry 400.00 · Qty 10 · R:R 2.00', 'Stop 300.00  -25.00% · -₹1,000']);
   });
+});
+
+it('the label of a Regression Trend tells how far its bands are from the middle', () => {
+  const chart = chartOn(false);
+  const wave = bars.map((bar, index) => ({ ...bar, close: index % 2 ? 105 : 95 }));
+  chart.engine.loadBars(wave);
+  chart.engine.flushRenderFrame();
+  const { scaleX, renderState: { pricePane: { scaleY } } } = chart.pointer();
+  const painting: Painting = { lines: [], areas: [] };
+  const words: string[] = [];
+  const context = new Proxy(recordingContext(painting), { get: (target, key) => (key === 'fillText' ? (text: string) => words.push(text) : Reflect.get(target, key)) });
+  drawDrawing(context, place('regressionTrend', { startIndex: 30, endIndex: 69 }), chart.inner.viewport, scaleX, scaleY, 1000, 700, false, wave);
+  const heights = painting.lines.filter((line) => line.length === 2).map(([from]) => scaleY.toPrice(from.y)).sort((a, b) => a - b);
+  expect(words[0]).toContain(`2σ ${((heights.at(-1)! - heights[0]) / 2).toFixed(2)} `);
 });
 
 describe('pitchforks', () => {
@@ -226,16 +251,12 @@ describe('pitchforks', () => {
 describe('the decimals of an instrument', () => {
   const barAt = (price: number): OHLCBar => ({ date: '2026-01-01', timestamp: 1, open: price, high: price, low: price, close: price, volume: 1 });
 
-  it.each([
-    ['an index', [24850.35, 24850], 2],
-    ['a share', [812.05, 9.5], 2],
-    ['a currency pair', [83.2475, 83.25], 4],
-    ['a pair with three', [157.123], 3],
-    ['adjusted prices', [123.456789, 24.18273], 2],
-    ['adjusted prices below 1', [0.456789], 4],
-    ['no bars', [], 2],
-  ])('%s', (_name, prices, decimals) => {
-    expect(priceDecimalsOf(prices.map(barAt))).toBe(decimals);
+  it('come from its exchange, and not from bars that were adjusted or made into bricks', () => {
+    expect(['NSE', 'NSE_INDEX', 'BSE', 'BSE_INDEX', 'NFO', 'BFO', 'MCX', 'CDS', 'OTHER'].map(decimalsOfExchange)).toEqual([2, 2, 2, 2, 2, 2, 2, 4, undefined]);
+    // A database keeps an adjusted price with four decimals.
+    const chart = page.mount(bars.map((bar) => ({ ...bar, close: 104.8317 })));
+    const { renderState: { panes } } = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
+    expect(panes.map(({ id, scaleY }: { id: string; scaleY: { decimals?: number } }) => [id, scaleY.decimals])).toEqual([['price', 2], ['rsi', undefined]]);
   });
 
   it('a label shows them for a price above 10,000 and for a currency pair', () => {
@@ -261,11 +282,14 @@ describe('the decimals of an instrument', () => {
 describe('the geometry behind them', () => {
   const scaleX = { toPixel: (bar: number) => bar * 10 };
 
-  it('a ray straight up or down ends at the edge of the pane, and one that begins past the edge is not drawn', () => {
-    expect(rayToPaneEdge({ x: 50, y: 200 }, { x: 50, y: 100 }, 1000, 400)?.end).toEqual({ x: 50, y: 0 });
-    expect(rayToPaneEdge({ x: 50, y: 200 }, { x: 50, y: 300 }, 1000, 400)?.end).toEqual({ x: 50, y: 400 });
-    expect(rayToPaneEdge({ x: 1100, y: 200 }, { x: 1200, y: 300 }, 1000, 400)).toBeNull();
-    expect(rayToPaneEdge({ x: 100, y: 200 }, { x: 50, y: 300 }, 1000, 400)?.end).toEqual({ x: 0, y: 400 });
+  it('a ray with both points on one bar counts the second as one bar further, as after a change to a longer time frame', () => {
+    expect(rayToPaneEdge({ x: 50, y: 200 }, { x: 50, y: 200 }, scaleX, 1000)?.end).toEqual({ x: 1000, y: 200 });
+    expect(rayToPaneEdge({ x: 50, y: 200 }, { x: 50, y: 210 }, scaleX, 1000)?.end).toEqual({ x: 1000, y: 1150 });
+    expect(rayToPaneEdge({ x: 100, y: 200 }, { x: 50, y: 300 }, scaleX, 1000)?.end).toEqual({ x: 0, y: 400 });
+  });
+
+  it('a ray that begins past the edge is not drawn', () => {
+    expect(rayToPaneEdge({ x: 1100, y: 200 }, { x: 1200, y: 300 }, scaleX, 1000)).toBeNull();
   });
 
   it('the offset of a channel is a clean number', () => {

@@ -8,7 +8,7 @@ import {
   previewDrawingProperties,
   withDraggedPlace,
   withMyDefaultStyle,
-  withoutPreviewEdits,
+  savedAfterDrag,
   createDrawingPropertiesState,
   isDrawingPropertiesOfChart,
   mergeDrawingPropertiesEdits,
@@ -999,7 +999,11 @@ export function ChartCanvas({
         ...settings,
         eodAlertRules: [...settings.eodAlertRules, nextRule],
       });
-      addToast('Drawing alert created.', 'success', 'Alerts');
+      if (logScale && drawing.kind !== 'hline') {
+        addToast('Drawing alert created. It counts the line as on a regular scale, so on this log chart it can ring away from the line you see.', 'warning', 'Alerts');
+      } else {
+        addToast('Drawing alert created.', 'success', 'Alerts');
+      }
     } catch (error) {
       addToast(error instanceof Error ? error.message : 'Failed to create drawing alert.', 'error', 'Alerts');
     }
@@ -1308,7 +1312,7 @@ export function ChartCanvas({
       if (event.type === 'drawingUpdate' && event.drawing) {
         const preview = drawingPreviewRef.current;
         const dragged = event.drawing;
-        const moved = preview?.stored.id === dragged.id ? withoutPreviewEdits(preview.stored, preview.shown, dragged) : dragged;
+        const moved = preview?.stored.id === dragged.id ? savedAfterDrag(preview.stored, preview.shown, dragged) : dragged;
         if (preview?.stored.id === dragged.id) {
           setDrawingProperties((edited) => (edited?.drawingId === dragged.id ? withDraggedPlace(edited, preview.shown, dragged) : edited));
         }

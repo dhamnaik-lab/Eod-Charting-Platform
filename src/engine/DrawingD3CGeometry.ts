@@ -61,6 +61,19 @@ export function isD3CDrawingKind(kind: string): kind is D3CDrawingKind {
 /** 1 when the target lies above the entry, -1 when it lies below it. */
 const targetSide = (kind: PositionDrawingKind): 1 | -1 => (kind === 'longPosition' ? 1 : -1);
 
+/** A price on this side of the entry stays as it is. One on the other side is put as far away on this one. */
+function onSide(price: number, entry: number, side: 1 | -1): number {
+  // A sum of two prices can end in digits that neither has.
+  return (price - entry) * side >= 0 ? price : Number((2 * entry - price).toPrecision(12));
+}
+
+/** Whether no level of a position lies on the wrong side of its entry. One can lie on the entry. */
+export function hasLevelsOnTheirSides(kind: PositionDrawingKind, anchors: readonly Pick<DrawingAnchor, 'price'>[]): boolean {
+  const [entry, target, stop] = anchors;
+  const side = targetSide(kind);
+  return !entry || !target || !stop || ((target.price - entry.price) * side >= 0 && (stop.price - entry.price) * side <= 0);
+}
+
 /**
  * Position tools use anchor 0 = Entry, anchor 1 = Target/end-time,
  * anchor 2 = Stop. Target and Stop intentionally share one horizontal end
@@ -74,17 +87,9 @@ export function normalizePositionAnchors(
   const normalized = anchors.map((anchor) => ({ ...anchor }));
   if (normalized.length >= 3) {
     const entry = normalized[0].price;
-    const targetDistance = Math.abs(normalized[1].price - entry);
-    const stopDistance = Math.abs(normalized[2].price - entry);
-    normalized[1] = {
-      ...normalized[1],
-      price: kind === 'longPosition' ? entry + targetDistance : entry - targetDistance,
-    };
-    normalized[2] = {
-      ...normalized[2],
-      barIndex: normalized[1].barIndex,
-      price: kind === 'longPosition' ? entry - stopDistance : entry + stopDistance,
-    };
+    const side = targetSide(kind);
+    normalized[1].price = onSide(normalized[1].price, entry, side);
+    normalized[2] = { ...normalized[2], barIndex: normalized[1].barIndex, price: onSide(normalized[2].price, entry, side === 1 ? -1 : 1) };
   }
   return normalized;
 }
@@ -98,8 +103,11 @@ export function placePositionAnchors(kind: PositionDrawingKind, clicks: readonly
   if (clicks.length < 3) return clicks.map((click) => ({ ...click }));
   const [entry, first, second] = clicks;
   const side = targetSide(kind);
-  const firstIsTarget = (first.price - entry.price) * side >= 0;
-  const otherPrice = entry.price + (firstIsTarget ? -side : side) * Math.abs(second.price - entry.price);
+  // A first click right on the entry is on no side, and leaves it to the second one.
+  const firstIsTarget = first.price === entry.price
+    ? (second.price - entry.price) * side <= 0
+    : (first.price - entry.price) * side > 0;
+  const otherPrice = onSide(second.price, entry.price, firstIsTarget === (side === 1) ? -1 : 1);
   return [
     { ...entry },
     { ...first, price: firstIsTarget ? first.price : otherPrice },

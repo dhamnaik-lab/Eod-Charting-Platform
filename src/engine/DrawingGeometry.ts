@@ -255,39 +255,23 @@ export function extendSegmentHorizontally(
   return { start: left, end: right };
 }
 
-/**
- * A ray from its first point through another one to the edge of the pane. It is worked out on the screen,
- * so it meets that point on a log scale too. Null when it begins beyond that edge.
- */
-export function rayToPaneEdge(start: DrawingPoint, through: DrawingPoint, width: number, height: number): DrawingSegment | null {
-  const dx = through.x - start.x;
-  if (Math.abs(dx) < EPSILON) {
-    const y = through.y < start.y ? Math.min(0, start.y) : Math.max(height, start.y);
-    return { start, end: { x: start.x, y } };
-  }
-  const edge = dx > 0 ? width : 0;
-  if ((edge - start.x) * dx <= 0) return null;
-  return { start, end: { x: edge, y: start.y + (edge - start.x) * ((through.y - start.y) / dx) } };
-}
-
 type PixelScale = { toPixel: (value: number) => number };
 type PriceScale = PixelScale & { toPrice: (px: number) => number; decimals?: number };
 
 /**
- * One line of a Gann Fan, from its first point to the edge of the pane. 1x1 goes through both points, and
- * 1x2 rises half as fast on the screen. So on a log scale the lines divide the percent and not the price.
+ * A line from its first point through another one to the edge of the pane, as a Ray has it. It is worked out
+ * on the screen, so it meets that point on a log scale too. Null when it begins beyond that edge.
+ *
+ * `factor` is for the lines of a Gann Fan: 1x1 goes through both points, and 1x2 rises half as fast on the
+ * screen. So on a log scale these lines divide the percent and not the price.
  */
-export function gannFanLine(
-  start: DrawingPoint,
-  end: DrawingPoint,
-  factor: number,
-  scaleX: PixelScale,
-  width: number,
-  height: number,
-): DrawingSegment | null {
-  // With both points on one bar, the second counts as one bar further.
-  const endX = end.x === start.x ? start.x + scaleX.toPixel(1) - scaleX.toPixel(0) : end.x;
-  return rayToPaneEdge(start, { x: endX, y: start.y + (end.y - start.y) * factor }, width, height);
+export function rayToPaneEdge(start: DrawingPoint, through: DrawingPoint, scaleX: PixelScale, width: number, factor = 1): DrawingSegment | null {
+  const apart = through.x - start.x;
+  // Two points on one bar, as after a change to a longer time frame: the second counts as one bar further.
+  const dx = Math.abs(apart) < EPSILON ? scaleX.toPixel(1) - scaleX.toPixel(0) : apart;
+  const edge = dx > 0 ? width : 0;
+  if ((edge - start.x) * dx <= 0) return null;
+  return { start, end: { x: edge, y: start.y + (edge - start.x) * (((through.y - start.y) * factor) / dx) } };
 }
 
 /** A Parallel Channel: a base line, and how far the other line is from it in price, at the first point. */
