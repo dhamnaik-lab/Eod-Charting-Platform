@@ -1,4 +1,4 @@
-import type { ChartDrawing, ChartDrawingScopes, OHLCBar } from '@/engine/types';
+import type { ChartDrawing, ChartDrawingScopes, ChartTimeframe, OHLCBar } from '@/engine/types';
 import {
   drawingRemapOptionsForExchange,
   remapDrawingsAcrossTimeframe,
@@ -14,6 +14,8 @@ export interface DrawingScopeState {
   drawings: ChartDrawing[];
   drawingScopes: ChartDrawingScopes;
   displayBars?: readonly OHLCBar[];
+  /** The time frame of the bars of the chart. */
+  timeframe?: ChartTimeframe;
 }
 
 export function getDrawingScopeKey(instrument: DrawingScopeInstrument | null | undefined): string | null {
@@ -53,7 +55,7 @@ export function snapshotCurrentDrawingScope(state: DrawingScopeState): ChartDraw
         state.drawings,
         state.displayBars,
         state.displayBars,
-        drawingRemapOptionsForExchange(state.instrument?.exchange),
+        drawingRemapOptionsForExchange(state.instrument?.exchange, state.timeframe),
       )
     : [...state.drawings];
   return setScopedDrawings(state.drawingScopes, state.instrument, stampedDrawings);
@@ -94,7 +96,7 @@ export function bindLoadedInstrumentDrawingScope(
         candidate,
         targetBars,
         targetBars,
-        drawingRemapOptionsForExchange(resolvedInstrument?.exchange ?? requestedInstrument?.exchange),
+        drawingRemapOptionsForExchange(resolvedInstrument?.exchange ?? requestedInstrument?.exchange, state.timeframe),
       )
     : [...candidate];
 

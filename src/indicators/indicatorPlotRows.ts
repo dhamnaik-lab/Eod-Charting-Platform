@@ -336,8 +336,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
   TWAP: [lineRow('twap', 'TWAP', '#DD7A28', 'color', 1.8)],
   ADR: [lineRow('adr', 'ADR', '#2962FF', 'color', 1.8)],
   AUTO_KEY_LEVELS: [
-    lineRow('resistance', 'Resistance', '#F23645', 'resistanceColor', 1.2, { key: 'lvl_*', lineStyle: 'dashed' }),
-    lineRow('support', 'Support', '#089981', 'supportColor', 1.2, { key: 'lvl_*', lineStyle: 'dashed' }),
+    lineRow('resistance', 'Resistance', '#F23645', 'resistanceColor', 1.2, { key: 'lvl_*' }),
+    lineRow('support', 'Support', '#089981', 'supportColor', 1.2, { key: 'lvl_*' }),
   ],
   AUTO_TREND: [
     lineRow('res_trend', 'Resistance', '#F23645', 'resistanceColor', 1.8),
@@ -370,8 +370,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
   ],
   CPR: [
     lineRow('pivot', 'Pivot', '#00b4d8', 'pivotColor', 1.8),
-    lineRow('tc', 'Top', '#26a69a', 'tcColor', 1.4, { lineStyle: 'dashed' }),
-    lineRow('bc', 'Bottom', '#ef5350', 'bcColor', 1.4, { lineStyle: 'dashed' }),
+    lineRow('tc', 'Top', '#26a69a', 'tcColor', 1.4),
+    lineRow('bc', 'Bottom', '#ef5350', 'bcColor', 1.4),
   ],
   STOCHRSI: [
     lineRow('k', '%K', '#00d2ff', 'color', 1.8),
@@ -381,7 +381,7 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
   UT_BOT: [lineRow('ut_bot', 'UT Bot', '#26A69A', 'color', 2)],
   WADDAH_ATTAR: [
     lineRow('explosion', 'Explosion', '#A0522D', 'explosionColor', 2),
-    lineRow('dead_zone', 'Dead zone', '#2962FF', 'deadZoneColor', 1.4, { lineStyle: 'dashed' }),
+    lineRow('dead_zone', 'Dead zone', '#2962FF', 'deadZoneColor', 1.4),
     statesRow('wae_hist', 'histogram', 'Columns', [
       { id: 'up', label: 'Up', value: '#00E676', key: 'upColor' },
       { id: 'down', label: 'Down', value: '#FF5252', key: 'downColor' },
@@ -438,12 +438,12 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
   ],
   HALF_TREND: [
     lineRow('half_trend', 'HalfTrend', '#2962FF', 'color', 2),
-    lineRow('atr_high', 'ATR high', '#EF5350', 'atrHighColor', 1, { lineStyle: 'dashed' }),
-    lineRow('atr_low', 'ATR low', '#26A69A', 'atrLowColor', 1, { lineStyle: 'dashed' }),
+    lineRow('atr_high', 'ATR high', '#EF5350', 'atrHighColor', 1),
+    lineRow('atr_low', 'ATR low', '#26A69A', 'atrLowColor', 1),
   ],
   LINREG_CHANNEL: [
     lineRow('upper', 'Upper', '#EF5350', 'upperColor', 1.8),
-    lineRow('middle', 'Middle', '#2962FF', 'middleColor', 1.4, { lineStyle: 'dashed' }),
+    lineRow('middle', 'Middle', '#2962FF', 'middleColor', 1.4),
     lineRow('lower', 'Lower', '#26A69A', 'lowerColor', 1.8),
   ],
   SUPERTREND_AI: [
@@ -451,13 +451,13 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
       { id: 'up', label: 'Up', value: '#26A69A', key: 'upColor' },
       { id: 'down', label: 'Down', value: '#EF5350', key: 'downColor' },
     ], { lineWidth: 2 }),
-    lineRow('st_ama', 'Average', '#26A69A80', undefined, 1.2, { lineStyle: 'dashed' }),
+    lineRow('st_ama', 'Average', '#26A69A80', undefined, 1.2),
   ],
   ORDER_BLOCKS: [
     lineRow('bull_top', 'Bullish top', '#26A69A', 'bullColor', 1.8, { shared: true }),
-    lineRow('bull_bot', 'Bullish bottom', '#26A69A', 'bullColor', 1.2, { lineStyle: 'dashed', shared: true }),
+    lineRow('bull_bot', 'Bullish bottom', '#26A69A', 'bullColor', 1.2, { shared: true }),
     lineRow('bear_top', 'Bearish top', '#EF5350', 'bearColor', 1.8, { shared: true }),
-    lineRow('bear_bot', 'Bearish bottom', '#EF5350', 'bearColor', 1.2, { lineStyle: 'dashed', shared: true }),
+    lineRow('bear_bot', 'Bearish bottom', '#EF5350', 'bearColor', 1.2, { shared: true }),
   ],
   FVG: [
     lineRow('bull_avg', 'Bullish', '#089981', 'bullColor', 2),
@@ -467,12 +467,12 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     lineRow('wt1', 'WT1', '#4994EC', 'wt1Color', 1.8),
     lineRow('wt2', 'WT2', '#1F1559', 'wt2Color', 1.4),
     lineRow('mfi', 'MFI', '#3EE145', 'mfiColor', 1.2),
-    lineRow('vwap', 'VWAP', '#FFFFFF80', undefined, 1.2, { lineStyle: 'dashed' }),
+    lineRow('vwap', 'VWAP', '#FFFFFF80', undefined, 1.2),
   ],
   RANGE_FILTER_DW: [
     lineRow('filter', 'Filter', '#2962FF', 'color', 2),
-    lineRow('upper', 'Upper', '#26A69A', 'upperColor', 1.2, { lineStyle: 'dashed' }),
-    lineRow('lower', 'Lower', '#EF5350', 'lowerColor', 1.2, { lineStyle: 'dashed' }),
+    lineRow('upper', 'Upper', '#26A69A', 'upperColor', 1.2),
+    lineRow('lower', 'Lower', '#EF5350', 'lowerColor', 1.2),
   ],
   DONCHIAN_RIBBON: [
     statesRow('dtr_hist', 'histogram', 'Columns', [
@@ -486,8 +486,8 @@ export const INDICATOR_PLOT_ROWS: Record<OverlayIndicator['kind'], IndicatorPlot
     lineRow('lower', 'Lower line', '#EF5350', 'lowerColor', 1.8),
   ],
   CM_VIX_FIX: [
-    lineRow('bb_upper', 'Upper band', '#FF6D00', undefined, 1.4, { lineStyle: 'dashed' }),
-    lineRow('range_high', 'Range high', '#2962FF', undefined, 1.4, { lineStyle: 'dotted' }),
+    lineRow('bb_upper', 'Upper band', '#FF6D00', undefined, 1.4),
+    lineRow('range_high', 'Range high', '#2962FF', undefined, 1.4),
     statesRow('wvf_hist', 'histogram', 'Columns', [
       { id: 'alert', label: 'Alert', value: '#00E676', key: 'alertColor' },
       { id: 'normal', label: 'Normal', value: '#787B86', key: 'color' },

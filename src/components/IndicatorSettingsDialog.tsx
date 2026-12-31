@@ -155,10 +155,14 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
   });
   const badNumbers: BadNumbers = { textOf: (name) => numericTextOverrides[OTHER_NUMBER + name], set: setBadNumber };
 
+  /** What a number was before it was typed over. One that cannot be kept puts it back on the chart. */
+  const beforeTypingRef = useRef<{ key: string; value: unknown } | null>(null);
   const updateNumericInput = (field: IndicatorFieldDefinition & { key: string }, text: string) => {
     const error = validateIndicatorNumericInput(draft.kind, field, text);
     if (error) {
+      const before = beforeTypingRef.current;
       setNumericTextOverrides((previous) => ({ ...previous, [field.key]: text }));
+      if (before?.key === field.key) setDraft((state) => withIndicatorValue(state, field.key, before.value));
       return;
     }
     setNumericTextOverrides((previous) => {
@@ -349,6 +353,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             numericTextOverrides={numericTextOverrides}
             numericErrors={numericErrors}
             onNumericInputChange={updateNumericInput}
+            onNumericInputFocus={(key) => { beforeTypingRef.current = { key, value: readIndicatorValue(draft, key) }; }}
             badNumbers={badNumbers}
           />
         ) : shownTab === 'style' ? (
@@ -403,7 +408,7 @@ export function IndicatorSettingsDialog({ indicator, allIndicators = [], sourceB
             onDeleteTemplate={(templateId) => keep(deleteIndicatorTemplate(templateId), 'Template deleted')}
           />
           <span aria-live="polite" style={footerMessageStyle}>
-            {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--danger)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
+            {hasInvalidNumericInputs ? <span role="alert" style={{ color: 'var(--red-text)' }} title="Correct invalid numeric inputs before saving.">Check the inputs</span> : message}
           </span>
           <button type="button" style={compactButtonStyle} onClick={closeNow} title="Close and put the chart back">
             Cancel
@@ -498,7 +503,7 @@ function defaultsMenuItems(kind: string, canReset: boolean): ActionMenuItem[] {
 /** A name that leaves room for its field in one of the two columns. */
 const SHORT_LABEL_LENGTH = 14;
 
-function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange, badNumbers }: {
+function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numericTextOverrides, numericErrors, onNumericInputChange, onNumericInputFocus, badNumbers }: {
   fields: IndicatorFieldDefinition[];
   draft: OverlayIndicator;
   setDraft: SetDraft;
@@ -507,6 +512,7 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
   numericTextOverrides: Readonly<Record<string, string>>;
   numericErrors: Readonly<Record<string, string>>;
   onNumericInputChange: (field: IndicatorFieldDefinition & { key: string }, text: string) => void;
+  onNumericInputFocus: (key: string) => void;
   badNumbers: BadNumbers;
 }) {
   const smoothing = draft.presentation?.smoothing;
@@ -596,6 +602,7 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
               min={field.min}
               max={field.max}
               error={numericErrors[key]}
+              onFocus={() => onNumericInputFocus(key)}
               onChange={(text) => onNumericInputChange({ ...field, key }, text)}
             />
           );
@@ -757,7 +764,7 @@ function WholeNumberInput({ name, badNumbers, value, onChange, label, min, max }
         badText={badText}
         onBadText={(text) => badNumbers.set(name, text)}
       />
-      {badText !== undefined ? <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{min} to {max}</span> : null}
+      {badText !== undefined ? <span role="alert" style={{ color: 'var(--red-text)', fontSize: 11 }}>{min} to {max}</span> : null}
     </>
   );
 }
@@ -1007,6 +1014,7 @@ function NumberField({
   min,
   max,
   error,
+  onFocus,
   onChange,
 }: {
   label: string;
@@ -1015,6 +1023,7 @@ function NumberField({
   step?: string;
   min?: number;
   max?: number;
+  onFocus?: () => void;
   onChange: (value: string) => void;
 }) {
   return (
@@ -1029,6 +1038,7 @@ function NumberField({
           max={max}
           aria-invalid={Boolean(error)}
           aria-describedby={errorId}
+          onFocus={onFocus}
           onChange={(event) => onChange(event.target.value)}
           style={inputStyle}
         />

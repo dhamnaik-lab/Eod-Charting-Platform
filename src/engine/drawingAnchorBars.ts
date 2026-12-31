@@ -44,6 +44,26 @@ export function isRenkoBarSeries(bars: readonly OHLCBar[]): boolean {
   return bars[0]?.renkoSourceTimestamp !== undefined;
 }
 
+/**
+ * What a drawing remembers of a place after the newest brick: the newest finished brick, and how
+ * many bricks after it. When the next bricks come has no fixed time, so on Renko the count is what
+ * tells. A brick that still forms is another one with the next bar, so it is not remembered.
+ * `timestamp` is the time the point has; `putOnBricks` when it got it on a Renko chart.
+ */
+export function renkoAnchorAhead(
+  bricks: readonly OHLCBar[],
+  index: number,
+  timestamp: number | undefined,
+  putOnBricks: boolean,
+): RenkoDrawingAnchor {
+  let known = bricks.length - 1;
+  if (known > 0 && bricks[known].renkoComplete === false) known -= 1;
+  return {
+    ...renkoAnchorOfBar(bricks[known]),
+    ahead: { bricks: index - known, timestamp: timestamp ?? bricks[known].timestamp, ...(putOnBricks ? { putOnBricks: true } : {}) },
+  };
+}
+
 /** What a drawing remembers of the brick it is put on, to find that brick again. */
 export function renkoAnchorOfBar(bar: OHLCBar): RenkoDrawingAnchor {
   return {
@@ -64,17 +84,24 @@ export function renkoAnchorOfBar(bar: OHLCBar): RenkoDrawingAnchor {
  */
 export function isRenkoAnchorOfTime(anchor: RenkoDrawingAnchor, timestamp: number | undefined): boolean {
   if (timestamp === undefined) return false;
+  if (anchor.ahead) return anchor.ahead.timestamp === timestamp;
   const offset = timestamp - anchor.sourceTimestamp;
   return offset === 0
     || offset === anchor.brickOrdinal - 1
     || (anchor.complete === false && offset > 0 && offset < MS_PER_DAY);
 }
 
+/** The place a drawing remembers on the bricks, also after the newest one, or -1 when its brick is not found. */
+export function findRenkoAnchorIndex(bars: readonly OHLCBar[], anchor: RenkoDrawingAnchor): number {
+  const index = findBrickIndex(bars, anchor);
+  return index >= 0 ? index + (anchor.ahead?.bricks ?? 0) : -1;
+}
+
 /**
  * The brick a drawing remembers, or -1. When the bar it was made from has fewer bricks now,
  * the nearest one of that bar; else the brick of the same date with the nearest price.
  */
-export function findRenkoAnchorIndex(bars: readonly OHLCBar[], anchor: RenkoDrawingAnchor): number {
+function findBrickIndex(bars: readonly OHLCBar[], anchor: RenkoDrawingAnchor): number {
   const exactIndex = bars.findIndex((bar) =>
     (bar.renkoSourceTimestamp ?? bar.timestamp) === anchor.sourceTimestamp &&
     (bar.renkoBrickOrdinal ?? 1) === anchor.brickOrdinal

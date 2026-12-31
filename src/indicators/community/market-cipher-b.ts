@@ -124,7 +124,7 @@ export const buildMARKET_CIPHER_B: IndicatorBuilder<Extract<ChartIndicator, { ki
       buildLineSeries('wt1', 'WT1', wt1, bars.length, indicator.wt1Color ?? '#4994EC', 1.8),
       buildLineSeries('wt2', 'WT2', wt2, bars.length, indicator.wt2Color ?? '#1F1559', 1.4),
       buildLineSeries('mfi', 'MFI Area', mfi, bars.length, indicator.mfiColor ?? '#3EE145', 1.2),
-      buildLineSeries('vwap', 'VWAP Line', vwap, bars.length, '#FFFFFF80', 1.2, 'dashed'),
+      buildLineSeries('vwap', 'VWAP Line', vwap, bars.length, '#FFFFFF80', 1.2),
     ],
     referenceLines: [60, 53, 0, -53, -60],
   };

@@ -1,9 +1,16 @@
+## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
+
+- **Completed:** batch 2 of the drawing tools audit and the four small points of the test of pull request 456, on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`, [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466). The owner built commit `f19ab050` (build 20261231.005341), and it was tested in the application on 31 December: 18 of 21 tests PASS, 2 FAIL in one part each, 1 not tested. See the [change record](docs/changes/2026-12-31_IST_DRAW_RIGHT_OF_LAST_CANDLE.md).
+- **Completed after that test, committed on the branch, not pushed and not built:** `main @ 455ee525` (pull request 467) merged into the branch; the corrections F1 to F5 (time under the crosshair right of the last candle on intraday charts, a wrong number marked red, a chart at its saved place, no label for a range outside the picture, no end time after the last Renko brick); the owner's six points of the display G1 to G6 (pane buttons only on their own place and smaller, name and values of an indicator over the plot, thin Fibonacci labels, the line from anchor to anchor only while placed or selected, five line types, every tool and plot starts as a plain line). All renderer tests and the type check pass on Windows; one Renko test passes only when run alone.
+- **Running:** nothing. The work waits for the owner's portable build.
+- **Next:** the owner's build; then the test R1 to R17 in the application on both databases by Claude; then the push, the pull request text and the merge, only when the owner writes "push and merge 466". Batches 3 to 8 of the audit wait for the owner's word.
+
 ## Candles drawn by direction, and a "Bar compression" switch — 31 December 2026 IST
 
-- **Completed, pushed with a pull request, not merged and not built:** candles that do not touch are drawn with one stroke and one fill for each direction, with the same picture. Chart Settings has "Bar compression (merge bars narrower than one pixel)" for all charts, off by default; on, bars narrower than one pixel are drawn merged, and Renko, indicators, signals, heatmap, zones and the volume profile keep the bars themselves. Branch `claude/new-session-784f2a`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_BAR_COMPRESSION_CANDLE_BATCH.md).
+- **Completed and merged as [PR #467](https://github.com/dhamnaik-lab/TickAnvil/pull/467) (`main @ 455ee525`), not built on its own:** candles that do not touch are drawn with one stroke and one fill for each direction, with the same picture. Chart Settings has "Bar compression (merge bars narrower than one pixel)" for all charts, off by default; on, bars narrower than one pixel are drawn merged, and Renko, indicators, signals, heatmap, zones and the volume profile keep the bars themselves. Branch `claude/new-session-784f2a`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_BAR_COMPRESSION_CANDLE_BATCH.md).
 - **Running:** nothing.
 - **Decided by the owner on 31 December:** candles that share a pixel column stay drawn one by one, so the picture stays the same.
-- **Next:** the merge on the owner's word (pull request 466 changes some of the same files), the owner's portable build, and a look in the application.
+- **Next:** the owner's portable build, and a look in the application. The branch of pull request 466 holds this change since `main` was merged into it, so a build of that branch has both.
 
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
@@ -15,7 +22,7 @@
 
 - **Completed, merged, built and seen in the application:** the fix for the one fault of the test in the application (test D1): picking a drawing tool, by menu, drawing bar or key, no longer closes Drawing Properties. Merged in [PR #462](https://github.com/dhamnaik-lab/TickAnvil/pull/462) (`main @ 58d8b9cd`); it was the branch `claude/drawing-properties-stay-open`. Built on the owner's word (build 20261230.203250). D1 passes in it, both halves, on 30 December, 22:01 to 22:04 IST. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** nothing for D1. The broker shown as connected after a change of database is taken up in the section above. Not started, and waiting for the owner's word: the gear of pane indicators, "+1 more" in the list of indicators, and the cut titles of the settings windows.
+- **Next:** nothing for D1. The broker shown as connected after a change of database is taken up in the section above. The gear of pane indicators, "+1 more" in the list of indicators and the cut titles of the settings windows are done on `claude/drawing-batch2-pointer`, in the section at the top.
 
 ## Small settings windows for indicators and drawings — 30 December 2026 IST
 
@@ -27,7 +34,7 @@
 
 - **Completed:** batch 1, "settings and data you can trust", on the branch `claude/drawing-settings-batch1`. See the [change record](docs/changes/2026-12-30_IST_DRAWING_SETTINGS_BATCH1.md).
 - **Running:** nothing. Pull request 454 was merged as part of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) (`main @ 13d48836`), built and tested with it.
-- **Next:** batches 2 to 8 of the audit wait for the owner's word.
+- **Next:** batch 2 is in the section at the top. Batches 3 to 8 of the audit wait for the owner's word.
 
 ## A chart opens on the sheet "1", and Delete shows the sheet next to it — 30 December 2026 IST
 

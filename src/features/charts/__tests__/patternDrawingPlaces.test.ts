@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getRequiredMultiAnchorCount } from '@/engine/DrawingMultiAnchorGeometry';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import { aggregateBars } from '@/features/charts/chartDataUtils';
+import { timeOfBarIndex } from '@/engine/barTimes';
 import { applyAnchorCoordinates, remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
 
@@ -65,9 +66,10 @@ describe.each(KINDS)('%s', (kind) => {
     typed[1] = { barIndex: 41, price: 95.5 };
     typed[2] = { barIndex: 5_000, price: 97 };
     const next = applyAnchorCoordinates(anchors, typed, days);
-    expect(next.map((anchor) => anchor.barIndex)).toEqual(anchors.map((anchor, index) => [41, 199][index - 1] ?? anchor.barIndex));
+    expect(next.map((anchor) => anchor.barIndex)).toEqual(anchors.map((anchor, index) => [41, 699][index - 1] ?? anchor.barIndex));
     expect(next[1]).toMatchObject({ price: 95.5, timestamp: days[41].timestamp });
-    next.forEach((anchor) => expect(anchor.timestamp).toBe(days[anchor.barIndex].timestamp));
+    next.forEach((anchor) => expect(anchor.timestamp).toBe(timeOfBarIndex(days, anchor.barIndex)));
+    expect(next[2].timestamp).toBeGreaterThan(days[199].timestamp);
   });
 });
 

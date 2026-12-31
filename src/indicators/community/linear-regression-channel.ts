@@ -87,7 +87,7 @@ export const buildLINREG_CHANNEL: IndicatorBuilder<Extract<ChartIndicator, { kin
     title,
     lines: [
       buildLineSeries('upper', 'Upper Band', upperBand, bars.length, indicator.upperColor ?? '#EF5350', 1.8),
-      buildLineSeries('middle', 'Regression Middle', middleBand, bars.length, indicator.middleColor ?? '#2962FF', 1.4, 'dashed'),
+      buildLineSeries('middle', 'Regression Middle', middleBand, bars.length, indicator.middleColor ?? '#2962FF', 1.4),
       buildLineSeries('lower', 'Lower Band', lowerBand, bars.length, indicator.lowerColor ?? '#26A69A', 1.8),
     ],
   };

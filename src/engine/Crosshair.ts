@@ -1,3 +1,4 @@
+import type { BarCalendar } from './barTimes';
 import { formatCrosshairLogicalDate } from './ScaleManager';
 import { formatPrice, resolveAxisTagText, resolveHighContrastText } from './Renderer';
 import type { ChartTheme, ChartTimeframe, CrosshairState, OHLCBar, ScaleX, Viewport } from './types';
@@ -16,6 +17,7 @@ export function computeCrosshair(
     paneHeight?: number;
     value?: number;
     timeframe?: ChartTimeframe;
+    marketDays?: Omit<BarCalendar, 'timeframe'>;
     snapToPrice?: boolean;
     scaleY?: { toPixel: (price: number) => number; toPrice: (pixel: number) => number };
   },
@@ -30,7 +32,7 @@ export function computeCrosshair(
   const isFutureSlot = roundedLogicalIndex > bars.length - 1;
   const isBeforeStart = roundedLogicalIndex < 0;
   const barIndex = isFutureSlot || isBeforeStart ? -1 : hitTestBar(logicalIndex, bars);
-  const dateLabel = formatCrosshairLogicalDate(bars, roundedLogicalIndex, options?.timeframe ?? 'D');
+  const dateLabel = formatCrosshairLogicalDate(bars, roundedLogicalIndex, options?.timeframe ?? 'D', options?.marketDays);
   const bar = barIndex >= 0 ? bars[barIndex] ?? null : null;
 
   let finalY = mouseY;

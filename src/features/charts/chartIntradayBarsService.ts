@@ -309,7 +309,7 @@ function drawingsOnBars(tab: ChartTabState, displayBars: OHLCBar[]): Partial<Cha
   const from = drawingBarsOf(tab);
   if (displayBars.length === 0 && from.areRemembered) return {};
   const drawings = remapDrawingsAcrossTimeframe(tab.drawings, from.bars, displayBars, {
-    ...drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    ...drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe),
     ...(from.areRemembered ? { sameLoadedBars: true } : {}),
   });
   return {

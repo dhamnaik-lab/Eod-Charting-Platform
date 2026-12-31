@@ -90,8 +90,8 @@ export const buildCM_VIX_FIX: IndicatorBuilder<Extract<ChartIndicator, { kind: '
     indicator,
     title,
     lines: [
-      buildLineSeries('bb_upper', 'BB Upper Threshold', bbUpper, bars.length, '#FF6D00', 1.4, 'dashed'),
-      buildLineSeries('range_high', 'Range High Threshold', rangeHigh, bars.length, '#2962FF', 1.4, 'dotted'),
+      buildLineSeries('bb_upper', 'BB Upper Threshold', bbUpper, bars.length, '#FF6D00', 1.4),
+      buildLineSeries('range_high', 'Range High Threshold', rangeHigh, bars.length, '#2962FF', 1.4),
     ],
     histogram: {
       key: 'wvf_hist',

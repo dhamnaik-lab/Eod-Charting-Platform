@@ -237,8 +237,10 @@ export function hitTestF1EFibSpeedResistanceFan(
   point: FibonacciPixelPoint,
   geometry: FibSpeedResistanceFanGeometry,
   tolerance = 6,
+  /** False while the line from anchor to anchor is not drawn. */
+  trendShown = true,
 ): boolean {
-  if (distanceToPixelSegment(point, geometry.trendSegment.start, geometry.trendSegment.end) <= tolerance) {
+  if (trendShown && distanceToPixelSegment(point, geometry.trendSegment.start, geometry.trendSegment.end) <= tolerance) {
     return true;
   }
 

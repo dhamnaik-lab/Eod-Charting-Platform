@@ -5,6 +5,7 @@ import { getDrawingStyleSchemaForDrawing, getDrawingStyleSchemas } from '@/engin
 import { drawDrawing } from '@/engine/Renderer';
 import { buildScaleX } from '@/engine/ScaleManager';
 import type { ChartDrawing, OHLCBar, ScaleY } from '@/engine/types';
+import { timeOfBarIndex } from '@/engine/barTimes';
 import { remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import {
   adaptTemplatePresentation,
@@ -358,5 +359,27 @@ describe('while the window is open', () => {
     expect(isDrawingPropertiesOfChart(open, 'left', 'right')).toBe(true);
     expect(isDrawingPropertiesOfChart(open, 'right', 'right')).toBe(false);
     expect(isDrawingPropertiesOfChart({ drawingPropertiesDrawingId: null, drawingPropertiesTabId: null }, 'left', 'left')).toBe(false);
+  });
+});
+
+describe('a bar number that is typed past the last bar', () => {
+  const last = days.length - 1;
+
+  it.each(['trendline', 'vline', 'triangle'] as const)('%s: the point gets the time that place will have', (kind) => {
+    const drawing = drawingOf(kind, days);
+    const typed = String(last + 5);
+    const edit = kind === 'vline' ? { barIndex: typed } : kind === 'trendline' ? { endIndex: typed } : {
+      anchorCoordinates: createDrawingPropertiesState(drawing).anchorCoordinates.map((anchor, index) => (index === 2 ? { ...anchor, barIndex: typed } : anchor)),
+    };
+    const place = placeOf(save(drawing, edit, days)) as Record<string, never>;
+    const point = kind === 'vline' ? { barIndex: place.barIndex, timestamp: place.anchorTimestamp }
+      : kind === 'trendline' ? { barIndex: place.endIndex, timestamp: place.endTimestamp } : place.anchors[2];
+    expect(point).toMatchObject({ barIndex: last + 5, timestamp: timeOfBarIndex(days, last + 5) });
+  });
+
+  it('stops 500 bars after the last one, and at the first bar', () => {
+    const drawing = drawingOf('vline', days);
+    expect(placeOf(save(drawing, { barIndex: '99999' }, days)).barIndex).toBe(last + 500);
+    expect(placeOf(save(drawing, { barIndex: '-3' }, days)).barIndex).toBe(0);
   });
 });

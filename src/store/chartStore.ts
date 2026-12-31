@@ -30,6 +30,12 @@ import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
 import { markDailyClosesChanged } from '@/features/watchlists/watchlistCloses';
 import { createIntradayChartView } from '@/features/intraday/intradayChartView';
 import {
+  loadMarketHolidays,
+  onMarketHolidaysChanged,
+  placeDrawingsOutsideBarsAgain,
+  resetMarketHolidays,
+} from '@/features/charts/marketHolidaysService';
+import {
   intradaySettingsForExchange,
   loadIntradayViewSettings,
   onBuiltDailyFilesChanged,
@@ -1127,6 +1133,8 @@ useChartStore.subscribe((state, previousState) => {
     // The Intraday settings belong to the database, so they are read again.
     resetIntradayViewSettings();
     if (databasePath) void loadIntradayViewSettings(getApi());
+    resetMarketHolidays();
+    if (databasePath) void readMarketHolidays();
     state.reloadIntradayCharts();
     return;
   }
@@ -1175,6 +1183,17 @@ onIntradayImported(({ newestTicksOnly, symbols }) => {
   // The first intraday import sets the market time zone of a new database.
   void loadIntradayViewSettings(getApi());
 });
+
+/** The holidays of the open database. A point after the last bar goes by its time, so it is placed again when they are known. */
+async function readMarketHolidays(): Promise<void> {
+  if (!(await loadMarketHolidays(getApi()))) return;
+  useChartStore.setState((current) => {
+    const chartTabs = current.chartTabs.map(placeDrawingsOutsideBarsAgain);
+    return chartTabs.some((tab, index) => tab !== current.chartTabs[index]) ? { chartTabs } : {};
+  });
+}
+
+onMarketHolidaysChanged(() => void readMarketHolidays());
 
 // A change of settings can build the daily bars of such a symbol again, or choose other daily bars.
 onBuiltDailyFilesChanged(() => reloadDailyChartData());

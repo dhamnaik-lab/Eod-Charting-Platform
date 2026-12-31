@@ -5,7 +5,7 @@
  * common persistence/UI boundary used by the drawing Properties redesign and by
  * existing indicator presentation settings.
  */
-export type UnifiedLineStyle = 'solid' | 'dashed' | 'dotted';
+export type UnifiedLineStyle = 'solid' | 'dashed' | 'dotted' | 'longdash' | 'dashdot';
 export type UnifiedPlotStyle = 'line' | 'stepline' | 'histogram' | 'area' | 'cross' | 'circles';
 export type UnifiedSettingsTimeframe = 'D' | 'W' | 'M' | 'Q' | 'Y';
 export type UnifiedFontFamily = 'sans' | 'serif' | 'mono';

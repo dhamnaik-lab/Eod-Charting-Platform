@@ -39,7 +39,8 @@ const NOMINAL_HEIGHT = 260;
 
 export function IndicatorSettingsWindow({ windowScope, subtitle, openAt, ...props }: IndicatorSettingsWindowProps) {
   const windowId = indicatorSettingsWindowId(props.indicator.id, windowScope);
-  const title = `${getIndicatorCatalogItemByKind(props.indicator.kind)?.label ?? props.indicator.kind} Settings`;
+  const name = getIndicatorCatalogItemByKind(props.indicator.kind)?.label ?? props.indicator.kind;
+  const title = `${name} Settings`;
   const ownCloseRequestRef = useRef<((afterClose?: () => void) => void) | null>(null);
   const closeRequestRef = props.closeRequestRef ?? ownCloseRequestRef;
   useEffect(
@@ -58,7 +59,7 @@ export function IndicatorSettingsWindow({ windowScope, subtitle, openAt, ...prop
     [windowId],
   );
   return (
-    <FloatingWindow id={windowId} autoHeight subtitle={subtitle} preserveChildrenWhenMinimized onClose={() => (closeRequestRef.current ?? props.onClose)()}>
+    <FloatingWindow id={windowId} autoHeight shownTitle={name} subtitle={subtitle} preserveChildrenWhenMinimized onClose={() => (closeRequestRef.current ?? props.onClose)()}>
       <IndicatorSettingsDialog {...props} embedded closeRequestRef={closeRequestRef} />
     </FloatingWindow>
   );

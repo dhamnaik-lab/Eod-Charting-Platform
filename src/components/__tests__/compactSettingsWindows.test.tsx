@@ -21,7 +21,8 @@ import { useWindowStore } from '@/store/windowStore';
 // The small settings windows: as tall as their contents, over the chart that they change, which
 // follows each change before it is saved.
 
-const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+// With "\n" at the end of each line, also where git has written the files with "\r\n" (Windows).
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n');
 
 describe('a window that is as tall as its contents', () => {
   const ID = 'compact-window';
@@ -210,6 +211,51 @@ describe('the parts of a settings window', () => {
     const dialog = source('src/components/ChartDrawingPropertiesDialog.tsx');
     expect(dialog.split('<ColorSwatch').length - 1).toBe(4);
     expect(dialog.split('allowAlpha={false}').length - 1).toBe(4);
+  });
+});
+
+describe('what the test in the application found', () => {
+  it('shows the buttons of a pane only with the pointer on their own place, and keeps them small', () => {
+    // The owner tried them for the whole pane on 31 December 2026 and found them in the way.
+    expect(source('src/styles/global.css')).toMatch(/\.pane-controls:hover,\n\.pane-controls:has\(:focus-visible\) \{\n  opacity: 1;/);
+    const buttons = source('src/components/ChartPaneControlsOverlay.tsx');
+    expect(buttons).not.toContain('pointermove');
+    expect(buttons).toMatch(/paneActionButtonStyle: CSSProperties = \{\n  width: 16,\n  height: 16,/);
+  });
+
+  it('puts the number from before the typing back when the typed one cannot be kept', () => {
+    // On the way to 1000 the good 100 is taken; the chart must not stay there.
+    const parts = source('src/components/common/CompactSettings.tsx');
+    expect(parts).toContain('else if (beforeTyping.current !== value) onChange(beforeTyping.current);');
+    expect(parts).toContain('onFocus={() => { beforeTyping.current = value; }}');
+    expect(source('src/components/IndicatorSettingsDialog.tsx')).toContain('if (before?.key === field.key) setDraft((state) => withIndicatorValue(state, field.key, before.value));');
+  });
+
+  it('marks a wrong number with a colour that every theme has', () => {
+    // The test in the application of 31 December 2026: a Shift of 1000 was not red. The windows used
+    // var(--danger), and no theme has a colour of that name, so the border and the red text were lost.
+    const themes = source('src/styles/theme-tokens.generated.css').split(/^(?=:root \{|\[data-theme="[^"]+"\] \{)/m).filter((block) => /^(:root|\[data-theme)/.test(block));
+    expect(themes).toHaveLength(5);
+    const namesIn = (css: string) => new Set([...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((match) => match[1]));
+    const everywhere = namesIn(source('src/styles/global.css'));
+    for (const file of ['src/components/common/CompactSettings.tsx', 'src/components/IndicatorSettingsDialog.tsx']) {
+      // Every var(--name) that has no second value to fall back on.
+      const used = [...new Set([...source(file).matchAll(/var\((--[a-z0-9-]+)\)/g)].map((match) => match[1]))];
+      expect(used.length).toBeGreaterThan(3);
+      for (const theme of themes) {
+        const known = namesIn(theme);
+        expect(used.filter((name) => !known.has(name) && !everywhere.has(name)), `${file}, theme ${theme.slice(0, theme.indexOf(' {'))}`).toEqual([]);
+      }
+    }
+    expect(source('src/components/common/CompactSettings.tsx')).toContain("{ border: '1px solid var(--red-text)' }");
+    expect(source('src/components/IndicatorSettingsDialog.tsx')).toContain("<span role=\"alert\" style={{ color: 'var(--red-text)', fontSize: 11 }}>{min} to {max}</span>");
+  });
+
+  it('names the chart of a window in full before the rest of a long name', () => {
+    const code = source('src/components/FloatingWindow.tsx');
+    expect(code).toMatch(/const subtitleStyle[^}]*flex: 'none',\n  maxWidth: '70%'/);
+    expect(code).toContain('title={subtitle ? `${title}, ${subtitle}` : undefined}');
+    expect(source('src/components/IndicatorSettingsWindow.tsx')).toContain('shownTitle={name}');
   });
 });
 

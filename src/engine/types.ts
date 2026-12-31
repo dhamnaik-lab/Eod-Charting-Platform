@@ -373,6 +373,11 @@ export interface RenkoDrawingAnchor {
   close: number;
   direction?: RenkoBrickDirection;
   complete?: boolean;
+  /**
+   * Set for a point after the newest brick: how many bricks after this one, and the time the point
+   * has. A point put there on a Renko chart has no time of its own on other charts, only the count.
+   */
+  ahead?: { bricks: number; timestamp: number; putOnBricks?: true };
 }
 
 export interface AnchoredDrawingBase extends ChartDrawingBase {

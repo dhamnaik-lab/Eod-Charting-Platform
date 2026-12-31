@@ -16,7 +16,8 @@ import {
   isAdvancedDrawingStyleKind,
 } from '@/engine/DrawingStyleSchema';
 import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
-import { applyAnchorCoordinates } from '@/features/charts/drawingTimeframeAnchorService';
+import { timeOfBarIndex, type BarCalendar } from '@/engine/barTimes';
+import { applyAnchorCoordinates, typedBarIndex, typedRenkoAnchor } from '@/features/charts/drawingTimeframeAnchorService';
 
 /**
  * True on the chart whose drawing is open in Drawing Properties. Each chart of a tab sees the
@@ -48,7 +49,7 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
     drawingId: normalizedDrawing.id,
     color: normalizedDrawing.color,
     lineWidth: String(normalizedDrawing.lineWidth ?? 1.4),
-    lineStyle: normalizedDrawing.lineStyle ?? (normalizedDrawing.kind === 'hline' || normalizedDrawing.kind === 'vline' ? 'dashed' : 'solid'),
+    lineStyle: normalizedDrawing.lineStyle ?? 'solid',
     locked: Boolean(normalizedDrawing.locked),
     extendLeft: drawingSupportsExtension(normalizedDrawing.kind) ? Boolean(normalizedDrawing.extendLeft) : false,
     extendRight: drawingSupportsExtension(normalizedDrawing.kind) ? getEffectiveDrawingExtendRight(normalizedDrawing) : false,
@@ -168,9 +169,10 @@ export function previewDrawingProperties(
   opened: DrawingPropertiesState,
   edited: DrawingPropertiesState,
   bars: readonly OHLCBar[],
+  calendar?: BarCalendar,
 ): ChartDrawing | null {
-  let result = applyDrawingPropertiesToDrawing(stored, opened, edited, bars);
-  if ('error' in result) result = applyDrawingPropertiesToDrawing(stored, opened, { ...edited, ...placeFieldsOf(opened) }, bars);
+  let result = applyDrawingPropertiesToDrawing(stored, opened, edited, bars, calendar);
+  if ('error' in result) result = applyDrawingPropertiesToDrawing(stored, opened, { ...edited, ...placeFieldsOf(opened) }, bars, calendar);
   return 'error' in result ? null : { ...result.drawing, locked: stored.locked };
 }
 
@@ -339,6 +341,7 @@ export function applyDrawingPropertiesToDrawing(
   opened: DrawingPropertiesState,
   drawingProperties: DrawingPropertiesState,
   bars: readonly OHLCBar[],
+  calendar?: BarCalendar,
 ): DrawingPropertiesResult {
   const normalizedDrawing = normalizeFibonacciDrawing(drawing);
   const nextLineWidth = readNumber(drawingProperties.lineWidth);
@@ -367,9 +370,6 @@ export function applyDrawingPropertiesToDrawing(
   };
 
   const place = drawing.locked === true && drawingProperties.locked ? opened : drawingProperties;
-  const clampBarIndex = (value: number): number =>
-    Math.max(0, Math.min(Math.max(0, bars.length - 1), Math.round(value)));
-
   /** The typed number, or the drawing's own when the field was left as it was; NaN when it is no number. */
   const typed = <T extends number | undefined>(value: string, before: string, own: T): T | number =>
     (value === before ? own : readNumber(value));
@@ -380,6 +380,12 @@ export function applyDrawingPropertiesToDrawing(
       .filter((field) => drawingProperties[field] === opened[field])
       .map((field) => [field, (drawing as unknown as Record<string, unknown>)[field]]),
   );
+
+  /** The time of a typed bar number, and on Renko its place after the newest brick. */
+  const timeAndBrickOf = (barIndex: number) => {
+    const timestamp = timeOfBarIndex(bars, barIndex, calendar);
+    return { timestamp, renkoAnchor: typedRenkoAnchor(bars, barIndex, timestamp) };
+  };
 
   const save = (patch: Partial<ChartDrawing> | Record<string, unknown>): DrawingPropertiesResult => ({
     drawing: { ...drawing, ...sharedProperties, ...patch, ...ownStyle } as ChartDrawing,
@@ -412,12 +418,13 @@ export function applyDrawingPropertiesToDrawing(
   if ('barIndex' in drawing) {
     const barIndex = typed(place.barIndex, opened.barIndex, drawing.barIndex);
     if (!Number.isFinite(barIndex)) return { error: BAD_COORDINATE };
-    const clampedBarIndex = clampBarIndex(barIndex);
-    const moved = place.barIndex !== opened.barIndex && clampedBarIndex !== drawing.barIndex
+    const nextBarIndex = typedBarIndex(barIndex, drawing.barIndex, bars);
+    const at = timeAndBrickOf(nextBarIndex);
+    const moved = place.barIndex !== opened.barIndex && nextBarIndex !== drawing.barIndex
       ? {
-          barIndex: clampedBarIndex,
-          anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-          renkoAnchor: undefined,
+          barIndex: nextBarIndex,
+          anchorTimestamp: at.timestamp,
+          renkoAnchor: at.renkoAnchor,
           ...anchorMarks(drawing, bars, true),
         }
       : {};
@@ -467,7 +474,7 @@ export function applyDrawingPropertiesToDrawing(
     if (nextAnchors.some(({ barIndex, price }) => !Number.isFinite(barIndex) || !Number.isFinite(price))) {
       return { error: BAD_COORDINATE };
     }
-    const anchors = applyAnchorCoordinates(drawing.anchors, nextAnchors, bars);
+    const anchors = applyAnchorCoordinates(drawing.anchors, nextAnchors, bars, calendar);
     const setPoints = anchors.filter((anchor, index) => anchor.barIndex !== drawing.anchors[index].barIndex).length;
     return save({
       anchors,
@@ -481,17 +488,18 @@ export function applyDrawingPropertiesToDrawing(
     const startPrice = typed(place.startPrice, opened.startPrice, drawing.startPrice);
     const endPrice = typed(place.endPrice, opened.endPrice, drawing.endPrice);
     if (![startIndex, endIndex, startPrice, endPrice].every(Number.isFinite)) return { error: BAD_COORDINATE };
-    const nextStart = clampBarIndex(startIndex);
-    const nextEnd = clampBarIndex(endIndex);
+    const nextStart = typedBarIndex(startIndex, drawing.startIndex, bars);
+    const nextEnd = typedBarIndex(endIndex, drawing.endIndex, bars);
     const startMoved = place.startIndex !== opened.startIndex && nextStart !== drawing.startIndex;
     const endMoved = place.endIndex !== opened.endIndex && nextEnd !== drawing.endIndex;
+    const [start, end] = [timeAndBrickOf(nextStart), timeAndBrickOf(nextEnd)];
     const patch = {
       startPrice,
       endPrice,
       ...(startMoved
-        ? { startIndex: nextStart, startTimestamp: bars[nextStart]?.timestamp, startRenkoAnchor: undefined }
+        ? { startIndex: nextStart, startTimestamp: start.timestamp, startRenkoAnchor: start.renkoAnchor }
         : {}),
-      ...(endMoved ? { endIndex: nextEnd, endTimestamp: bars[nextEnd]?.timestamp, endRenkoAnchor: undefined } : {}),
+      ...(endMoved ? { endIndex: nextEnd, endTimestamp: end.timestamp, endRenkoAnchor: end.renkoAnchor } : {}),
       ...(startMoved || endMoved ? anchorMarks(drawing, bars, startMoved && endMoved) : {}),
     };
     if (drawing.kind !== 'channel') return save(patch);

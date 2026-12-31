@@ -153,20 +153,3 @@ export function getPatternHitAreas(
     fills: fill && fill.visible && fill.opacity > 0 ? getPatternFillPolygons(drawing.kind, points) : [],
   };
 }
-
-/**
- * How many bars a whole pattern may move, so that it keeps its shape at the ends of the chart.
- * The Target and Stop points of a Head and Shoulders can lie ahead of the last bar; they do not
- * go further ahead, and they are not pulled back to it.
- */
-export function limitPatternShift(
-  anchors: readonly Pick<DrawingAnchor, 'barIndex'>[],
-  shift: number,
-  lastBarIndex: number,
-): number {
-  if (anchors.length === 0) return 0;
-  const indexes = anchors.map((anchor) => anchor.barIndex);
-  const furthestLeft = Math.min(0, -Math.min(...indexes));
-  const furthestRight = Math.max(0, lastBarIndex - Math.max(...indexes));
-  return Math.max(furthestLeft, Math.min(furthestRight, shift));
-}

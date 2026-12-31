@@ -3,9 +3,21 @@ import {
   isIntradayBarSeries,
   isRenkoAnchorOfTime,
   isRenkoBarSeries,
+  renkoAnchorAhead,
   renkoAnchorOfBar,
 } from '@/engine/drawingAnchorBars';
-import type { ChartDrawing, DrawingAnchor, OHLCBar, RenkoDrawingAnchor } from '@/engine/types';
+import {
+  barHoldsEarlierDay,
+  pcDayNumber,
+  pcMidnightOfDay,
+  placeOfDay,
+  placeOfMoment,
+  timeOfBarIndex,
+  type BarCalendar,
+} from '@/engine/barTimes';
+import { marketHolidaysOf } from '@/engine/marketHolidays';
+import type { ChartDrawing, ChartTimeframe, DrawingAnchor, OHLCBar, RenkoDrawingAnchor } from '@/engine/types';
+import { WEEKDAYS } from '@/features/intraday/intradaySettings';
 import { tradingDay } from '@/features/intraday/intradayTime';
 import { intradaySettingsForExchange, pcUtcOffsetMinutesNow } from '@/features/intraday/intradayViewSettings';
 
@@ -27,13 +39,37 @@ export interface DrawingRemapOptions {
    * bar stays as far ahead of it.
    */
   sameLoadedBars?: boolean;
+  /** The time frames of the bars the drawings come from and go to, for points outside the bars. */
+  sourceTimeframe?: ChartTimeframe;
+  targetTimeframe?: ChartTimeframe;
+  /** The days the exchange is closed and the first day of the week, for points outside the bars. */
+  calendar?: Omit<BarCalendar, 'timeframe'>;
 }
 
-/** The remap options for a chart of this exchange name, from the Intraday settings in force. */
-export function drawingRemapOptionsForExchange(exchange: string | null | undefined): DrawingRemapOptions {
+/** The calendar of the bars of a chart: its time frame, and the holidays and first day of the week of its exchange. */
+export function barCalendarForExchange(exchange: string | null | undefined, timeframe?: ChartTimeframe): BarCalendar {
+  return {
+    ...(timeframe ? { timeframe } : {}),
+    holidays: marketHolidaysOf(exchange),
+    weekStartsOn: WEEKDAYS.indexOf(intradaySettingsForExchange(exchange).firstDayOfWeek),
+  };
+}
+
+/**
+ * The remap options for a chart of this exchange name, from the Intraday settings in force. The
+ * time frames are those of the bars the drawings come from and go to: one when it stays the same.
+ */
+export function drawingRemapOptionsForExchange(
+  exchange: string | null | undefined,
+  sourceTimeframe?: ChartTimeframe,
+  targetTimeframe: ChartTimeframe | undefined = sourceTimeframe,
+): DrawingRemapOptions {
   const settings = intradaySettingsForExchange(exchange);
   const pcUtcOffsetMinutes = pcUtcOffsetMinutesNow();
   return {
+    ...(sourceTimeframe ? { sourceTimeframe } : {}),
+    ...(targetTimeframe ? { targetTimeframe } : {}),
+    calendar: barCalendarForExchange(exchange),
     tradingDayOf: (timestampMs) => {
       try {
         return tradingDay(settings, pcUtcOffsetMinutes, Math.round(timestampMs) * 1_000).dayNumber;
@@ -49,32 +85,37 @@ function clampIndex(index: number, bars: readonly OHLCBar[]): number {
   return Math.max(0, Math.min(bars.length - 1, Math.round(index)));
 }
 
-export function getDrawingAnchorTimestamp(
-  bars: readonly OHLCBar[],
-  index: number,
-): number | undefined {
-  if (!bars.length) return undefined;
-  const bar = bars[clampIndex(index, bars)];
-  return Number.isFinite(bar?.timestamp) ? bar.timestamp : undefined;
+/** How far past the last bar a point can be typed in Drawing Properties. */
+export const MAX_BARS_AHEAD = 500;
+
+/** The bar number for a typed one: past the last bar too, but not before the first bar unless the point is there already. */
+export function typedBarIndex(value: number, own: number, bars: readonly OHLCBar[]): number {
+  return Math.max(Math.min(0, own), Math.min(Math.max(0, bars.length - 1) + MAX_BARS_AHEAD, Math.round(value)));
+}
+
+/** What a point remembers of its place on the bricks when it is typed after the newest one. Other places are found by their time. */
+export function typedRenkoAnchor(bars: readonly OHLCBar[], index: number, timestamp: number | undefined): RenkoDrawingAnchor | undefined {
+  return isRenkoBarSeries(bars) && index >= bars.length ? renkoAnchorAhead(bars, index, timestamp, true) : undefined;
 }
 
 /**
  * The points of a drawing after its coordinates were saved in Drawing Properties. A new bar
- * number is kept within the bars, and gives the point the time of that bar. A point whose bar was
- * not changed keeps its own time, which can be more exact than that of the bar shown now, and
- * stays where it is, also when that is ahead of the last bar (the Target and Stop of a Head and
- * Shoulders).
+ * number gives the point the time of that bar, or the time the bar there will have. A point whose
+ * bar was not changed keeps its own time, which can be more exact than that of the bar shown now,
+ * and stays where it is.
  */
 export function applyAnchorCoordinates(
   anchors: readonly DrawingAnchor[],
   coordinates: ReadonlyArray<{ barIndex: number; price: number }>,
   bars: readonly OHLCBar[],
+  calendar?: BarCalendar,
 ): DrawingAnchor[] {
   return anchors.map((anchor, index) => {
     const { barIndex: typedIndex, price } = coordinates[index];
     if (typedIndex === anchor.barIndex) return { ...anchor, price };
-    const barIndex = clampIndex(typedIndex, bars);
-    return { ...anchor, barIndex, price, timestamp: bars[barIndex]?.timestamp, renkoAnchor: undefined };
+    const barIndex = typedBarIndex(typedIndex, anchor.barIndex, bars);
+    const timestamp = timeOfBarIndex(bars, barIndex, calendar);
+    return { ...anchor, barIndex, price, timestamp, renkoAnchor: typedRenkoAnchor(bars, barIndex, timestamp) };
   });
 }
 
@@ -127,18 +168,6 @@ function isPcMidnight(timestamp: number): boolean {
   return at.getHours() === 0 && at.getMinutes() === 0 && at.getSeconds() === 0 && at.getMilliseconds() === 0;
 }
 
-/** The PC's calendar day of a time, as days since 1 January 1970. */
-function pcDayNumber(timestamp: number): number {
-  const at = new Date(timestamp);
-  return Math.round(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / MS_PER_DAY);
-}
-
-/** The start of a calendar day on the PC's clock: the timestamp a daily bar of that date carries. */
-function pcMidnightOfDay(dayNumber: number): number {
-  const day = new Date(dayNumber * MS_PER_DAY);
-  return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime();
-}
-
 function localDayNumber(timestamp: number): number {
   const at = new Date(timestamp);
   return at.getFullYear() * 10_000 + (at.getMonth() + 1) * 100 + at.getDate();
@@ -157,9 +186,15 @@ function dayStartAnchorIndex(bars: readonly OHLCBar[], timestamp: number, best: 
 }
 
 interface AnchorPlace {
+  /** Past the last bar and below 0 for a point outside the bars. */
   index: number;
-  /** True when the anchor lies before or after the intraday bars that are loaded. */
+  /** True when the anchor lies outside the loaded bars and its distance from them is not known. */
   off: boolean;
+}
+
+/** The place of an anchor outside the bars. */
+function placeOutside(place: { index: number; known: boolean }): AnchorPlace {
+  return { index: place.index, off: !place.known };
 }
 
 /**
@@ -175,6 +210,8 @@ interface AnchorPlace {
  *   is marked with; when the day has no bars, to the last bar before it.
  * - Renko bricks follow the same rules. A day or a bar without a brick goes to
  *   the last brick before it.
+ * - An anchor after the last bar or before the first one gets the bar number
+ *   its time will have, or has where older bars are loaded.
  */
 function placeAnchor(
   bars: readonly OHLCBar[],
@@ -187,6 +224,8 @@ function placeAnchor(
   if (!Number.isFinite(timestamp)) return { index: clampIndex(fallbackIndex, bars), off: false };
   const time = timestamp as number;
   const isMoment = stampedFromIntradayBars || !isPcMidnight(time);
+  const lastIndex = bars.length - 1;
+  const calendar: BarCalendar = { ...options?.calendar, timeframe: options?.targetTimeframe };
 
   if (!isIntradayBarSeries(bars)) {
     let searchTime = time;
@@ -194,15 +233,27 @@ function placeAnchor(
       const day = options.tradingDayOf(time);
       if (Number.isFinite(day)) searchTime = pcMidnightOfDay(day);
     }
-    return { index: Math.max(0, lastBarOrBrickAtOrBefore(bars, searchTime)), off: false };
+    const index = lastBarOrBrickAtOrBefore(bars, searchTime);
+    const day = pcDayNumber(searchTime);
+    // A week that began with a holiday has its bar from the day after on.
+    if (barHoldsEarlierDay(bars, index + 1, day, calendar)) return { index: index + 1, off: false };
+    const isOutside = index < 0 || index === lastIndex;
+    return isOutside && !isRenkoBarSeries(bars)
+      ? placeOutside(placeOfDay(bars, day, calendar))
+      : { index: Math.max(0, index), off: false };
   }
 
   if (isMoment) {
     const index = lastBarOrBrickAtOrBefore(bars, time);
-    return index < 0 ? { index: 0, off: true } : { index, off: false };
+    if (isRenkoBarSeries(bars)) {
+      // Bricks do not tell which bars are loaded: a loaded bar can have no brick.
+      return index < 0 && !options?.sameLoadedBars ? { index: -1, off: true } : { index: Math.max(0, index), off: false };
+    }
+    return index < 0 || index === lastIndex
+      ? placeOutside(placeOfMoment(bars, time, calendar))
+      : { index, off: false };
   }
 
-  const lastIndex = bars.length - 1;
   const tradingDayOf = options?.tradingDayOf;
   if (options?.sameLoadedBars && tradingDayOf && isRenkoBarSeries(bars)) {
     // Bricks carry no day marks, so ask for the trading day of the bar each was made from.
@@ -214,14 +265,14 @@ function placeAnchor(
   }
   const hasDayMarks = typeof bars[0]?.dayKey === 'number' && typeof bars[lastIndex]?.dayKey === 'number';
   if (!hasDayMarks) {
+    if (isRenkoBarSeries(bars) && pcDayNumber(time) < writtenDayNumber(bars[0])) return { index: -1, off: true };
     const best = Math.max(0, lastBarAtOrBefore(bars, time));
     return { index: dayStartAnchorIndex(bars, time, best), off: false };
   }
   const day = pcDayNumber(time);
   const first = firstBarOfDayOrLater(bars, day);
   if (first <= lastIndex && bars[first].dayKey === day) return { index: first, off: false };
-  if (first === 0) return { index: 0, off: true };
-  if (first > lastIndex) return { index: lastIndex, off: true };
+  if (first === 0 || first > lastIndex) return placeOutside(placeOfDay(bars, day, calendar));
   return { index: first - 1, off: false };
 }
 
@@ -236,7 +287,7 @@ export function findDisplayBarIndexForTimestamp(
   fallbackIndex: number,
   options?: DrawingRemapOptions,
 ): number {
-  return placeAnchor(bars, timestamp, fallbackIndex, false, options).index;
+  return clampIndex(placeAnchor(bars, timestamp, fallbackIndex, false, options).index, bars);
 }
 
 /**
@@ -295,7 +346,7 @@ function withAnchorMarks(
 ): ChartDrawing {
   const { intradayAnchors: _mark, offLoadedBars, ...rest } = drawing;
   // Bricks do not tell which bars are loaded: a loaded bar can have no brick.
-  const off = options?.sameLoadedBars && isRenkoBarSeries(targetBars) ? offLoadedBars === true : placedOff;
+  const off = placedOff || (options?.sameLoadedBars === true && isRenkoBarSeries(targetBars) && offLoadedBars === true);
   return {
     ...rest,
     ...(intradayAnchors ? { intradayAnchors: true } : {}),
@@ -347,20 +398,41 @@ function brickOfPoint(
  */
 function placePoint(point: AnchorPoint, intradayAnchors: boolean, context: RemapContext): PlacedPoint {
   const { sourceBars, targetBars, options } = context;
-  const timestamp = point.timestamp ?? getDrawingAnchorTimestamp(sourceBars, point.barIndex);
+  const timestamp = point.timestamp
+    ?? timeOfBarIndex(sourceBars, point.barIndex, { ...options?.calendar, timeframe: options?.sourceTimeframe });
 
   // Ahead of the last bar, and not a bar number left over from other bars.
   const lastBar = sourceBars[sourceBars.length - 1];
   const barsAhead = point.barIndex - (sourceBars.length - 1);
   if (options?.sameLoadedBars && lastBar && barsAhead > 0 && (timestamp ?? 0) >= (lastBar.renkoSourceTimestamp ?? lastBar.timestamp)) {
-    return { ...point, barIndex: targetBars.length - 1 + barsAhead, off: false };
+    const barIndex = targetBars.length - 1 + barsAhead;
+    const putOnBricks = point.renkoAnchor?.ahead?.putOnBricks === true;
+    if (isRenkoBarSeries(targetBars)) {
+      return { timestamp, barIndex, renkoAnchor: renkoAnchorAhead(targetBars, barIndex, timestamp, putOnBricks), off: false };
+    }
+    // Bricks have no fixed time. A point put after them goes as many bars after the last bar, and gets the time of that place.
+    if (putOnBricks || (timestamp ?? 0) <= (lastBar.renkoSourceTimestamp ?? lastBar.timestamp)) {
+      const calendar = { ...options.calendar, timeframe: options.targetTimeframe };
+      return { timestamp: timeOfBarIndex(targetBars, barIndex, calendar) ?? timestamp, barIndex, renkoAnchor: undefined, off: false };
+    }
+  }
+  // Before the first bar, whose bricks nobody knows.
+  if (options?.sameLoadedBars && lastBar && point.barIndex < 0 && isRenkoBarSeries(targetBars)) {
+    return { ...point, timestamp, off: true };
   }
 
   const renkoAnchor = brickOfPoint(point, timestamp, sourceBars);
   const brickIndex = renkoAnchor && isRenkoBarSeries(targetBars) ? findRenkoAnchorIndex(targetBars, renkoAnchor) : -1;
   if (brickIndex >= 0) return { barIndex: brickIndex, timestamp, renkoAnchor, off: false };
-  const place = placeAnchor(targetBars, renkoAnchor?.sourceTimestamp ?? timestamp, point.barIndex, intradayAnchors, options);
-  return { barIndex: place.index, timestamp, renkoAnchor, off: place.off };
+  // The bricks were made anew, and the one before it is gone: it stays as far after the newest one.
+  if (renkoAnchor?.ahead && isRenkoBarSeries(targetBars) && barsAhead > 0) {
+    const barIndex = targetBars.length - 1 + barsAhead;
+    return { barIndex, timestamp, renkoAnchor: renkoAnchorAhead(targetBars, barIndex, timestamp, renkoAnchor.ahead.putOnBricks === true), off: false };
+  }
+  const barTime = renkoAnchor && !renkoAnchor.ahead ? renkoAnchor.sourceTimestamp : timestamp;
+  const place = placeAnchor(targetBars, barTime, point.barIndex, intradayAnchors, options);
+  // A count of bricks says nothing about these bars, nor about the bricks of a later day.
+  return { barIndex: place.index, timestamp, renkoAnchor: renkoAnchor?.ahead ? undefined : renkoAnchor, off: place.off };
 }
 
 function remapPointDrawing(

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import { crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
+import { barCalendarForExchange, crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
 import {
   applyDrawingPropertiesToDrawing,
   previewDrawingProperties,
@@ -755,9 +755,9 @@ export function ChartCanvas({
     if (!drawingProperties || !opened || opened.drawingId !== drawingProperties.drawingId) return null;
     const stored = drawings.find((drawing) => drawing.id === drawingProperties.drawingId);
     if (!stored || JSON.stringify(opened) === JSON.stringify(drawingProperties)) return null;
-    const shown = previewDrawingProperties(stored, opened, drawingProperties, bars);
+    const shown = previewDrawingProperties(stored, opened, drawingProperties, bars, barCalendarForExchange(instrument?.exchange, timeframe));
     return shown && { stored, shown };
-  }, [bars, drawingProperties, drawings]);
+  }, [bars, drawingProperties, drawings, instrument?.exchange, timeframe]);
   const drawingPreviewRef = useRef(drawingPreview);
   drawingPreviewRef.current = drawingPreview;
   const renderDrawings = useMemo(
@@ -1235,6 +1235,8 @@ export function ChartCanvas({
 
     const engine = new ChartEngine(containerRef.current, {
       volumePct: DEFAULT_VOLUME_PCT,
+      // Known from the start: a view with more free bars than the engine allows would be moved.
+      futureMarginMode,
       timeframe,
       chartType,
       leftAxisWidth: showLeftAxis ? SHARED_AXIS_WIDTH : 0,
@@ -1372,6 +1374,7 @@ export function ChartCanvas({
     const engine = engineRef.current;
     if (!engine) return;
     engine.setSymbol(instrument);
+    engine.setBarCalendarSource(() => barCalendarForExchange(instrument?.exchange));
     engine.loadBars(bars);
     recentEngineViewportsRef.current.length = 0;
     engine.setViewport(latestViewportRef.current);
@@ -1705,7 +1708,7 @@ export function ChartCanvas({
       closeDrawingProperties();
       return;
     }
-    const result = applyDrawingPropertiesToDrawing(drawing, opened, drawingProperties, bars);
+    const result = applyDrawingPropertiesToDrawing(drawing, opened, drawingProperties, bars, barCalendarForExchange(instrument?.exchange, timeframe));
     if ('error' in result) {
       addToast(result.error, 'warning', 'Drawing Properties');
       return;

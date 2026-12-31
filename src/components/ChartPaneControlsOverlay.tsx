@@ -184,16 +184,14 @@ export function ChartPaneControlsOverlay({
               className="pane-controls"
               style={{
                 position: 'absolute',
-                top: paneTop + (isCollapsed ? 2 : 6),
+                top: paneTop + (isCollapsed ? 7 : 3),
                 right: layout.axisWidth + 4,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4,
-                padding: 2,
-                borderRadius: 6,
+                padding: 1,
+                borderRadius: 4,
                 background: 'var(--bg2)',
                 border: '1px solid var(--border2)',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.06)',
                 zIndex: 7,
                 pointerEvents: 'auto',
               }}
@@ -210,7 +208,7 @@ export function ChartPaneControlsOverlay({
                 onCreateAlert(indicator.id);
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
                 <button
                   type="button"
                   style={paneActionButtonStyle}
@@ -225,7 +223,6 @@ export function ChartPaneControlsOverlay({
                   type="button"
                   style={{
                     ...paneActionButtonStyle,
-                    background: isVisible ? 'var(--bg4)' : 'var(--bg3)',
                     color: isVisible ? 'var(--text)' : 'var(--text-dim)',
                   }}
                   aria-label={`${isVisible ? 'Hide' : 'Show'} ${indicatorLabel}`}
@@ -411,7 +408,7 @@ function stopPortalBubble(event: SyntheticEvent) {
 
 function PaneCollapseIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M3.5 8h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
@@ -419,7 +416,7 @@ function PaneCollapseIcon() {
 
 function PaneExpandIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
@@ -427,7 +424,7 @@ function PaneExpandIcon() {
 
 function PaneEyeIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4Z"
         stroke="currentColor"
@@ -442,7 +439,7 @@ function PaneEyeIcon() {
 
 function PaneEyeOffIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M2.2 2.2 13.8 13.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       <path
         d="M6.4 4.2A6.6 6.6 0 0 1 8 4c3.9 0 6.2 4 6.2 4a11.3 11.3 0 0 1-1.9 2.4M4.1 5.6A11.3 11.3 0 0 0 1.8 8S4.1 12 8 12c.9 0 1.8-.2 2.5-.5"
@@ -457,7 +454,7 @@ function PaneEyeOffIcon() {
 
 function PaneResetScaleIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M3.2 8a4.8 4.8 0 1 0 1.3-3.3L3 6.2"
         stroke="currentColor"
@@ -472,7 +469,7 @@ function PaneResetScaleIcon() {
 
 function PaneArrowUpIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -480,7 +477,7 @@ function PaneArrowUpIcon() {
 
 function PaneArrowDownIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 3.5v9M4.5 9 8 12.5 11.5 9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -488,7 +485,7 @@ function PaneArrowDownIcon() {
 
 function PaneSettingsIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <circle cx="8" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.6" />
       <path
         d="M8 2.2v2M8 11.8v2M3.9 3.9l1.4 1.4M10.7 10.7l1.4 1.4M2.2 8h2M11.8 8h2M3.9 12.1l1.4-1.4M10.7 5.3l1.4-1.4"
@@ -502,7 +499,7 @@ function PaneSettingsIcon() {
 
 function PaneAlertIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 2.6v6.8" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
       <circle cx="8" cy="12.4" r="1.15" fill="currentColor" />
     </svg>
@@ -511,7 +508,7 @@ function PaneAlertIcon() {
 
 function PaneRemoveIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
     </svg>
   );
@@ -563,14 +560,13 @@ const hiddenPaneLineStyle: CSSProperties = {
 };
 
 const paneActionButtonStyle: CSSProperties = {
-  width: 22,
-  height: 22,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg4)',
+  width: 16,
+  height: 16,
+  border: 'none',
+  borderRadius: 3,
+  background: 'transparent',
   color: 'var(--text)',
   cursor: 'pointer',
-  fontSize: 12,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',

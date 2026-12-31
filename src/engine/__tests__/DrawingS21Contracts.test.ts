@@ -39,7 +39,7 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
       lineWidth: 2,
       lineStyle: 'solid',
     });
-    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('dashed');
+    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('solid');
     expect(resolveDrawingFillPresentationForSlot(parallel, 'channel')).toEqual({
       visible: false,
       color: '#60a5fa',
@@ -49,7 +49,7 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
     const draft = createDrawingPresentationDraft(parallel);
     expect(draft.useOneColor).toBe(false);
     expect(draft.lines?.base?.color).toBe('#60a5fa');
-    expect(draft.lines?.center?.lineStyle).toBe('dashed');
+    expect(draft.lines?.center?.lineStyle).toBe('solid');
   });
 
   it('binds per-component visibility/color/width/style/opacity plus fill controls into Properties', () => {
