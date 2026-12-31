@@ -1,8 +1,8 @@
 ## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
-- **Completed on the branch `claude/bar-compression-fixes`, not pushed, not built:** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed on the branch `claude/bar-compression-fixes`, pushed with a pull request, not merged, not built:** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** push and pull request on the owner's word, the owner's build, then a look at the three points in the application.
+- **Next:** the merge on the owner's word, the owner's build, then a look at the three points in the application.
 
 ## Steady clicks and a better magnet — 31 December 2026 IST
 

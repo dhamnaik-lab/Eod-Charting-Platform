@@ -1,6 +1,6 @@
 ## START HERE: three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
-- **Resume point:** the branch `claude/bar-compression-fixes`, from `main @ 08b55abb`. Committed in the worktree of the session. **Not pushed, not merged, not built, not seen in the application.** Next: push and pull request on the owner's word, the owner's build, then the look named under Remaining.
+- **Resume point:** the branch `claude/bar-compression-fixes`, from `main @ 08b55abb`. Pushed with a pull request on the owner's word. **Not merged, not built, not seen in the application.** Next: the merge on the owner's word, the owner's build, then the look named under Remaining.
 - **Why:** Claude tested the switch of #467 in the application on 31 December, 14:30 to 14:34 IST (build 20261231.130750, the owner's profile, "Intraday Database Test", Definedge live). No check failed, but three points came up, and the owner wrote: "Fix all three".
 - **Day gaps:** with the switch on, a merged bar could hold the end of one day and the start of the next, and the gap was drawn as one long candle. A merged bar now begins at the first bar of a day (`dayKey`, intraday bars only). It is drawn less than one merged bar away from its true place. Days too narrow to tell apart are still merged. If the first two merged bars of the loaded data both hold a new day, the first of those gaps is still filled.
 - **Vanishing volume:** with the switch off, volume bars under half a pixel rounded to no width. Now each pixel column shows its largest volume, once. This was older than #467.
