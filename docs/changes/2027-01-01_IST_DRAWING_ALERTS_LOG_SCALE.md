@@ -38,7 +38,7 @@ An example: a line from 220 to 146 four bars later is at 118.94 two bars after t
 | A second read by another reader. Six faults were found and corrected, each with a test: a line that ends on a closing price, prices of the chart instead of those of the alert at a switch, the end of a line on a weekly chart, a line that is not shown at the switch, Renko, and one line on two charts | DONE |
 | Type check | PASS |
 | The alert against the scale of the chart itself (`buildScaleY`), log and regular, with ends inside and after the last bar | PASS |
-| `nativeBarAlertParityFixtures.v1.json`: two new cases with nine lines, read by the TypeScript and the Rust tests | PASS in both. PASS in both |
+| `nativeBarAlertParityFixtures.v1.json`: two new cases with nine lines, read by the TypeScript and the Rust tests | PASS in both |
 | GitHub's "Rust Compile and Test CI", started by hand: run 53054248738 on `fa026e1e`, the native scanner tests and the full Rust tests; run 53052954298 on the first commit `16719f58`, all jobs, Windows too | PASS |
 | The formula in Rust and in TypeScript, 24 values | PASS, no difference |
 | `rustfmt --check` on the changed file | PASS |
