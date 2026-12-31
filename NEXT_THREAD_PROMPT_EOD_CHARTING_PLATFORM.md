@@ -1,8 +1,8 @@
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
-- **Completed:** batch 3 of the drawing tools audit on the branch `claude/drawing-batch3-clicks-magnet`, written and tested in the cloud, pushed with a pull request on 31 December. Not built, not merged. See the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
+- **Completed, merged as [PR #470](https://github.com/dhamnaik-lab/TickAnvil/pull/470) (`main @ 6e4e9b53`), built by the owner (`20261231.130750`) and tested in the application by Claude (21 checks pass, none failed):** batch 3 of the drawing tools audit, from the branch `claude/drawing-batch3-clicks-magnet`. `main` has no file that differs from the built commit `cc9576b0`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
 - **Running:** nothing.
-- **Next:** a build by the owner and the ten looks of the record in the application, then the merge on the owner's word. After that batch 4 of the audit, also only on the owner's word.
+- **Next:** the owner tries Esc during a drag by hand; it could not be tested with computer use. Eight points seen in the test are written at the top of [HANDOFF.md](HANDOFF.md), for later work on the owner's word. After that batch 4 of the audit, also only on the owner's word.
 
 ## Pane heights as a share of the chart, for tabs with several charts — 31 December 2026 IST
 
