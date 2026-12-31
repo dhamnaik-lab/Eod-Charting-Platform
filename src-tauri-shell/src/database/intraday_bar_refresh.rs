@@ -38,7 +38,7 @@ use super::intraday_bar_store::{
 use super::intraday_daily_build::{refresh_daily_file, DailyBarClock, DailyFileOutcome};
 use super::intraday_format::{
     bar_partition_bounds_us, decode_bar_partition, encode_bar_partition, BarRecord, IntradayHeader,
-    IntradayPartitionSpec, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED,
+    IntradayPartitionSpec, BAR_FLAG_BUILT_FROM_TICKS, BAR_FLAG_IMPORTED, BAR_FLAG_MANUAL,
 };
 use super::intraday_partial_minutes::partial_minutes;
 use super::intraday_settings_store::stored_daily_bar_clock;
@@ -195,6 +195,23 @@ impl<'a> BarStore<'a> {
         month_start_us: i64,
         incoming: Option<&IncomingBars<'_>>,
     ) -> Result<PreparedBarPartition, String> {
+        self.prepare_with_options(exchange, symbol, month_start_us, incoming, false)
+    }
+
+    /// Works out what one bar file must hold and, when that differs from the
+    /// stored file, writes the whole new file to the staging folder. Nothing in
+    /// the bar store is written here.
+    ///
+    /// When `overwrite_manual_bars` is `false`, existing records flagged with
+    /// `BAR_FLAG_MANUAL` are preserved across tick-to-1m rebuilds and imports.
+    pub fn prepare_with_options(
+        &self,
+        exchange: &str,
+        symbol: &str,
+        month_start_us: i64,
+        incoming: Option<&IncomingBars<'_>>,
+        overwrite_manual_bars: bool,
+    ) -> Result<PreparedBarPartition, String> {
         let (start_us, end_us) = bar_partition_bounds_us(month_start_us)?;
         let partition = bar_partition_name(month_start_us)?;
         let path = bar_partition_path(self.database_folder, exchange, symbol, month_start_us)?;
@@ -234,7 +251,7 @@ impl<'a> BarStore<'a> {
 
         // The quick way out: nothing comes in and the header says that the
         // file is the one the row describes, built from today's ticks.
-        if incoming.is_none() {
+        if incoming.is_none() && !overwrite_manual_bars {
             match read_partition_header(&path)? {
                 Some(header) if belongs(&header) && built_is_current(&header) => {
                     prepared.state = stored;
@@ -288,15 +305,17 @@ impl<'a> BarStore<'a> {
             .as_ref()
             .map_or(&[], |(_, records)| records.as_slice());
         let mut built: Vec<BarRecord> = Vec::new();
-        if existing
-            .as_ref()
-            .is_some_and(|(header, _)| built_is_current(header))
-        {
-            built.extend(
-                existing_bars
-                    .iter()
-                    .filter(|bar| bar.flags & BAR_FLAG_BUILT_FROM_TICKS != 0),
-            );
+        let existing_has_manual = existing_bars
+            .iter()
+            .any(|bar| bar.flags & BAR_FLAG_MANUAL != 0);
+        let can_reuse_built = !(overwrite_manual_bars && existing_has_manual)
+            && existing
+                .as_ref()
+                .is_some_and(|(header, _)| built_is_current(header));
+        if can_reuse_built {
+            built.extend(existing_bars.iter().filter(|bar| {
+                bar.flags & BAR_FLAG_BUILT_FROM_TICKS != 0 && bar.flags & BAR_FLAG_MANUAL == 0
+            }));
         } else if !tick_headers.is_empty() {
             prepared.counts.rebuilt_from_ticks = true;
             for (day_number, header) in &tick_headers {
@@ -338,7 +357,7 @@ impl<'a> BarStore<'a> {
         // The imported bars: the stored ones, then the incoming ones.
         for bar in existing_bars
             .iter()
-            .filter(|bar| bar.flags & BAR_FLAG_IMPORTED != 0)
+            .filter(|bar| bar.flags & BAR_FLAG_IMPORTED != 0 && bar.flags & BAR_FLAG_MANUAL == 0)
         {
             bars.insert(bar.start_us, *bar);
         }
@@ -369,6 +388,16 @@ impl<'a> BarStore<'a> {
         for bar in built {
             if bars.insert(bar.start_us, bar).is_some() {
                 prepared.counts.imported_bars_replaced_by_ticks += 1;
+            }
+        }
+        // Manual edits survive imports and tick-to-1m rebuilds unless
+        // explicitly overwritten.
+        if !overwrite_manual_bars {
+            for bar in existing_bars
+                .iter()
+                .filter(|bar| bar.flags & BAR_FLAG_MANUAL != 0)
+            {
+                bars.insert(bar.start_us, *bar);
             }
         }
 
@@ -479,7 +508,26 @@ impl<'a> BarStore<'a> {
         month_start_us: i64,
         report: &mut BarRefreshReport,
     ) -> Result<(), String> {
-        let prepared = self.prepare(exchange, symbol, month_start_us, None)?;
+        self.refresh_month_with_options(exchange, symbol, month_start_us, false, report)
+    }
+
+    /// Checks one bar file against its ticks and the spike filter, optionally
+    /// discarding existing `BAR_FLAG_MANUAL` overrides.
+    pub fn refresh_month_with_options(
+        &self,
+        exchange: &str,
+        symbol: &str,
+        month_start_us: i64,
+        overwrite_manual_bars: bool,
+        report: &mut BarRefreshReport,
+    ) -> Result<(), String> {
+        let prepared = self.prepare_with_options(
+            exchange,
+            symbol,
+            month_start_us,
+            None,
+            overwrite_manual_bars,
+        )?;
         self.publish(&prepared)?;
         self.record(self.connection, &prepared)?;
         report.add_partition(&prepared);
@@ -567,6 +615,25 @@ pub(crate) fn refresh_symbol_locked(
     cancel: Option<&AtomicBool>,
     report: &mut BarRefreshReport,
 ) -> Result<(), String> {
+    refresh_symbol_months_locked(
+        store, exchange, symbol, months, false, clock, cancel, report,
+    )
+}
+
+/// Refreshes the bar files of one symbol for the given months (or all months)
+/// and then its built daily file, with control over whether `BAR_FLAG_MANUAL`
+/// bars are preserved or overwritten. The caller holds the price-store
+/// operation lock.
+pub(crate) fn refresh_symbol_months_locked(
+    store: &BarStore<'_>,
+    exchange: &str,
+    symbol: &str,
+    months: Option<&BTreeSet<i64>>,
+    overwrite_manual_bars: bool,
+    clock: &DailyBarClock,
+    cancel: Option<&AtomicBool>,
+    report: &mut BarRefreshReport,
+) -> Result<(), String> {
     let all_months;
     let months = match months {
         Some(months) => months,
@@ -581,7 +648,13 @@ pub(crate) fn refresh_symbol_locked(
             report.cancelled = true;
             return Ok(());
         }
-        store.refresh_month(exchange, symbol, month_start_us, report)?;
+        store.refresh_month_with_options(
+            exchange,
+            symbol,
+            month_start_us,
+            overwrite_manual_bars,
+            report,
+        )?;
     }
     store.refresh_daily(exchange, symbol, clock, report)
 }

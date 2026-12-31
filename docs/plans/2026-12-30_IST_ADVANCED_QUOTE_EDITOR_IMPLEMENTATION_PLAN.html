@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TickAnvil — Universal Modern Classic Quotations Editor & Streaming Export Implementation Plan</title>
+  <style>
+    /* ==========================================================================
+       1. STANDALONE PREVIEW THEME TOKENS (HTML Plan Viewer Only)
+       Note: In the app renderer, use src/styles/theme-tokens.generated.css
+       ========================================================================== */
+    :root,
+    [data-theme="midnight"] {
+      --bg: #070b10;
+      --bg2: #0d131a;
+      --bg3: #141b24;
+      --bg-code: #090e14;
+      --bg-hover: #131d29;
+      --border: #26313d;
+      --border2: #334151;
+      --text: #e6edf3;
+      --text-dim: #9aa8b8;
+      --text-mute: #7e8e9f;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --green-text: #4ade80;
+      --green-bg: rgba(74, 222, 128, 0.12);
+      --red-text: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --yellow-text: #f59e0b;
+      --yellow-bg: rgba(245, 158, 11, 0.14);
+      --control-bg: #111923;
+      --control-bg-hover: #172232;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    [data-theme="charcoal"] {
+      --bg: #181a1f;
+      --bg2: #21252b;
+      --bg3: #282c34;
+      --bg-code: #14161b;
+      --bg-hover: #2c313c;
+      --border: #323842;
+      --border2: #414856;
+      --text: #dcdfe4;
+      --text-dim: #9da5b4;
+      --text-mute: #7f8796;
+      --accent: #61afef;
+      --accent-hover: #4fa3e8;
+      --accent-soft: rgba(97, 175, 239, 0.18);
+      --green-text: #98c379;
+      --green-bg: rgba(152, 195, 121, 0.14);
+      --red-text: #e06c75;
+      --red-bg: rgba(224, 108, 117, 0.15);
+      --yellow-text: #e5c07b;
+      --yellow-bg: rgba(229, 192, 123, 0.15);
+      --control-bg: #252931;
+      --control-bg-hover: #303641;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg2: #ffffff;
+      --bg3: #e2e8f0;
+      --bg-code: #f8fafc;
+      --bg-hover: #eef2f7;
+      --border: #cbd5e1;
+      --border2: #94a3b8;
+      --text: #0f172a;
+      --text-dim: #475569;
+      --text-mute: #64748b;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --accent-soft: rgba(29, 78, 216, 0.12);
+      --green-text: #15803d;
+      --green-bg: rgba(21, 128, 61, 0.11);
+      --red-text: #b91c1c;
+      --red-bg: rgba(185, 28, 28, 0.11);
+      --yellow-text: #b45309;
+      --yellow-bg: rgba(180, 83, 9, 0.12);
+      --control-bg: #ffffff;
+      --control-bg-hover: #f1f5f9;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    /* ==========================================================================
+       2. BASE TYPOGRAPHY & LAYOUT
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono, code, pre {
+      font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    code {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-size: 11.5px;
+      color: var(--text);
+    }
+
+    /* Sticky Top Header Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .doc-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .doc-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .control-select, .btn {
+      height: 28px;
+      background: var(--control-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0 10px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .control-select:hover, .btn:hover {
+      background: var(--control-bg-hover);
+      border-color: var(--border2);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    /* Filter Strip */
+    .filter-bar {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      height: 25px;
+      padding: 0 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--control-bg);
+      color: var(--text-dim);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .pill:hover {
+      background: var(--control-bg-hover);
+      color: var(--text);
+    }
+    .pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .meta-strip {
+      font-size: 11.5px;
+      color: var(--text-mute);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Cards & Sections */
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .card.hidden-section {
+      display: none;
+    }
+
+    .card-header {
+      padding: 10px 16px;
+      background: var(--bg3);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .card-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    h3 {
+      margin: 4px 0 6px 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-dim);
+    }
+
+    ul, ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--text-dim);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    li strong {
+      color: var(--text);
+    }
+
+    /* Callout Banner */
+    .callout {
+      border: 1px solid var(--border2);
+      border-left: 3px solid var(--accent);
+      background: var(--bg);
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .callout strong {
+      color: var(--text);
+    }
+
+    /* Grid Helpers */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .sub-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead th {
+      background: var(--bg3);
+      color: var(--text-dim);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border2);
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid rgba(128, 145, 165, 0.14);
+      color: var(--text-dim);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: var(--bg-hover);
+    }
+
+    /* Status Badges */
+    .tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .tag-rw { color: var(--green-text); background: var(--green-bg); border-color: transparent; }
+    .tag-ro { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+    .tag-new { color: var(--green-text); background: var(--green-bg); border-color: transparent; }
+    .tag-mod { color: var(--yellow-text); background: var(--yellow-bg); border-color: transparent; }
+    .tag-high { color: var(--red-text); background: var(--red-bg); border-color: transparent; }
+
+    /* Collapsible Code / Contract Blocks */
+    details.code-block {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg-code);
+      overflow: hidden;
+    }
+
+    details.code-block summary {
+      padding: 8px 12px;
+      background: var(--bg3);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      list-style: none;
+    }
+
+    details.code-block summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.code-block summary::before {
+      content: "▸";
+      display: inline-block;
+      margin-right: 8px;
+      color: var(--accent);
+      transition: transform 0.12s ease;
+    }
+
+    details.code-block[open] summary::before {
+      transform: rotate(90deg);
+    }
+
+    details.code-block pre {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text);
+      overflow-x: auto;
+    }
+
+    /* Wireframe Diagram */
+    .wireframe {
+      background: var(--bg);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      overflow: hidden;
+      font-size: 11.5px;
+    }
+    .wf-titlebar {
+      background: var(--bg3);
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+    }
+    .wf-body {
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      min-height: 220px;
+    }
+    .wf-rail {
+      border-right: 1px solid var(--border);
+      padding: 10px;
+      background: var(--bg2);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wf-main {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .wf-box {
+      border: 1px dashed var(--border2);
+      border-radius: 4px;
+      padding: 6px 8px;
+      background: var(--bg2);
+      color: var(--text-dim);
+    }
+    .wf-footer {
+      border-top: 1px solid var(--border);
+      background: var(--bg3);
+      padding: 6px 12px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-dim);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 90;
+      background: var(--bg3);
+      border: 1px solid var(--border2);
+      border-left: 3px solid var(--green-text);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .grid-2, .grid-3, .wf-body {
+        grid-template-columns: 1fr;
+      }
+      .wf-rail {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       STICKY TOP BAR
+       ======================================================================== -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="doc-badge mono">ENGINEERING PLAN</span>
+      <h1 class="doc-title">TickAnvil — Universal Modern Classic Quotations Editor &amp; Streaming Export</h1>
+    </div>
+    <div class="topbar-controls">
+      <select id="themeSelect" class="control-select" title="Switch Preview Theme">
+        <option value="midnight" selected>Preview: Dark Slate</option>
+        <option value="charcoal">Preview: Charcoal</option>
+        <option value="light">Preview: Light</option>
+      </select>
+      <button class="btn" id="btnToggleAllCode">Expand / Collapse All Contracts</button>
+      <button class="btn btn-primary" id="btnCopyHtml">Copy Raw HTML</button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       FILTER & METADATA STRIP
+       ======================================================================== -->
+  <div class="filter-bar">
+    <div class="filter-pills" id="filterPills">
+      <button class="pill active" data-filter="all">All Sections (5)</button>
+      <button class="pill" data-filter="sec-1">1. Overview &amp; Scope</button>
+      <button class="pill" data-filter="sec-2">2. File Map</button>
+      <button class="pill" data-filter="sec-3">3. Rust &amp; TS IPC Contracts</button>
+      <button class="pill" data-filter="sec-4">4. Modern Classic UI</button>
+      <button class="pill" data-filter="sec-5">5. Phases, QA &amp; Risks</button>
+    </div>
+    <div class="meta-strip mono">
+      Target: docs/plans/2026-12-30_IST_ADVANCED_QUOTE_EDITOR_IMPLEMENTATION_PLAN.html · Audited &amp; Corrected: 2026-12-31 IST (HEAD 5a7ea3da)
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MAIN DOCUMENT CONTAINER
+       ======================================================================== -->
+  <main class="container">
+
+    <!-- ======================================================================
+         SECTION 1: EXECUTIVE OVERVIEW, GOAL, SCOPE & NON-GOALS
+         ====================================================================== -->
+    <section class="card" data-section="sec-1">
+      <div class="card-header">
+        <h2><span class="sec-num">1</span> Executive Overview, Goal, Scope &amp; Non-Goals</h2>
+        <span class="tag tag-ro mono">Architecture Spec</span>
+      </div>
+      <div class="card-body">
+        <p>
+          TickAnvil’s current Quotations Editor (<code>QuoteEditorDialog.tsx</code> + <code>database/quotes.rs</code>) only operates on Daily EOD rows (default 500-row limit, clamped 25–2,000 in <code>list_quotes_internal</code>), requires manually typing a ticker, hardcodes fixed price formatting, and lacks disk export. This plan upgrades the editor into a <strong>Universal Modern Classic Quotations Workbench</strong> inside <code>FloatingWindow</code> + <code>DialogShell</code> capable of inspecting, editing, adding, deleting, auditing, and streaming-exporting quotes across <strong>all 6 storage layers</strong> and <strong>every symbol in the active database</strong>.
+        </p>
+
+        <div class="callout">
+          <strong>Audit Status (2026-12-31 IST, HEAD <code>5a7ea3da</code>):</strong> All 8 codebase-verified contract corrections have been applied: <code>BAR_FLAG_MANUAL</code> allocated on bit 4 (<code>1 &lt;&lt; 4</code> = <code>0x10</code>) with rebuild logic in <code>intraday_bar_refresh.rs</code>; real <code>AppHandle</code> + <code>PriceStoreOperationKind::QuoteMutation</code> + <code>CanonicalAccess</code> + <code>PriceStorageMode</code> + unconditional <code>try_refresh_adjusted_eod_for_symbols</code>; accurate <code>DEFAULT_SCALE = 10000</code> and <code>broker_daily</code> owner handling; combined in-memory + on-disk live-feed guard; market-agnostic offset timezones; real <code>theme-tokens.generated.css</code> tokens; 4 missing frontend/backend wiring files added (30 files total); and real validation/BUILD-01/backup scripts.
+        </div>
+
+        <h3>1.1 Unified 6-Layer Market Data Storage Matrix</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Storage Layer</th>
+                <th>Disk / SQLite Location</th>
+                <th>Access Mode</th>
+                <th>Cascade &amp; Safety Rules</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">1</td>
+                <td><strong>Canonical Daily EOD</strong></td>
+                <td class="mono">eod_data/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;.eod + SQLite eod_prices</td>
+                <td><span class="tag tag-rw">Read / Edit / Add / Delete</span></td>
+                <td>Guarded by <code>try_acquire_price_store_operation(PriceStoreOperationKind::QuoteMutation)</code> and <code>CanonicalAccess::for_database(&amp;folder_path)</code> with batch mutation intent in <code>canonical_access.rs</code> (preserving SQLite-before-binary crash recovery; <code>eod_write_journal</code> remains reserved for Bhavcopy <code>APPEND_NEWEST</code>). Supports all <code>PriceStorageMode</code> variants (<code>Sqlite</code>, <code>Hybrid</code>, <code>Binary</code>); uses Wave 5a atomic temp-file + synced replace for <code>.eod</code> writes; recomputes <code>prev_close</code>; invalidates <code>download_log</code> on deletes and <code>BinaryStateIndex</code>; quote-only deletion never auto-deletes <code>instruments</code> identity; calls <code>adjusted_eod::try_refresh_adjusted_eod_for_symbols</code> whenever <code>adjusted_eod_store_initialized</code> is true.</td>
+              </tr>
+              <tr>
+                <td class="mono">2</td>
+                <td><strong>Adjusted Daily EOD</strong></td>
+                <td class="mono">eod_adjusted/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;.eod</td>
+                <td><span class="tag tag-ro">Read-Only + Raw Diff</span></td>
+                <td>Derived from Raw EOD + approved Corporate Actions (fingerprinted against the raw file, so any raw EOD edit invalidates it regardless of CA date). Displays side-by-side <code>Raw vs Adjusted</code> and <code>Adj Factor</code>; direct edits intentionally blocked.</td>
+              </tr>
+              <tr>
+                <td class="mono">3</td>
+                <td><strong>Broker Daily</strong></td>
+                <td class="mono">intraday/broker_daily/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;.eod</td>
+                <td><span class="tag tag-rw">Read / Edit / Add / Delete</span></td>
+                <td>Atomic staged write under <code>with_refresh_lock</code>. Because <code>read_broker_days</code> requires an <code>intraday_broker_history</code> row with <code>bars = '1d'</code> (<code>broker_days_owner</code>), manual edits/inserts must preserve an existing owner or write an explicit manual/editor owner entry before calling <code>refresh_daily()</code>; otherwise <code>intraday/daily_built/</code> ignores the edited file.</td>
+              </tr>
+              <tr>
+                <td class="mono">4</td>
+                <td><strong>Intraday 1-Minute Bars</strong></td>
+                <td class="mono">intraday/bars_1m/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;/&lt;YYYYMM&gt;.ibr</td>
+                <td><span class="tag tag-rw">Read / Edit / Add / Delete</span></td>
+                <td>Blocked if either <code>live_feed_command::is_running()</code> / <code>current()</code> reports an active session OR <code>live_tick_join::symbol_waits_in_log</code> detects waiting logs. Sets <code>BAR_FLAG_MANUAL: u32 = 1 &lt;&lt; 4</code> (<code>0x10</code>) on edited/added bars (bit 2 / <code>0x04</code> stays reserved zero per <code>intraday_format.rs</code> L96) so tick rebuilds in <code>BarStore::prepare</code> (<code>intraday_bar_refresh.rs</code>) preserve manual fixes; updates <code>intraday_partition_state</code> &amp; <code>daily_built</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">5</td>
+                <td><strong>Broker 1-Second Bars</strong></td>
+                <td class="mono">intraday/bars_1s/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;/&lt;YYYYMMDD&gt;.ibr</td>
+                <td><span class="tag tag-rw">Read / Edit / Add / Delete</span></td>
+                <td>Blocked if either active in-memory live feed session OR waiting on-disk live log is present. Rewrites touched <code>&lt;YYYYMMDD&gt;.ibr</code> day partition via staging file + CRC32 + atomic replace; optional <code>clearBrokerHistory</code> flag allows clean re-backfill.</td>
+              </tr>
+              <tr>
+                <td class="mono">6</td>
+                <td><strong>Raw Ticks</strong></td>
+                <td class="mono">intraday/ticks/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;/&lt;YYYY&gt;/&lt;YYYYMMDD&gt;.tkt</td>
+                <td><span class="tag tag-rw">Read / Edit / Add / Delete</span></td>
+                <td>Paged cursor reads (2,000–5,000 rows/page). Blocked if active in-memory live feed session OR waiting on-disk live log is present. Rewrites touched <code>.tkt</code> day file and rebuilds affected UTC month in <code>bars_1m</code> via <code>BarStore::prepare</code> (preserving <code>BAR_FLAG_MANUAL</code>) + <code>daily_built</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid-2">
+          <div class="sub-box">
+            <h3>1.2 In-Scope Deliverables</h3>
+            <ul>
+              <li><strong>Complete Database Symbol Catalog:</strong> Unifies <code>instruments</code> (active &amp; optional inactive), <code>eod_data/*</code>, <code>intraday_partition_state</code> (<code>ticks</code>, <code>bars_1m</code>, <code>bars_1s</code>), <code>intraday/broker_daily/*</code>, and Symbol Manager added links (<code>eod_symbols::links::added</code>) even when a symbol has zero quotes.</li>
+              <li><strong>Multi-Store Exchange Discovery:</strong> Upgrades <code>discover_database_exchanges</code> in <code>exchanges.rs</code> to scan both <code>eod_data/</code> and <code>intraday/{ticks,bars_1m,bars_1s,broker_daily}</code> + <code>intraday_partition_state</code>, preserving Windows symlink/reparse-point checks and aligning exchange ID length bounds (<code>MAX_EXCHANGE_ID_BYTES = 16</code> in Rust vs 32 chars in TS).</li>
+              <li><strong>Dynamic Scale Precision:</strong> Reads each file/partition header’s <code>price_scale</code> and <code>size_scale</code> dynamically. Canonical EOD <code>.eod</code> files default to <code>DEFAULT_SCALE = 10000</code> (4 decimals, <code>binary_eod.rs</code> L97); intraday <code>.ibr</code>/<code>.tkt</code> partitions default to <code>100_000_000</code> (8 decimals, <code>intraday_format.rs</code> L69) so 2-decimal equities, 4-decimal FX, and 8-decimal crypto edit without precision loss.</li>
+              <li><strong>Streaming Disk Export:</strong> Rust <code>BufWriter</code> exporter supporting <strong>CSV</strong>, <strong>TXT</strong> (Generic OHLCV, AmiBroker ASCII, NinjaTrader 8, Raw Tick), <strong>JSON</strong>, and <strong>NDJSON (.jsonl)</strong> with market-agnostic offset timezone conversion (<code>"MARKET" | "UTC" | "LOCAL" | { offsetMinutes }</code>), Raw vs Adjusted toggle, resampling (<code>1m/5m/15m/1h/1d</code>), single-file vs per-symbol folder output, and cancelable progress events.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h3>1.3 Explicit Non-Goals</h3>
+            <ul>
+              <li><strong>No Direct Manual Edits to Derived Adjusted Files:</strong> <code>eod_adjusted/</code> and <code>intraday/daily_built/</code> are deterministic outputs of upstream stores + Corporate Actions and are never hand-edited directly.</li>
+              <li><strong>No Unbounded Full-History Tick Streaming over IPC:</strong> Raw ticks and 1-second bars are never loaded all at once into React state; all reads use day partition selectors + cursor pagination, and all exports stream directly from Rust to disk.</li>
+              <li><strong>No Concurrent Writes During Active Live Ticks:</strong> Intraday mutations fail fast with an actionable <code>LIVE_FEED_ACTIVE</code> error whenever either an active in-memory session (<code>live_feed_command::is_running()</code> / <code>current()</code>) or waiting on-disk live tick logs (<code>live_tick_join::symbol_waits_in_log</code>) exist.</li>
+              <li><strong>No Auto-Deletion of Instrument Identity:</strong> Quote deletion remains strictly quote-only per <code>AGENTS.md</code>; removing the last quotation must never delete the <code>instruments</code> row.</li>
+              <li><strong>No Bundled IANA Timezone Database Without Approval:</strong> <code>Cargo.toml</code> uses <code>chrono</code> (<code>clock, std</code>) without <code>chrono-tz</code>. Timezone formatting uses TickAnvil’s market-agnostic fixed UTC minute offsets (15-min steps, matching <code>intraday_time.rs</code>); adding <code>chrono-tz</code> for IANA zone names requires explicit approval.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 2: FILES TO READ FIRST & EXACT FILE MAP
+         ====================================================================== -->
+    <section class="card" data-section="sec-2">
+      <div class="card-header">
+        <h2><span class="sec-num">2</span> Files to Read First &amp; Exact File Map (Modified vs. New)</h2>
+        <span class="tag tag-mod mono">30 Files Total</span>
+      </div>
+      <div class="card-body">
+        <p>
+          Before modifying code, inspect the existing dual-store lease invariants, <code>PriceStorageMode</code> branches, binary header formats (<code>.eod</code>, <code>.ibr</code>, <code>.tkt</code>), live-feed session guards, theme token pipeline, and Tauri command registration order in the files below.
+        </p>
+
+        <div class="grid-2">
+          <div class="sub-box">
+            <h3>2.1 Existing Files to Read &amp; Modify (22 Files)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>File Path</th>
+                    <th>Responsibility &amp; Required Changes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/exchanges.rs</td>
+                    <td>Extend <code>discover_database_exchanges</code> to merge exchanges from <code>intraday/*</code> folders and <code>intraday_partition_state</code>; preserve Windows symlink/reparse-point checks and align <code>MAX_EXCHANGE_ID_BYTES = 16</code> with TS validation.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_symbols.rs</td>
+                    <td>Add unified <code>list_quote_editor_symbols</code> across SQLite, <code>eod_data</code>, <code>intraday_partition_state</code>, <code>broker_daily</code>, and Symbol Manager links.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/database_use/canonical_access.rs</td>
+                    <td>Add batch quote mutation intent &amp; verification/recovery coordination used by <code>batch_mutate_quotes</code> alongside existing single-quote intents.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/quotes.rs</td>
+                    <td>Add <code>list_quotes_range</code> (via <code>BinaryEodFile::read_range</code> / SQLite for all <code>PriceStorageMode</code> variants) and atomic <code>batch_mutate_quotes</code> using <code>PriceStoreOperationKind::QuoteMutation</code> + <code>CanonicalAccess</code>, Wave 5a temp-file replace, <code>prev_close</code> recompute, <code>download_log</code> delete invalidation, <code>BinaryStateIndex</code> invalidation, quote-only deletion, and <code>try_refresh_adjusted_eod_for_symbols</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_format.rs</td>
+                    <td>Define <code>pub const BAR_FLAG_MANUAL: u32 = 1 &lt;&lt; 4;</code> (<code>0x10</code>) while leaving bit 2 (<code>0x04</code>) reserved and zero (per L96 &amp; <code>2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md</code> L143); add it to <code>BAR_KNOWN_FLAGS</code> and update <code>decode_bar_partition</code> validation rules (<code>built XOR imported</code> and <code>trade_count</code> checks, L495–513) to accept manual bars.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_bar_store.rs</td>
+                    <td>Expose helper predicates/queries for partitions containing <code>BAR_FLAG_MANUAL</code> bars and scale inspection.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_bar_refresh.rs</td>
+                    <td>Update <code>BarStore::prepare</code> (L290–390) so tick-to-1m rebuilds preserve existing bars flagged with <code>BAR_FLAG_MANUAL</code> unless explicitly overridden; expose single-month / single-day targeted rebuild helpers for post-tick-edit cascades.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_maintenance.rs</td>
+                    <td>Share live-feed guard helper combining <code>live_feed_command::is_running()</code> / <code>current()</code> and <code>live_tick_join::symbol_waits_in_log</code> with <code>intraday_quote_editor.rs</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/broker_seconds.rs</td>
+                    <td>Add day-partition row read/write helpers for <code>bars_1s/&lt;EXCH&gt;/&lt;SYM&gt;/&lt;YYYYMMDD&gt;.ibr</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/broker_daily.rs</td>
+                    <td>Add read/upsert/delete helpers for <code>broker_daily/&lt;EXCH&gt;/&lt;SYM&gt;.eod</code> that preserve an existing <code>intraday_broker_history</code> <code>bars = '1d'</code> owner row or write an explicit manual/editor owner entry before calling <code>refresh_daily()</code> (so <code>read_broker_days</code> does not return <code>None</code> and drop manual rows from <code>daily_built</code>).</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database.rs</td>
+                    <td>Declare new submodules (<code>intraday_quote_editor</code>, <code>quote_export</code>, <code>quote_anomalies</code>), re-export IPC structs, and follow the <code>AppHandle</code> + <code>resolve_active_database_folder</code> + <code>invalidate_cached_db_stats</code> + <code>emit_database_changed</code> pattern.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/main.rs</td>
+                    <td>Register all new <code>#[tauri::command]</code> handlers and register <code>.manage(QuoteExportCancelState::default())</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/platform/types.ts<br/>src/platform/desktop.ts<br/>src/platform/tauriDesktop.ts</td>
+                    <td>Add typed IPC contracts, desktop bridge methods, and Tauri <code>invoke</code> / event listener wrappers for export progress.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/store/uiStore.ts</td>
+                    <td>Extend <code>openQuoteEditor</code> to accept an optional navigation target <code>{ exchange, symbol, store?, targetDate?, targetTimestampUs? }</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/DatabaseToolsDialogs.tsx</td>
+                    <td>Update <code>onReloadInstrument</code> so committed edits reload <strong>all</strong> open chart tabs matching <code>(symbol, exchange)</code>, not only the active tab.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/QuoteEditorDialog.tsx<br/>src/features/quoteEditor/quoteEditorExchangeScope.ts</td>
+                    <td>Refactor into the 3-zone Modern Classic workbench with store tabs, symbol rail, virtualized inline grid, and staged batch commit; align TS exchange ID regex length bound with Rust’s <code>MAX_EXCHANGE_ID_BYTES = 16</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/ChartContextMenu.tsx</td>
+                    <td>Add context-menu item <em>"Edit Bar in Quote Editor"</em> wired to <code>openQuoteEditor(target)</code>.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/ChartCanvas.tsx</td>
+                    <td>Minimal edit only (<code>GEMINI.md</code> Dangerous File): pass clicked bar date/timestamp context to <code>ChartContextMenu</code> and subscribe to quote mutation refresh events.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">FILE_INVENTORY.md</td>
+                    <td>Document all newly added Rust modules and TypeScript UI components (also update <code>HANDOFF.md</code> and <code>NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md</code> per <code>AGENTS.md</code>).</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="sub-box">
+            <h3>2.2 New Files to Create (8 Files)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>New File Path</th>
+                    <th>Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/intraday_quote_editor.rs</td>
+                    <td><span class="tag tag-new">Rust</span> Paged readers &amp; atomic staged writers for <code>bars_1m</code>, <code>bars_1s</code>, <code>ticks</code>, and <code>broker_daily</code> with combined in-memory + on-disk live-feed lock checks and cascade rebuilds.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/quote_export.rs</td>
+                    <td><span class="tag tag-new">Rust</span> Background streaming disk exporter (CSV, TXT presets, JSON, NDJSON) with market-agnostic offset timezone conversion, resampling, Raw/Adjusted toggle, and <code>AtomicBool</code> cancel token.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src-tauri-shell/src/database/quote_anomalies.rs</td>
+                    <td><span class="tag tag-new">Rust</span> Fast anomaly scanner (OHLC violations, CA-aware price spikes, zero-volume flat bars, calendar gaps) &amp; bulk transform engine.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/features/quoteEditor/quoteEditorGridModel.ts</td>
+                    <td><span class="tag tag-new">TS</span> Store-adaptive column schemas, dynamic scale decimal formatters, OHLC inline validation, and TSV clipboard serializer/parser.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/features/quoteEditor/quoteEditorBatchStore.ts</td>
+                    <td><span class="tag tag-new">TS</span> Staged dirty-cell tracker, row insert/delete queue, and undo/redo snapshot stack before atomic IPC commit.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/QuoteExportDialog.tsx</td>
+                    <td><span class="tag tag-new">TSX</span> Streaming Export modal with format pills, presets, live 6-line preview, folder/file picker, and cancelable progress bar.</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/QuoteAnomalyPanel.tsx</td>
+                    <td><span class="tag tag-new">TSX</span> Inline anomaly summary strip &amp; issue jump/fix controls (Auto-Clamp H/L, Interpolate, Delete).</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">src/components/QuoteTransformModal.tsx</td>
+                    <td><span class="tag tag-new">TSX</span> Bulk factor scale modal (OHLC × <em>k</em>, Volume ÷ <em>k</em>) with live before/after preview.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 3: EXACT RUST & TYPESCRIPT IPC CONTRACTS
+         ====================================================================== -->
+    <section class="card" data-section="sec-3">
+      <div class="card-header">
+        <h2><span class="sec-num">3</span> Exact Rust &amp; TypeScript IPC Contracts</h2>
+        <span class="tag tag-ro mono">Tauri v2 IPC</span>
+      </div>
+      <div class="card-body">
+        <p>
+          All IPC payloads use explicit <code>#[serde(rename_all = "camelCase")]</code> in Rust and matching TypeScript interfaces in <code>src/platform/types.ts</code>. Timestamps for intraday/tick records use signed 64-bit Unix microseconds (<code>i64</code> / <code>number</code>) to preserve sub-millisecond tick ordering without floating-point drift. Timezone formatting uses market-agnostic fixed UTC minute offsets (15-min steps) matching <code>intraday_time.rs</code>.
+        </p>
+
+        <details class="code-block" open>
+          <summary>3.1 TypeScript Platform Contracts (src/platform/types.ts)</summary>
+          <pre>export type QuoteStoreKind =
+  | "daily_raw"
+  | "daily_adj"
+  | "broker_daily"
+  | "bars_1m"
+  | "bars_1s"
+  | "ticks";
+
+// Matches TickAnvil's market-agnostic offset model (intraday_time.rs).
+// IANA zone strings are not used unless chrono-tz is explicitly approved.
+export type QuoteTimezone =
+  | "MARKET"
+  | "UTC"
+  | "LOCAL"
+  | { offsetMinutes: number }; // 15-min step in [-720, +840], e.g. 330 for UTC+05:30
+
+export interface QuoteEditorTarget {
+  exchange: string;
+  symbol: string;
+  store?: QuoteStoreKind;
+  targetDate?: string;        // YYYY-MM-DD
+  targetTimestampUs?: number; // Unix epoch microseconds (UTC)
+}
+
+export interface QuoteEditorSymbolFilter {
+  query?: string;
+  exchange?: string;          // "ALL" or concrete exchange code (max 16 ASCII bytes)
+  storeFilter?: QuoteStoreKind | "ALL";
+  includeInactive?: boolean;
+  watchlistId?: string;
+  limit?: number;             // default 5000
+}
+
+export interface QuoteEditorSymbolEntry {
+  symbol: string;
+  exchange: string;
+  name: string;
+  isActive: boolean;
+  hasEod: boolean;
+  hasAdjusted: boolean;
+  hasBrokerDaily: boolean;
+  hasBars1m: boolean;
+  hasBars1s: boolean;
+  hasTicks: boolean;
+  priceScale: number;         // EOD default: 10000 (4 dec); intraday default: 100000000 (8 dec)
+  sizeScale: number;          // Intraday default: 1 (whole units); up to 1000000000
+  firstDate: string | null;   // YYYY-MM-DD
+  lastDate: string | null;    // YYYY-MM-DD
+}
+
+export interface EodQuoteRow {
+  date: string;               // YYYY-MM-DD
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  prevClose: number | null;
+  volume: number;
+  openInterest: number;
+  adjOpen?: number | null;    // Populated when includeAdjustedDiff = true
+  adjHigh?: number | null;
+  adjLow?: number | null;
+  adjClose?: number | null;
+  adjFactor?: number | null;
+}
+
+export interface PagedQuoteRows&lt;T&gt; {
+  rows: T[];
+  totalCount: number;
+  offset: number;
+  limit: number;
+  priceScale: number;
+  sizeScale: number;
+  availablePartitions?: string[]; // YYYYMM for bars_1m; YYYYMMDD for bars_1s / ticks
+}
+
+export interface BatchQuoteMutationRequest {
+  exchange: string;
+  symbol: string;
+  upserts: Array&lt;{
+    date: string;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+    openInterest: number;
+  }&gt;;
+  deletes: string[];          // YYYY-MM-DD dates to delete (quote-only; keeps instruments row)
+  triggerAdjustedSync: boolean;
+}
+
+export interface BatchQuoteMutationResult {
+  upsertedCount: number;
+  deletedCount: number;
+  adjustedRefreshed: boolean;
+  affectedMinDate: string | null;
+  affectedMaxDate: string | null;
+}
+
+export interface IntradayQuoteRow {
+  timestampUs: number;        // Unix epoch microseconds (UTC)
+  displayDate: string;        // Formatted in requested QuoteTimezone
+  displayTime: string;        // HH:MM:SS or HH:MM:SS.mmm
+  open?: number;              // Present for bars_1m, bars_1s, broker_daily
+  high?: number;
+  low?: number;
+  close?: number;
+  volume?: number;
+  openInterest?: number;
+  trades?: number;
+  source?: "Ticks" | "Broker" | "Imported" | "Manual";
+  price?: number;             // Present for ticks
+  size?: number;
+  side?: "BUY" | "SELL" | "UNKNOWN";
+  seq?: number;
+}
+
+export interface BatchIntradayMutationRequest {
+  exchange: string;
+  symbol: string;
+  store: "bars_1m" | "bars_1s" | "ticks" | "broker_daily";
+  upserts: IntradayQuoteRow[];
+  deleteTimestampsUs: number[];
+  clearBrokerHistory: boolean; // Clears intraday_broker_history so broker can re-backfill
+  overwriteManualBars?: boolean; // Only when explicitly chosen for tick-to-1m rebuilds
+}
+
+export interface IntradayMutationResult {
+  upsertedCount: number;
+  deletedCount: number;
+  rebuiltBars1mMonths: string[];
+  dailyBuiltRefreshed: boolean;
+}
+
+export type QuoteExportFormat = "csv" | "txt" | "json" | "jsonl";
+export type QuoteExportPreset = "generic" | "amibroker" | "ninjatrader" | "raw_tick";
+export type QuoteExportScope = "current_symbol" | "selected_rows" | "symbol_list" | "entire_exchange";
+
+export interface QuoteExportRequest {
+  jobId: string;
+  format: QuoteExportFormat;
+  preset: QuoteExportPreset;
+  delimiter: "," | "\t" | ";" | "|";
+  includeHeader: boolean;
+  timezone: QuoteTimezone;
+  priceBasis: "raw" | "adjusted";
+  resampleTimeframe: "native" | "1m" | "5m" | "15m" | "1h" | "1d";
+  store: QuoteStoreKind;
+  scope: QuoteExportScope;
+  exchange?: string;
+  symbols?: Array&lt;{ exchange: string; symbol: string }&gt;;
+  fromDate?: string;
+  toDate?: string;
+  selectedRows?: Array&lt;EodQuoteRow | IntradayQuoteRow&gt;;
+  fileLayout: "single_file" | "per_symbol_folder";
+  targetPath: string;         // File path or directory path
+}
+
+export interface QuoteAnomalyItem {
+  rowKey: string;             // YYYY-MM-DD or timestampUs string
+  date: string;
+  time?: string;
+  kind: "OHLC_BOUNDS" | "ZERO_OR_NEG_PRICE" | "UNADJUSTED_SPIKE" | "ZERO_VOL_FLAT" | "CALENDAR_GAP";
+  severity: "error" | "warning";
+  message: string;
+  suggestedFix?: "CLAMP_HL" | "INTERPOLATE" | "DELETE";
+}</pre>
+        </details>
+
+        <details class="code-block">
+          <summary>3.2 Rust Command Signatures &amp; Concurrency Guards (src-tauri-shell/src/database/)</summary>
+          <pre>// All DB commands follow database.rs conventions: take `app: tauri::AppHandle`,
+// resolve active DB with `resolve_active_database_folder(&amp;app)?`, and open connections
+// inside `tauri::async_runtime::spawn_blocking` / `crate::ui_thread::run_off_main_thread`.
+
+// src-tauri-shell/src/database/intraday_format.rs
+// Bit 2 (0x04) is reserved and must stay zero (design doc L143, intraday_format.rs L96).
+pub const BAR_FLAG_MANUAL: u32 = 1 &lt;&lt; 4; // 0x10; add to BAR_KNOWN_FLAGS &amp; update decode_bar_partition
+
+// src-tauri-shell/src/database/intraday_symbols.rs
+#[tauri::command]
+pub async fn list_quote_editor_symbols(
+    app: tauri::AppHandle,
+    filter: QuoteEditorSymbolFilter,
+) -&gt; AppResult&lt;Vec&lt;QuoteEditorSymbolEntry&gt;&gt;
+
+// src-tauri-shell/src/database/quotes.rs
+#[tauri::command]
+pub async fn list_quotes_range(
+    app: tauri::AppHandle,
+    exchange: String,
+    symbol: String,
+    from_date: Option&lt;String&gt;,
+    to_date: Option&lt;String&gt;,
+    offset: usize,
+    limit: usize,
+    include_adjusted_diff: bool,
+) -&gt; AppResult&lt;PagedQuoteRows&lt;EodQuoteRow&gt;&gt;
+
+#[tauri::command]
+pub async fn batch_mutate_quotes(
+    app: tauri::AppHandle,
+    request: BatchQuoteMutationRequest,
+) -&gt; AppResult&lt;BatchQuoteMutationResult&gt; {
+    // 1. resolve_active_database_folder(&amp;app)? -&gt; folder_path
+    // 2. let _permit = try_acquire_price_store_operation(PriceStoreOperationKind::QuoteMutation)?;
+    // 3. let access = CanonicalAccess::for_database(&amp;folder_path)?;
+    //    Begin new batch quote mutation intent in canonical_access.rs (or lock_writer_for_database)
+    //    keeping SQLite-before-binary crash recovery (eod_write_journal is Bhavcopy APPEND_NEWEST only).
+    // 4. Respect all PriceStorageMode variants (Sqlite, Hybrid, Binary):
+    //    - Upsert/delete rows in eod_prices (quote-only; NEVER auto-delete instruments row)
+    //    - Mark download_log dates invalidated on delete
+    //    - Rewrite eod_data/&lt;EXCHANGE&gt;/&lt;SYMBOL&gt;.eod via Wave 5a synced temp file + atomic replace
+    // 5. Recompute prev_close across full symbol series &amp; invalidate BinaryStateIndex
+    // 6. Verify batch mutation intent &amp; release lease
+    // 7. If request.trigger_adjusted_sync &amp;&amp; adjusted_eod::adjusted_eod_store_initialized(&amp;folder_path),
+    //    call adjusted_eod::try_refresh_adjusted_eod_for_symbols(&amp;folder_path, &amp;conn, &amp;[(exchange, symbol)])
+    //    (any raw EOD edit invalidates the raw fingerprint in eod_adjusted/, regardless of CA dates).
+    // 8. invalidate_cached_db_stats(&amp;app, &amp;folder_path)?; emit_database_changed(&amp;app, &amp;snapshot)?;
+}
+
+// src-tauri-shell/src/database/intraday_quote_editor.rs
+#[tauri::command]
+pub async fn list_intraday_quote_rows(
+    app: tauri::AppHandle,
+    exchange: String,
+    symbol: String,
+    store: String,
+    date_or_month: Option&lt;String&gt;,
+    from_time_us: Option&lt;i64&gt;,
+    to_time_us: Option&lt;i64&gt;,
+    timezone: QuoteTimezone,
+    cursor: usize,
+    limit: usize,
+) -&gt; AppResult&lt;PagedQuoteRows&lt;IntradayQuoteRow&gt;&gt;
+
+#[tauri::command]
+pub async fn batch_mutate_intraday_quotes(
+    app: tauri::AppHandle,
+    request: BatchIntradayMutationRequest,
+) -&gt; AppResult&lt;IntradayMutationResult&gt; {
+    // 1. Fail-closed combined live-feed guard BEFORE acquiring with_refresh_lock:
+    //    if live_feed_command::is_running() (inspect current() for target symbol/session)
+    //       || live_tick_join::symbol_waits_in_log(&amp;folder_path, &amp;exchange, &amp;symbol)?
+    //    -&gt; Err("LIVE_FEED_ACTIVE: ...")
+    // 2. Acquire store refresh lock (with_refresh_lock)
+    // 3. Rewrite only touched partition files (.ibr or .tkt) via staging file + CRC32 + atomic replace
+    // 4. Set BAR_FLAG_MANUAL (1 &lt;&lt; 4 = 0x10) on edited/inserted bars_1m records (bit 2 / 0x04 stays 0)
+    // 5. For broker_daily: preserve existing intraday_broker_history bars='1d' owner row or write an
+    //    explicit manual/editor owner entry so read_broker_days includes the edited file in daily_built
+    // 6. Upsert/delete intraday_partition_state rows &amp; optionally clear intraday_broker_history
+    // 7. If store == "ticks", rebuild affected UTC month via BarStore::prepare in intraday_bar_refresh.rs
+    //    (preserving BAR_FLAG_MANUAL unless request.overwrite_manual_bars == true)
+    // 8. Trigger refresh_daily() so intraday/daily_built stays synchronized
+}
+
+// src-tauri-shell/src/database/quote_export.rs
+// main.rs registers `.manage(QuoteExportCancelState::default())`
+#[tauri::command]
+pub async fn export_quotes(
+    app: tauri::AppHandle,
+    cancel_state: tauri::State&lt;'_, QuoteExportCancelState&gt;,
+    request: QuoteExportRequest,
+) -&gt; AppResult&lt;QuoteExportSummary&gt;
+
+#[tauri::command]
+pub fn cancel_quote_export(
+    cancel_state: tauri::State&lt;'_, QuoteExportCancelState&gt;,
+    job_id: String,
+) -&gt; AppResult&lt;()&gt;</pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 4: MODERN CLASSIC UI ARCHITECTURE & KEYBOARD ERGONOMICS
+         ====================================================================== -->
+    <section class="card" data-section="sec-4">
+      <div class="card-header">
+        <h2><span class="sec-num">4</span> Modern Classic UI Architecture &amp; Keyboard Ergonomics</h2>
+        <span class="tag tag-mod mono">FloatingWindow + DialogShell</span>
+      </div>
+      <div class="card-body">
+        <p>
+          Designed to match TickAnvil’s high-density, low-glare desktop aesthetic across all generated themes in <code>src/styles/theme-tokens.generated.css</code> (<code>:root</code> default dark, <code>amoled-black</code>, <code>deep-light</code>, <code>refinitiv-dark</code>, and <code>tos-charcoal</code>) inside <code>FloatingWindow</code> (<code>1180×740</code> default, <code>880×540</code> minimum) + <code>DialogShell</code>, eliminating modal sub-forms in favor of a spreadsheet-grade 3-zone layout.
+        </p>
+
+        <!-- Structural Wireframe -->
+        <div class="wireframe">
+          <div class="wf-titlebar">
+            <span>Quotations Editor — [DB: Active_Database]</span>
+            <span class="mono">FloatingWindow (1180 × 740)</span>
+          </div>
+          <div class="wf-body">
+            <div class="wf-rail">
+              <strong>Zone 1: Symbol Rail (260px)</strong>
+              <div class="wf-box">Search ticker / name / alias</div>
+              <div class="wf-box">Exchange (ALL / dynamic) + Store Filter + Watchlist</div>
+              <div class="wf-box">☑ Show Inactive Symbols</div>
+              <div class="wf-box" style="flex:1;">Virtualized Symbol List<br/><code>RELIANCE [NSE] D 1m 1s T</code><br/><code>BTCUSD [CRYPTO] 1m T</code></div>
+            </div>
+            <div class="wf-main">
+              <strong>Zone 2: Store Switcher &amp; Action Toolbar</strong>
+              <div class="wf-box">Tabs: <strong>[Daily Raw]</strong> | [Daily Adjusted (RO)] | [Broker Daily] | [1-Min Bars] | [1-Sec Bars] | [Ticks] | [All Symbols / Date]</div>
+              <div class="wf-box">From / To (or Session Day) · Presets [1D][1M][1Y][All] · TZ [Market/UTC/Local/Offset] · [+ Add Row] [Delete] [Find Issues] [Transform] [Export…] [Follow Chart]</div>
+              <div class="wf-box" style="background: var(--yellow-bg); color: var(--text);">Staged Commit Strip (visible when dirty &gt; 0): <em>3 edited · 1 added · 0 deleted</em> → [Undo] [Discard] [Commit Batch]</div>
+              <div class="wf-box" style="flex:1;"><strong>Zone 3: Virtualized Spreadsheet Grid (30px rows, sticky header, right-aligned tabular-nums)</strong><br/>Double-click / F2 inline cell edit · Tab/Enter/Arrow nav · Shift/Ctrl row select · TSV Copy/Paste · Live OHLC bounds highlight</div>
+            </div>
+          </div>
+          <div class="wf-footer">
+            <span>[Delete Range…]</span>
+            <span class="mono">NSE:RELIANCE · Daily Raw · 1,248 rows · Precision: 4 dec (scale 10000)</span>
+            <span>[Discard] [Commit Batch] [Close]</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="sub-box">
+            <h3>4.1 Keyboard &amp; Grid Ergonomics</h3>
+            <ul>
+              <li><code>Double-Click</code> or <code>F2</code>: Enter inline cell editor with auto-selected numeric text; formats according to file/partition <code>price_scale</code> / <code>size_scale</code>.</li>
+              <li><code>Enter</code> / <code>Shift+Enter</code>: Commit cell to staged buffer and move focus down / up one row in the same column.</li>
+              <li><code>Tab</code> / <code>Shift+Tab</code>: Commit cell and advance horizontally across editable numeric columns (skipping read-only <code>Prev Close</code> / <code>% Chg</code>).</li>
+              <li><code>Escape</code>: Cancel active cell edit without mutating the staged buffer.</li>
+              <li><code>Ctrl/Cmd + C</code> &amp; <code>Ctrl/Cmd + V</code>: Copy selected rows as tab-separated values (TSV) for Excel/LibreOffice, or paste TSV blocks directly into matching columns with automatic OHLC validation.</li>
+              <li><code>Ctrl/Cmd + Z</code> &amp; <code>Ctrl/Cmd + S</code>: Undo last staged mutation or commit staged batch atomically.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h3>4.2 Visual &amp; Theme Invariants</h3>
+            <ul>
+              <li><strong>Real Generated Theme Tokens Only:</strong> Source of truth is <code>src/features/app/themePalettes.json</code> compiled via <code>npm run themes:generate</code> into <code>src/styles/theme-tokens.generated.css</code> (themes: <code>:root</code>, <code>amoled-black</code>, <code>deep-light</code>, <code>refinitiv-dark</code>, <code>tos-charcoal</code>). Existing tokens include <code>--bg</code>, <code>--bg2</code>, <code>--bg3</code>, <code>--bg4</code>, <code>--border</code>, <code>--border2</code>, <code>--text</code>, <code>--text-dim</code>, <code>--text-mute</code>, <code>--accent</code>, <code>--accent-soft</code>, <code>--green-text</code>, <code>--red-text</code>, and <code>--yellow-text</code>.</li>
+              <li><strong>Missing Semantic Background Tokens:</strong> <code>--green-bg</code>, <code>--red-bg</code>, <code>--yellow-bg</code>, <code>--bg-code</code>, and <code>--bg-hover</code> do not currently exist in <code>theme-tokens.generated.css</code>. Use existing tokens (<code>--bg4</code>, <code>--accent-soft</code>) or <code>color-mix(in srgb, var(--yellow-text) 14%, transparent)</code> / <code>color-mix(in srgb, var(--red-text) 14%, transparent)</code> — or explicitly add new tokens to <code>src/features/app/themePalettes.json</code> and re-run <code>npm run themes:generate</code>.</li>
+              <li><strong>Tabular Alignment:</strong> All prices, volumes, open interest, sequence numbers, and percentages render with <code>font-variant-numeric: tabular-nums</code> and right alignment so decimal points stack vertically.</li>
+              <li><strong>Explicit Dirty &amp; Error Cues:</strong> Staged edits highlight with subtle amber tint (<code>color-mix</code> of <code>--yellow-text</code>); invalid OHLC bars (<code>High &lt; max(O,C,L)</code> or <code>Low &gt; min(O,C,H)</code>) highlight with subtle red tint (<code>color-mix</code> of <code>--red-text</code>) and block commit until fixed or auto-clamped.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 5: PHASED IMPLEMENTATION PLAN, VERIFICATION MATRIX & RISKS
+         ====================================================================== -->
+    <section class="card" data-section="sec-5">
+      <div class="card-header">
+        <h2><span class="sec-num">5</span> Phased Implementation Plan, Verification Matrix &amp; Risks</h2>
+        <span class="tag tag-new mono">4 Phases + QA</span>
+      </div>
+      <div class="card-body">
+        <h3>5.1 Phased Execution Roadmap</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Phase</th>
+                <th>Scope &amp; Deliverables</th>
+                <th>Key Files</th>
+                <th>Exit Criteria</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Phase 1</strong><br/><span class="muted">Foundation &amp; EOD</span></td>
+                <td>Multi-store exchange discovery (aligning 16-byte Rust bound); unified database symbol rail (including intraday-only &amp; zero-quote symbols); date-range EOD loading (removing 500-row cap); OI / PrevClose / %Chg columns; dynamic decimals (<code>DEFAULT_SCALE = 10000</code>); inline grid + atomic <code>batch_mutate_quotes</code> under <code>PriceStoreOperationKind::QuoteMutation</code> &amp; <code>CanonicalAccess</code> across all <code>PriceStorageMode</code> variants.</td>
+                <td class="mono">exchanges.rs, intraday_symbols.rs, canonical_access.rs, quotes.rs, QuoteEditorDialog.tsx, quoteEditorGridModel.ts, quoteEditorBatchStore.ts</td>
+                <td>All DB symbols &amp; exchanges appear; 10+ years of EOD loads fast; 20 edited/added/deleted bars commit atomically, recompute <code>prev_close</code>, preserve <code>instruments</code> identity on last-quote delete, and refresh <code>eod_adjusted/</code> when initialized.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 2</strong><br/><span class="muted">Intraday &amp; Adjusted</span></td>
+                <td>Full CRUD for <code>bars_1m</code>, <code>bars_1s</code>, <code>ticks</code>, and <code>broker_daily</code> (preserving/assigning <code>bars = '1d'</code> owner row); read-only <code>Daily Adjusted</code> tab with Raw diff; <code>BAR_FLAG_MANUAL = 1 &lt;&lt; 4</code> (<code>0x10</code>) codec + <code>BarStore::prepare</code> preservation; combined live-feed guard; automatic <code>bars_1m</code> + <code>daily_built</code> cascade rebuilds.</td>
+                <td class="mono">intraday_quote_editor.rs, intraday_format.rs, intraday_bar_store.rs, intraday_bar_refresh.rs, broker_seconds.rs, broker_daily.rs</td>
+                <td>Editing a raw tick updates its <code>.tkt</code> partition, rebuilds the <code>1m</code> bar &amp; <code>daily_built</code>, and preserves manual <code>1m</code> bars across rebuilds; bit 2 (<code>0x04</code>) remains zero.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 3</strong><br/><span class="muted">Streaming Export</span></td>
+                <td>Rust streaming disk exporter for CSV, TXT (Generic, AmiBroker, NinjaTrader 8, Raw Tick), JSON, and NDJSON with market-agnostic offset timezone conversion, Raw vs Adjusted toggle, resampling, and cancelable progress events via managed <code>QuoteExportCancelState</code>.</td>
+                <td class="mono">quote_export.rs, main.rs, tauriDesktop.ts, QuoteExportDialog.tsx</td>
+                <td>Multi-million-row tick or multi-symbol exchange exports stream to disk with &lt;50 MB RSS memory and clean cancellation.</td>
+              </tr>
+              <tr>
+                <td><strong>Phase 4</strong><br/><span class="muted">QA &amp; Chart Sync</span></td>
+                <td>Rust <code>scan_quote_anomalies</code> (OHLC, CA-aware spikes, zero-vol, calendar gaps); bulk scale/clamp/interpolate transforms; <code>ChartContextMenu</code> <em>"Edit Bar in Quote Editor"</em> via <code>uiStore.ts</code> target payload; <code>DatabaseToolsDialogs.tsx</code> reloads all open matching chart tabs.</td>
+                <td class="mono">quote_anomalies.rs, QuoteAnomalyPanel.tsx, QuoteTransformModal.tsx, ChartContextMenu.tsx, ChartCanvas.tsx, uiStore.ts, DatabaseToolsDialogs.tsx</td>
+                <td>Right-clicking any chart bar opens Quote Editor scrolled to that exact timestamp; committed edits immediately redraw all open chart tabs for that symbol.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>5.2 Verification &amp; Test Matrix</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Test Area</th>
+                <th>Verification Scenario</th>
+                <th>Expected Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Rust Unit / Integration</strong></td>
+                <td><code>batch_mutate_quotes</code> crash/interruption simulation, normal batch commit, and last-quote deletion across <code>Sqlite</code> / <code>Hybrid</code> / <code>Binary</code> modes</td>
+                <td>SQLite <code>eod_prices</code> and <code>eod_data/*.eod</code> stay byte-consistent; <code>prev_close</code> recomputed; <code>download_log</code> &amp; <code>BinaryStateIndex</code> invalidated; <code>instruments</code> row kept; <code>try_refresh_adjusted_eod_for_symbols</code> called when adjusted store initialized.</td>
+              </tr>
+              <tr>
+                <td><strong>Intraday Cascade &amp; Flags</strong></td>
+                <td>Edit 1 raw tick in <code>ticks/</code> when manual <code>bars_1m</code> rows (<code>BAR_FLAG_MANUAL = 0x10</code>) exist in same month; decode round-trip checks</td>
+                <td>Affected <code>.tkt</code> day rewritten; <code>BarStore::prepare</code> rebuilds <code>bars_1m</code> from ticks while preserving <code>BAR_FLAG_MANUAL</code> rows; bit 2 (<code>0x04</code>) rejected if set; <code>daily_built</code> refreshed.</td>
+              </tr>
+              <tr>
+                <td><strong>Broker Daily Owner</strong></td>
+                <td>Edit/insert a row in <code>broker_daily/</code> with and without an existing <code>intraday_broker_history</code> <code>bars = '1d'</code> owner row</td>
+                <td>Owner preserved or manual/editor owner created; <code>read_broker_days</code> reads the updated file and <code>refresh_daily()</code> reflects it in <code>daily_built</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Live Feed Safety</strong></td>
+                <td>Attempt <code>batch_mutate_intraday_quotes</code> when (a) <code>live_feed_command::is_running()</code> is active for that symbol, or (b) <code>symbol_waits_in_log</code> is true</td>
+                <td>Backend rejects immediately with <code>LIVE_FEED_ACTIVE</code>; zero partial writes on disk.</td>
+              </tr>
+              <tr>
+                <td><strong>Precision &amp; Timezones</strong></td>
+                <td>Edit 8-decimal crypto tick &amp; export in <code>{ offsetMinutes: 330 }</code> vs <code>"UTC"</code> vs <code>"LOCAL"</code></td>
+                <td>Full <code>100_000_000</code> scale preserved without rounding (and <code>DEFAULT_SCALE = 10000</code> for EOD); timestamps match fixed offset accurately.</td>
+              </tr>
+              <tr>
+                <td><strong>Streaming Export</strong></td>
+                <td>Export 500+ symbols to per-symbol folder &amp; cancel mid-flight</td>
+                <td>Progress events increment smoothly; cancellation halts writer cleanly via <code>QuoteExportCancelState</code> without UI freeze.</td>
+              </tr>
+              <tr>
+                <td><strong>Frontend Typecheck, Tests &amp; UI</strong></td>
+                <td><code>npm run typecheck:renderer</code> + <code>npm run test</code> + visual check across <code>:root</code>, <code>amoled-black</code>, <code>deep-light</code>, <code>refinitiv-dark</code> &amp; <code>tos-charcoal</code></td>
+                <td>Zero TypeScript errors; Vitest passes; crisp borders, tabular alignment, theme-token compliance, and keyboard grid navigation verified.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>5.3 Key Engineering Risks, Mitigations &amp; Repo Policy</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Risk / Policy</th>
+                <th>Severity</th>
+                <th>Mitigation Strategy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Live Broker Feed Race Condition</strong></td>
+                <td><span class="tag tag-high">High</span></td>
+                <td>Enforce both <code>live_feed_command::is_running()</code> / <code>current()</code> and <code>live_tick_join::symbol_waits_in_log</code> before acquiring <code>with_refresh_lock</code> / <code>CanonicalAccess</code> for any mutation.</td>
+              </tr>
+              <tr>
+                <td><strong>Tick-to-Bar Rebuild Overwriting Manual Fixes</strong></td>
+                <td><span class="tag tag-high">High</span></td>
+                <td>Allocate <code>BAR_FLAG_MANUAL: u32 = 1 &lt;&lt; 4</code> (<code>0x10</code>) in <code>intraday_format.rs</code> (keeping bit 2 / <code>0x04</code> reserved zero), update <code>BAR_KNOWN_FLAGS</code> and <code>decode_bar_partition</code>, and update <code>BarStore::prepare</code> in <code>intraday_bar_refresh.rs</code> so automatic tick-to-1m rebuilds retain manual bars unless user explicitly chooses <em>Overwrite Manual Bars</em>.</td>
+              </tr>
+              <tr>
+                <td><strong>WebView2 Memory Exhaustion on Tick / Bulk Export</strong></td>
+                <td><span class="tag tag-high">High</span></td>
+                <td>Never pass full tick datasets or full export payloads across IPC; enforce cursor pagination in the grid and stream all CSV/TXT/JSON exports straight from Rust <code>BufWriter</code> to disk.</td>
+              </tr>
+              <tr>
+                <td><strong>Adjusted Store &amp; Multi-Tab Chart Drift</strong></td>
+                <td><span class="tag tag-mod">Medium</span></td>
+                <td>Call <code>adjusted_eod::try_refresh_adjusted_eod_for_symbols</code> whenever <code>adjusted_eod_store_initialized</code> is true (raw edits always invalidate the fingerprint), invalidate DB stats cache, emit <code>database:changed</code>, and reload <em>all</em> matching open tabs in <code>DatabaseToolsDialogs.tsx</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>BUILD-01, Rustfmt, Backups &amp; Handoff Discipline</strong></td>
+                <td><span class="tag tag-mod">Medium</span></td>
+                <td>Follow <code>AGENTS.md</code>: back up modified scope with <code>scripts/create-project-backup.ps1 -ShortName &lt;name&gt; -Paths &lt;paths&gt;</code>; run mandatory <code>rustfmt --edition 2021 --check &lt;changed-rust-files&gt;</code> pre-publication gate; run Cargo serially via <code>scripts/Invoke-TickAnvil-SharedCargo.ps1 -Mode Preview</code> then <code>-Mode Run</code> from <code>E:\TA Projects\EOD Charting Platform</code> (note: wrapper refuses linked worktrees); run <code>npm run typecheck:renderer</code> &amp; <code>npm run test</code>; update <code>FILE_INVENTORY.md</code>, <code>HANDOFF.md</code>, and <code>NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md</code> after each phase.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="toast" id="toast">Copied raw HTML to clipboard.</div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Theme Switcher (standalone HTML viewer preview)
+      const themeSelect = document.getElementById("themeSelect");
+      themeSelect.addEventListener("change", (e) => {
+        document.documentElement.setAttribute("data-theme", e.target.value);
+      });
+
+      // Section Filter Pills
+      const pills = document.querySelectorAll("#filterPills .pill");
+      const sections = document.querySelectorAll("main .card[data-section]");
+      pills.forEach((pill) => {
+        pill.addEventListener("click", () => {
+          pills.forEach((p) => p.classList.remove("active"));
+          pill.classList.add("active");
+          const target = pill.dataset.filter;
+          sections.forEach((sec) => {
+            if (target === "all" || sec.dataset.section === target) {
+              sec.classList.remove("hidden-section");
+            } else {
+              sec.classList.add("hidden-section");
+            }
+          });
+        });
+      });
+
+      // Expand / Collapse All Contract Blocks
+      let allExpanded = false;
+      document.getElementById("btnToggleAllCode").addEventListener("click", () => {
+        const blocks = document.querySelectorAll("details.code-block");
+        allExpanded = !allExpanded;
+        blocks.forEach((b) => {
+          b.open = allExpanded;
+        });
+      });
+
+      // Copy Raw HTML (using textarea + execCommand for reliable clipboard support)
+      function showToast(msg) {
+        const toast = document.getElementById("toast");
+        toast.textContent = msg;
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 2600);
+      }
+
+      document.getElementById("btnCopyHtml").addEventListener("click", () => {
+        const rawHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+        const ta = document.createElement("textarea");
+        ta.value = rawHtml;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("Copied complete HTML plan to clipboard.");
+        } catch (err) {
+          showToast("Unable to copy automatically — please select and copy source.");
+        }
+        document.body.removeChild(ta);
+      });
+    })();
+  </script>
+</body>
+</html>

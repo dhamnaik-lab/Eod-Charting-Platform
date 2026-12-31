@@ -164,6 +164,7 @@ import { getUiStoreState } from '@/store/uiStore';
 import { bindDatabaseLifecycle } from '@/features/workspace/databaseLifecycleService';
 import {
   createChartRuntimeController,
+  getVisibleHydratableChartTabIds,
 } from '@/features/workspace/chartRuntimeController';
 import type {
   ChartStoreState,
@@ -776,6 +777,50 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   resetChartTab: chartTabSession.resetChartTab,
   reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
+  reloadInstrumentTabs: async (key) => {
+    instrumentDataCache.clear();
+    markDailyClosesChanged();
+    const matchKey = `${key.exchange}:${key.symbol}`.toUpperCase();
+    get().reloadIntradayCharts(new Set([matchKey]));
+
+    const state = get();
+    const matchesTarget = (instrument: InstrumentKey | null | undefined) =>
+      instrument !== null &&
+      instrument !== undefined &&
+      instrument.symbol === key.symbol &&
+      instrument.exchange === key.exchange;
+
+    const matchingTabIds = new Set(
+      state.chartTabs
+        .filter((tab) => matchesTarget(tab.instrument) || matchesTarget(tab.requestedInstrument))
+        .map((tab) => tab.id),
+    );
+    if (matchingTabIds.size === 0) {
+      return;
+    }
+
+    const visibleTabIds = new Set(getVisibleHydratableChartTabIds(state));
+    const hydrateNow = Array.from(matchingTabIds).filter(
+      (id) => visibleTabIds.has(id) || id === state.activeChartTabId,
+    );
+
+    set((current) => ({
+      chartTabs: current.chartTabs.map((tab) =>
+        matchingTabIds.has(tab.id)
+          ? {
+              ...tab,
+              loadedAdjusted: null,
+              loadedDividendAdjusted: null,
+              loadedRightsAdjusted: null,
+            }
+          : tab,
+      ),
+    }));
+
+    await Promise.all(
+      hydrateNow.map((tabId) => chartSnapshotHydration.hydrateChartTabData(tabId)),
+    );
+  },
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe, keep) =>
     set((state) => {

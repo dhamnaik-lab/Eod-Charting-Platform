@@ -302,6 +302,44 @@ export type {
   QuoteDeleteDateInput,
   QuoteDeleteProgressEvent,
   QuoteRow,
+  QuoteStoreKind,
+  QuoteEditorSymbolFilter,
+  QuoteEditorSymbolEntry,
+  QuoteRangeListInput,
+  EodQuoteRow,
+  PagedQuoteRows,
+  BatchQuoteUpsertRow,
+  BatchQuoteMutationRequest,
+  BatchQuoteMutationResult,
+  IntradayQuoteStoreKind,
+  QuoteTimezone,
+  IntradayQuoteRangeInput,
+  IntradayQuoteRow,
+  IntradayQuotePage,
+  IntradayQuoteUpsertRow,
+  IntradayQuoteDeleteKey,
+  BatchIntradayQuoteMutationRequest,
+  BatchIntradayQuoteMutationResult,
+  QuoteExportFormat,
+  QuoteExportPreset,
+  QuoteExportScope,
+  QuoteExportPriceBasis,
+  QuoteExportResampleTimeframe,
+  QuoteExportFileLayout,
+  QuoteExportSymbolTarget,
+  QuoteExportSelectedRow,
+  QuoteExportRequest,
+  QuoteExportProgressEvent,
+  QuoteExportSummary,
+  PickQuoteExportTargetInput,
+  PickQuoteExportTargetResult,
+  QuoteEditorTarget,
+  QuoteAnomalyKind,
+  QuoteAnomalySeverity,
+  QuoteAnomalySuggestedFix,
+  QuoteAnomalyItem,
+  ScanQuoteAnomaliesInput,
+  ScanQuoteAnomaliesResult,
   SnapshotOptions,
   SourceLinkedWatchlistReplaceInput,
   ValidateBinaryParityInput,
@@ -530,9 +568,18 @@ export type DesktopApi = Pick<
   | 'getMarketMoversSummary'
   | 'cancelMarketMoversSummary'
   | 'clearMarketMoversCache'
+  | 'listQuoteEditorSymbols'
   | 'listQuotes'
+  | 'listQuotesRange'
+  | 'listIntradayQuotesRange'
   | 'listQuotesByDate'
   | 'upsertQuote'
+  | 'batchMutateQuotes'
+  | 'batchMutateIntradayQuotes'
+  | 'exportQuotes'
+  | 'cancelQuoteExport'
+  | 'pickQuoteExportTarget'
+  | 'scanQuoteAnomalies'
   | 'deleteQuote'
   | 'deleteQuoteRange'
   | 'deleteQuoteDate'
@@ -681,6 +728,7 @@ export type DesktopApi = Pick<
   | 'onLiveScanUpdate'
   | 'onLiveScanEnd'
   | 'onDnnResearchExportProgress'
+  | 'onQuoteExportProgress'
   | 'onAdjustedEodRefresh'
   | 'onDatabaseChanged'
 > &

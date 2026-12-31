@@ -77,6 +77,7 @@ import type {
   CancelMarketMoversSummaryResult,
   InstrumentSummary,
   QuoteDeleteProgressEvent,
+  QuoteExportProgressEvent,
   Watchlist,
 } from './types';
 
@@ -177,7 +178,7 @@ export async function getNativeTauriEvent() {
   return import('@tauri-apps/api/event');
 }
 
-const MUTATING_EOD_COMMANDS = new Set(["create_database_interactive","open_database_interactive","activate_database_path","close_database","delete_database","upsert_quote","delete_quote","delete_quote_range","delete_quote_date","merge_symbols","apply_corporate_action","apply_nse_historical_identity_archive","apply_nse_current_universe_sync","apply_bse_current_universe_sync","approve_corporate_action_import","approve_corporate_action_import_with_isin_mismatch","approve_corporate_action_import_with_price_validation_exception","approve_corporate_action_imports","auto_approve_corporate_action_imports","approve_recommended_corporate_action_isin_mismatches","revoke_corporate_action_approval","import_csv","undo_manual_import_recovery","download_bhavcopy","download_bhavcopy_batch","run_tracked_bhavcopy_batch","set_setting"]);
+const MUTATING_EOD_COMMANDS = new Set(["create_database_interactive","open_database_interactive","activate_database_path","close_database","delete_database","upsert_quote","batch_mutate_quotes","delete_quote","delete_quote_range","delete_quote_date","merge_symbols","apply_corporate_action","apply_nse_historical_identity_archive","apply_nse_current_universe_sync","apply_bse_current_universe_sync","approve_corporate_action_import","approve_corporate_action_import_with_isin_mismatch","approve_corporate_action_import_with_price_validation_exception","approve_corporate_action_imports","auto_approve_corporate_action_imports","approve_recommended_corporate_action_isin_mismatches","revoke_corporate_action_approval","import_csv","undo_manual_import_recovery","download_bhavcopy","download_bhavcopy_batch","run_tracked_bhavcopy_batch","set_setting"]);
 MUTATING_EOD_COMMANDS.add('apply_nifty_history');
 // IEOD-01: these can write, rebuild or remove the daily bars built from
 // intraday data, or change which daily bars a chart reads. `get_eod_data`
@@ -619,14 +620,41 @@ export function getTauriDesktopApi(): DesktopApi | null {
     clearMarketMoversCache: async () => {
       await tauriInvoke<void>('clear_market_movers_cache');
     },
+    listQuoteEditorSymbols: async (input) => {
+      return tauriInvoke('list_quote_editor_symbols', { input });
+    },
     listQuotes: async (input) => {
       return tauriInvoke('list_quotes', { input });
+    },
+    listQuotesRange: async (input) => {
+      return tauriInvoke('list_quotes_range', { input });
+    },
+    listIntradayQuotesRange: async (input) => {
+      return tauriInvoke('list_intraday_quotes_range', { input });
     },
     listQuotesByDate: async (input) => {
       return tauriInvoke('list_quotes_by_date', { input });
     },
     upsertQuote: async (input) => {
       return tauriInvoke('upsert_quote', { input });
+    },
+    batchMutateQuotes: async (input) => {
+      return tauriInvoke('batch_mutate_quotes', { input });
+    },
+    batchMutateIntradayQuotes: async (input) => {
+      return tauriInvoke('batch_mutate_intraday_quotes', { input });
+    },
+    exportQuotes: async (input) => {
+      return tauriInvoke('export_quotes', { input });
+    },
+    cancelQuoteExport: async (jobId) => {
+      return tauriInvoke('cancel_quote_export', { jobId });
+    },
+    pickQuoteExportTarget: async (input) => {
+      return tauriInvoke('pick_quote_export_target', { input });
+    },
+    scanQuoteAnomalies: async (input) => {
+      return tauriInvoke('scan_quote_anomalies', { input });
     },
     deleteQuote: async (input) => {
       return tauriInvoke('delete_quote', { input });
@@ -1358,6 +1386,38 @@ export function getTauriDesktopApi(): DesktopApi | null {
             'dnn-research-export:progress',
             (event) => {
               callback(parseEventPayload<DnnResearchDatasetExportProgressEvent>(event));
+            },
+          ),
+        )
+        .then((nextUnlisten) => {
+          if (disposed) {
+            nextUnlisten();
+            return;
+          }
+          unlisten = nextUnlisten;
+        })
+        .catch(() => {
+          // Leave an inert unsubscribe when listener setup fails.
+        });
+
+      return () => {
+        disposed = true;
+        if (unlisten) {
+          unlisten();
+          unlisten = null;
+        }
+      };
+    },
+    onQuoteExportProgress: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+
+      void getTauriEvent()
+        .then(({ listen }) =>
+          listen<TauriEvent<QuoteExportProgressEvent> | QuoteExportProgressEvent>(
+            'quote-export:progress',
+            (event) => {
+              callback(parseEventPayload<QuoteExportProgressEvent>(event));
             },
           ),
         )

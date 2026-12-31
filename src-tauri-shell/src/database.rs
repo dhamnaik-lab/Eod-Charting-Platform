@@ -70,6 +70,7 @@ pub mod intraday_import_api;
 mod intraday_import_command;
 pub mod intraday_maintenance;
 mod intraday_partial_minutes;
+pub mod intraday_quote_editor;
 pub mod intraday_range;
 pub mod intraday_renko;
 pub mod intraday_scan;
@@ -110,6 +111,8 @@ mod official_source_urls;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_version_history;
 mod price_store_operation_lock;
+pub mod quote_anomalies;
+pub mod quote_export;
 mod quotes;
 mod rename_chain;
 mod settings;
@@ -220,6 +223,14 @@ pub use self::intraday_history_command::{
 pub use self::intraday_import_command::{
     cancel_intraday_csv_import, import_intraday_csv, preview_intraday_csv,
 };
+use self::intraday_quote_editor::{
+    batch_mutate_intraday_quotes_internal, list_intraday_quotes_range_internal,
+};
+pub use self::intraday_quote_editor::{
+    BatchIntradayQuoteMutationRequest, BatchIntradayQuoteMutationResult, IntradayQuoteDeleteKey,
+    IntradayQuotePage, IntradayQuoteRangeInput, IntradayQuoteRow, IntradayQuoteStore,
+    IntradayQuoteUpsertRow, QuoteTimezone,
+};
 pub use self::intraday_scan_command::{
     cancel_intraday_scan, run_intraday_scan, start_live_scan, stop_live_scan,
 };
@@ -227,6 +238,9 @@ pub use self::intraday_settings_command::{
     delete_intraday_data, get_intraday_price_step, get_intraday_settings,
     get_intraday_spike_filter, get_intraday_stored_data, rebuild_intraday_bars,
     save_intraday_price_step, save_intraday_settings, save_intraday_spike_filter,
+};
+pub use self::intraday_symbols::{
+    list_quote_editor_symbols, QuoteEditorSymbolEntry, QuoteEditorSymbolFilter,
 };
 pub use self::live_feed_command::{
     get_live_feed, save_waiting_live_ticks, start_live_replay, stop_live_feed,
@@ -276,10 +290,24 @@ pub(crate) use self::price_store_operation_lock::{
     try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
     wait_for_price_store_operation, PriceStoreOperationKind,
 };
+pub use self::quote_anomalies::{
+    scan_quote_anomalies, QuoteAnomalyItem, QuoteAnomalyKind, QuoteAnomalySeverity,
+    QuoteAnomalyStore, QuoteAnomalySuggestedFix, ScanQuoteAnomaliesInput, ScanQuoteAnomaliesResult,
+};
+pub use self::quote_export::{
+    cancel_quote_export, export_quotes, pick_quote_export_target, PickQuoteExportTargetInput,
+    PickQuoteExportTargetResult, QuoteExportCancelState, QuoteExportProgressEvent,
+    QuoteExportRequest, QuoteExportSummary,
+};
 use self::quotes::{
-    delete_quote_coordinated, delete_quote_date_scope_coordinated, delete_quote_range_coordinated,
-    list_quotes_by_date_scope_internal, list_quotes_internal, recompute_prev_close_for_symbol,
-    upsert_quote_reporting, QuoteDeleteProgress,
+    batch_mutate_quotes_reporting, delete_quote_coordinated, delete_quote_date_scope_coordinated,
+    delete_quote_range_coordinated, list_quotes_by_date_scope_internal, list_quotes_internal,
+    list_quotes_range_internal, recompute_prev_close_for_symbol, upsert_quote_reporting,
+    QuoteDeleteProgress,
+};
+pub use self::quotes::{
+    BatchQuoteMutationRequest, BatchQuoteMutationResult, BatchQuoteUpsertRow, EodQuoteRow,
+    PagedQuoteRows, QuoteRangeListInput,
 };
 pub use self::settings::{
     delete_layout, get_saved_layouts, get_setting, load_layout, save_layout, set_setting,
@@ -2208,6 +2236,321 @@ pub(crate) fn list_quotes_blocking(
     }
 
     operation
+}
+
+#[tauri::command]
+pub async fn list_quotes_range(
+    app: AppHandle,
+    input: QuoteRangeListInput,
+) -> AppResult<PagedQuoteRows<EodQuoteRow>> {
+    crate::ui_thread::run_off_main_thread(move || list_quotes_range_blocking(app, input)).await
+}
+
+pub(crate) fn list_quotes_range_blocking(
+    app: AppHandle,
+    input: QuoteRangeListInput,
+) -> AppResult<PagedQuoteRows<EodQuoteRow>> {
+    let started_at = Instant::now();
+    let log_details = format_quote_load_details(
+        "single-symbol-range",
+        Some(&input.symbol),
+        &input.exchange,
+        input.from_date.as_deref(),
+        None,
+        None,
+    );
+    log_runtime_event(&app, "INFO", "quote-load-start", Some(&log_details));
+
+    let empty_offset = input.offset.unwrap_or(0);
+    let empty_limit = input.limit.unwrap_or(2_000).clamp(1, 50_000);
+    let operation = (|| -> AppResult<PagedQuoteRows<EodQuoteRow>> {
+        let folder_path = resolve_active_database_folder(&app)?;
+        with_active_connection(&app, |connection| {
+            list_quotes_range_internal(connection, &input, folder_path.as_deref())
+        })
+        .map(|value| {
+            value.unwrap_or_else(|| PagedQuoteRows {
+                rows: Vec::new(),
+                total_count: 0,
+                offset: empty_offset,
+                limit: empty_limit,
+                price_scale: self::binary_eod::DEFAULT_SCALE,
+                size_scale: 1,
+                available_partitions: None,
+            })
+        })
+    })();
+
+    let elapsed_ms = started_at.elapsed().as_millis();
+    match &operation {
+        Ok(page) => {
+            let details = format_quote_load_details(
+                "single-symbol-range",
+                Some(&input.symbol),
+                &input.exchange,
+                input.from_date.as_deref(),
+                Some(page.rows.len()),
+                Some(elapsed_ms),
+            );
+            log_runtime_event(&app, "INFO", "quote-load-complete", Some(&details));
+        }
+        Err(error) => {
+            let details = format!(
+                "{} error={}",
+                format_quote_load_details(
+                    "single-symbol-range",
+                    Some(&input.symbol),
+                    &input.exchange,
+                    input.from_date.as_deref(),
+                    None,
+                    Some(elapsed_ms),
+                ),
+                error
+            );
+            log_runtime_event(&app, "ERROR", "quote-load-failed", Some(&details));
+        }
+    }
+
+    operation
+}
+
+#[tauri::command]
+pub async fn batch_mutate_quotes(
+    app: AppHandle,
+    input: BatchQuoteMutationRequest,
+) -> AppResult<BatchQuoteMutationResult> {
+    let app_handle = app.clone();
+    let log_date = input
+        .upserts
+        .first()
+        .map(|row| row.date.as_str())
+        .or_else(|| input.deletes.first().map(String::as_str))
+        .unwrap_or("");
+    let log_details = format_quote_write_details(
+        "batch-quote-mutation",
+        &input.symbol,
+        &input.exchange,
+        log_date,
+        None,
+    );
+    log_runtime_event(&app_handle, "INFO", "quote-save-start", Some(&log_details));
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let started_at = Instant::now();
+        let folder_path = resolve_active_database_folder(&app_handle)?
+            .ok_or_else(|| "Open a database before editing quotes.".to_string())?;
+
+        let _price_store_operation_permit =
+            try_acquire_price_store_operation(PriceStoreOperationKind::QuoteMutation)?;
+
+        let operation = (|| -> AppResult<BatchQuoteMutationResult> {
+            let access = database_use::CanonicalAccess::for_database(&folder_path)?;
+            let outcome = batch_mutate_quotes_reporting(&folder_path, &input, &access, || {
+                open_connection_for_folder(&folder_path, false)
+            })?;
+            let mut result = outcome.result;
+            if outcome.binary_failure.is_none()
+                && input.trigger_adjusted_sync
+                && adjusted_eod::adjusted_eod_store_initialized(&folder_path)
+            {
+                if let Ok(conn) = open_connection_for_folder(&folder_path, false) {
+                    adjusted_eod::try_refresh_adjusted_eod_for_symbols(
+                        &folder_path,
+                        &conn,
+                        &[(outcome.exchange.clone(), outcome.symbol.clone())],
+                    );
+                    result.adjusted_refreshed = true;
+                }
+            }
+
+            invalidate_cached_db_stats(&app_handle, &folder_path)?;
+            let snapshot = get_app_snapshot_internal(
+                &app_handle,
+                Some(&SnapshotOptions {
+                    include_stats: Some(false),
+                    include_watchlists: Some(false),
+                }),
+            )?;
+            emit_database_changed(&app_handle, &snapshot)?;
+
+            match outcome.binary_failure {
+                Some(message) => Err(message),
+                None => Ok(result),
+            }
+        })();
+
+        let elapsed_ms = started_at.elapsed().as_millis();
+        match &operation {
+            Ok(result) => {
+                let details = format_quote_write_details(
+                    "batch-quote-mutation",
+                    &input.symbol,
+                    &input.exchange,
+                    result.affected_min_date.as_deref().unwrap_or(""),
+                    Some(elapsed_ms),
+                );
+                log_runtime_event(&app_handle, "INFO", "quote-save-complete", Some(&details));
+            }
+            Err(error) => {
+                let details = format!(
+                    "{} error={}",
+                    format_quote_write_details(
+                        "batch-quote-mutation",
+                        &input.symbol,
+                        &input.exchange,
+                        "",
+                        Some(elapsed_ms),
+                    ),
+                    error
+                );
+                log_runtime_event(&app_handle, "ERROR", "quote-save-failed", Some(&details));
+            }
+        }
+
+        operation
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_intraday_quotes_range(
+    app: AppHandle,
+    input: IntradayQuoteRangeInput,
+) -> AppResult<IntradayQuotePage> {
+    crate::ui_thread::run_off_main_thread(move || {
+        let started_at = Instant::now();
+        let log_details = format_quote_load_details(
+            "intraday-range",
+            Some(&input.symbol),
+            &input.exchange,
+            input.from_date.as_deref(),
+            None,
+            None,
+        );
+        log_runtime_event(&app, "INFO", "quote-load-start", Some(&log_details));
+
+        let operation = (|| -> AppResult<IntradayQuotePage> {
+            let folder_path = resolve_active_database_folder(&app)?
+                .ok_or_else(|| "Open a database before viewing intraday quotes.".to_string())?;
+            let connection = open_connection_for_folder(&folder_path, true)?;
+            list_intraday_quotes_range_internal(
+                &folder_path,
+                &connection,
+                &input,
+                crate::runtime::pc_utc_offset_minutes(),
+            )
+        })();
+
+        let elapsed_ms = started_at.elapsed().as_millis();
+        match &operation {
+            Ok(page) => {
+                let details = format_quote_load_details(
+                    "intraday-range",
+                    Some(&input.symbol),
+                    &input.exchange,
+                    input.from_date.as_deref(),
+                    Some(page.rows.len()),
+                    Some(elapsed_ms),
+                );
+                log_runtime_event(&app, "INFO", "quote-load-complete", Some(&details));
+            }
+            Err(error) => {
+                let details = format!(
+                    "{} error={}",
+                    format_quote_load_details(
+                        "intraday-range",
+                        Some(&input.symbol),
+                        &input.exchange,
+                        input.from_date.as_deref(),
+                        None,
+                        Some(elapsed_ms),
+                    ),
+                    error
+                );
+                log_runtime_event(&app, "ERROR", "quote-load-failed", Some(&details));
+            }
+        }
+
+        operation
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn batch_mutate_intraday_quotes(
+    app: AppHandle,
+    input: BatchIntradayQuoteMutationRequest,
+) -> AppResult<BatchIntradayQuoteMutationResult> {
+    let app_handle = app.clone();
+    let log_details = format_quote_write_details(
+        "batch-intraday-quote-mutation",
+        &input.symbol,
+        &input.exchange,
+        "",
+        None,
+    );
+    log_runtime_event(&app_handle, "INFO", "quote-save-start", Some(&log_details));
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let started_at = Instant::now();
+        let operation = (|| -> AppResult<BatchIntradayQuoteMutationResult> {
+            let folder_path = resolve_active_database_folder(&app_handle)?
+                .ok_or_else(|| "Open a database before editing intraday quotes.".to_string())?;
+            let connection = open_connection_for_folder(&folder_path, false)?;
+            // Do NOT acquire PriceStoreOperationKind::QuoteMutation here:
+            // `with_refresh_lock` inside acquires IntradayBarRefresh and would self-deadlock.
+            let result = batch_mutate_intraday_quotes_internal(
+                &folder_path,
+                &connection,
+                &input,
+                crate::runtime::pc_utc_offset_minutes(),
+            )?;
+
+            invalidate_cached_db_stats(&app_handle, &folder_path)?;
+            let snapshot = get_app_snapshot_internal(
+                &app_handle,
+                Some(&SnapshotOptions {
+                    include_stats: Some(false),
+                    include_watchlists: Some(false),
+                }),
+            )?;
+            emit_database_changed(&app_handle, &snapshot)?;
+            Ok(result)
+        })();
+
+        let elapsed_ms = started_at.elapsed().as_millis();
+        match &operation {
+            Ok(_) => {
+                let details = format_quote_write_details(
+                    "batch-intraday-quote-mutation",
+                    &input.symbol,
+                    &input.exchange,
+                    "",
+                    Some(elapsed_ms),
+                );
+                log_runtime_event(&app_handle, "INFO", "quote-save-complete", Some(&details));
+            }
+            Err(error) => {
+                let details = format!(
+                    "{} error={}",
+                    format_quote_write_details(
+                        "batch-intraday-quote-mutation",
+                        &input.symbol,
+                        &input.exchange,
+                        "",
+                        Some(elapsed_ms),
+                    ),
+                    error
+                );
+                log_runtime_event(&app_handle, "ERROR", "quote-save-failed", Some(&details));
+            }
+        }
+
+        operation
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

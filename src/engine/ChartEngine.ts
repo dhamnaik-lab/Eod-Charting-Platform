@@ -687,6 +687,18 @@ export class ChartEngine {
     return this.hitTestDrawing(pointerState)?.drawing ?? null;
   }
 
+  pickBarAt(offsetX: number, offsetY: number): OHLCBar | null {
+    const pointerState = this.getPointerState(offsetX, offsetY);
+    if (!pointerState || pointerState.isInAxis) {
+      return null;
+    }
+    const idx = Math.round(pointerState.barIndex);
+    if (idx < 0 || idx >= this.bars.length) {
+      return null;
+    }
+    return this.bars[idx] ?? null;
+  }
+
   setDrawingTool(tool: DrawingTool): void {
     // The points placed so far belong to the tool they were placed with.
     if (tool !== this.drawingTool) this.dropPlacedPoints();
