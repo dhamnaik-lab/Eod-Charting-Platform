@@ -2,7 +2,7 @@
 
 On 31 December at 09:52 the owner wrote: "Start Batch 3". This is batch 3 of the drawing tools audit, the handling of drawings with the mouse (H-05, H-06, H-08, H-11, M-15, M-20, M-21, L-04, L-06, L-12, L-16), on the branch `claude/drawing-batch3-clicks-magnet`, from `main @ f41bc4c1` (with pull request 466), later joined with `main @ 749c38a6`.
 
-**State on 31 December, 11:00 IST: written and tested in the cloud, and pushed with a pull request on the owner's word "Push and open it". Not built, not merged. Not seen in the application.**
+**State on 31 December, 14:20 IST: merged on the owner's word "merge 470" as [PR #470](https://github.com/dhamnaik-lab/TickAnvil/pull/470) (`main @ 6e4e9b53`, 14:18 IST). Built by the owner from `cc9576b0` (build `20261231.130750`, EXE SHA-256 `CA3E0AFD4BDBF250E414C2B313A2E553A285650B9435E3D570A5072769F7219C`) and tested in the application by Claude: 21 checks pass, none failed, Esc during a drag not tested. `main` has no file that differs from the built commit.**
 
 ## What is different
 
@@ -50,7 +50,9 @@ On 31 December at 09:52 the owner wrote: "Start Batch 3". This is batch 3 of the
 | For each of the 56 kinds: clicks with a shaking hand change nothing; dragged from four places, it goes as far as the pointer | PASS |
 | In a real browser: draw by dragging, a shaking click, a drag with Esc, Shift, the magnet and its list, Ctrl, Esc on the Favorites toolbar, moving the chart from inside a Rectangle. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application on the owner's databases | Not done yet |
+| The check "Renderer tests, typecheck, build" of the pull request on `cc9576b0` | PASS |
+| In the application on the owner's databases, build 20261231.130750: 21 checks, see below | PASS |
+| Esc while a drawing is held, in the application | Not tested, see below |
 
 **A second read** by a fresh pair of eyes found 13 points. 11 are corrected, among them the middle line of a Parallel Channel on a log scale, hidden lines that still took clicks, the flat ellipse, and an undo step that stayed after Esc on Renko. Two are left as they are, see the first and the third of the limits.
 
@@ -68,3 +70,36 @@ Older tests changed with the rules: the magnet (`DrawingMagnet.test.ts`), a drag
 8. A Rectangle that is not selected: the chart can be moved from its inside. Click its edge: it is selected, and can be moved from its inside.
 9. Hide one level of a Fibonacci Retracement: a click where it was selects nothing.
 10. A 5m chart, the RSI pane and a Renko chart: the same with a trendline.
+
+## Seen in the application
+
+Build 20261231.130750 from `cc9576b0`, 31 December 2026, 13:19 to 14:16 IST, by Claude with computer use, on the owner's profile and both real databases, in copies of the owner's tabs: BANKNIFTY 5m in "Intraday Database Test" with the Definedge feed running, and HDFCBANK D in "EOD DATABASE". The report with all numbers and 249 screenshots is `tmp/batch3-test-20261231/report.md` in the main folder; it is not in the repository.
+
+| Test | Result | What was seen |
+| --- | --- | --- |
+| Click with a shake of 2 pixels, five on the middle and two on an end of a trend line (5m, RSI pane, Renko, D) | PASS | Selected; bar and price of both points the same; tooltip of Undo the same |
+| Arrow Up, Text, Horizontal Ray, Cross Line, Vertical Line dragged 100 right and 50 down from beside their point; Arrow Up also on Renko | PASS | Each goes as far as the pointer, to the bar; none jumps |
+| Weak magnet (5m and D) | PASS | 4 pixels from a low: the low (62398.15, 669.2). 37 to 47 pixels from every price of the candle: the ray stays at the click |
+| Strong magnet, and Ctrl | PASS | About 345 pixels above a candle: its high (62479.85). With Ctrl held: the ray stays at the click |
+| Whole trend line moved with the strong magnet (5m and D) | PASS | 34 bars and 156.7992 points between the ends before and after; on D 40 bars and 34.538635 |
+| Shift | PASS | Level line (both ends 63109.2305); 45 degrees (229 x 228 screen pixels); Rectangle 169 x 169 |
+| Press, drag and release with Trend Line and Rectangle; Trend Line and a double click | PASS | Drawn from the press to the release; the double click draws nothing |
+| Inside of a Rectangle and a Circle (5m and D) | PASS | Not selected: the chart is moved and the shape stays on its candles; a click inside the Circle selects it; selected, the Rectangle is moved |
+| Fibonacci Retracement with the 0.5 level hidden | PASS | A click where it was selects nothing; a click on 0.618 selects the tool |
+| Price scale dragged with Trend Line chosen | PASS | The chart is squeezed and stretched; no point is placed |
+| Favorites toolbar: click a tool, then Esc | PASS | The tool is put down |
+| Log scale: Parallel Channel with a drag and one click, then a click on its middle line | PASS | Selected |
+| Strong magnet, close and start again | PASS | The magnet is on and strong |
+| The owner's own charts in both databases | PASS | Every drawing stands where it was; dates and prices in the saved layout are the same |
+| Esc while a drawing is held (price pane, RSI pane, Renko) | Not tested | The computer-use tool presses no key while the mouse button is held; an Esc from a script is taken by the Claude app as "stop" |
+
+**Seen in the same test, not acted on:**
+
+1. With the feed running, "Chart Load Failure: Failed to load NSE_INDEX:BANKNIFTY. Chart data changed repeatedly during refresh" came up once, and the view of the chart changed during a drag.
+2. The chart moves farther than the pointer when it is dragged: 130 to 132 pixels for 80, 90 to 93 for 60. At its newest candle it cannot be dragged to the left.
+3. The context menu of a drawing in the lowest pane is cut off at the bottom of the chart.
+4. The Properties window stays on the drawing it was opened for when another drawing is selected.
+5. The number in the title "Renko [ATR, 84.90]" changes as the pointer moves.
+6. A Circle has a light fill also when it is not selected, a Rectangle only while selected.
+7. "Strong magnet" in the list of the magnet button also turns the magnet on.
+8. After the restart TickAnvil did not connect to Definedge by itself; at the first start of that build it did.
