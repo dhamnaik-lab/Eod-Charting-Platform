@@ -6,9 +6,9 @@
 
 ## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
 
-- **Completed on the branch `claude/bar-compression-fixes`, pushed with a pull request, not merged, not built:** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged as [PR #474](https://github.com/dhamnaik-lab/TickAnvil/pull/474) (`main @ 8e999de0`), built by the owner (`20261231.151112`) and tested in the application by Claude (no check failed):** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** the merge on the owner's word, the owner's build, then a look at the three points in the application.
+- **Next:** nothing for this change.
 
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
