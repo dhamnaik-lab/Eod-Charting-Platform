@@ -1,6 +1,6 @@
 # Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
 
-The owner asked for free height in place of the fixed height, read the review, and approved its six points: "Backup, free height, corrected dragging and focused tests; no maximize or equal heights". From `main @ 749c38a6`. On the branch `claude/indicator-pane-height-3e461e`, with [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469). **Not merged, not built, not seen in the Windows application.** The renderer was looked at in a browser with made-up prices.
+The owner asked for free height in place of the fixed height, read the review, and approved its six points: "Backup, free height, corrected dragging and focused tests; no maximize or equal heights". From `main @ 749c38a6`. On the branch `claude/indicator-pane-height-3e461e`, merged as [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469) (`main @ 5a7ea3da`) on 31 December, 11:07 IST, and built from that commit. **Not tested in the Windows application yet: the owner tests it.** The renderer was looked at in a browser with made-up prices.
 
 ## What is different
 
@@ -46,4 +46,6 @@ Asked by the owner before the pull request. One click of the mouse on an indicat
 - Seen in a browser (renderer only, made-up prices, RSI, MACD and ATR, 546 pixels of chart): drags with the mouse to both limits, RSI at 222 pixels, MACD at 40, double-click, arrow key. With events sent by script: a drag on squeezed panes (28 asked, 28 moved, and back), a drag past a collapsed pane, the guide line at the limit. No error in the console.
 - Seen in the browser, in the sidebar: one click on RSI adds nothing, a double-click on MACD adds one, Enter on the row adds one, + adds one.
 - After the grip was hidden: PASS: the type check, and `npx vitest run src/components src/features/app src/store src/engine/__tests__/indicatorPaneLayout.test.ts` (1,003 tests). Seen in the browser: no grip at rest, blue with the mouse on the line, gone again after a drag.
-- Not checked: dragging an indicator from the sidebar onto the chart, the Windows application, several charts in one window, a restart with a saved workspace (only the saving and reading of it, by a test).
+- GitHub check of the last commit (`b7cb0e0a`, renderer tests, type check and build): PASS.
+- Portable build from `main @ 5a7ea3da` on 31 December: PASS, build `20261231.111813`, EXE SHA-256 `EED807F19AE90B5EF88A827846807183A544EA21835BB39B6CF19E6FDBDFCC38`. One warning, a Rust function that is not used (`event_date_identity.rs`), not from this change.
+- Not checked before the build: dragging an indicator from the sidebar onto the chart, the Windows application, several charts in one window, a restart with a saved workspace (only the saving and reading of it, by a test).

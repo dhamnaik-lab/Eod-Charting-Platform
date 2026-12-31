@@ -1,5 +1,5 @@
 import { appendIndicator } from '@/features/charts/chartDataUtils';
-import { MIN_INDICATOR_PANE_HEIGHT } from '@/engine/indicatorPaneLayout';
+import { DEFAULT_INDICATOR_PANE_HEIGHT } from '@/engine/indicatorPaneLayout';
 import type {
   CollapsedIndicatorPanes,
   IndicatorPaneHeights,
@@ -7,15 +7,18 @@ import type {
   PaneScaleOverrides,
 } from '@/engine/types';
 
-export const DEFAULT_INDICATOR_PANE_HEIGHT = 104;
+export { DEFAULT_INDICATOR_PANE_HEIGHT };
 
 function shouldWarnInvalidPaneScaleOverride(): boolean {
   return typeof window !== 'undefined' && window.location.protocol !== 'tauri:';
 }
 
-/** A saved height has no upper limit: the chart it is shown on sets one. */
+/**
+ * A saved height is a share of the chart (`indicatorPaneLayout.ts`), kept to a hundredth. It has no
+ * limits of its own: the chart it is shown on sets them.
+ */
 export function normalizeIndicatorPaneHeight(height: number): number {
-  return Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.round(height));
+  return height > 0 ? Math.round(height * 100) / 100 : DEFAULT_INDICATOR_PANE_HEIGHT;
 }
 
 export function getPaneIndicatorIds(indicators: OverlayIndicator[]): string[] {

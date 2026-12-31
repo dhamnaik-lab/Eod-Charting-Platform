@@ -1,12 +1,22 @@
-## START HERE: free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
+## START HERE: pane heights as a share of the chart, for tabs with several charts — 31 December 2026 IST
 
-- **Resume point:** done in the worktree `.claude/worktrees/indicator-pane-height-3e461e` (branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`). [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), on the owner's word. **Not merged, not built.** Full record: [change record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
+- **Resume point:** done on the branch `claude/tile-pane-share-height`, in the worktree `.claude/worktrees/indicator-pane-height-3e461e`, from `main @ 5a7ea3da`. With a pull request, on the owner's word. **Not merged, not built** (the owner: "no rebuild yet"). Full record: [change record](docs/changes/2026-12-31_IST_PANE_HEIGHT_SHARE_IN_TILES.md).
+- **What it does:** the height of an indicator pane is a share of the chart, so it is the same part of a chart in a grid, maximized and in a larger window. A pane starts at a fifth of the chart, up to 104 pixels. The price chart keeps 60 pixels, before about a third up to 180.
+- **To know:** the share is written in `indicatorPaneHeights` as the height on a chart of 580 pixels, so there is no new version of the workspace. A pane that was sized in a small tile before is smaller there now and has to be dragged once. At 48 pixels the three value labels of MACD lie partly on each other.
+- **Affected:** `indicatorPaneLayout.ts`, `ChartEngine.ts`, `types.ts`, `ChartCanvas.tsx`, `chartIndicatorPaneService.ts`; tests. No Rust file.
+- **Backup:** `backups/pre_opencode_changes_20261231_114718_tile-pane-share-height` and `backups/pre_opencode_changes_20261231_115129_tile-pane-share-height-hit-test`, in the worktree.
+- **Checks:** PASS: type check. All renderer tests, in three shards: 6,926 of 6,927 passed, 1 skipped as before. Seen in a browser with made-up prices.
+- **Remaining acceptance:** the merge, then the portable build, each on the owner's word; the owner's test in the application.
+
+## Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
+
+- **Resume point:** **merged** on the owner's word as [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469) (`main @ 5a7ea3da`) on 31 December, 11:07 IST, after its check passed, and **built** by Claude from that commit on the owner's word ("Do it your self and build"): build `20261231.111813`, EXE SHA-256 `EED807F19AE90B5EF88A827846807183A544EA21835BB39B6CF19E6FDBDFCC38`. **Not tested in the application yet: the owner tests it.** Made on the branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. Full record: [change record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
 - **What it does:** an indicator pane is at least 40 pixels high and has no greatest height (before: 72 to 168). The price chart always keeps a part. A line between two panes changes only these two, the top line trades with the price chart, and the line follows the pointer and stops with the pane. A double-click on the line resets that pane. The short bar in the middle of the line is seen only with the mouse or the keyboard on it. In the sidebar an indicator goes on the chart with a double-click, no longer with one click; the + button, Enter and Space are as before.
 - **To know:** an older build cuts saved heights to 72 to 168 pixels.
 - **Affected:** new `src/engine/indicatorPaneLayout.ts`; `ChartEngine.ts`, `ScaleManager.ts`, `ChartCanvas.tsx`, `ChartPaneControlsOverlay.tsx`, `chartIndicatorPaneService.ts`, `chartTabStateMutationService.ts`, `workspacePersistence.ts`, `chartStore.ts`, `chartStoreTypes.ts`, `Sidebar.tsx`; tests. No Rust file.
 - **Backup:** `backups/pre_opencode_changes_20261231_104146_free-indicator-pane-height` and `backups/pre_opencode_changes_20261231_104256_free-indicator-pane-height-tests` and `backups/pre_opencode_changes_20261231_105454_sidebar-indicator-double-click` and `backups/pre_opencode_changes_20261231_110254_hide-pane-resize-grip`, in the worktree.
 - **Checks:** PASS: type check. All renderer tests: 6,917 of 6,919 passed, 1 skipped, 1 (`renkoLive.test.ts`) stopped by its 5 second limit in the full run and PASS alone. Dragging and the double-click seen in a browser with made-up prices.
-- **Remaining acceptance:** the merge on the owner's word; the portable build by the owner; then a test in the application, with several charts in one window and a restart.
+- **Remaining acceptance:** the owner's own test of that build in the application, also with several charts in one window and after a restart. The build before it is kept as `release/tauri-portable-win/TickAnvil Portable before 469`.
 
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
