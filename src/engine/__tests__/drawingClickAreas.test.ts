@@ -38,7 +38,7 @@ function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, se
   const { scaleX, renderState: { pricePane: pane }, layout: { chartWidth } } = pointer;
   const painting: Painting = { lines: [], areas: [] };
   drawDrawing(recordingContext(painting), drawing, chart.inner.viewport, scaleX, pane.scaleY, chartWidth, pane.plotHeight, selected, bars);
-  const points = 'anchors' in drawing ? drawing.anchors.map((anchor) => chart.at(anchor.barIndex, anchor.price)) : [];
+  const points = selected && 'anchors' in drawing ? drawing.anchors.map((anchor) => chart.at(anchor.barIndex, anchor.price)) : [];
   const lines = painting.lines.filter((path) => WITH_LABEL.has(drawing.kind) || !isLabel(path));
   // The colours between the levels of a Fibonacci tool cover a great part of the chart. Its lines take the click.
   const areas = isFibonacciToolKind(drawing.kind) ? [] : painting.areas.filter((path) => !isLabel(path));
@@ -84,6 +84,28 @@ describe('where a drawing can be clicked', () => {
       chart.engine.setPaneScaleOverrides({});
     }
   }, 20_000);
+
+  it('is not a point that is not painted, beside all else of the drawing', () => {
+    const hidden = (lines: string[], fill: string) => ({ lines: Object.fromEntries(lines.map((id) => [id, { visible: false }])), fills: { [fill]: { visible: false } } });
+    const grid = [0.25, 0.5, 0.75].map((level) => `grid:${level}`);
+    for (const drawing of [
+      { ...drawingOf('regressionTrend'), presentation: hidden(['basis'], 'channel') },
+      { ...drawingOf('channel'), offset: 25, presentation: hidden(['base'], 'channel') },
+      { ...drawingOf('gannBox'), presentation: hidden(['border', 'diagonals'], 'box') },
+      { ...drawingOf('gannBox'), presentation: hidden(grid, 'box') },
+      { ...drawingOf('rotatedRect'), anchors: [{ barIndex: 23, price: 102 }, { barIndex: 49, price: 84 }, { barIndex: 88, price: 121 }] },
+    ]) expect(compare(chart, drawing as ChartDrawing, false), drawing.kind).toEqual({ missed: [], extra: [] });
+  });
+
+  it('changes a line by its end, and a channel by its corner, also before they are selected', () => {
+    for (const [kind, bar, price] of [['trendline', 45, 88], ['channel', 65, 112], ['rect', 45, 88], ['flatChannel', 40, 85], ['longPosition', 40, 95]] as const) {
+      chart.engine.setDrawings([drawingOf(kind)]);
+      chart.engine.setSelectedDrawingId(null);
+      const pointer = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
+      const { x, y } = chart.at(bar, price);
+      expect(chart.inner.hitTestDrawing({ ...pointer, clampedX: x, localY: y })?.mode, kind).toMatch(/^(start|end|anchor)$/);
+    }
+  });
 
   // What is put out in the settings window is not painted, and takes no click.
   it.each(getDrawingStyleSchemas().filter(({ kind }) => kind !== 'text' && !kind.endsWith('Pattern')))('$kind: a line or a fill that is hidden takes no click', ({ kind, lines, fills }) => {

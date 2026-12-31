@@ -32,6 +32,8 @@ describe('the pointer and the drawings', () => {
   });
 
   const updates = () => chart.events.filter((event) => event.type === 'drawingUpdate').map((event) => event.drawing!);
+  /** The drawing where the pointer has it, before the button is let go. */
+  const held = (): ChartDrawing => chart.inner.liftedDrawing();
   const finished = () => chart.events.filter((event) => event.type === 'drawingComplete').map((event) => event.drawing!);
   const selections = () => chart.events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId);
   const show = (drawing: ChartDrawing, selected = false) => {
@@ -77,6 +79,7 @@ describe('the pointer and the drawings', () => {
       const places = holds(4);
       expect(places.length).toBeGreaterThan(0);
       for (const at of places) {
+        show(drawing, true);
         chart.press(at);
         chart.move(plus(at, barWidth * 3, priceHeight * 2));
         chart.move(plus(at, barWidth * 5, -priceHeight * 4));
@@ -95,13 +98,118 @@ describe('the pointer and the drawings', () => {
     const at = chart.at(50, 100);
     chart.press(at);
     chart.move(plus(at, 3, 2));
-    expect(updates()).toEqual([]);
+    expect(held()).toBeNull();
     chart.move(plus(at, 0, 5));
-    expect(updates()).toHaveLength(1);
-    expect(updates()[0]).toMatchObject({ startIndex: 40, endIndex: 60 });
+    expect(held()).toMatchObject({ startIndex: 40, endIndex: 60 });
     // Back near the press it is still a drag.
+    const before = held();
     chart.move(plus(at, 0, 1));
-    expect(updates()).toHaveLength(2);
+    expect(held()).not.toEqual(before);
+    // The chart is told once, when the button is let go.
+    expect(updates()).toEqual([]);
+    const last = held();
+    chart.release();
+    expect(updates()).toEqual([last]);
+    expect([held(), chart.inner.drawings]).toEqual([null, [last]]);
+  });
+
+  it('does not paint the candles again while a drawing is dragged', () => {
+    show(line());
+    const at = chart.at(50, 100);
+    chart.press(at);
+    chart.engine.flushRenderFrame();
+    const count = () => chart.engine.getRenderDiagnostics().baseRenderCount;
+    const before = count();
+    for (let step = 1; step <= 40; step += 1) {
+      chart.move(plus(at, step * 4, step * 2));
+      chart.engine.flushRenderFrame();
+    }
+    // Once, to take the drawing off the lower canvas.
+    expect(count()).toBe(before + 1);
+    chart.release();
+    chart.engine.flushRenderFrame();
+    expect(count()).toBe(before + 2);
+  });
+
+  it('paints a drawing that is dragged once, in its pane, and its tags beside it', () => {
+    const pointer = chart.inner.getPointerState(300, 200, WIDTH, HEIGHT);
+    const { pricePane, indicatorPanes: [{ context: rsi }] } = pointer.renderState;
+    for (const [drawing, pane, place] of [
+      [line(), pricePane, chart.at(50, 100)],
+      [{ ...drawingOf('hline'), price: 50, paneId: 'rsi' } as ChartDrawing, rsi, { x: 300, y: rsi.top + rsi.scaleY.toPixel(50) }],
+    ] as const) {
+      show(drawing, true);
+      chart.press(place);
+      chart.move(plus(place, 0, 20));
+      const painted = vi.spyOn(chart.inner, 'paintDrawing');
+      const tagged = vi.spyOn(chart.inner, 'buildDrawingValueTags');
+      chart.inner.markDirty();
+      chart.engine.flushRenderFrame();
+      const calls = painted.mock.calls as Array<[CanvasRenderingContext2D, ChartDrawing, unknown, unknown, number, number]>;
+      expect(calls.map(([ctx, { id }]) => [ctx === chart.inner.overlayCtx, id])).toEqual([[true, drawing.id]]);
+      expect(calls[0][5]).toBe(pane.plotHeight);
+      const withTags = tagged.mock.results.map(({ value }) => value.length).filter(Boolean);
+      expect(withTags).toEqual([drawing.kind === 'hline' ? 1 : 2]);
+      painted.mockRestore();
+      tagged.mockRestore();
+      chart.release();
+    }
+  });
+
+  it('keeps the price label of the crosshair off the tag of the dragged level', () => {
+    chart.engine.setDrawingTool('crosshair');
+    show({ ...drawingOf('hline'), price: 100 } as ChartDrawing);
+    const at = chart.at(50, 100);
+    // Pressed a little below the line: the label shows the price of the pointer, the tag that of the line.
+    chart.press(plus(at, 0, 5));
+    chart.move(plus(at, 0, 45));
+    const labels: number[] = [];
+    const plain = chart.inner.overlayCtx;
+    chart.inner.overlayCtx = new Proxy(plain, {
+      get: (target, key) => (key === 'fillRect' ? (_x: number, y: number, _w: number, h: number) => { if (h === 20) labels.push(y); } : Reflect.get(target, key)),
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    const tags = vi.spyOn(chart.inner, 'buildDrawingValueTags');
+    chart.inner.markDirty();
+    chart.engine.flushRenderFrame();
+    const { y } = tags.mock.results.flatMap(({ value }) => value).at(-1);
+    chart.inner.overlayCtx = plain;
+    tags.mockRestore();
+    expect(labels[0] + 20 <= y - 9 || labels[0] >= y + 9).toBe(true);
+  });
+
+  it('paints a dragged drawing again when the tool is changed, and keeps it when the release was lost', () => {
+    show(line());
+    const at = chart.at(55, 105);
+    chart.press(at);
+    chart.move(plus(at, 0, 60));
+    chart.engine.flushRenderFrame();
+    const painted = vi.spyOn(chart.inner, 'paintDrawing');
+    chart.engine.setDrawingTool('crosshair');
+    chart.engine.flushRenderFrame();
+    expect(painted).toHaveBeenCalled();
+    painted.mockRestore();
+    chart.release();
+    expect(updates()).toEqual([]);
+
+    chart.press(at);
+    chart.move(plus(at, 0, 60));
+    const last = held();
+    chart.press(plus(at, 300, 200));
+    expect(updates()).toEqual([last]);
+    chart.release();
+    expect(updates()).toHaveLength(1);
+  });
+
+  it('ends a drag of a drawing that is taken away', () => {
+    show(line());
+    const at = chart.at(50, 100);
+    chart.press(at);
+    chart.move(plus(at, 30, 30));
+    chart.engine.setDrawings([]);
+    chart.engine.flushRenderFrame();
+    chart.release();
+    expect([updates(), chart.inner.drawings]).toEqual([[], []]);
   });
 
   it('keeps the prices of a drawing that goes only sideways, to the last digit', () => {
@@ -109,7 +217,7 @@ describe('the pointer and the drawings', () => {
     const at = chart.at(50, 100.1);
     chart.press(at);
     chart.move(plus(at, barWidth * 7, 0));
-    expect(updates().at(-1)).toMatchObject({ startIndex: 47, startPrice: 90.05, endIndex: 67, endPrice: 110.15 });
+    expect(held()).toMatchObject({ startIndex: 47, startPrice: 90.05, endIndex: 67, endPrice: 110.15 });
   });
 
   it('keeps the look of a drawing on a log scale', () => {
@@ -119,7 +227,7 @@ describe('the pointer and the drawings', () => {
     const at = chart.at(50, Math.sqrt(90 * 110));
     chart.press(at);
     chart.move(plus(at, 0, -60));
-    const [start, end] = pointsOf(updates().at(-1)!).map((point) => chart.at(...point));
+    const [start, end] = pointsOf(held()).map((point) => chart.at(...point));
     // A price is kept as it would be typed, which is less than a quarter of a pixel away.
     expect(Math.abs(start.y - (from.y - 60))).toBeLessThan(0.26);
     expect(Math.abs(end.y - (to.y - 60))).toBeLessThan(0.26);
@@ -132,30 +240,31 @@ describe('the pointer and the drawings', () => {
       return taken;
     };
 
-    it('puts the drawing back, as part of the same drag', () => {
+    it('puts the drawing back, and the chart hears nothing of it', () => {
       const drawing = line();
       show(drawing);
       const at = chart.at(50, 100);
       chart.press(at);
       chart.move(plus(at, 80, 40));
       expect(escape()).toBe(true);
-      const [moved, back] = chart.events.filter((event) => event.type === 'drawingUpdate');
-      expect(back.drawing).toEqual(drawing);
-      expect(back.dragId).toBe(moved.dragId);
+      expect([held(), chart.inner.drawings]).toEqual([null, [drawing]]);
       chart.move(plus(at, 120, 40));
-      expect(updates()).toHaveLength(2);
+      chart.release();
+      expect(updates()).toEqual([]);
     });
 
-    it('gives the drawing back as it was given, also on Renko, so that no undo step stays', () => {
+    it('leaves no undo step on Renko either', () => {
       const drawing = line();
       chart.engine.setChartType('renko');
       show(drawing);
       const [at] = holds(1);
       chart.press(at);
       chart.move(plus(at, 40, 30));
+      const base = chart.inner.drawings;
+      expect(held()).not.toBeNull();
       escape();
-      expect(updates()).toHaveLength(2);
-      expect(updates()[1]).toEqual(drawing);
+      expect(updates()).toEqual([]);
+      expect([held(), chart.inner.drawings]).toEqual([null, base]);
     });
 
     it('is left to the page while no drawing is dragged', () => {
@@ -172,9 +281,9 @@ describe('the pointer and the drawings', () => {
       const at = chart.at(50, 100);
       chart.press(at);
       chart.move(plus(at, barWidth * 6, priceHeight * 3), shift);
-      expect(updates().at(-1)).toMatchObject({ startIndex: 46, startPrice: 90, endIndex: 66, endPrice: 110 });
+      expect(held()).toMatchObject({ startIndex: 46, startPrice: 90, endIndex: 66, endPrice: 110 });
       chart.move(plus(at, barWidth, priceHeight * 9), shift);
-      const last = updates().at(-1) as Line;
+      const last = held() as Line;
       expect([last.startIndex, last.endIndex]).toEqual([40, 60]);
       expect(last.startPrice).toBeCloseTo(81, 6);
     });
@@ -217,7 +326,7 @@ describe('the pointer and the drawings', () => {
       show(line());
       chart.press(chart.at(60, 110));
       chart.move(plus(chart.at(70, 90), 0, 20), shift);
-      expect(updates().at(-1)).toMatchObject({ startIndex: 40, startPrice: 90, endIndex: 70, endPrice: 90 });
+      expect(held()).toMatchObject({ startIndex: 40, startPrice: 90, endIndex: 70, endPrice: 90 });
     });
 
     // The preview is the last drawing with a name of its own that is painted.
@@ -295,10 +404,11 @@ describe('the pointer and the drawings', () => {
       chart.move(plus(chart.at(65, 128), 0, 0));
       chart.release();
       expect(updates().at(-1)).toMatchObject({ endIndex: 65, endPrice: 130 });
+      show(line());
       const at = chart.at(50, 100);
       chart.press(at);
       chart.move(plus(at, barWidth * 4, priceHeight * 3));
-      const { startPrice, endPrice } = updates().at(-1) as Line;
+      const { startPrice, endPrice } = held() as Line;
       expect(startPrice).toBeCloseTo(87, 6);
       expect(endPrice).toBeCloseTo(107, 6);
     });
@@ -309,7 +419,7 @@ describe('the pointer and the drawings', () => {
       const at = holds(1)[0];
       chart.press(at);
       chart.move(plus(at, barWidth * 5, -priceHeight * 9.6));
-      expect(updates().at(-1)).toMatchObject({ barIndex: 65, price: 105 });
+      expect(held()).toMatchObject({ barIndex: 65, price: 105 });
     });
   });
 

@@ -11,6 +11,7 @@ import {
   extendInfiniteLineToRect,
   extendSegmentHorizontally,
   rayToPaneEdge,
+  type DrawingSegment,
 } from './DrawingGeometry';
 import { FIB_TIME_RATIOS, GANN_BOX_LEVELS, calculateRegressionChannel } from './DrawingAdvancedGeometry';
 import {
@@ -90,6 +91,8 @@ import { placeTimeTags, type TimeTag } from './drawingScaleTags';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import {
   getDrawingStyleSchema,
+  getDrawingStyleSchemaForDrawing,
+  isAdvancedDrawingStyleKind,
   resolveDrawingFillPresentationForSlot,
   resolveDrawingLinePresentation,
   resolveDrawingLinePresentationForSlot,
@@ -1666,9 +1669,7 @@ export function drawDrawing(
 
   if (drawing.kind === 'hline') {
     const y = scaleY.toPixel(drawing.price);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
+    traceSegments(ctx, { start: { x: 0, y }, end: { x: width, y } });
     strokeOwnLine(ctx, drawing);
     if (selected) {
       ctx.setLineDash([]);
@@ -1686,9 +1687,7 @@ export function drawDrawing(
       return;
     }
     const x = scaleX.toPixel(drawing.barIndex);
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
+    traceSegments(ctx, { start: { x, y: 0 }, end: { x, y: height } });
     strokeOwnLine(ctx, drawing);
     if (selected) {
       ctx.setLineDash([]);
@@ -2004,20 +2003,54 @@ function toMultiAnchorPixels(
 
 function drawMultiAnchorHandles(
   ctx: CanvasRenderingContext2D,
+  drawing: ChartDrawing,
   points: readonly { x: number; y: number }[],
-  color: string,
   selected: boolean,
 ): void {
-  if (!selected) return;
   ctx.save();
-  ctx.setLineDash([]);
-  ctx.fillStyle = color;
-  for (const point of points) {
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  for (const point of points) drawAnchorHandle(ctx, drawing, point.x, point.y, selected);
   ctx.restore();
+}
+
+/**
+ * A level or upright line on whole pixels of the screen, with the line width set to match, so that it is
+ * sharp. Between two pixels it would be painted on both, half as strong. Another line stays as it is.
+ */
+export function sharpSegment(ctx: CanvasRenderingContext2D, segment: DrawingSegment): DrawingSegment {
+  const { start, end } = segment;
+  const isLevel = Math.abs(start.y - end.y) < 1e-6;
+  const isUpright = Math.abs(start.x - end.x) < 1e-6;
+  const at = ctx.getTransform?.();
+  if (isLevel === isUpright || (at && (at.b !== 0 || at.c !== 0))) return segment;
+  const scale = at ? (isLevel ? at.d : at.a) : 1;
+  const origin = at ? (isLevel ? at.f : at.e) : 0;
+  const width = Math.max(1, Math.round(ctx.lineWidth * scale));
+  const pixel = (isLevel ? start.y : start.x) * scale + origin;
+  const place = ((width % 2 ? Math.floor(pixel) + 0.5 : Math.round(pixel)) - origin) / scale;
+  if (!Number.isFinite(place)) return segment;
+  ctx.lineWidth = width / scale;
+  return isLevel
+    ? { start: { x: start.x, y: place }, end: { x: end.x, y: place } }
+    : { start: { x: place, y: start.y }, end: { x: place, y: end.y } };
+}
+
+/** Puts lines on the canvas as the path to stroke. */
+function traceSegments(ctx: CanvasRenderingContext2D, ...segments: DrawingSegment[]): void {
+  ctx.beginPath();
+  for (const segment of segments) {
+    const { start, end } = sharpSegment(ctx, segment);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+  }
+}
+
+/** The same for the border of a box that stands straight. */
+function traceBox(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number): void {
+  const across = (x: number) => sharpSegment(ctx, { start: { x, y: 0 }, end: { x, y: 1 } }).start.x;
+  const down = (y: number) => sharpSegment(ctx, { start: { x: 0, y }, end: { x: 1, y } }).start.y;
+  const [x1, x2, y1, y2] = [across(left), across(left + width), down(top), down(top + height)];
+  ctx.beginPath();
+  ctx.rect(x1, y1, x2 - x1, y2 - y1);
 }
 
 /** Strokes the path on the canvas as the one line of a simple tool. Its color, width and style are set already. */
@@ -2061,17 +2094,14 @@ function strokeDrawingPathWithPresentation(
 
 function strokeDrawingSegmentWithPresentation(
   ctx: CanvasRenderingContext2D,
-  segment: { start: { x: number; y: number }; end: { x: number; y: number } },
+  segment: DrawingSegment,
   presentation: ReturnType<typeof resolveDrawingLinePresentationForSlot>,
   lineDashOverride?: readonly number[],
 ): void {
   strokeDrawingPathWithPresentation(
     ctx,
     presentation,
-    () => {
-      ctx.moveTo(segment.start.x, segment.start.y);
-      ctx.lineTo(segment.end.x, segment.end.y);
-    },
+    () => traceSegments(ctx, segment),
     lineDashOverride,
   );
 }
@@ -2116,7 +2146,7 @@ function drawFlatChannel(
   );
   strokeDrawingSegmentWithPresentation(ctx, trend, resolveDrawingLinePresentationForSlot(drawing, 'trend'));
   strokeDrawingSegmentWithPresentation(ctx, flat, resolveDrawingLinePresentationForSlot(drawing, 'flat'));
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2139,7 +2169,7 @@ function drawDisjointChannel(
   );
   strokeDrawingSegmentWithPresentation(ctx, segments[0], resolveDrawingLinePresentationForSlot(drawing, 'first'));
   strokeDrawingSegmentWithPresentation(ctx, segments[1], resolveDrawingLinePresentationForSlot(drawing, 'second'));
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2160,7 +2190,7 @@ function drawTriangle(
   ctx.closePath();
   fillOwnArea(ctx, drawing);
   strokeOwnLine(ctx, drawing);
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2183,7 +2213,7 @@ function drawRotatedRectangle(
   ctx.closePath();
   fillOwnArea(ctx, drawing);
   strokeOwnLine(ctx, drawing);
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2201,22 +2231,38 @@ function drawArc(
   ctx.beginPath();
   ctx.arc(arc.center.x, arc.center.y, arc.radius, arc.startAngle, arc.endAngle);
   strokeOwnLine(ctx, drawing);
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
+}
+
+/**
+ * The place of a label on the chart. When the end of its line is off the chart, the label goes where the line
+ * leaves it. Null when no part of the line, or without a line the place itself, is on the chart.
+ */
+function labelPlaceInView(place: { x: number; y: number }, width: number, line?: DrawingSegment): { x: number; y: number } | null {
+  if (!line) return place.x < -24 || place.x > width + 24 ? null : place;
+  const [left, right] = line.start.x <= line.end.x ? [line.start, line.end] : [line.end, line.start];
+  if (right.x <= 0 || left.x >= width) return null;
+  const x = Math.min(Math.max(place.x, 0), width);
+  return x === place.x ? place : { x, y: left.y + ((right.y - left.y) * (x - left.x)) / (right.x - left.x) };
 }
 
 function drawDrawingLevelLabel(
   ctx: CanvasRenderingContext2D,
   text: string,
-  anchorX: number,
-  anchorY: number,
+  x: number,
+  y: number,
   color: string,
   width: number,
   height: number,
   preferredSide: DrawingLabelSide = 'left',
   verticalPlacement: DrawingLabelVerticalPlacement = 'center',
   fontSize = 11,
+  line?: DrawingSegment,
 ): void {
+  const place = labelPlaceInView({ x, y }, width, line);
+  if (!place) return;
+  const { x: anchorX, y: anchorY } = place;
   if (!Number.isFinite(anchorX) || !Number.isFinite(anchorY) || anchorY < 0 || anchorY > height) {
     return;
   }
@@ -2328,7 +2374,7 @@ function drawPitchfork(
   ctx.stroke();
   ctx.restore();
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2423,7 +2469,6 @@ function drawTrendFibExtension(
     options.reverse,
     options.logScaleLevels,
   );
-  if (!geometry.length) return;
   ctx.save();
   strokeDrawingPathWithPresentation(ctx, anchorGuidePresentation(drawing, selected), () => {
     ctx.moveTo(points[0].x, points[0].y);
@@ -2454,10 +2499,11 @@ function drawTrendFibExtension(
         labelPlacement.preferredSide,
         'above',
         getDrawingLabelFontSize(drawing),
+        segment,
       );
     }
   });
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2474,7 +2520,6 @@ function drawFibChannel(
   const fallback = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
   const levels = resolveFibonacciLevels(drawing, fallback);
   const geometry = buildF1BFibChannelLevels(points, width, levels, drawing.extendLeft === true, drawing.extendRight === true);
-  if (!geometry.length) return;
   ctx.save();
   const fill = resolveDrawingFillPresentationForSlot(drawing, 'bands');
   if (fill.visible && fill.opacity > 0 && geometry.length >= 2) {
@@ -2511,10 +2556,11 @@ function drawFibChannel(
         labelPlacement.preferredSide,
         'above',
         getDrawingLabelFontSize(drawing),
+        segment,
       );
     }
   });
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2531,7 +2577,6 @@ function drawFibTimeExtension(
   const fallback = [0, 0.382, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3];
   const levels = resolveFibonacciLevels(drawing, fallback);
   const geometry = buildF1BTrendFibTimeLevels(points, levels);
-  if (!geometry.length) return;
   ctx.save();
   const fillOverride = drawing.presentation?.fills?.background;
   if (fillOverride?.visible !== false && (fillOverride?.opacity ?? 0) > 0 && geometry.length >= 2) {
@@ -2572,7 +2617,7 @@ function drawFibTimeExtension(
     ctx.lineTo(points[1].x, points[1].y);
     ctx.lineTo(points[2].x, points[2].y);
   });
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2682,9 +2727,9 @@ function drawFibWedge(
   strokeDrawingSegmentWithPresentation(ctx, geometry.firstBoundary, trendPresentation);
   strokeDrawingSegmentWithPresentation(ctx, geometry.secondBoundary, trendPresentation);
 
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.firstHandle.x, geometry.firstHandle.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.secondHandle.x, geometry.secondHandle.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, geometry.apex.x, geometry.apex.y, selected);
+  drawAnchorHandle(ctx, drawing, geometry.firstHandle.x, geometry.firstHandle.y, selected);
+  drawAnchorHandle(ctx, drawing, geometry.secondHandle.x, geometry.secondHandle.y, selected);
   ctx.restore();
 }
 
@@ -2735,7 +2780,7 @@ function drawPitchfan(
   ctx.stroke();
   ctx.restore();
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2823,7 +2868,7 @@ function drawXABCDPattern(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2851,7 +2896,7 @@ function drawABCDPattern(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2887,7 +2932,7 @@ function drawHeadAndShouldersPattern(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2932,7 +2977,7 @@ function drawReversalShapePattern(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2960,7 +3005,7 @@ function drawElliottImpulse(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -2988,7 +3033,7 @@ function drawElliottCorrection(
     }
   });
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -3074,19 +3119,15 @@ function drawPositionTool(
   ctx.setLineDash([]);
   ctx.strokeStyle = resolveTransparentColor(entryPresentation.color, 0.5);
   ctx.lineWidth = 1;
-  ctx.strokeRect(
-    geometry.left,
-    Math.min(geometry.targetY, geometry.stopY),
-    zoneWidth,
-    Math.abs(geometry.stopY - geometry.targetY),
-  );
+  traceBox(ctx, geometry.left, Math.min(geometry.targetY, geometry.stopY), zoneWidth, Math.abs(geometry.stopY - geometry.targetY));
+  ctx.stroke();
 
   const handlePoints = [
     points[0],
     points[1],
     { x: points[1].x, y: points[2].y },
   ];
-  drawMultiAnchorHandles(ctx, handlePoints, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, handlePoints, selected);
   ctx.restore();
 }
 
@@ -3156,6 +3197,7 @@ function drawProjectionTool(
       getDrawingLabelPosition(drawing),
       'above',
       getDrawingLabelFontSize(drawing),
+      geometry.projected,
     );
   }
 
@@ -3178,7 +3220,7 @@ function drawProjectionTool(
     }
   }
 
-  drawMultiAnchorHandles(ctx, points, drawing.color, selected);
+  drawMultiAnchorHandles(ctx, drawing, points, selected);
   ctx.restore();
 }
 
@@ -3215,9 +3257,7 @@ function drawArrowMarker(
     ctx.fill();
     ctx.restore();
   }
-  // With its border and its fill off, a dot stays, by which it can be found again.
-  const isHidden = drawing.kind === 'arrowMarker' && !resolveOwnLine(drawing).visible && !resolveDrawingFillPresentationForSlot(drawing, 'body').visible;
-  if (selected || isHidden) drawAnchorHandle(ctx, x, y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, x, y, selected);
   ctx.restore();
 }
 
@@ -3303,8 +3343,8 @@ function drawRegressionTrend(
   const anchorEndX = scaleX.toPixel(drawing.endIndex);
   const anchorStartY = scaleY.toPixel(regression.intercept + regression.slopePerBar * drawing.startIndex);
   const anchorEndY = scaleY.toPixel(regression.intercept + regression.slopePerBar * drawing.endIndex);
-  drawAnchorHandle(ctx, anchorStartX, anchorStartY, drawing.color, selected);
-  drawAnchorHandle(ctx, anchorEndX, anchorEndY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, anchorStartX, anchorStartY, selected);
+  drawAnchorHandle(ctx, drawing, anchorEndX, anchorEndY, selected);
   ctx.restore();
 }
 
@@ -3368,8 +3408,8 @@ function drawFibTimeZone(
     },
     initialPresentation,
   );
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), selected);
   ctx.restore();
 }
 
@@ -3487,8 +3527,8 @@ function drawFibCircles(
     geometry.trend,
     anchorGuidePresentation(drawing, selected),
   );
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
   ctx.restore();
 }
 
@@ -3590,8 +3630,8 @@ function drawFibSpiral(
     ctx.moveTo(geometry.points[0].x, geometry.points[0].y);
     geometry.points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
   });
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.center.x, geometry.center.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.reference.x, geometry.reference.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, geometry.center.x, geometry.center.y, selected);
+  drawAnchorHandle(ctx, drawing, geometry.reference.x, geometry.reference.y, selected);
 }
 
 function drawFibArcs(
@@ -3651,8 +3691,8 @@ function drawFibArcs(
     geometry.trend,
     anchorGuidePresentation(drawing, selected),
   );
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
   ctx.restore();
 }
 
@@ -3680,19 +3720,16 @@ function drawGannBox(
     [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }],
     resolveDrawingFillPresentationForSlot(drawing, 'box'),
   );
-  strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'border'), () => {
-    ctx.rect(left, top, w, h);
-  });
+  strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'border'), () => traceBox(ctx, left, top, w, h));
   GANN_BOX_LEVELS.slice(1, -1).forEach((level) => {
     const x = left + w * level;
     const y = top + h * level;
     const presentation = resolveDrawingLinePresentationForSlot(drawing, `grid:${level}`);
-    strokeDrawingPathWithPresentation(ctx, presentation, () => {
-      ctx.moveTo(x, top);
-      ctx.lineTo(x, bottom);
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
-    });
+    strokeDrawingPathWithPresentation(ctx, presentation, () => traceSegments(
+      ctx,
+      { start: { x, y: top }, end: { x, y: bottom } },
+      { start: { x: left, y }, end: { x: right, y } },
+    ));
   });
   strokeDrawingPathWithPresentation(ctx, resolveDrawingLinePresentationForSlot(drawing, 'diagonals'), () => {
     ctx.moveTo(left, top);
@@ -3700,8 +3737,8 @@ function drawGannBox(
     ctx.moveTo(right, top);
     ctx.lineTo(left, bottom);
   });
-  drawAnchorHandle(ctx, x1, y1, drawing.color, selected);
-  drawAnchorHandle(ctx, x2, y2, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, x1, y1, selected);
+  drawAnchorHandle(ctx, drawing, x2, y2, selected);
   ctx.restore();
 }
 
@@ -3723,8 +3760,8 @@ function drawCircle(
   ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
   fillOwnArea(ctx, drawing);
   strokeOwnLine(ctx, drawing);
-  drawAnchorHandle(ctx, centerX, centerY, drawing.color, selected);
-  drawAnchorHandle(ctx, edgeX, edgeY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, centerX, centerY, selected);
+  drawAnchorHandle(ctx, drawing, edgeX, edgeY, selected);
   ctx.restore();
 }
 
@@ -3748,8 +3785,8 @@ function drawEllipse(
   ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
   fillOwnArea(ctx, drawing);
   strokeOwnLine(ctx, drawing);
-  drawAnchorHandle(ctx, x1, y1, drawing.color, selected);
-  drawAnchorHandle(ctx, x2, y2, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, x1, y1, selected);
+  drawAnchorHandle(ctx, drawing, x2, y2, selected);
   ctx.restore();
 }
 
@@ -3773,12 +3810,12 @@ function drawForecast(
 
   ctx.save();
   fillOwnArea(ctx, drawing, () => ctx.fillRect(left, top, width, height));
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(endX, startY);
-  ctx.lineTo(endX, endY);
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(endX, endY);
+  traceSegments(
+    ctx,
+    { start: { x: startX, y: startY }, end: { x: endX, y: startY } },
+    { start: { x: endX, y: startY }, end: { x: endX, y: endY } },
+    { start: { x: startX, y: startY }, end: { x: endX, y: endY } },
+  );
   strokeOwnLine(ctx, drawing);
 
   if (isDrawingLabelVisible(drawing)) {
@@ -3794,8 +3831,8 @@ function drawForecast(
       endY + (endY >= startY ? 5 : -5),
     );
   }
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
   ctx.restore();
 }
 
@@ -3878,11 +3915,12 @@ function drawFibRetracement(
         labelPlacement.preferredSide,
         'above',
         getDrawingLabelFontSize(drawing),
+        segment,
       );
     }
   });
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
   ctx.restore();
 }
 
@@ -3922,8 +3960,8 @@ function drawFibExtension(
     alignment,
     axisWidth,
   );
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
 }
 
 function drawFibFan(
@@ -4020,6 +4058,7 @@ function drawFibFan(
         side === 'left' ? 'left' : 'right',
         'center',
         getDrawingLabelFontSize(drawing),
+        ray.segment,
       );
     }
   });
@@ -4047,8 +4086,8 @@ function drawFibFan(
   });
 
   // 6. Draw Anchor Handles when selected
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.apex.x, geometry.apex.y, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, geometry.handle.x, geometry.handle.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, geometry.apex.x, geometry.apex.y, selected);
+  drawAnchorHandle(ctx, drawing, geometry.handle.x, geometry.handle.y, selected);
 
   ctx.restore();
 }
@@ -4106,11 +4145,8 @@ function drawHorizontalFibLevels(
   levels.forEach((level) => {
     const y = scaleY.toPixel(drawing.endPrice + priceDelta * level);
     const presentation = resolveDrawingLinePresentationForSlot(drawing, `level:${level}`);
-    strokeDrawingSegmentWithPresentation(
-      ctx,
-      { start: { x: renderedLeftX, y }, end: { x: renderedRightX, y } },
-      presentation,
-    );
+    const line = { start: { x: renderedLeftX, y }, end: { x: renderedRightX, y } };
+    strokeDrawingSegmentWithPresentation(ctx, line, presentation);
     if (presentation.visible && presentation.opacity > 0 && isDrawingLabelVisible(drawing)) {
       const labelText = `${level.toFixed(3)} (${priceText(drawing.endPrice + priceDelta * level, scaleY)})`;
       const labelAnchorX = alignment === 'right' ? renderedRightX : renderedLeftX;
@@ -4125,6 +4161,7 @@ function drawHorizontalFibLevels(
         alignment === 'right' ? 'right' : 'left',
         'center',
         fontSize,
+        line,
       );
     }
   });
@@ -4202,10 +4239,9 @@ function drawTextDrawing(
     ctx.restore();
   }
 
-  drawAnchorHandle(ctx,
-    drawing.renderTextBox ? scaleX.toPixel(drawing.barIndex) : box.left - 2,
-    drawing.renderTextBox ? scaleY.toPixel(drawing.price) : box.top + box.height + 4,
-    drawing.color, selected);
+  // The name of a shape that the scanner found stands apart from its candle. A dot marks that one.
+  if (drawing.renderTextBox) drawAnchorDot(ctx, drawing, scaleX.toPixel(drawing.barIndex), scaleY.toPixel(drawing.price), selected);
+  else drawAnchorHandle(ctx, drawing, box.left - 2, box.top + box.height + 4, selected);
 }
 
 export function wrapTextLines(ctx: { measureText: (text: string) => { width: number } }, text: string, maxWidth: number): string[] {
@@ -4255,11 +4291,9 @@ function drawHorizontalRay(
 ): void {
   const x = scaleX.toPixel(drawing.barIndex);
   const y = scaleY.toPixel(drawing.price);
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(width, y);
+  traceSegments(ctx, { start: { x, y }, end: { x: width, y } });
   strokeOwnLine(ctx, drawing);
-  drawAnchorHandle(ctx, x, y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, x, y, selected);
 }
 
 function drawCrossLine(
@@ -4275,7 +4309,7 @@ function drawCrossLine(
   const y = scaleY.toPixel(drawing.price);
   strokeDrawingSegmentWithPresentation(ctx, { start: { x: 0, y }, end: { x: width, y } }, resolveDrawingLinePresentationForSlot(drawing, 'horizontal'));
   strokeDrawingSegmentWithPresentation(ctx, { start: { x, y: 0 }, end: { x, y: height } }, resolveDrawingLinePresentationForSlot(drawing, 'vertical'));
-  drawAnchorHandle(ctx, x, y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, x, y, selected);
 }
 
 function drawConfigurableTrendLine(
@@ -4294,12 +4328,10 @@ function drawConfigurableTrendLine(
   ctx.beginPath();
   ctx.rect(0, 0, width, height);
   ctx.clip();
-  ctx.beginPath();
-  ctx.moveTo(segment.start.x, segment.start.y);
-  ctx.lineTo(segment.end.x, segment.end.y);
+  traceSegments(ctx, segment);
   strokeOwnLine(ctx, drawing);
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
   ctx.restore();
 }
 
@@ -4316,13 +4348,11 @@ function drawExtendedLine(
   const end = { x: scaleX.toPixel(drawing.endIndex), y: scaleY.toPixel(drawing.endPrice) };
   const segment = extendInfiniteLineToRect(start, end, width, height);
   if (segment) {
-    ctx.beginPath();
-    ctx.moveTo(segment.start.x, segment.start.y);
-    ctx.lineTo(segment.end.x, segment.end.y);
+    traceSegments(ctx, segment);
     strokeOwnLine(ctx, drawing);
   }
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
 }
 
 interface LineLabel { text: string; x: number; y: number }
@@ -4339,7 +4369,7 @@ function getLineLabel(
   const start = { x: scaleX.toPixel(drawing.startIndex), y: scaleY.toPixel(drawing.startPrice) };
   const end = { x: scaleX.toPixel(drawing.endIndex), y: scaleY.toPixel(drawing.endPrice) };
   const segment = extendSegmentHorizontally(start, end, width, drawing.extendLeft === true, drawing.extendRight === true);
-  if (!isDrawingLabelVisible(drawing) || Math.max(segment.start.x, segment.end.x) < 0 || Math.min(segment.start.x, segment.end.x) > width) return null;
+  if (!isDrawingLabelVisible(drawing) || Math.max(segment.start.x, segment.end.x) <= 0 || Math.min(segment.start.x, segment.end.x) >= width) return null;
   const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 18 };
   if (drawing.kind === 'trendAngle') {
     const slope = calculateSlopePerBar(drawing.startIndex, drawing.startPrice, drawing.endIndex, drawing.endPrice);
@@ -4380,16 +4410,14 @@ function drawInfoLine(
   ctx.beginPath();
   ctx.rect(0, 0, width, height);
   ctx.clip();
-  ctx.beginPath();
-  ctx.moveTo(segment.start.x, segment.start.y);
-  ctx.lineTo(segment.end.x, segment.end.y);
+  traceSegments(ctx, segment);
   strokeOwnLine(ctx, drawing);
 
   const label = getLineLabel(drawing, scaleX, scaleY, width, bars);
   if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing, width);
 
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
   ctx.restore();
 }
 
@@ -4409,16 +4437,14 @@ function drawTrendAngle(
   ctx.beginPath();
   ctx.rect(0, 0, width, height);
   ctx.clip();
-  ctx.beginPath();
-  ctx.moveTo(segment.start.x, segment.start.y);
-  ctx.lineTo(segment.end.x, segment.end.y);
+  traceSegments(ctx, segment);
   strokeOwnLine(ctx, drawing);
 
   const label = getLineLabel(drawing, scaleX, scaleY, width, []);
   if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing, width);
 
-  drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
-  drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, start.x, start.y, selected);
+  drawAnchorHandle(ctx, drawing, end.x, end.y, selected);
   ctx.restore();
 }
 
@@ -4436,11 +4462,7 @@ function drawPriceRange(
   const bottom = Math.max(y1, y2);
   fillOwnArea(ctx, drawing, () => ctx.fillRect(0, top, width, Math.max(bottom - top, 1)));
 
-  ctx.beginPath();
-  ctx.moveTo(0, y1);
-  ctx.lineTo(width, y1);
-  ctx.moveTo(0, y2);
-  ctx.lineTo(width, y2);
+  traceSegments(ctx, { start: { x: 0, y: y1 }, end: { x: width, y: y1 } }, { start: { x: 0, y: y2 }, end: { x: width, y: y2 } });
   strokeOwnLine(ctx, drawing);
 
   const min = Math.min(drawing.startPrice, drawing.endPrice);
@@ -4458,8 +4480,8 @@ function drawPriceRange(
     );
   }
 
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), y1, drawing.color, selected);
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), y2, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.startIndex), y1, selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.endIndex), y2, selected);
 }
 
 function drawDateRange(
@@ -4478,11 +4500,7 @@ function drawDateRange(
   const right = Math.max(startX, endX);
   fillOwnArea(ctx, drawing, () => ctx.fillRect(left, 0, Math.max(right - left, 1), height));
 
-  ctx.beginPath();
-  ctx.moveTo(startX, 0);
-  ctx.lineTo(startX, height);
-  ctx.moveTo(endX, 0);
-  ctx.lineTo(endX, height);
+  traceSegments(ctx, { start: { x: startX, y: 0 }, end: { x: startX, y: height } }, { start: { x: endX, y: 0 }, end: { x: endX, y: height } });
   strokeOwnLine(ctx, drawing);
 
   const metrics = calculateDrawingRangeMetrics(
@@ -4521,8 +4539,8 @@ function drawDateRange(
   }
 
   const handleY = height / 2;
-  drawAnchorHandle(ctx, startX, handleY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, handleY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, handleY, selected);
+  drawAnchorHandle(ctx, drawing, endX, handleY, selected);
   // Preserve the price anchors for Renko/persistence even though date-range rendering is X-axis driven.
   void scaleY;
   void width;
@@ -4615,13 +4633,11 @@ function drawRay(
   const ray = rayToPaneEdge({ x: startX, y: startY }, { x: endX, y: endY }, scaleX, width);
   if (!ray) return;
 
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(ray.end.x, ray.end.y);
+  traceSegments(ctx, { start: { x: startX, y: startY }, end: ray.end });
   strokeOwnLine(ctx, drawing);
 
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
 
   if (selected) {
     // The arrow head at the edge, along the ray.
@@ -4654,9 +4670,7 @@ function drawArrow(
   const headLength = 12;
   const headAngle = Math.PI / 7;
 
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(endX, endY);
+  traceSegments(ctx, { start: { x: startX, y: startY }, end: { x: endX, y: endY } });
   strokeOwnLine(ctx, drawing);
 
   ctx.setLineDash([]);
@@ -4673,8 +4687,8 @@ function drawArrow(
   );
   strokeOwnLine(ctx, drawing);
 
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
 }
 
 function drawRectangle(
@@ -4693,21 +4707,21 @@ function drawRectangle(
   const rectWidth = Math.max(Math.abs(endX - startX), 1);
   const rectHeight = Math.max(Math.abs(endY - startY), 1);
 
-  ctx.beginPath();
-  ctx.rect(left, top, rectWidth, rectHeight);
+  traceBox(ctx, left, top, rectWidth, rectHeight);
   strokeOwnLine(ctx, drawing);
   fillOwnArea(ctx, drawing);
 
   // A rectangle whose fill was never set gets a tint while it is selected.
   if (selected && !drawing.presentation?.fills?.body) {
     ctx.save();
-    ctx.fillStyle = `${drawing.color}22`;
+    ctx.globalAlpha *= 0.13;
+    ctx.fillStyle = drawing.color;
     ctx.fillRect(left, top, rectWidth, rectHeight);
     ctx.restore();
   }
 
-  drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
 }
 
 function drawParallelChannel(
@@ -4750,9 +4764,9 @@ function drawParallelChannel(
     ctx.restore();
   }
 
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), drawing.color, selected);
-  drawAnchorHandle(ctx, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), drawing.color, selected);
-  if (selected) drawAnchorHandle(ctx, widthHandle.x, widthHandle.y, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.startIndex), scaleY.toPixel(drawing.startPrice), selected);
+  drawAnchorHandle(ctx, drawing, scaleX.toPixel(drawing.endIndex), scaleY.toPixel(drawing.endPrice), selected);
+  if (selected) drawAnchorHandle(ctx, drawing, widthHandle.x, widthHandle.y, selected);
   ctx.restore();
 }
 
@@ -4785,21 +4799,37 @@ function drawGannFan(
       drawDrawingLevelLabel(ctx, label, line.end.x, line.end.y, presentation.color, width, height, labelSide, 'center', getDrawingLabelFontSize(drawing));
     }
   }
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, startX, startY, drawing.color, selected);
-  if (showsAnchorGuide(drawing, selected)) drawAnchorHandle(ctx, endX, endY, drawing.color, selected);
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
 }
 
 /**
- * Whether the points of a Fibonacci or Gann tool, and the line between them, show: while it is drawn or
- * selected, and always when all its levels are off, because nothing else of it can be seen or clicked then.
+ * Whether the points of a drawing show, and the line between those of a Fibonacci or Gann tool: while it is
+ * drawn or selected, and always when all else of it is off, because it could not be found again then.
  */
 export function showsAnchorGuide(drawing: ChartDrawing, selected: boolean): boolean {
-  return selected || drawing.id.startsWith('preview-') || allLevelsAreOff(drawing);
+  return selected || drawing.id.startsWith('preview-') || (drawing.presentation !== undefined && allElseIsOff(drawing)) || allLevelsAreOff(drawing);
+}
+
+/** A drawing with every line and every area switched off, or at zero percent. */
+function allElseIsOff(drawing: ChartDrawing): boolean {
+  if (drawing.kind === 'text' || drawing.kind === 'gann' || isFibonacciToolKind(drawing.kind)) return false;
+  const isOff = ({ visible, opacity }: { visible: boolean; opacity: number }) => !visible || opacity <= 0;
+  const { lines, fills } = getDrawingStyleSchemaForDrawing(drawing);
+  const linesAreOff = isAdvancedDrawingStyleKind(drawing.kind)
+    ? lines.every(({ id }) => isOff(resolveDrawingLinePresentationForSlot(drawing, id)))
+    : isOff(resolveOwnLine(drawing));
+  return linesAreOff && fills.every(({ id }) => isOff(resolveDrawingFillPresentationForSlot(drawing, id)));
 }
 
 function allLevelsAreOff(drawing: ChartDrawing): boolean {
   if (drawing.kind === 'gann') return !GANN_FAN_LINES.some(({ label }) => isDrawingLineShown(drawing, `ray:${label}`));
   if (drawing.kind === 'fibSpiral') return !isDrawingLineShown(drawing, 'spiral');
+  const fan = drawing.kind === 'fibFan' ? getNormalizedFibonacciSettings(drawing) : null;
+  if (fan?.kind === 'fibFan') {
+    return !fan.priceLevels.some(({ id, enabled }) => enabled && isDrawingLineShown(drawing, `price:${id}`))
+      && !fan.timeLevels.some(({ id, enabled }) => enabled && isDrawingLineShown(drawing, `time:${id}`));
+  }
   if (!isFibonacciToolKind(drawing.kind)) return false;
   const levels = resolveFibonacciLevels(drawing, []);
   return levels.length > 0 && !levels.some((level) => level.enabled && isFibonacciLevelShown(drawing, level));
@@ -4811,15 +4841,20 @@ function anchorGuidePresentation(drawing: ChartDrawing, selected: boolean, slotI
   return { ...presentation, visible: presentation.visible && showsAnchorGuide(drawing, selected) };
 }
 
+/** The dot on a point of a drawing, by which it is dragged. */
 function drawAnchorHandle(
   ctx: CanvasRenderingContext2D,
+  drawing: ChartDrawing,
   x: number,
   y: number,
-  color: string,
   selected: boolean,
 ): void {
+  if (showsAnchorGuide(drawing, selected)) drawAnchorDot(ctx, drawing, x, y, selected);
+}
+
+function drawAnchorDot(ctx: CanvasRenderingContext2D, drawing: ChartDrawing, x: number, y: number, selected: boolean): void {
   ctx.setLineDash([]);
-  ctx.fillStyle = color;
+  ctx.fillStyle = drawing.color;
   ctx.beginPath();
   ctx.arc(x, y, selected ? 4 : 2.5, 0, Math.PI * 2);
   ctx.fill();
@@ -5346,8 +5381,7 @@ export function drawMeasure(
     ctx.shadowColor = 'rgba(79, 167, 255, 0.45)';
     ctx.shadowBlur = 7;
   }
-  ctx.beginPath();
-  ctx.rect(startX, startY, endX - startX, endY - startY);
+  traceBox(ctx, startX, startY, endX - startX, endY - startY);
   strokeOwnLine(ctx, drawing);
   
   const label = getMeasureLabel(drawing, scaleX, scaleY);
@@ -5366,7 +5400,9 @@ export function drawMeasure(
     ctx.textBaseline = 'middle';
     ctx.fillText(label.text, label.x, label.y);
   }
-  
+  ctx.shadowBlur = 0;
+  drawAnchorHandle(ctx, drawing, startX, startY, selected);
+  drawAnchorHandle(ctx, drawing, endX, endY, selected);
   ctx.restore();
 }
 

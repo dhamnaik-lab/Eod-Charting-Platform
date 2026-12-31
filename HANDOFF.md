@@ -1,4 +1,14 @@
-## START HERE: managing drawings (list, small bar, clone, order, hide, lock, scale tags) — 1 January 2027 IST
+## START HERE: drawings, a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. Batch 7 of the drawing tools audit (H-18, M-16, M-17, L-02, L-03), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 6 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
+- **What it does:** a dragged drawing is painted on the upper canvas and saved once, when the button is let go; drawings outside of the view are not painted; level and upright lines lie on whole pixels; dots only on a selected drawing.
+- **To know:** `ChartEngine` sends `drawingUpdate` once for a drag, not at each step. A drag that is cut off by another symbol, time frame or tool puts the drawing back.
+- **Affected:** new `drawingView.ts`; `ChartEngine.ts`, `Renderer.ts`, `DrawingAdvancedGeometry.ts`; tests.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,156 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check; tried in a real browser. NOT RUN: Rust (no Rust file is changed) and the application.
+- **Remaining:** the 10 things to look at in the application, in the change record.
+
+## Managing drawings (list, small bar, clone, order, hide, lock, scale tags) — 1 January 2027 IST
 
 - **Resume point:** the branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths` (PR #482). Batch 6 of the drawing tools audit (H-12, H-19, H-22, L-01, L-11, L-15 and two small faults of batch 4), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 5 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).
 - **What it does:** a list of all drawings of a chart with an eye, a lock and a delete each; a small bar over the chart for the selected drawing; clone, front and back; hide all and lock all; "Keep drawing"; tags on the price and time scale; the menu Draw with every tool; one name for each tool.

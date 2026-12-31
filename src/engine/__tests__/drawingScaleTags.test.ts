@@ -65,7 +65,7 @@ describe('the tags in the chart', () => {
     const state = inner.getRenderState(WIDTH, HEIGHT);
     return {
       prices: inner.layoutPriceTags(state, state.layout.axisWidth).filter((tag: { role?: string }) => tag.role === 'drawing').map((tag: { text: string }) => tag.text),
-      times: inner.buildDrawingTimeTags(state).map((tag: { text: string }) => tag.text),
+      times: inner.buildDrawingTimeTags(drawings, state).map((tag: { text: string }) => tag.text),
     };
   };
 

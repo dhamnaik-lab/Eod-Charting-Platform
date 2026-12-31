@@ -280,14 +280,13 @@ describe('pattern drawings and the mouse', () => {
     expect(pick([10, grab[1]])).toBeNull();
   });
 
-  // Undo joins the updates of one drag into one step by this number.
-  it('gives every drag a number of its own, the same on all its updates and on every chart', () => {
+  it('gives every drag a number of its own, on every chart', () => {
     const entry = PATTERNS[0];
     const dragIds = (chart: ReturnType<typeof mount>) =>
       chart.events.filter((event) => event.type === 'drawingUpdate').map((event) => event.dragId);
     const first = mount([pattern(entry)]);
     first.drag(entry.points[1], [50, 110]);
-    first.drag(entry.points[1], [52, 108]);
+    first.drag([50, 110], [52, 108]);
     const second = mount([pattern(entry)]);
     second.drag(entry.points[1], [50, 110]);
     const seen = [...dragIds(first), ...dragIds(second)];
