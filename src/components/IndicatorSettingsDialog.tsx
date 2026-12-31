@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { TIMEFRAME_GROUPS } from '@/engine/chartTimeframeKind';
 import type { IndicatorSmoothingType, OHLCBar, OverlayIndicator } from '@/engine/types';
 import { getEligibleStudySourceChoices, studySourceOptionValue } from '@/indicators/studySourceChoices';
 import type { IndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
@@ -15,7 +16,6 @@ import {
   bandFillOpacity,
   DEFAULT_LEVEL_COLOR,
   DEFAULT_LEVEL_FILL_OPACITY,
-  INDICATOR_TIMEFRAME_GROUPS,
   isPlotRowShown,
   MAX_INDICATOR_SHIFT,
   plotColorOf,
@@ -478,9 +478,9 @@ function settingsTabsOf(indicator: OverlayIndicator): Array<{ id: IndicatorSetti
   ];
 }
 
-/** False for marks on candles, which have no line that could be moved or read. */
+/** False for marks and shaded zones, which have no line that could be moved or read. */
 function hasDrawnValues(indicator: OverlayIndicator): boolean {
-  return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers');
+  return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers' && row.type !== 'zones');
 }
 
 function defaultsMenuItems(kind: string, canReset: boolean): ActionMenuItem[] {
@@ -556,6 +556,22 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
                   }}>
                     {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
+                )}
+              </InputCell>
+            );
+          }
+          if (field.kind === 'text') {
+            return (
+              <InputCell key={field.id} label={field.label} wide fieldGrows>
+                {({ fieldId }) => (
+                  <input
+                    id={fieldId}
+                    type="text"
+                    value={String(value ?? '')}
+                    placeholder={field.placeholder}
+                    onChange={(event) => setDraft((state) => withIndicatorValue(state, key, event.target.value))}
+                    style={{ ...inputStyle, width: '100%' }}
+                  />
                 )}
               </InputCell>
             );
@@ -882,7 +898,7 @@ function ShowPanel({ draft, setDraft, scaleMode, scaleValuesShown }: {
       </SettingsRow>
       <SettingsRow label="Time frames" alignTop>
         <ToggleChips
-          items={INDICATOR_TIMEFRAME_GROUPS}
+          items={TIMEFRAME_GROUPS}
           label="Time frames that show this indicator"
           isOn={(group) => presentation?.timeframes?.[group] !== false}
           onToggle={(group, shown) => setDraft((state) => withTimeframeShown(state, group, shown))}

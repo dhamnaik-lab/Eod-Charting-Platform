@@ -139,12 +139,6 @@ export function buildPositionPixelGeometry(anchors: readonly DrawingPoint[]): Po
   };
 }
 
-export function pointInPositionGeometry(point: DrawingPoint, geometry: PositionPixelGeometry): boolean {
-  const top = Math.min(geometry.targetY, geometry.stopY);
-  const bottom = Math.max(geometry.targetY, geometry.stopY);
-  return point.x >= geometry.left && point.x <= geometry.right && point.y >= top && point.y <= bottom;
-}
-
 export function calculateProjectionMetrics(
   anchors: readonly Pick<DrawingAnchor, 'barIndex' | 'price'>[],
 ): ProjectionMetrics | null {

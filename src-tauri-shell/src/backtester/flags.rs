@@ -7,7 +7,7 @@
 
 use crate::database::intraday_scan_own_signals::OwnRule;
 use crate::native_scanner::ast::{
-    evaluate_expression, wilder_atr, EvalBar, EvalValue, ExprV1, RuleV1,
+    evaluate_expression_with_secondary, wilder_atr, EvalBar, EvalValue, ExprV1, RuleV1,
 };
 use crate::native_scanner::candlestick_patterns::{
     candlestick_meta, detect_at, is_candlestick_pattern_id, CandleProps,
@@ -53,9 +53,23 @@ pub fn flags_for(
     bars: &[NativeBar],
     context: &FlagContext<'_>,
 ) -> Result<Option<Flags>, String> {
+    flags_for_with_secondary(entry, exit, bars, None, context)
+}
+
+/// Evaluates strategy entry/exit flags with an optional strictly-aligned secondary peer series
+/// (`None` entries represent missing peer bars, zero forward-fill).
+pub(crate) fn flags_for_with_secondary(
+    entry: &SignalSource,
+    exit: Option<&SignalSource>,
+    bars: &[NativeBar],
+    secondary: Option<&[Option<EvalBar>]>,
+    context: &FlagContext<'_>,
+) -> Result<Option<Flags>, String> {
     let entry = match entry {
         SignalSource::Rule(rule) => bars_of_hits(rule, bars),
-        SignalSource::Expression(expression) => becomes_true(&states(expression, bars)?),
+        SignalSource::Expression(expression) => {
+            becomes_true(&states_with_secondary(expression, bars, secondary)?)
+        }
         SignalSource::Pattern { id } => {
             let Some(pattern_states) = pattern_states(id, bars, context)? else {
                 return Ok(None);
@@ -65,7 +79,9 @@ pub fn flags_for(
     };
     let exit = match exit {
         Some(SignalSource::Rule(rule)) => bars_of_hits(rule, bars),
-        Some(SignalSource::Expression(expression)) => states(expression, bars)?,
+        Some(SignalSource::Expression(expression)) => {
+            states_with_secondary(expression, bars, secondary)?
+        }
         Some(SignalSource::Pattern { .. }) => {
             return Err("A pattern can be used only as an entry, not as an exit.".to_string());
         }
@@ -160,9 +176,13 @@ fn bars_of_hits(rule: &OwnRule, bars: &[NativeBar]) -> Values {
     values
 }
 
-fn states(expression: &ExprV1, bars: &[NativeBar]) -> Result<Values, String> {
+fn states_with_secondary(
+    expression: &ExprV1,
+    bars: &[NativeBar],
+    secondary: Option<&[Option<EvalBar>]>,
+) -> Result<Values, String> {
     let bars: Vec<EvalBar> = bars.iter().map(eval_bar).collect();
-    match evaluate_expression(expression, &bars)? {
+    match evaluate_expression_with_secondary(expression, &bars, secondary)? {
         EvalValue::Boolean(values) => Ok(values),
         EvalValue::Numeric(_) => Err("The formula gives a number, not a yes or a no.".to_string()),
     }
@@ -187,7 +207,7 @@ pub fn wilder_atr_for_bars(bars: &[NativeBar], period: usize) -> Vec<Option<f64>
     wilder_atr(&eval, period)
 }
 
-fn eval_bar(bar: &NativeBar) -> EvalBar {
+pub(crate) fn eval_bar(bar: &NativeBar) -> EvalBar {
     EvalBar {
         date: bar.date,
         open: bar.open,

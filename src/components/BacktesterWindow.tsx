@@ -104,6 +104,8 @@ export function BacktesterWindow() {
   const [regimeExchange, setRegimeExchange] = useState('NSE_INDEX');
   const [regimeSymbol, setRegimeSymbol] = useState('NIFTY');
   const [regimeFormula, setRegimeFormula] = useState('close > sma(close, 200)');
+  const [secondaryExchange, setSecondaryExchange] = useState('');
+  const [secondarySymbol, setSecondarySymbol] = useState('');
   const [timeFrame, setTimeFrame] = useState('D');
   const [squareOffText, setSquareOffText] = useState('');
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
@@ -241,8 +243,10 @@ export function BacktesterWindow() {
       regimeFormula,
       timeFrame,
       squareOffMinute,
+      secondaryExchange,
+      secondarySymbol,
     }),
-    [strategy, scope, dates, minAverageTurnover, minClosePrice, maxClosePrice, regimeEnabled, regimeExchange, regimeSymbol, regimeFormula, timeFrame, squareOffMinute],
+    [strategy, scope, dates, minAverageTurnover, minClosePrice, maxClosePrice, regimeEnabled, regimeExchange, regimeSymbol, regimeFormula, timeFrame, squareOffMinute, secondaryExchange, secondarySymbol],
   );
   const input = JSON.stringify(built.request);
   const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
@@ -304,6 +308,8 @@ export function BacktesterWindow() {
           regimeFormula,
           timeFrame,
           squareOffMinute,
+          secondaryExchange,
+          secondarySymbol,
         });
         if (!freshBuilt.request) return;
         setRefusedInput(JSON.stringify(freshBuilt.request));
@@ -533,6 +539,8 @@ export function BacktesterWindow() {
       setRegimeExchange(run.request.filters.regime.benchmark.exchange);
       setRegimeSymbol(run.request.filters.regime.benchmark.symbol);
     }
+    setSecondaryExchange(run.request.secondarySymbol?.exchange ?? '');
+    setSecondarySymbol(run.request.secondarySymbol?.symbol ?? '');
     setTurnoverFieldVersion((value) => value + 1);
     setStrategyMessage({
       text: warnings.length > 0 ? warnings.join(' ') : 'Loaded strategy from saved run (not saved yet).',
@@ -592,6 +600,8 @@ export function BacktesterWindow() {
             regimeExchange={regimeExchange}
             regimeSymbol={regimeSymbol}
             regimeFormula={regimeFormula}
+            secondaryExchange={secondaryExchange}
+            secondarySymbol={secondarySymbol}
             turnoverFieldVersion={turnoverFieldVersion}
             timeFrame={timeFrame}
             squareOffText={squareOffText}
@@ -613,6 +623,8 @@ export function BacktesterWindow() {
             onRegimeExchange={setRegimeExchange}
             onRegimeSymbol={setRegimeSymbol}
             onRegimeFormula={setRegimeFormula}
+            onSecondaryExchange={setSecondaryExchange}
+            onSecondarySymbol={setSecondarySymbol}
             onTimeFrame={selectTimeFrame}
             onSquareOffText={setSquareOffText}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
@@ -1151,6 +1163,8 @@ interface RunSectionProps {
   regimeExchange?: string;
   regimeSymbol?: string;
   regimeFormula?: string;
+  secondaryExchange?: string;
+  secondarySymbol?: string;
   turnoverFieldVersion?: number;
   timeFrame: string;
   squareOffText: string;
@@ -1172,6 +1186,8 @@ interface RunSectionProps {
   onRegimeExchange?: (exchange: string) => void;
   onRegimeSymbol?: (symbol: string) => void;
   onRegimeFormula?: (formula: string) => void;
+  onSecondaryExchange?: (exchange: string) => void;
+  onSecondarySymbol?: (symbol: string) => void;
   onTimeFrame: (tf: string) => void;
   onSquareOffText: (text: string) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
@@ -1180,15 +1196,17 @@ interface RunSectionProps {
 }
 
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
-const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute'];
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute', 'secondarySymbol'];
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
   minAverageTurnover, minClosePrice = null, maxClosePrice = null,
   regimeEnabled = false, regimeExchange = 'NSE_INDEX', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
+  secondaryExchange = '', secondarySymbol = '',
   turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
   onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover,
   onMinClosePrice, onMaxClosePrice, onRegimeEnabled, onRegimeExchange, onRegimeSymbol, onRegimeFormula,
+  onSecondaryExchange, onSecondarySymbol,
   onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
@@ -1360,6 +1378,33 @@ export function RunSection({
               <div style={hintStyle}>Entries are blocked on false or missing benchmark dates. Exits are never blocked.</div>
             </>
           ) : null}
+        </fieldset>
+      ) : null}
+      {(onSecondaryExchange || onSecondarySymbol) ? (
+        <fieldset style={fieldsetStyle}>
+          <legend style={legendStyle}>Secondary peer symbol (optional)</legend>
+          <div style={gridStyle}>
+            <Field label="Secondary exchange">
+              <input
+                style={inputStyle}
+                aria-label="Secondary exchange"
+                value={secondaryExchange}
+                placeholder="NSE"
+                onChange={(event) => onSecondaryExchange?.(event.target.value)}
+              />
+            </Field>
+            <Field label="Secondary symbol">
+              <input
+                style={inputStyle}
+                aria-label="Secondary symbol"
+                value={secondarySymbol}
+                placeholder="BANKNIFTY"
+                onChange={(event) => onSecondarySymbol?.(event.target.value)}
+              />
+            </Field>
+          </div>
+          <Refusals field="secondarySymbol" refusals={refusals} />
+          <div style={hintStyle}>Optional peer for ict_smt_div (strict date/timestamp alignment, no forward-fill).</div>
         </fieldset>
       ) : null}
       <div style={gridStyle}>

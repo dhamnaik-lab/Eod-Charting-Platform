@@ -415,7 +415,79 @@ export type NativeChartIndicatorExprV1 =
   | { kind: 'chartIndicator'; name: 'stochk' | 'stochd'; period: number; smoothK: number; signalPeriod: number }
   | { kind: 'chartIndicator'; name: 'vwap' | 'obv' }
   | { kind: 'chartIndicator'; name: 'donchianupper' | 'donchianmid' | 'donchianlower'; period: number }
-  | { kind: 'chartIndicator'; name: 'roc'; input: NativeExprV1; period: number };
+  | { kind: 'chartIndicator'; name: 'roc'; input: NativeExprV1; period: number }
+  | {
+    kind: 'chartIndicator';
+    name:
+      | 'ict_ms_bias'
+      | 'ict_bos'
+      | 'ict_choch'
+      | 'ict_bsl'
+      | 'ict_ssl'
+      | 'ict_sweep'
+      | 'ict_eq'
+      | 'ict_pd_zone'
+      | 'ict_dol';
+    leftLen: number;
+    rightLen: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_mss' | 'ict_liq_run'; leftLen: number; rightLen: number; atrMult: number }
+  | { kind: 'chartIndicator'; name: 'ict_eqh_level' | 'ict_eql_level'; leftLen: number; rightLen: number; atrTol: number }
+  | { kind: 'chartIndicator'; name: 'ict_cisd'; minRun: number }
+  | { kind: 'chartIndicator'; name: 'ict_disp'; atrPeriod: number; atrMult: number; minBodyRatio: number }
+  | { kind: 'chartIndicator'; name: 'ict_ipda_high' | 'ict_ipda_low'; lookback: number }
+  | { kind: 'chartIndicator'; name: 'ict_daily_bias' }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_fvg_dir' | 'ict_fvg_retest' | 'ict_fvg_ce' | 'ict_ifvg' | 'ict_bpr' | 'ict_bpr_retest';
+    atrMult: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_vol_imb' }
+  | { kind: 'chartIndicator'; name: 'ict_liq_void'; atrMult: number; minBars: number }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_ob_retest' | 'ict_breaker_retest' | 'ict_mitigation_retest';
+    leftLen: number;
+    rightLen: number;
+    atrMult: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_rejection_retest';
+    leftLen: number;
+    rightLen: number;
+    wickRatio: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_2022_signal' | 'ict_unicorn_signal';
+    leftLen: number;
+    rightLen: number;
+    atrMult: number;
+  }
+  | { kind: 'chartIndicator'; name: 'ict_turtle_soup'; lookback: number; maxBars: number }
+  | { kind: 'chartIndicator'; name: 'ict_po3_signal'; accumBars: number }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_ote_signal';
+    leftLen: number;
+    rightLen: number;
+    fibLow: number;
+    fibHigh: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_mmbm_signal' | 'ict_mmsm_signal';
+    leftLen: number;
+    rightLen: number;
+    htfMult: number;
+  }
+  | {
+    kind: 'chartIndicator';
+    name: 'ict_smt_div';
+    leftLen: number;
+    rightLen: number;
+  };
 
 export type NativeExprV1 =
   | NativeNumberExprV1

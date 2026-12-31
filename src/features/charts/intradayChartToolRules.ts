@@ -14,8 +14,12 @@
 // The functions here are the small rules the screens share, kept apart from
 // the screens so that they can be tested.
 
-import { chartTimeframeParts, isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import type { ChartDrawing, ChartTimeframe, OHLCBar } from '@/engine/types';
+import {
+  chartTimeframeParts,
+  isIntradayChartTimeframe,
+  isTimeBasedIntradayTimeframe,
+} from '@/engine/chartTimeframeKind';
+import type { ChartDrawing, ChartTimeframe, ChartType, OHLCBar } from '@/engine/types';
 import {
   remapDrawingsAcrossTimeframe,
   type DrawingRemapOptions,
@@ -88,7 +92,21 @@ export function intradayAdjustmentTooltip(adjustedMode: boolean): string {
 export const INTRADAY_CHART_PATTERNS_NOTE = 'Chart patterns use daily data. Switch to D, W, M, Q or Y to scan.';
 
 export const INTRADAY_COMPARE_NOTE =
-  'This chart is on an intraday time frame. Compare lines are drawn on D, W, M, Q and Y charts, so the line shows after you switch.';
+  'Intraday compare overlays use stored/saved intraday history aligned strictly by bar timestamp with zero forward-fill on time-based charts (1s-4h). Tick, range, and Renko charts are excluded because bar timestamps do not align across symbols.';
+
+/** Note explaining compare overlay behavior for the active chart's timeframe and type. */
+export function intradayCompareNote(
+  timeframe: ChartTimeframe,
+  chartType: ChartType = 'candles',
+): string | null {
+  if (chartType === 'renko' || (isIntradayChartTimeframe(timeframe) && !isTimeBasedIntradayTimeframe(timeframe))) {
+    return 'Compare overlays are excluded on tick, range, and Renko charts because bar timestamps do not align across symbols. Switch to a time-based intraday (1s-4h) or D, W, M, Q, Y chart.';
+  }
+  if (isTimeBasedIntradayTimeframe(timeframe)) {
+    return 'Intraday compare overlays use stored/saved intraday history aligned strictly by bar timestamp with zero forward-fill (live tick streaming is not subscribed for compare symbols).';
+  }
+  return null;
+}
 
 /**
  * A time frame as part of a file name. Windows file names do not tell `5m`

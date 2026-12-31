@@ -90,6 +90,14 @@ export function ChartSettingsDialog({
     showLeftAxis, futureMarginMode, chartEventVisibility,
   }));
   const initialSettingsRef = useRef(draftSettings);
+  // One setting for all charts, so it is not part of the chart's own draft. Null: not touched here.
+  const savedBarCompression = useUiPreference('barCompression');
+  const [draftBarCompression, setDraftBarCompression] = useState<boolean | null>(null);
+  const saveBarCompression = () => {
+    if (draftBarCompression !== null && draftBarCompression !== savedBarCompression) {
+      void setUiPreferences({ barCompression: draftBarCompression });
+    }
+  };
   const editDraft = (patch: Partial<ChartSettingsDraft>) =>
     setDraftSettings((current) => ({ ...current, ...patch }));
   const editVisualSettings = (patch: Partial<ChartVisualSettings>) =>
@@ -187,7 +195,9 @@ export function ChartSettingsDialog({
       const error = onSave(draftChartType, normalizeRenkoSettings(draftRenkoSettings), getChartSettingsChanges(initialSettingsRef.current, draftSettings));
       if (error) {
         setValueError(error);
+        return;
       }
+      saveBarCompression();
       return;
     }
 
@@ -208,7 +218,9 @@ export function ChartSettingsDialog({
     const error = onSave(draftChartType, nextRenkoSettings, getChartSettingsChanges(initialSettingsRef.current, draftSettings));
     if (error) {
       setValueError(error);
+      return;
     }
+    saveBarCompression();
   };
 
   return (
@@ -289,6 +301,8 @@ export function ChartSettingsDialog({
               <CanvasSettings
                 showVolume={draftSettings.showVolume}
                 visualSettings={draftSettings.visualSettings}
+                barCompression={draftBarCompression ?? savedBarCompression}
+                onSetBarCompression={setDraftBarCompression}
                 onSetShowVolume={(showVolume) => editDraft({ showVolume })}
                 onSetChartVisualSettings={editVisualSettings}
               />
@@ -681,16 +695,19 @@ function ScalesAndLinesSettings({
 function CanvasSettings({
   showVolume,
   visualSettings,
+  barCompression,
+  onSetBarCompression,
   onSetShowVolume,
   onSetChartVisualSettings,
 }: {
   showVolume: boolean;
   visualSettings: ChartVisualSettings;
+  barCompression: boolean;
+  onSetBarCompression: (enabled: boolean) => void;
   onSetShowVolume: (show: boolean) => void;
   onSetChartVisualSettings: (settings: Partial<ChartVisualSettings>) => void;
 }) {
   const crosshairDataPanel = useUiPreference('crosshairDataPanel');
-  const barCompression = useUiPreference('barCompression');
   return (
     <>
       <div style={sectionEyebrowStyle}>Canvas overlays</div>
@@ -747,7 +764,7 @@ function CanvasSettings({
       <ToggleRow
         label="Bar compression (merge bars narrower than one pixel)"
         checked={barCompression}
-        onChange={(enabled) => setUiPreferences({ barCompression: enabled })}
+        onChange={onSetBarCompression}
       />
     </>
   );

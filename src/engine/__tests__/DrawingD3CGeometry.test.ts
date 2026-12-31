@@ -6,7 +6,6 @@ import {
   calculatePositionMetrics,
   calculateProjectionMetrics,
   normalizePositionAnchors,
-  pointInPositionGeometry,
 } from '../DrawingD3CGeometry';
 
 describe('D3C position/projection geometry', () => {
@@ -62,7 +61,7 @@ describe('D3C position/projection geometry', () => {
     expect(calculatePositionMetrics('shortPosition', short)?.validOrientation).toBe(true);
   });
 
-  it('builds a coherent position block and detects its interior', () => {
+  it('builds a coherent position block', () => {
     const geometry = buildPositionPixelGeometry([
       { x: 20, y: 60 },
       { x: 120, y: 30 },
@@ -71,8 +70,6 @@ describe('D3C position/projection geometry', () => {
     expect(geometry?.entry.end.x).toBe(120);
     expect(geometry?.target.end.x).toBe(120);
     expect(geometry?.stop.end.x).toBe(120);
-    expect(geometry && pointInPositionGeometry({ x: 70, y: 55 }, geometry)).toBe(true);
-    expect(geometry && pointInPositionGeometry({ x: 150, y: 55 }, geometry)).toBe(false);
   });
 
   it('projects the complete A-B price/time vector from C', () => {

@@ -1,16 +1,44 @@
 ## Universal Quotations Editor, Streaming Export, Anomaly QA & Chart Sync — 31 December 2026 IST
 
-- **Completed (authored in `void_quasar_leaps_11h40`, `rustfmt` & static checks PASS; Cargo/TS compile deferred to main root):** Audited & corrected [implementation plan](docs/plans/2026-12-30_IST_ADVANCED_QUOTE_EDITOR_IMPLEMENTATION_PLAN.html) + **Phase 1A/1B** (foundation, `list_quote_editor_symbols`, `batch_mutate_quotes`, 3-zone `QuoteEditorDialog.tsx`) + **Phase 2A/2B** (`BAR_FLAG_MANUAL = 1 << 4`, `LIVE_FEED_ACTIVE` guard, `broker_daily` owner rule, `broker_seconds` atomic writer, `intraday_quote_editor.rs`, `intradayQuoteBatchStore.ts`, `IntradayQuoteWorkbench.tsx`) + **Phase 3A/3B** (`quote_export.rs`, `QuoteExportCancelState`, streaming `BufWriter`, offset-aligned O(1) `StreamingResampler`, `quoteExportModel.ts`, `QuoteExportDialog.tsx`) + **Phase 4A/4B** (`quote_anomalies.rs` read-only scanner + `scan_quote_anomalies` IPC, undoable bulk transforms in both batch stores + tests, `QuoteAnomalyPanel.tsx`, `QuoteTransformModal.tsx`, `uiStore.ts` `QuoteEditorTarget`, `ChartEngine.pickBarAt` + minimal `ChartCanvas.tsx` hook + `ChartContextMenu.tsx` *"Edit Bar in Quote Editor"*, `chartStore.reloadInstrumentTabs` + `DatabaseToolsDialogs.tsx` multi-tab reload, and editor wiring). See top of [HANDOFF.md](HANDOFF.md).
+- **Completed (branch `void_quasar_leaps_11h40`, commits `b97a54ac`, `ec2f731f`, `c7b5ce44`, reconciled with `main @ 148ba460`; all checks PASS in main root):** Audited & corrected [implementation plan](docs/plans/2026-12-30_IST_ADVANCED_QUOTE_EDITOR_IMPLEMENTATION_PLAN.html) + **Phase 1A/1B** (foundation, `list_quote_editor_symbols`, `batch_mutate_quotes`, 3-zone `QuoteEditorDialog.tsx`) + **Phase 2A/2B** (`BAR_FLAG_MANUAL = 1 << 4`, `LIVE_FEED_ACTIVE` guard, `broker_daily` owner rule, `broker_seconds` atomic writer, `intraday_quote_editor.rs` incl. `tick_partition_bounds_us` fix, `intradayQuoteBatchStore.ts`, `IntradayQuoteWorkbench.tsx`) + **Phase 3A/3B** (`quote_export.rs`, `QuoteExportCancelState`, streaming `BufWriter`, offset-aligned O(1) `StreamingResampler`, `quoteExportModel.ts`, `QuoteExportDialog.tsx`) + **Phase 4A/4B** (`quote_anomalies.rs` read-only scanner + `scan_quote_anomalies` IPC, undoable bulk transforms in both batch stores + tests, `QuoteAnomalyPanel.tsx`, `QuoteTransformModal.tsx`, `uiStore.ts` `QuoteEditorTarget`, `ChartEngine.pickBarAt` + minimal `ChartCanvas.tsx` hook + `ChartContextMenu.tsx` *"Edit Bar in Quote Editor"*, `chartStore.reloadInstrumentTabs` + `DatabaseToolsDialogs.tsx` multi-tab reload, and editor wiring). Checks PASS: `rustfmt --check` (15 Rust files), `typecheck:renderer` (`EXIT=0`), `vitest` (`4 files, 31/31`), `cargo check` (`0 errors`), `cargo test` (10 modules, `76/76`). See top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:**
-  1. Run deferred Phase 1–4 checks in `E:\TA Projects\EOD Charting Platform` (`Invoke-TickAnvil-SharedCargo.ps1` focused tests for `exchanges`, `intraday_symbols`, `quotes`, `intraday_format`, `intraday_bar_refresh`, `broker_daily`, `broker_seconds`, `intraday_quote_editor`, `quote_export`, `quote_anomalies`; `npm run typecheck:renderer` + `npm run test -- src/features/quoteEditor`).
-  2. Build/verify interactively in app (chart right-click jump, anomaly scan/fix, bulk transform + undo/redo, multi-tab reload on commit).
+- **Next:** Review/merge PR to `main`, rebuild portable Windows EXE manually, and verify interactively in app (chart right-click jump, anomaly scan/fix, bulk transform + undo/redo, multi-tab reload on commit).
+
+## ICT Indicators & Backtester Strategies — Integrated on `feat/ict-integration` — 31 December 2026 IST
+
+- **Completed:** Combined all 7 ICT branches + `feat/ict-0a-starter-templates @ c61046a4` (`36d6e53c`) + Secondary Symbol UI (`28058705`) + `Strategies` indicator group / `ToolbarStrategiesMenu` (`20ba2ffb`), reconciled with `main @ d1165b31` (`693f7a88`, PR #455–#478), implemented **Option 1 (Time-based Intraday Compare Overlays for `ICT_SMT_DIVERGENCE`, Sequence B)** (`0a418a2b`), pushed and opened **PR #481**, and resolved all 4 Renderer CI failures (null-safe `compareOverlays` guards, 33 `ICT_*` plot defaults aligned to plain `'solid'` lines per PR #466 G6 rule, updated `intradayChartToolRulesIEOD01I7.test.ts`). Backups: `backups/pre_opencode_changes_20261231_173757_ict-intraday-compare-overlays`, `backups/pre_opencode_changes_20261231_174017_ict-intraday-compare-pw3-test`, `backups/pre_opencode_changes_20261231_180008_ict-pr481-ci-fixes`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** PR #481 CI will re-run on push (do not claim passed until GitHub reports pass). Local PR #481 CI-fix serial checks all PASS: `npx --no-install tsc --noEmit` (exit 0); Vitest `8/8` files (`856/856` tests, `8.20s`, incl. `reviewFixesItems1to6` 12/12, `linesAndGuides` 25/25, `auditHoverIsolation` 1/1, `intradayChartToolRulesIEOD01I7` 26/26, `indicatorPlotRows` 447/447, `indicatorPresentation` 37/37, `prefixStability` 300/300, `compareOverlayIntraday` 8/8); `npm run build:renderer` (`9.48s`). Prior `693f7a88` checks: Batch 1 `12/12` (`1,612`), Batch 2 `14/14` (`169`), `rustfmt` (`13` `.rs` files), combined Cargo (`169 passed; 0 failed; 2 ignored`).
+- **Next:** Verify PR #481 CI turns green, merge on owner's word, then run manual Windows portable rebuild and runtime acceptance on daily NSE EQ & 5m/15m NIFTY vs BANKNIFTY intraday charts (time-based intraday Compare Overlays + `ICT_SMT_DIVERGENCE`, `Strategies` group & Toolbar dropdown, Backtester `Secondary peer symbol` UI, 11 ICT starter templates, and FAQ ICT section).
+
+## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
+
+- **Completed, merged as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475) (`main @ 87aef1f2`), built (`20261231.154420`) and tested in the application by Claude (18 of 19 tests pass; the two faults it found are corrected, and right in the application in build `20261231.163357`):** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).
+- **Running:** nothing.
+- **Next:** "Chart Load Failure" with the feed running and past prices being saved is not tested yet. Batches 5 to 8 of the audit wait for the owner's word.
+
+## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
+
+- **Completed, merged as [PR #474](https://github.com/dhamnaik-lab/TickAnvil/pull/474) (`main @ 8e999de0`), built by the owner (`20261231.151112`) and tested in the application by Claude (no check failed):** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** nothing for this change.
+
+## Steady clicks and a better magnet — 31 December 2026 IST
+
+- **Completed, merged as [PR #470](https://github.com/dhamnaik-lab/TickAnvil/pull/470) (`main @ 6e4e9b53`), built by the owner (`20261231.130750`) and tested in the application by Claude (21 checks pass, none failed):** batch 3 of the drawing tools audit, from the branch `claude/drawing-batch3-clicks-magnet`. `main` has no file that differs from the built commit `cc9576b0`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
+- **Running:** nothing.
+- **Next:** the owner tries Esc during a drag by hand; it could not be tested with computer use. Eight points seen in the test are written at the top of [HANDOFF.md](HANDOFF.md), for later work on the owner's word. After that batch 4 of the audit, also only on the owner's word.
+
+## Pane heights as a share of the chart, for tabs with several charts — 31 December 2026 IST
+
+- **Completed, merged as [PR #471](https://github.com/dhamnaik-lab/TickAnvil/pull/471) (`main @ 717582dc`), built (`20261231.122405`) and tested by the owner ("All tests pass"):** the height of an indicator pane is a share of the chart, a pane starts at a fifth of a low chart, and the price chart keeps 60 pixels. Branch `claude/tile-pane-share-height`, from `main @ 5a7ea3da`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_PANE_HEIGHT_SHARE_IN_TILES.md).
+- **Running:** nothing.
+- **Next:** nothing for this change.
 
 ## Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
 
-- **Completed, [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), not merged, not built:** an indicator pane has no greatest height, the dragging of its line is corrected, and the bar in the middle of the line is seen only with the mouse on it. An indicator in the sidebar goes on the chart with a double-click, not with one click. Branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
+- **Completed, [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469), merged (`main @ 5a7ea3da`) and built (`20261231.111813`):** an indicator pane has no greatest height, the dragging of its line is corrected, and the bar in the middle of the line is seen only with the mouse on it. An indicator in the sidebar goes on the chart with a double-click, not with one click. Branch `claude/indicator-pane-height-3e461e`, from `main @ 749c38a6`. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_FREE_INDICATOR_PANE_HEIGHT.md).
 - **Running:** nothing.
-- **Next:** on the owner's word, the merge; the portable build; a test in the application. Left out by the owner: maximize a pane, equal heights.
+- **Next:** nothing for this change; the owner tested it in build `20261231.122405`. Left out by the owner: maximize a pane, equal heights.
 
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 
@@ -26,7 +54,7 @@
 - **Running:** nothing.
 - **Decided by the owner on 31 December:** candles that share a pixel column stay drawn one by one, so the picture stays the same.
 - **Built on 31 December** as part of build 20261231.084426; candles looked at with the switch off, normal and zoomed far out.
-- **Next:** a look in the application with "Bar compression" on.
+- **Tested with the switch on** on 31 December (build 20261231.130750): no check failed, three points found, see the top of this file.
 
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 

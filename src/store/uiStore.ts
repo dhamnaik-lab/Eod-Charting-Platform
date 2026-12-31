@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { raiseOpenWindow } from '@/store/windowStore';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
+import type { MagnetStrength } from '@/engine/drawingPointerRules';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
 import type {
@@ -18,6 +19,7 @@ import type { AutoDrawGroup, AutoDrawPreviewState } from '@/features/autoDraw';
 import type { CrosshairTime } from '@/features/charts/drawingTimeframeAnchorService';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
+const MAGNET_STRENGTH_KEY = 'eod-chart.magnet.strength.v1';
 // CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
 // it is now turned on only from the Chart Patterns settings checkbox.
 const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v2';
@@ -49,6 +51,10 @@ function writeStoredMagnetEnabled(enabled: boolean): void {
   }
 
   window.localStorage.setItem(MAGNET_ENABLED_KEY, enabled ? '1' : '0');
+}
+
+function readStoredMagnetStrength(): MagnetStrength {
+  return typeof window !== 'undefined' && window.localStorage.getItem(MAGNET_STRENGTH_KEY) === 'strong' ? 'strong' : 'weak';
 }
 
 function readStoredAutoChartPatternsEnabled(): boolean {
@@ -309,6 +315,7 @@ interface UiStoreState {
   /** UX-16: cursor or crosshair, whichever was used last. The chart goes back to it after a drawing. */
   pointerTool: 'cursor' | 'crosshair';
   magnetEnabled: boolean;
+  magnetStrength: MagnetStrength;
   favoriteDrawingTools: DrawingTool[];
   favoriteToolbarVisible: boolean;
   favoriteToolbarOrientation: 'horizontal' | 'vertical';
@@ -413,6 +420,8 @@ interface UiStoreState {
   releaseDrawingTool: () => void;
   setMagnetEnabled: (enabled: boolean) => void;
   toggleMagnet: () => void;
+  /** Chooses how far the magnet reaches, and turns it on. */
+  setMagnetStrength: (strength: MagnetStrength) => void;
   /** `tabId` is the chart of the drawing. */
   openDrawingProperties: (drawingId: string | null, tabId?: string | null) => void;
   closeDrawingProperties: () => void;
@@ -519,6 +528,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   activeDrawingTool: 'cursor',
   pointerTool: 'cursor',
   magnetEnabled: readStoredMagnetEnabled(),
+  magnetStrength: readStoredMagnetStrength(),
   toggleSidebar: () =>
     set((state) => ({ uiFlags: { ...state.uiFlags, sidebarVisible: !state.uiFlags.sidebarVisible } })),
   toggleOhlcvBar: () =>
@@ -792,6 +802,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     const nextEnabled = !get().magnetEnabled;
     writeStoredMagnetEnabled(nextEnabled);
     set({ magnetEnabled: nextEnabled });
+  },
+  setMagnetStrength: (strength) => {
+    if (typeof window !== 'undefined') window.localStorage.setItem(MAGNET_STRENGTH_KEY, strength);
+    get().setMagnetEnabled(true);
+    set({ magnetStrength: strength });
   },
   favoriteDrawingTools: readStoredFavoriteTools(),
   favoriteToolbarVisible: readStoredFavoriteToolbarVisible(),

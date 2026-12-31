@@ -102,6 +102,14 @@ export function getDrawingToolMeta(toolId: DrawingTool): DrawingToolMeta {
 const DOCK_COLLAPSED_KEY = 'eod-chart.chartToolDock.collapsed.v1';
 const DOCK_GROUP_LAST_USED_KEY = 'eod-chart.chartToolDock.groupLastUsed.v1';
 
+/** The lists that open beside the dock: one for each group of tools, and the magnet's. */
+type DockFlyoutId = DrawingToolGroupId | 'magnet';
+
+const MAGNET_CHOICES = [
+  { strength: 'weak', title: 'Weak magnet', reach: 'a nearby' },
+  { strength: 'strong', title: 'Strong magnet', reach: 'the nearest' },
+] as const;
+
 interface FlyoutPosition {
   right: number;
   top?: number;
@@ -165,6 +173,8 @@ export function ChartToolDock() {
   const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const magnetEnabled      = useUiStore((state) => state.magnetEnabled);
   const toggleMagnet       = useUiStore((state) => state.toggleMagnet);
+  const magnetStrength     = useUiStore((state) => state.magnetStrength);
+  const setMagnetStrength  = useUiStore((state) => state.setMagnetStrength);
   const selectDrawing      = useChartStore((state) => state.selectDrawing);
   const openDrawingProperties   = useUiStore((state) => state.openDrawingProperties);
   const toggleDrawingLock       = useChartStore((state) => state.toggleDrawingLock);
@@ -185,13 +195,13 @@ export function ChartToolDock() {
   const dockRef = useRef<HTMLElement | null>(null);
   const toolListRef = useRef<HTMLDivElement | null>(null);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
-  const groupAnchorRefs = useRef<Partial<Record<DrawingToolGroupId, HTMLDivElement | null>>>({});
+  const groupAnchorRefs = useRef<Partial<Record<DockFlyoutId, HTMLDivElement | null>>>({});
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(DOCK_COLLAPSED_KEY) === '1';
   });
   const [scrollState, setScrollState] = useState<DockScrollState>(NO_DOCK_SCROLL);
-  const [openGroupId, setOpenGroupId] = useState<DrawingToolGroupId | null>(null);
+  const [openGroupId, setOpenGroupId] = useState<DockFlyoutId | null>(null);
   const [flyoutPosition, setFlyoutPosition] = useState<FlyoutPosition | null>(null);
   const [lastUsedByGroup, setLastUsedByGroup] = useState<DrawingToolGroupSelections>(
     loadDrawingToolGroupSelections,
@@ -390,6 +400,7 @@ export function ChartToolDock() {
     );
   }
 
+  const magnetChoice = MAGNET_CHOICES.find(({ strength }) => strength === magnetStrength) ?? MAGNET_CHOICES[0];
   const openGroup = openGroupId ? DRAWING_TOOL_GROUPS.find((group) => group.id === openGroupId) ?? null : null;
 
   return (
@@ -469,7 +480,8 @@ export function ChartToolDock() {
                 <GroupToolButton
                   icon={<DrawingToolIcon tool={displayTool.id} />}
                   title={displayTool.title}
-                  groupTitle={group.title}
+                  menuTitle={`${group.title} tools`}
+                  menuLabel={`Choose ${group.title} tool`}
                   active={groupActive}
                   open={groupOpen}
                   onActivate={() => handleToolClick(displayTool.id)}
@@ -547,13 +559,18 @@ export function ChartToolDock() {
             disabled={!redoLabel}
             onClick={() => redoChartChange()}
           />
-          <ToolButton
-            icon={<BarMagnetIcon active={magnetEnabled} />}
-            title={magnetEnabled ? 'Magnet: ON - snaps drawing points to candle high/low' : 'Magnet: OFF'}
-            active={magnetEnabled}
-            toggle
-            onClick={() => toggleMagnet()}
-          />
+          <div ref={(element) => { groupAnchorRefs.current.magnet = element; }} style={groupToolsAnchorStyle}>
+            <GroupToolButton
+              icon={<BarMagnetIcon active={magnetEnabled} />}
+              title={`${magnetEnabled ? `Magnet: ON - a point goes to ${magnetChoice.reach} open, high, low or close` : 'Magnet: OFF'}\nHold Ctrl to turn it ${magnetEnabled ? 'off' : 'on'} for a moment`}
+              menuTitle="Weak or strong magnet"
+              menuLabel="Choose weak or strong magnet"
+              active={magnetEnabled}
+              open={openGroupId === 'magnet'}
+              onActivate={() => toggleMagnet()}
+              onToggleMenu={() => setOpenGroupId((current) => (current === 'magnet' ? null : 'magnet'))}
+            />
+          </div>
           <ToolButton
             icon={<ToolActionIcon name="clearAll" />}
             title="Clear all drawings"
@@ -586,7 +603,7 @@ export function ChartToolDock() {
         </button>
       ) : null}
 
-      {openGroup && flyoutPosition && typeof document !== 'undefined' && document.body
+      {openGroupId && flyoutPosition && typeof document !== 'undefined' && document.body
         ? createPortal(
             <div
               ref={flyoutRef}
@@ -598,11 +615,24 @@ export function ChartToolDock() {
                 maxHeight: flyoutPosition.maxHeight,
               }}
               role="menu"
-              aria-label={`${openGroup.title} drawing tools`}
+              aria-label={openGroup ? `${openGroup.title} drawing tools` : 'Weak or strong magnet'}
               onWheel={(event) => event.stopPropagation()}
             >
-              <div style={groupToolsFlyoutHeaderStyle}>{openGroup.title}</div>
-              {openGroup.toolIds.map((toolId) => {
+              <div style={groupToolsFlyoutHeaderStyle}>{openGroup?.title ?? 'Magnet'}</div>
+              {openGroupId === 'magnet' ? MAGNET_CHOICES.map(({ strength, title, reach }) => (
+                <FlyoutToolButton
+                  key={strength}
+                  icon={<BarMagnetIcon active={magnetEnabled && strength === magnetStrength} />}
+                  title={title}
+                  hint={`A point goes to ${reach} open, high, low or close`}
+                  active={magnetEnabled && strength === magnetStrength}
+                  onClick={() => {
+                    setMagnetStrength(strength);
+                    setOpenGroupId(null);
+                  }}
+                />
+              )) : null}
+              {openGroup?.toolIds.map((toolId) => {
                 const tool = getDrawingToolMeta(toolId);
                 return (
                   <FlyoutToolButton
@@ -658,7 +688,8 @@ function ToolButton({ icon, title, active, toggle = false, disabled = false, dan
 interface GroupToolButtonProps {
   icon: ReactNode;
   title: string;
-  groupTitle: string;
+  menuTitle: string;
+  menuLabel: string;
   active: boolean;
   open: boolean;
   onActivate: () => void;
@@ -668,7 +699,8 @@ interface GroupToolButtonProps {
 function GroupToolButton({
   icon,
   title,
-  groupTitle,
+  menuTitle,
+  menuLabel,
   active,
   open,
   onActivate,
@@ -683,7 +715,7 @@ function GroupToolButton({
         style={groupMainButtonStyle(active)}
         onClick={onActivate}
         title={title}
-        aria-label={title}
+        aria-label={title.split('\n')[0]}
         aria-pressed={active}
       >
         {icon}
@@ -693,8 +725,8 @@ function GroupToolButton({
         className="eod-dock-group-menu"
         style={groupMenuButtonStyle(open, active)}
         onClick={onToggleMenu}
-        title={`${groupTitle} tools`}
-        aria-label={`Choose ${groupTitle} tool`}
+        title={menuTitle}
+        aria-label={menuLabel}
         aria-expanded={open}
         aria-haspopup="menu"
       >
@@ -709,17 +741,21 @@ function GroupToolButton({
 interface FlyoutToolButtonProps {
   icon: ReactNode;
   title: string;
+  /** The help of the entry, when its title does not say it all. */
+  hint?: string;
   active: boolean;
-  isFavorite: boolean;
+  isFavorite?: boolean;
   onClick: () => void;
-  onToggleFavorite: () => void;
+  /** Without it the entry has no star. */
+  onToggleFavorite?: () => void;
 }
 
 function FlyoutToolButton({
   icon,
   title,
+  hint = title,
   active,
-  isFavorite,
+  isFavorite = false,
   onClick,
   onToggleFavorite,
 }: FlyoutToolButtonProps) {
@@ -731,35 +767,37 @@ function FlyoutToolButton({
         aria-checked={active}
         style={{ ...flyoutToolButtonStyle(active), flex: 1, paddingRight: 24 }}
         onClick={onClick}
-        title={title}
+        title={hint}
       >
         <span style={flyoutToolIconStyle}>{icon}</span>
         <span style={flyoutToolTitleStyle}>{title}</span>
       </button>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleFavorite();
-        }}
-        aria-label={isFavorite ? `Remove ${title} from Favorites` : `Add ${title} to Favorites`}
-        aria-pressed={isFavorite}
-        title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-        style={{
-          position: 'absolute',
-          right: 4,
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          padding: 2,
-          fontSize: 12,
-          color: isFavorite ? 'var(--accent)' : 'var(--text-dim)',
-          opacity: isFavorite ? 1 : 0.4,
-          lineHeight: 1,
-        }}
-      >
-        <FavoriteStarIcon filled={isFavorite} />
-      </button>
+      {onToggleFavorite ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite();
+          }}
+          aria-label={isFavorite ? `Remove ${title} from Favorites` : `Add ${title} to Favorites`}
+          aria-pressed={isFavorite}
+          title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+          style={{
+            position: 'absolute',
+            right: 4,
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            padding: 2,
+            fontSize: 12,
+            color: isFavorite ? 'var(--accent)' : 'var(--text-dim)',
+            opacity: isFavorite ? 1 : 0.4,
+            lineHeight: 1,
+          }}
+        >
+          <FavoriteStarIcon filled={isFavorite} />
+        </button>
+      ) : null}
     </div>
   );
 }

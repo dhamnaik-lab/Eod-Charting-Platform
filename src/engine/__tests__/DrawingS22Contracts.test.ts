@@ -77,10 +77,10 @@ describe('Settings S2.2 Pitchfork family contracts', () => {
   it('keeps the generic Properties UI and ChartCanvas draft/save path shared instead of adding pitchfork-only dialogs', () => {
     const dialogSource = readSource('components/ChartDrawingPropertiesDialog.tsx');
     const formSource = readSource('features/drawings/drawingPropertiesForm.ts');
-    expect(dialogSource).toContain('advancedStyleSchema.lines.map');
+    expect(dialogSource).toContain('styleSchema?.lines.filter(');
     expect(dialogSource).not.toContain('>Use one color<');
     expect(formSource).toContain('createDrawingPresentationDraft(');
-    expect(formSource).toContain('presentation: presentationToSave(drawing, drawingProperties.presentation)');
+    expect(formSource).toContain('presentation: presentationToSave(withEditedStyle(drawing, drawingProperties), drawingProperties.presentation)');
     expect(dialogSource).not.toContain('PitchforkStyleDialog');
   });
 });

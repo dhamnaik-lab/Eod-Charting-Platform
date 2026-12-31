@@ -25,6 +25,26 @@ describe('uiStore magnet preference', () => {
     expect(values.get('eod-chart.magnet.enabled.v1')).toBe('0');
   });
 
+  it('starts with a weak magnet, and remembers the strong one when it is chosen, which turns it on', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+    const open = async () => {
+      vi.resetModules();
+      return (await import('@/store/uiStore')).useUiStore;
+    };
+
+    const first = await open();
+    expect(first.getState()).toMatchObject({ magnetEnabled: false, magnetStrength: 'weak' });
+    first.getState().setMagnetStrength('strong');
+    expect(first.getState()).toMatchObject({ magnetEnabled: true, magnetStrength: 'strong' });
+    expect((await open()).getState()).toMatchObject({ magnetEnabled: true, magnetStrength: 'strong' });
+  });
+
   it('restores and persists autoChartPatternsEnabled preference (ACP-03)', async () => {
     const values = new Map([['eod-chart.auto-chart-patterns.enabled.v2', '1']]);
     vi.stubGlobal('window', {

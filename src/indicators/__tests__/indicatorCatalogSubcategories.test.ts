@@ -7,11 +7,11 @@ import {
 } from '@/indicators/catalog';
 
 describe('Indicator Catalog Subcategories', () => {
-  it('defines 9 subcategories across overlay and pane placements', () => {
-    expect(INDICATOR_SUBCATEGORIES.length).toBe(9);
+  it('defines 10 subcategories across overlay and pane placements', () => {
+    expect(INDICATOR_SUBCATEGORIES.length).toBe(10);
     const overlaySubcats = INDICATOR_SUBCATEGORIES.filter((s) => s.placement === 'overlay');
     const paneSubcats = INDICATOR_SUBCATEGORIES.filter((s) => s.placement === 'pane');
-    expect(overlaySubcats.length).toBe(5);
+    expect(overlaySubcats.length).toBe(6);
     expect(paneSubcats.length).toBe(4);
   });
 
@@ -36,6 +36,15 @@ describe('Indicator Catalog Subcategories', () => {
     expect(getIndicatorSubcategory('SUPERTREND')).toBe('trend_following');
     expect(getIndicatorSubcategory('PATTERN')).toBe('smart_money_patterns');
     expect(getIndicatorSubcategory('CPR')).toBe('smart_money_patterns');
+    expect(getIndicatorSubcategory('ICT_FVG')).toBe('smart_money_patterns');
+    expect(getIndicatorSubcategory('ICT_SMT_DIVERGENCE')).toBe('smart_money_patterns');
+    expect(getIndicatorSubcategory('ICT_MODEL_2022')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_TURTLE_SOUP')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_POWER_OF_THREE')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_OTE')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_UNICORN')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_MMBM')).toBe('strategies');
+    expect(getIndicatorSubcategory('ICT_MMSM')).toBe('strategies');
     expect(getIndicatorSubcategory('AVGPRICE')).toBe('price_transforms');
 
     expect(getIndicatorSubcategory('RSI')).toBe('momentum_oscillators');
