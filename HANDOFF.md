@@ -1,4 +1,14 @@
-## START HERE: drawings, a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
+## START HERE: drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. Batch 8 of the drawing tools audit (H-20, H-21), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 7 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
+- **What it does:** a drawing stays on its candles with Adjusted on or off, on an intraday chart and after a new split; the drawings of a closed chart are on the next chart of the symbol, also after a restart; a switch shows the same drawings on all charts of a symbol (Draw > All Drawings, off at first).
+- **To know:** the drawings by symbol are one setting per database, `drawings.bySymbol.v1`. An adjusted chart reads its plain closes once more. L-10 (two unused functions) is left, because the owner asked to delete nothing.
+- **Affected:** new `drawingPriceBasis.ts`, `chartDrawingPrices.ts`, `symbolDrawings.ts`, `drawingIds.ts`; `chartStore.ts`, `uiStore.ts`, `chartInstrumentHydrationService.ts`, `chartSnapshotHydrationService.ts`, `chartSheetWorkspaceService.ts`, `chartTabSessionController.ts`, `chartTabWorkspaceService.ts`, `drawingScopeService.ts`, `chartHistoryService.ts`, `workspaceService.ts`, `drawingAlertLinks.ts`, the menu Draw and the FAQ; tests.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,266 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check; tried in a real browser. NOT RUN: Rust (no Rust file is changed) and the application.
+- **Remaining:** the 12 things to look at in the application, in the change record.
+
+## Drawings, a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
 
 - **Resume point:** the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. Batch 7 of the drawing tools audit (H-18, M-16, M-17, L-02, L-03), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 6 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
 - **What it does:** a dragged drawing is painted on the upper canvas and saved once, when the button is let go; drawings outside of the view are not painted; level and upright lines lie on whole pixels; dots only on a selected drawing.

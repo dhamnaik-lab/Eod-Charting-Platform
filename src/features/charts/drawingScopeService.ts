@@ -96,11 +96,8 @@ export function bindLoadedInstrumentDrawingScope(
 
   let candidate = state.drawings;
   if (resolvedKey && resolvedKey !== requestedKey) {
-    // The symbol was asked for by another name of it.
-    const own = drawingScopes[resolvedKey];
-    const known = drawingsForChart(resolvedKey, own);
-    if (own) candidate = known;
-    else if (known.length > 0) candidate = [...known, ...state.drawings.filter(({ id }) => known.every((drawing) => drawing.id !== id))];
+    // The symbol was asked for by an older name of it.
+    candidate = drawingsForChart(resolvedKey, drawingScopes[resolvedKey] ?? (state.drawings.length > 0 ? state.drawings : undefined));
   }
 
   const drawings = targetBars.length

@@ -110,6 +110,7 @@ import {
   type DrawingStepOptions,
 } from '@/features/charts/chartHistoryService';
 import { needsPriceFactors, readPriceFactors, withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
+import type { PriceFactors } from '@/features/charts/drawingPriceBasis';
 import {
   closeSymbolDrawings,
   connectSymbolDrawings,
@@ -1183,7 +1184,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     // While a layout is being read, its drawings are put on the charts by the way the switch stands then.
     if (chartSnapshotHydration.isRestoringWorkspace()) return;
     const { chartTabs, activeChartTabId } = get();
-    set({ chartTabs: isOn ? shareDrawingsOfCharts(chartTabs) : separateDrawingsOfCharts(chartTabs, activeChartTabId) });
+    set({ chartTabs: isOn ? shareDrawingsOfCharts(chartTabs, activeChartTabId) : separateDrawingsOfCharts(chartTabs, activeChartTabId) });
     closePropertiesOfGoneDrawing();
     get().addToast(
       isOn
@@ -1303,16 +1304,37 @@ async function readFirstIntradayBarsInTurn(): Promise<void> {
 
 /** The daily bars whose scale was asked for. A read that failed is not made again for the same bars. */
 const askedForPriceFactors = new WeakSet<OHLCBar[]>();
+const waitingForPriceFactors = new WeakSet<OHLCBar[]>();
+/** Charts of one symbol wait for one read of its scale. */
+const priceFactorReads = new Map<string, Promise<PriceFactors | null>>();
+/** A chart that is only passed, symbol after symbol, needs no scale. */
+const PASSING_CHART_MS = 250;
 
-/** H-20: reads the scale of adjusted prices for a chart that got its first drawing after its bars. */
-async function readPriceFactorsOfTab({ instrument, rawBars }: ChartTabState): Promise<void> {
+/** H-20: reads the scale of adjusted prices, before the first drawing is made on them. */
+async function readPriceFactorsOfTab(tab: ChartTabState): Promise<void> {
+  const { instrument, rawBars } = tab;
   if (!instrument || askedForPriceFactors.has(rawBars)) return;
+  if (tab.drawings.length === 0) {
+    if (waitingForPriceFactors.has(rawBars)) return;
+    waitingForPriceFactors.add(rawBars);
+    await new Promise<void>((resolve) => { setTimeout(resolve, PASSING_CHART_MS); });
+    const isShown = useChartStore.getState().chartTabs.some((shown) => shown.rawBars === rawBars);
+    if (!isShown || askedForPriceFactors.has(rawBars)) return;
+  }
   askedForPriceFactors.add(rawBars);
   const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
-  const priceFactors = await readPriceFactors(getApi(), instrument, databasePath, rawBars);
+  const last = rawBars[rawBars.length - 1]!;
+  const key = JSON.stringify([
+    databasePath, instrument.exchange, instrument.symbol, tab.loadedDividendAdjusted, tab.loadedRightsAdjusted, rawBars.length, last.date, last.close,
+  ]);
+  const read = priceFactorReads.get(key)
+    ?? readPriceFactors(getApi(), instrument, databasePath, rawBars, tab.instrumentMeta?.isActive === false ? false : undefined)
+      .finally(() => priceFactorReads.delete(key));
+  priceFactorReads.set(key, read);
+  const priceFactors = await read;
   if (!priceFactors) return;
   useChartStore.setState((state) => ({
-    chartTabs: state.chartTabs.map((tab) => (tab.rawBars === rawBars ? withDrawingsOnPrices({ ...tab, priceFactors }) : tab)),
+    chartTabs: state.chartTabs.map((shown) => (shown.rawBars === rawBars ? withDrawingsOnPrices({ ...shown, priceFactors }) : shown)),
   }));
 }
 

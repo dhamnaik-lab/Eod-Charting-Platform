@@ -10,15 +10,19 @@
 
 import type { ChartDrawing, ChartDrawingScopes } from '@/engine/types';
 import { drawingsForChartPrices } from '@/features/charts/chartDrawingPrices';
+import { drawingOnPlainPrices, isInPricePane } from '@/features/charts/drawingPriceBasis';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { drawingRemapOptionsForExchange, remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
-import type { ChartTabState, Sheet } from '@/store/chartStoreTypes';
+import { renewDrawingIds } from '@/features/drawings/drawingIds';
+import type { ChartTabState } from '@/store/chartStoreTypes';
 
 type DrawingHolder = Pick<ChartTabState, 'instrument' | 'drawings'> & { drawingScopes?: ChartDrawingScopes };
 
 let lists: ReadonlyMap<string, readonly ChartDrawing[]> = new Map();
 /** What this version cannot draw, by symbol. It is saved again as it was: a newer version may know it. */
 let unread: ReadonlyMap<string, readonly unknown[]> = new Map();
+/** Symbols that go by a newer name now, by the older one. An older layout still has the older one. */
+let renamed: ReadonlyMap<string, string> = new Map();
 /** The database the lists were read from. Null: not read, and then nothing is kept or given out. */
 let databasePath: string | null = null;
 let isShared: () => boolean = () => false;
@@ -27,7 +31,7 @@ let openCharts: () => readonly ChartTabState[] = () => [];
 let givenOut: { charts: readonly ChartTabState[]; ids: Set<string> } | null = null;
 /** The ids of drawings with an alert. Such a drawing never goes as the double of another. */
 let withAlert: ReadonlySet<string> = new Set();
-let savedText: { lists: typeof lists; shared: boolean; text: string } | null = null;
+let savedText: { lists: typeof lists; renamed: typeof renamed; shared: boolean; text: string } | null = null;
 
 /** Tells this module which charts are open and whether the switch is on. The chart store calls it once. */
 export function connectSymbolDrawings(deps: { isShared: () => boolean; openCharts: () => readonly ChartTabState[] }): void {
@@ -37,11 +41,6 @@ export function connectSymbolDrawings(deps: { isShared: () => boolean; openChart
 
 export function setDrawingsWithAlert(ids: readonly string[]): void {
   withAlert = new Set(ids);
-}
-
-/** Drawings in the pane of an indicator belong to that indicator, and so to their chart. */
-export function belongsToSymbol(drawing: { paneId?: string }): boolean {
-  return drawing.paneId === undefined || drawing.paneId === 'price';
 }
 
 /** True when all charts of a symbol show the same drawings. */
@@ -68,16 +67,17 @@ export function openSymbolDrawings(
   const symbols = Object.entries(saved.symbols).map(([key, items]) => [key, Array.isArray(items) ? items as unknown[] : []] as const);
   lists = new Map(symbols.map(([key, items]) => [key, items.flatMap((item) => readDrawing(item) ?? [])]));
   unread = new Map(symbols.map(([key, items]) => [key, items.filter((item) => readDrawing(item) === null)] as const).filter(([, items]) => items.length > 0));
+  renamed = new Map(Object.entries(saved.renamed ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   databasePath = path;
 
   // The switch is one for all databases, so it can have been changed while another one was open.
   if (isShared()) {
-    if (saved.shared !== true) return shareDrawingsOfCharts(tabs);
-    keepDrawingsOfCharts(tabs);
+    if (saved.shared !== true) return shareDrawingsOfCharts(tabs, activeTabId);
+    keepNewerOfCharts(tabs, activeTabId);
     return tabs.map(withSharedDrawings);
   }
   if (saved.shared === true) return separateDrawingsOfCharts(tabs, activeTabId);
-  keepDrawingsOfCharts(tabs);
+  keepNewerOfCharts(tabs, activeTabId);
   return [...tabs];
 }
 
@@ -85,6 +85,7 @@ export function openSymbolDrawings(
 export function closeSymbolDrawings(): void {
   lists = new Map();
   unread = new Map();
+  renamed = new Map();
   databasePath = null;
   givenOut = null;
 }
@@ -101,10 +102,11 @@ export function symbolDrawingsPath(): string | null {
 /** The text to save, always the same for the same drawings. */
 export function symbolDrawingsText(): string {
   const shared = isShared();
-  if (savedText?.lists !== lists || savedText.shared !== shared) {
+  if (savedText?.lists !== lists || savedText.renamed !== renamed || savedText.shared !== shared) {
     const keys = [...new Set([...lists.keys(), ...unread.keys()])].sort();
     const symbols = Object.fromEntries(keys.map((key) => [key, [...drawingsOfSymbol(key), ...(unread.get(key) ?? [])]]));
-    savedText = { lists, shared, text: JSON.stringify({ version: 1, shared, symbols }) };
+    const names = renamed.size > 0 ? { renamed: Object.fromEntries(renamed) } : {};
+    savedText = { lists, renamed, shared, text: JSON.stringify({ version: 1, shared, ...names, symbols }) };
   }
   return savedText.text;
 }
@@ -117,6 +119,25 @@ function setList(key: string, drawings: readonly ChartDrawing[]): void {
   lists = new Map(lists).set(key, drawings);
 }
 
+/** The name of a symbol in the lists. */
+function keyOf(instrument: ChartTabState['instrument']): string | null {
+  const key = getDrawingScopeKey(instrument);
+  return key && (renamed.get(key) ?? key);
+}
+
+/** The database gave the bars of `newKey` for `oldKey`: the symbol has a new name, and its drawings go with it. */
+export function followSymbolName(oldKey: string | null, newKey: string | null): void {
+  if (databasePath === null || !oldKey || !newKey || oldKey === newKey || renamed.get(oldKey) === newKey) return;
+  const names = new Map([...renamed].map(([older, newer]) => [older, newer === oldKey ? newKey : newer]));
+  names.delete(newKey);
+  renamed = names.set(oldKey, newKey);
+  const old = drawingsOfSymbol(oldKey);
+  if (old.length > 0 || lists.has(newKey)) keepList(newKey, old);
+  const next = new Map(lists);
+  next.delete(oldKey);
+  lists = next;
+}
+
 // --- keeping ----------------------------------------------------------------------------------
 
 /** Every list of drawings of a chart, by symbol. */
@@ -125,7 +146,7 @@ function ownLists(holder: DrawingHolder): Array<[string, readonly ChartDrawing[]
   return [
     ...(shownKey ? [[shownKey, holder.drawings] as [string, readonly ChartDrawing[]]] : []),
     ...Object.entries(holder.drawingScopes ?? {}).filter(([key]) => key !== shownKey),
-  ];
+  ].map(([key, drawings]) => [renamed.get(key) ?? key, drawings]);
 }
 
 /** The charts saved in the sheets of a chart, without the sheet that is shown: its saved copy is an old one. */
@@ -147,8 +168,9 @@ function withTimes(tab: ChartTabState, drawings: readonly ChartDrawing[]): reado
 }
 
 /**
- * Keeps the drawings that are not in the lists yet: those from before there were lists, or from a layout
- * that was loaded. `isNewer` says that these drawings also replace those with the same id.
+ * Keeps the drawings that are not in the lists yet, or that know more now than when they came in: the
+ * times of their points, or on which prices they were set. With `isNewer` these drawings also replace
+ * those with the same id.
  */
 function keepList(key: string, drawings: readonly ChartDrawing[], isNewer = false): void {
   const kept = drawingsOfSymbol(key);
@@ -156,9 +178,12 @@ function keepList(key: string, drawings: readonly ChartDrawing[], isNewer = fals
   const next = [...kept];
   let hasChanged = false;
   for (const drawing of drawings) {
-    if (!belongsToSymbol(drawing)) continue;
+    if (!isInPricePane(drawing)) continue;
     const place = places.get(drawing.id);
-    if (place !== undefined && !isNewer && (hasTimes(next[place]!) || !hasTimes(drawing))) continue;
+    const old = place === undefined ? undefined : next[place]!;
+    const knowsMore = old && ((hasTimes(drawing) && !hasTimes(old)) || (drawing.priceBasis && !old.priceBasis));
+    const knowsLess = old?.priceBasis && !drawing.priceBasis;
+    if (old && !knowsMore && (!isNewer || knowsLess)) continue;
     if (place === undefined) places.set(drawing.id, next.push(drawing) - 1);
     else next[place] = drawing;
     hasChanged = true;
@@ -170,13 +195,20 @@ export function keepDrawingsOfCharts(tabs: readonly ChartTabState[], isNewer = f
   if (databasePath === null) return;
   for (const tab of tabs) {
     for (const [key, drawings] of ownLists(tab)) keepList(key, drawings === tab.drawings ? withTimes(tab, drawings) : drawings, isNewer);
+    // While the charts share their drawings, a sheet that is not shown can still have one that was deleted since.
+    if (!isShared()) chartsOnSheets(tab).flatMap(ownLists).forEach(([key, drawings]) => keepList(key, drawings));
   }
 }
 
-/** What a drawing looks like, without its name and without the bar numbers, which are others on each chart. */
+/** At the start: the charts were saved with the lists or after them, perhaps by an older version without lists. */
+function keepNewerOfCharts(tabs: readonly ChartTabState[], activeTabId: string): void {
+  keepDrawingsOfCharts([...tabs].sort((a, b) => Number(a.id === activeTabId) - Number(b.id === activeTabId)), true);
+}
+
+/** What a drawing looks like, without its id, on plain prices, and without the bar numbers, which are others on each chart. */
 function lookOf(drawing: ChartDrawing): string {
-  return JSON.stringify(drawing, (key, value: unknown) =>
-    (['id', 'barIndex', 'startIndex', 'endIndex', 'offLoadedBars', 'priceBasis'].includes(key) || key.endsWith('enkoAnchor') ? undefined : value));
+  return JSON.stringify(drawingOnPlainPrices(drawing), (key, value: unknown) =>
+    (['id', 'barIndex', 'startIndex', 'endIndex', 'offLoadedBars'].includes(key) || key.endsWith('enkoAnchor') ? undefined : value));
 }
 
 /** The ids of all drawings of these charts and their sheets. */
@@ -204,7 +236,7 @@ function withoutOnSheets(tab: ChartTabState, ids: ReadonlySet<string>): ChartTab
   const without = (drawings: ChartDrawing[]) => drawings.filter(({ id }) => !ids.has(id));
   return {
     ...tab,
-    sheets: tab.sheets.map((sheet): Sheet => ({
+    sheets: tab.sheets.map((sheet) => ({
       ...sheet,
       workspace: {
         ...sheet.workspace,
@@ -221,25 +253,42 @@ function withoutOnSheets(tab: ChartTabState, ids: ReadonlySet<string>): ChartTab
 }
 
 /**
+ * After charts were closed: what only they have stays in the lists, but not a drawing that is there
+ * already, such as one of a copied chart that was never changed.
+ */
+export function keepDrawingsOfClosed(closed: readonly ChartTabState[], open: readonly ChartTabState[]): void {
+  if (databasePath === null || isShared()) return;
+  keepDrawingsOfCharts([...open, ...closed]);
+  const stay = idsOnCharts(open);
+  const go = idsOnCharts(closed);
+  const canGo = ({ id }: ChartDrawing) => go.has(id) && !stay.has(id) && !withAlert.has(id);
+  for (const key of new Set(closed.flatMap((tab) => [tab, ...chartsOnSheets(tab)]).flatMap(ownLists).map(([ownKey]) => ownKey))) {
+    const kept = drawingsOfSymbol(key);
+    const looks = new Set(kept.filter((drawing) => !canGo(drawing)).map(lookOf));
+    const next = kept.filter((drawing) => {
+      if (!canGo(drawing)) return true;
+      const look = lookOf(drawing);
+      if (looks.has(look)) return false;
+      looks.add(look);
+      return true;
+    });
+    if (next.length < kept.length) setList(key, next);
+  }
+}
+
+/**
  * Follows a change that the user made on a chart, also with Undo. Returns the charts: with the switch
  * on, the others of the symbol have the change too. The same list when none of them changed.
  */
 export function followDrawingChange(before: ChartTabState, after: ChartTabState, tabs: readonly ChartTabState[]): readonly ChartTabState[] {
-  const key = getDrawingScopeKey(after.instrument);
-  if (databasePath === null || key === null || key !== getDrawingScopeKey(before.instrument)) return tabs;
+  const key = keyOf(after.instrument);
+  if (databasePath === null || key === null || key !== keyOf(before.instrument)) return tabs;
   const earlier = new Map(before.drawings.map((drawing) => [drawing.id, drawing]));
   const later = new Set(after.drawings.map(({ id }) => id));
-  const changed = after.drawings.filter((drawing) => belongsToSymbol(drawing) && earlier.get(drawing.id) !== drawing);
-  const gone = before.drawings.filter((drawing) => belongsToSymbol(drawing) && !later.has(drawing.id));
+  const changed = after.drawings.filter((drawing) => isInPricePane(drawing) && earlier.get(drawing.id) !== drawing);
+  const goneIds = new Set(before.drawings.filter((drawing) => isInPricePane(drawing) && !later.has(drawing.id)).map(({ id }) => id));
   const timed = new Map(withTimes(after, changed).map((drawing) => [drawing.id, drawing]));
-  const goneIds = new Set(gone.map(({ id }) => id));
-
-  // A copy that no chart shows, from a chart that was closed, would come back in place of the one that was changed.
-  const oldLooks = new Set([...gone, ...changed.flatMap(({ id }) => earlier.get(id) ?? [])].map(lookOf));
-  const shownIds = oldLooks.size > 0 ? idsOnCharts(tabs) : new Set<string>();
-  const kept = drawingsOfSymbol(key).filter((drawing) => !goneIds.has(drawing.id)
-    && (timed.has(drawing.id) || shownIds.has(drawing.id) || withAlert.has(drawing.id)
-      || oldLooks.size === 0 || !oldLooks.has(lookOf(drawing))));
+  const kept = drawingsOfSymbol(key).filter(({ id }) => !goneIds.has(id));
   const keptIds = new Set(kept.map(({ id }) => id));
   setList(key, inOrderOf(
     [...kept.map((drawing) => timed.get(drawing.id) ?? drawing), ...[...timed.values()].filter(({ id }) => !keptIds.has(id))],
@@ -273,10 +322,11 @@ function withoutDoubles(drawings: readonly ChartDrawing[]): ChartDrawing[] {
  * With the switch on, the list of the symbol. With it off, its own ones; a chart that never had the
  * symbol gets those that are on no open chart.
  */
-export function drawingsForChart(key: string, own: readonly ChartDrawing[] | undefined): ChartDrawing[] {
+export function drawingsForChart(symbolKey: string, own: readonly ChartDrawing[] | undefined): ChartDrawing[] {
   if (databasePath === null) return [...(own ?? [])];
+  const key = renamed.get(symbolKey) ?? symbolKey;
   if (isShared()) {
-    return lists.has(key) ? [...drawingsOfSymbol(key), ...(own ?? []).filter((drawing) => !belongsToSymbol(drawing))] : [...(own ?? [])];
+    return lists.has(key) ? [...drawingsOfSymbol(key), ...(own ?? []).filter((drawing) => !isInPricePane(drawing))] : [...(own ?? [])];
   }
   if (own !== undefined) return [...own];
 
@@ -292,9 +342,14 @@ export function drawingsForChart(key: string, own: readonly ChartDrawing[] | und
 /** The chart with the list of a symbol, whether it shows the symbol now or showed it before. The same chart when nothing changes. */
 function withSymbolDrawings(tab: ChartTabState, key: string): ChartTabState {
   if (!lists.has(key)) return tab;
-  if (getDrawingScopeKey(tab.instrument) !== key) {
-    const own = tab.drawingScopes?.[key];
-    return own ? { ...tab, drawingScopes: { ...tab.drawingScopes, [key]: drawingsForChart(key, own) } } : tab;
+  if (keyOf(tab.instrument) !== key) {
+    const isOfSymbol = (own: string) => (renamed.get(own) ?? own) === key;
+    const scopes = Object.entries(tab.drawingScopes ?? {});
+    if (!scopes.some(([own]) => isOfSymbol(own))) return tab;
+    return {
+      ...tab,
+      drawingScopes: Object.fromEntries(scopes.map(([own, drawings]) => [own, isOfSymbol(own) ? drawingsForChart(key, drawings) : drawings])),
+    };
   }
   const list = drawingsForChart(key, tab.drawings);
   // They come from other bars and perhaps another time frame. Without bars, the read of them puts them in place.
@@ -323,9 +378,9 @@ export function withSharedDrawings(tab: ChartTabState): ChartTabState {
  * The switch was turned on: each symbol gets one list, with the drawings of all its charts and their
  * sheets, and every chart shows it. The same drawing on two charts, from a copied chart, becomes one.
  */
-export function shareDrawingsOfCharts(tabs: readonly ChartTabState[]): ChartTabState[] {
+export function shareDrawingsOfCharts(tabs: readonly ChartTabState[], activeTabId: string): ChartTabState[] {
   if (databasePath === null) return [...tabs];
-  keepDrawingsOfCharts(tabs);
+  keepNewerOfCharts(tabs, activeTabId);
   const onSheets = tabs.flatMap(chartsOnSheets).flatMap(ownLists);
   onSheets.forEach(([key, drawings]) => keepList(key, drawings));
   const shownIds = idsOnCharts(tabs);
@@ -338,23 +393,27 @@ export function shareDrawingsOfCharts(tabs: readonly ChartTabState[]): ChartTabS
   return tabs.map(withSharedDrawings);
 }
 
-/** The chart with new ids for its drawings that are in `taken`. The ids it has then are added to `taken`. */
-function withFreeIds(tab: ChartTabState, taken: Set<string>): ChartTabState {
-  const own = ownLists(tab).flatMap(([, drawings]) => drawings);
+/** The holder with new ids for its drawings that are in `taken`. The ids it has then are added to `taken`. */
+function withFreeIds<T extends DrawingHolder & { selectedDrawingId?: string | null }>(holder: T, taken: Set<string>): T {
+  const own = ownLists(holder).flatMap(([, drawings]) => drawings);
   const newIds = new Map(own.filter(({ id }) => taken.has(id)).map(({ id }) => [id, crypto.randomUUID() as string]));
   own.forEach(({ id }) => taken.add(newIds.get(id) ?? id));
-  if (newIds.size === 0) return tab;
-  const renew = (drawings: readonly ChartDrawing[]) => drawings.map((drawing) => {
-    const id = newIds.get(drawing.id);
-    return id ? { ...drawing, id } : drawing;
+  return newIds.size === 0 ? holder : renewDrawingIds(holder, ({ id }) => newIds.get(id) ?? id, false);
+}
+
+/** The same for a chart with its sheets, which have drawings of their own. */
+function withFreeIdsOnChart(tab: ChartTabState, taken: Set<string>): ChartTabState {
+  const shown = withFreeIds(tab, taken);
+  const sheets = (tab.sheets ?? []).map((sheet) => {
+    if (sheet.id === tab.activeSheetId) return sheet;
+    const chartTabs = sheet.workspace.chartTabs.map((chart) => withFreeIds(chart, taken));
+    return chartTabs.every((chart, index) => chart === sheet.workspace.chartTabs[index]) ? sheet : { ...sheet, workspace: { ...sheet.workspace, chartTabs } };
   });
   return {
-    ...tab,
-    drawings: renew(tab.drawings),
-    drawingScopes: Object.fromEntries(Object.entries(tab.drawingScopes ?? {}).map(([key, drawings]) => [key, renew(drawings)])),
-    selectedDrawingId: tab.selectedDrawingId ? newIds.get(tab.selectedDrawingId) ?? tab.selectedDrawingId : tab.selectedDrawingId,
+    ...shown,
     // The steps know the drawings by their old ids.
-    history: undefined,
+    ...(shown === tab ? {} : { history: undefined }),
+    ...(sheets.some((sheet, index) => sheet !== tab.sheets[index]) ? { sheets } : {}),
   };
 }
 
@@ -365,8 +424,11 @@ function withFreeIds(tab: ChartTabState, taken: Set<string>): ChartTabState {
 export function separateDrawingsOfCharts(tabs: readonly ChartTabState[], firstTabId: string): ChartTabState[] {
   const taken = new Set<string>();
   const inTurn = [...tabs].sort((a, b) => Number(b.id === firstTabId) - Number(a.id === firstTabId));
-  const separate = new Map(inTurn.map((tab) => [tab.id, withFreeIds(tab, taken)]));
-  const result = tabs.map((tab) => separate.get(tab.id)!);
+  const separate = new Map(inTurn.map((tab) => [tab.id, withFreeIdsOnChart(tab, taken)]));
+  // Undo on one of them can bring back a drawing that Undo on another one knows as well.
+  const shares = (tab: ChartTabState) => tab.id !== inTurn[0]?.id
+    && tabs.some((other) => other !== tab && keyOf(other.instrument) === keyOf(tab.instrument));
+  const result = tabs.map((tab) => (shares(tab) ? { ...separate.get(tab.id)!, history: undefined } : separate.get(tab.id)!));
   keepDrawingsOfCharts(result);
   return result;
 }
@@ -375,12 +437,20 @@ export function separateDrawingsOfCharts(tabs: readonly ChartTabState[], firstTa
 export function withDrawingsOfReopened(tabs: readonly ChartTabState[], reopenedIds: readonly string[]): ChartTabState[] {
   if (databasePath === null) return [...tabs];
   if (isShared()) return tabs.map((tab) => (reopenedIds.includes(tab.id) ? withSharedDrawings(tab) : tab));
-  const taken = idsOnCharts(tabs.filter(({ id }) => !reopenedIds.includes(id)));
-  return tabs.map((tab) => (reopenedIds.includes(tab.id) ? withFreeIds(tab, taken) : tab));
+  const others = tabs.filter(({ id }) => !reopenedIds.includes(id));
+  // Undo on one of them can bring back a drawing that was deleted since.
+  const inSteps = others.flatMap(({ history }) => [...(history?.done ?? []), ...(history?.undone ?? [])])
+    .flatMap((step) => ('changes' in step ? step.changes.map(({ id }) => id) : []));
+  const taken = new Set([...idsOnCharts(others), ...inSteps]);
+  return tabs.map((tab) => (reopenedIds.includes(tab.id) ? withFreeIdsOnChart(tab, taken) : tab));
 }
 
 /** The charts of a layout that was loaded in place of the open ones. Its drawings count, not later ones with the same id. */
-export function withDrawingsOfLayout(tabs: readonly ChartTabState[]): ChartTabState[] {
-  keepDrawingsOfCharts(tabs, true);
-  return isShared() ? shareDrawingsOfCharts(tabs) : [...tabs];
+export function withDrawingsOfLayout(tabs: readonly ChartTabState[], activeTabId: string): ChartTabState[] {
+  if (databasePath === null) return [...tabs];
+  if (isShared()) return shareDrawingsOfCharts(tabs, activeTabId);
+  // It can have been saved while the charts shared their drawings.
+  const own = separateDrawingsOfCharts(tabs, activeTabId);
+  keepNewerOfCharts(own, activeTabId);
+  return own;
 }

@@ -3,6 +3,7 @@ import { DRAWING_TOOL_META_BY_ID } from '@/components/ChartToolDock';
 import { pcMidnightOfDay } from '@/engine/barTimes';
 import type { ChartDrawing } from '@/engine/types';
 import { drawingOf } from '@/engine/__tests__/engineHarness';
+import { drawingsForChartPrices } from '@/features/charts/chartDrawingPrices';
 import {
   PLAIN_PRICES,
   buildPriceFactors,
@@ -58,7 +59,7 @@ describe('the scale of adjusted prices', () => {
       return { date: dateOf(DAY + day), close: Math.round(traded * 20) / 20 };
     });
     const shown = plain.map(({ date, close }, day) => ({ date, close: roundPrice(close / factorOn(day)) }));
-    const factors = buildPriceFactors(shown, plain);
+    const factors = buildPriceFactors(shown, plain)!;
     expect(factors.map(({ fromDay }) => fromDay - DAY)).toEqual([0, 1000, 2000, 2500]);
     factors.forEach(({ factor }, index) => expect(factor / [101.23, 100, 20, 1][index]).toBeCloseTo(1, 4));
   });
@@ -124,6 +125,31 @@ describe('a drawing on other prices', () => {
     // A new color is no new price.
     const colored = { ...plain, color: '#fff' } as ChartDrawing;
     expect(drawingOnPrices(colored, PLAIN_PRICES, context)).toBe(colored);
+  });
+
+  it('keeps the memory of a point when only another one was changed', () => {
+    const line = drawingOnPrices(timed('trendline'), PLAIN_PRICES, context) as Extract<ChartDrawing, { startPrice: number }>;
+    // A point ahead of the last brick gets another day on candles, before the scale changes.
+    const later = { ...line, endTimestamp: pcMidnightOfDay(DAY + 70) } as ChartDrawing;
+    expect(drawingOnPrices(later, SPLIT, context)).toMatchObject({ startPrice: 17.6, endPrice: 112, priceBasis: { days: [DAY + 45, DAY + 70] } });
+  });
+
+  it('is left alone in the pane of an indicator', () => {
+    const line = { ...timed('trendline'), paneId: 'rsi-1' } as ChartDrawing;
+    expect(drawingOnPrices(line, SPLIT, context)).toBe(line);
+    const inPrices = { ...timed('trendline'), paneId: 'price' } as ChartDrawing;
+    expect(drawingOnPrices(inPrices, SPLIT, context).priceBasis).toBeDefined();
+  });
+
+  it('counts the live bar of today as the day of a level', () => {
+    const bar = (day: number) => ({ date: dateOf(day), timestamp: pcMidnightOfDay(day), open: 200, high: 200, low: 200, close: 200, volume: 1 });
+    const rawBars = [bar(DAY), bar(DAY + 1)];
+    const chart = { instrument: { symbol: 'AAA', exchange: 'NSE' }, timeframe: 'D' as const, loadedAdjusted: true, priceFactors: PLAIN_PRICES };
+    const [live] = drawingsForChartPrices({ ...chart, rawBars, displayBars: [...rawBars, bar(DAY + 2)] }, [timed('hline')]);
+    expect(live!.priceBasis!.days).toEqual([DAY + 2]);
+    // A bar of a week has the day it begins, and the daily bars go on after it.
+    const [onWeeks] = drawingsForChartPrices({ ...chart, timeframe: 'W', rawBars, displayBars: [bar(DAY)] }, [timed('hline')]);
+    expect(onWeeks!.priceBasis!.days).toEqual([DAY + 1]);
   });
 
   it('is left alone without a time on its points, or without a bar for the day of a level', () => {

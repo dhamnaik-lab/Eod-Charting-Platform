@@ -37,8 +37,9 @@ import {
 import {
   activateInstrumentDrawingScope,
   bindLoadedInstrumentDrawingScope,
+  getDrawingScopeKey,
 } from '@/features/charts/drawingScopeService';
-import { drawingsForChart } from '@/features/drawings/symbolDrawings';
+import { drawingsForChart, followSymbolName } from '@/features/drawings/symbolDrawings';
 
 export interface HydratedChartTabPayload {
   result: ScaledEodResult;
@@ -340,6 +341,7 @@ export function applyEodResultToTab(
     preserveViewport && isViewportMeaningful(sourceViewport)
       ? normalizePersistedViewport(sourceViewport, displayBars.length, tab.futureMarginMode, tab.displayBars.length)
       : createDefaultViewport(displayBars.length, tab.futureMarginMode);
+  followSymbolName(getDrawingScopeKey(requestedInstrument), getDrawingScopeKey(resolvedInstrument));
   const drawingScopeState = bindLoadedInstrumentDrawingScope(
     {
       instrument: tab.instrument,
@@ -502,6 +504,7 @@ export function buildInstrumentLoadStartTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    priceFactors: isSameInstrument ? tab.priceFactors : null,
     brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
@@ -534,6 +537,7 @@ export function buildInstrumentLoadFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    priceFactors: isSameInstrument ? tab.priceFactors : null,
     brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
@@ -562,6 +566,7 @@ export function buildHydrationFailureTab(
     visibleBarCount: isSameInstrument ? tab.visibleBarCount : 0,
     hoverBar: null,
     loadedAdjusted: isSameInstrument ? tab.loadedAdjusted : null,
+    priceFactors: isSameInstrument ? tab.priceFactors : null,
     brokerDays: isSameInstrument ? tab.brokerDays : null,
     loadedDividendAdjusted: isSameInstrument ? tab.loadedDividendAdjusted : null,
     loadedRightsAdjusted: isSameInstrument ? tab.loadedRightsAdjusted : null,
@@ -677,7 +682,7 @@ export async function withScaleForDrawings(
 ): Promise<ScaledEodResult> {
   if (!hasDrawings || priceFactorsOfResult(result)) return result;
   const generation = instrumentDataCache.getGeneration?.();
-  const priceFactors = await readPriceFactors(api, instrument, databasePath, result.bars);
+  const priceFactors = await readPriceFactors(api, instrument, databasePath, result.bars, resolveIdentity);
   if (!priceFactors) return result;
   const scaled: ScaledEodResult = { ...result, priceFactors };
   if (generation === instrumentDataCache.getGeneration?.()) instrumentDataCache.write(databasePath, instrument, scaled, resolveIdentity);

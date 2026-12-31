@@ -25,10 +25,13 @@ export function priceFactorsOfChart(tab: PriceChart): PriceFactors | null {
 
 function priceBasisContext(tab: PriceChart): PriceBasisContext {
   const { tradingDayOf } = drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe);
-  const bars = isIntradayChartTimeframe(tab.timeframe) ? tab.displayBars : tab.rawBars;
-  const last = bars?.[bars.length - 1];
+  // A bar that is still live is only among the bars shown. Those of a week or a month have the day they begin.
+  const days = [tab.rawBars, tab.displayBars].flatMap((bars) => {
+    const last = bars?.[bars.length - 1];
+    return last ? [last.dayKey ?? pcDayNumber(last.timestamp)] : [];
+  });
   return {
-    lastDay: last ? last.dayKey ?? pcDayNumber(last.timestamp) : null,
+    lastDay: days.length > 0 ? Math.max(...days) : null,
     dayOf: (timestamp, drawing) => (drawing.intradayAnchors && tradingDayOf ? tradingDayOf(timestamp) : pcDayNumber(timestamp)),
   };
 }
@@ -46,9 +49,9 @@ export function withDrawingsOnPrices(tab: ChartTabState): ChartTabState {
   return { ...tab, drawings, drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings) };
 }
 
-/** True for a chart with drawings whose scale has to be read. */
+/** True for a chart whose scale has to be read. A drawing can be made on it at any time, and must know the scale then. */
 export function needsPriceFactors(tab: ChartTabState): boolean {
-  return tab.drawings?.length > 0 && tab.rawBars?.length > 0 && tab.loadedAdjusted === true && !tab.priceFactors;
+  return tab.rawBars?.length > 0 && tab.loadedAdjusted === true && !tab.priceFactors;
 }
 
 /** A read of daily bars with the scale of its prices, once that is known. */
@@ -66,6 +69,7 @@ export async function readPriceFactors(
   instrument: { symbol: string; exchange: string },
   databasePath: string | null,
   bars: ReadonlyArray<{ date: string; close: number }>,
+  resolveIdentity?: boolean,
 ): Promise<PriceFactors | null> {
   try {
     const plain = await api?.getEodData?.({
@@ -75,6 +79,7 @@ export async function readPriceFactors(
       includeDividendAdjustments: false,
       includeRightsAdjustments: false,
       databasePath,
+      ...(resolveIdentity === undefined ? {} : { resolveIdentity }),
     });
     return plain?.bars.length ? buildPriceFactors(bars, plain.bars) : null;
   } catch {

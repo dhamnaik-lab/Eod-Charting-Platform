@@ -26,12 +26,12 @@ const sameFactor = (a: number, b: number) => Math.abs(a - b) <= 2e-4 * Math.max(
 
 /**
  * The steps between shown and plain prices, from the closes of both. A day that is missing in one
- * of them is left out.
+ * of them is left out. Null when they have no day in common.
  */
 export function buildPriceFactors(
   shown: ReadonlyArray<{ date: string; close: number }>,
   plain: ReadonlyArray<{ date: string; close: number }>,
-): PriceFactors {
+): PriceFactors | null {
   const plainCloses = new Map(plain.map((row) => [row.date, row.close]));
   const steps: PriceFactorStep[] = [];
   let bestClose = 0;
@@ -54,6 +54,7 @@ export function buildPriceFactors(
     steps.push({ fromDay, factor });
     bestClose = close;
   }
+  if (steps.length === 0) return null;
   return steps.every(({ factor }) => sameFactor(factor, 1)) ? PLAIN_PRICES : steps;
 }
 
@@ -64,6 +65,11 @@ export function priceFactorAt(factors: PriceFactors, day: number): number {
     found = factor;
   }
   return found;
+}
+
+/** Drawings in the pane of an indicator are set on its values, not on prices. */
+export function isInPricePane({ paneId }: { paneId?: string }): boolean {
+  return paneId === undefined || paneId === 'price';
 }
 
 interface PriceSlot {
@@ -113,50 +119,53 @@ export interface PriceBasisContext {
 
 const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, index) => value === b[index]);
 
-/** True when neither a price nor the day of a point was changed since the basis was written. */
-function isBasisOf(basis: DrawingPriceBasis, slots: readonly PriceSlot[], days: ReadonlyArray<number | null>): boolean {
-  return isSame(basis.shown ?? basis.prices, slots.map(({ price }) => price))
-    && basis.days.length === days.length
-    && basis.days.every((day, index) => days[index] === null || days[index] === day);
-}
-
 function tidy(price: number): number {
   const digits = Math.abs(price) >= 1 ? 1e4 : 1e6;
   return Math.round(price * digits) / digits;
 }
 
 /**
- * The drawing with its prices on the scale of the chart. One that has no memory of its scale, or was
- * changed since, is taken to be right as it is, and remembers this scale.
+ * The drawing with its prices on the scale of the chart. A point that has no memory of its scale, or whose
+ * price or day was changed since, is taken to be right as it is, and remembers this scale.
  */
 export function drawingOnPrices(drawing: ChartDrawing, factors: PriceFactors, { lastDay, dayOf }: PriceBasisContext): ChartDrawing {
-  const slots = pricesOf(drawing);
+  const slots = isInPricePane(drawing) ? pricesOf(drawing) : [];
   if (slots.length === 0) return drawing;
-  const days = slots.map(({ timestamp }) => (typeof timestamp === 'number' ? dayOf(timestamp, drawing) : null));
   const { priceBasis } = drawing;
-
-  if (!priceBasis || !isBasisOf(priceBasis, slots, days)) {
-    const known = days.map((day, index) => (slots[index].timestamp === null ? lastDay : day));
-    // A point without a time has not been on any bars yet.
-    if (known.some((day) => day === null || !Number.isFinite(day))) {
-      if (!priceBasis) return drawing;
-      const { priceBasis: _old, ...rest } = drawing;
-      return rest as ChartDrawing;
+  const known = priceBasis?.prices.length === slots.length ? priceBasis : null;
+  const points = slots.map(({ price, timestamp }, index) => {
+    const day = timestamp === null ? lastDay : typeof timestamp === 'number' ? dayOf(timestamp, drawing) : null;
+    if (known && (known.shown ?? known.prices)[index] === price && (typeof timestamp !== 'number' || known.days[index] === day)) {
+      return { day: known.days[index], factor: known.factors[index], price: known.prices[index], isKept: true };
     }
-    const at = known as number[];
-    return { ...drawing, priceBasis: { days: at, factors: at.map((day) => priceFactorAt(factors, day)), prices: slots.map(({ price }) => price) } };
-  }
-
-  const shown = priceBasis.prices.map((price, index) => {
-    const [before, now] = [priceBasis.factors[index], priceFactorAt(factors, priceBasis.days[index])];
-    return sameFactor(before, now) ? price : tidy((price * before) / now);
+    return { day, factor: priceFactorAt(factors, day ?? 0), price, isKept: false };
   });
-  if (isSame(shown, slots.map(({ price }) => price))) return drawing;
-  const { days: basisDays, factors: basisFactors, prices } = priceBasis;
+
+  // A point without a time has not been on any bars yet.
+  if (points.some(({ day }) => day === null || !Number.isFinite(day))) {
+    if (!priceBasis) return drawing;
+    const { priceBasis: _old, ...rest } = drawing;
+    return rest as ChartDrawing;
+  }
+  const shown = points.map(({ day, factor, price }) => {
+    const now = priceFactorAt(factors, day!);
+    return sameFactor(factor, now) ? price : tidy((price * factor) / now);
+  });
+  const isOnThem = isSame(shown, slots.map(({ price }) => price));
+  if (isOnThem && points.every(({ isKept }) => isKept)) return drawing;
+  const prices = points.map(({ price }) => price);
+  const basis: DrawingPriceBasis = { days: points.map(({ day }) => day!), factors: points.map(({ factor }) => factor), prices };
   return {
-    ...withPrices(drawing, shown),
-    priceBasis: { days: basisDays, factors: basisFactors, prices, ...(isSame(shown, prices) ? {} : { shown }) },
+    ...(isOnThem ? drawing : withPrices(drawing, shown)),
+    priceBasis: { ...basis, ...(isSame(shown, prices) ? {} : { shown }) },
   };
+}
+
+/** The drawing with the prices as they were traded, to compare two that were set on other scales. */
+export function drawingOnPlainPrices(drawing: ChartDrawing): ChartDrawing {
+  const { priceBasis, ...rest } = drawing;
+  if (!priceBasis) return drawing;
+  return withPrices(rest as ChartDrawing, priceBasis.prices.map((price, index) => tidy(price * priceBasis.factors[index])));
 }
 
 /** The same list when no drawing changed. */

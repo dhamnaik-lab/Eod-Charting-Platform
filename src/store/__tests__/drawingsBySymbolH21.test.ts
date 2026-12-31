@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartDrawing } from '@/engine/types';
+import type { ChartTabState } from '@/store/chartStoreTypes';
+import { onDrawingsChanged, type DrawingsChange } from '@/features/charts/drawingChangeEvents';
 import { copyChartTab } from '@/features/charts/chartTabWorkspaceService';
 
 // H-20 and H-21 of the drawing tools audit, in the real chart store: a drawing stays on its candles when
@@ -13,6 +15,7 @@ const platform = vi.hoisted(() => ({
   writes: [] as string[],
   unreadable: false,
   failWrites: false,
+  names: {} as Record<string, string>,
 }));
 vi.mock('@/platform', async (importOriginal) => {
   const settings = () => (platform.settings[platform.open] ??= new Map([['default_price_mode', 'raw']]));
@@ -35,7 +38,7 @@ vi.mock('@/platform', async (importOriginal) => {
     },
     // 100 days at 1000, a 1:5 split, then 100 days at 200.
     getEodData: async ({ symbol, exchange, adjusted }: { symbol: string; exchange: string; adjusted: boolean }) => ({
-      instrument: { symbol, exchange, name: symbol },
+      instrument: { symbol: platform.names[symbol] ?? symbol, exchange, name: symbol },
       bars: Array.from({ length: 200 }, (_, index) => {
         const price = (200 + (index % 5)) * (index < 100 && !adjusted ? 5 : 1);
         return { date: day(index), open: price, high: price, low: price, close: price, volume: 1 };
@@ -92,7 +95,7 @@ beforeEach(async () => {
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
     localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) },
   });
-  Object.assign(platform, { open: 'E:\\db\\eod', settings: {}, writes: [], unreadable: false, failWrites: false });
+  Object.assign(platform, { open: 'E:\\db\\eod', settings: {}, writes: [], unreadable: false, failWrites: false, names: {} });
   useUiStore.setState({ sharedDrawings: false });
   useChartStore.setState({ ...initial, toasts: [], snapshot: null, adjustedMode: false });
   await start();
@@ -152,6 +155,46 @@ describe('H-20: a drawing stays on its candles', () => {
     store().loadSheet(chart, active().sheets[0]!.id);
     await wait(10);
     expect(active().drawings).toMatchObject([{ id: 'a', startPrice: 200 }]);
+  });
+});
+
+describe('H-20: more of it', () => {
+  const adjust = async (isOn: boolean) => { await store().setAdjustedMode(isOn); await wait(300); };
+
+  it('leaves the drawings in the pane of an indicator alone', async () => {
+    await open('SPLITCO');
+    store().addDrawing({ ...trend('rsi', 10, 40, 70), paneId: 'indicator-1' } as ChartDrawing);
+    await adjust(true);
+    expect(active().drawings).toMatchObject([{ startPrice: 70, endPrice: 70 }]);
+  });
+
+  it('knows the prices of the first drawing on an adjusted chart, for each place it is kept', async () => {
+    await adjust(true);
+    const first = await newChart('SPLITCO');
+    await wait(300);
+    store().addDrawing(trend('a', 10, 40, 200));
+    await wait(300);
+    expect(saved().symbols['NSE:SPLITCO']![0]!.priceBasis).toMatchObject({ factors: [5, 5], prices: [200, 200] });
+    store().closeChart(first);
+    await adjust(false);
+    await newChart('SPLITCO');
+    expect(active().drawings).toMatchObject([{ id: 'a', startPrice: 1000 }]);
+    // Undo and redo of the first drawing, on other prices.
+    store().addDrawing(trend('b', 10, 40, 900));
+    await adjust(true);
+    store().undoChartChange();
+    store().redoChartChange();
+    expect(active().drawings).toMatchObject([{ startPrice: 200 }, { startPrice: 180 }]);
+  });
+
+  it('does not take the prices of the symbol before for its own', async () => {
+    await adjust(true);
+    await newChart('SPLITCO');
+    await wait(300);
+    expect(active().priceFactors).toHaveLength(2);
+    const loading = store().loadInstrument(NSE('FLAT'));
+    expect(active().priceFactors).toBeNull();
+    await loading;
   });
 });
 
@@ -223,6 +266,84 @@ describe('H-21: the drawings of a closed chart', () => {
     expect(ids(store().activeChartTabId)).toEqual(['a']);
   });
 
+  it('are not lost when another drawing passes over one, step by step', async () => {
+    const first = await newChart('AAA');
+    store().addDrawing(level('kept', 250));
+    const second = await newChart('AAA');
+    store().addDrawing(level('a', 225));
+    store().closeChart(first);
+    store().updateDrawing(level('a', 250));
+    store().updateDrawing(level('a', 275));
+    store().closeChart(second);
+    expect(ids(await newChart('AAA')).sort()).toEqual(['a', 'kept']);
+  });
+
+  it('are kept once, however often a copy of the chart is closed', async () => {
+    const first = await newChart('AAA');
+    store().addDrawings([level('a'), level('b', 201)]);
+    for (let round = 0; round < 5; round += 1) {
+      store().duplicateChartTab(first);
+      store().closeChart(store().activeChartTabId);
+      await wait(300);
+    }
+    expect(savedIds('AAA')).toEqual(['a', 'b']);
+    store().duplicateChartTab(first);
+    store().updateDrawing({ ...active().drawings[0]!, price: 333 } as ChartDrawing);
+    store().closeChart(store().activeChartTabId);
+    await wait(300);
+    expect(saved().symbols['NSE:AAA']!.map((drawing) => (drawing as { price: number }).price).sort()).toEqual([200, 201, 333]);
+  });
+
+  it('are kept from a sheet that was not shown, also of a copy', async () => {
+    const first = await newChart('AAA');
+    store().addDrawing(level('a'));
+    store().saveCurrentAsSheet(first, 'Other');
+    store().duplicateChartTab(first);
+    const copy = store().activeChartTabId;
+    store().loadSheet(first, tabOf(first).sheets[0]!.id);
+    store().removeDrawing('a', first);
+    store().closeChart(first);
+    store().closeChart(copy);
+    expect(tabOf(await newChart('AAA')).drawings).toMatchObject([{ price: 200 }]);
+  });
+
+  it('have one owner of each name, also after a chart with two sheets comes back', async () => {
+    const first = await newChart('AAA');
+    store().addDrawing(level('a'));
+    store().saveCurrentAsSheet(first, 'Other');
+    store().addDrawing(level('b', 201));
+    store().closeChart(first);
+    const second = await newChart('AAA');
+    expect(ids(second)).toEqual(['a', 'b']);
+    store().reopenClosedChartTab();
+    await wait(10);
+    const reopened = store().activeChartTabId;
+    expect(ids(second)).not.toContain(ids(reopened)[0]);
+    store().loadSheet(reopened, active().sheets[0]!.id);
+    expect(tabOf(reopened).drawings).toMatchObject([{ price: 200 }]);
+    expect(ids(second)).not.toContain(ids(reopened)[0]);
+  });
+
+  it('go with the symbol when it gets a new name, and a deleted one stays away', async () => {
+    const first = await newChart('OLD');
+    store().addDrawings([level('a'), level('b', 201)]);
+    platform.names = { OLD: 'NEW' };
+    await store().loadInstrument(NSE('OLD'), null, { forceReload: true });
+    await wait(10);
+    expect(active().instrument).toEqual(NSE('NEW'));
+    expect(ids(first)).toEqual(['a', 'b']);
+    store().removeDrawing('a');
+    await wait(300);
+    expect(savedIds('NEW')).toEqual(['b']);
+    expect(saved().symbols['NSE:OLD']).toBeUndefined();
+    expect(ids(await newChart('OLD'))).toEqual([]);
+    store().toggleSharedDrawings();
+    expect(ids(await newChart('OLD'))).toEqual(['b']);
+    await restart();
+    expect(ids(await newChart('OLD'))).toEqual(['b']);
+    expect(active().instrument).toEqual(NSE('NEW'));
+  });
+
   it('leave those in the pane of an indicator with their chart', async () => {
     const first = await newChart('AAA');
     store().addDrawings([{ ...level('rsi', 70), paneId: 'indicator-1' } as ChartDrawing, level('a')]);
@@ -256,6 +377,23 @@ describe('H-21: the same drawings on all charts of a symbol', () => {
     store().activateChartTab(left);
     store().undoChartChange();
     expect(ids(right)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('tells the alerts of a drawing that it is gone from all charts, and the new place of one that moved', () => {
+    store().saveCurrentAsSheet(right, 'Other');
+    store().toggleSharedDrawings();
+    store().loadSheet(right, tabOf(right).sheets[0]!.id);
+    const heard: DrawingsChange[] = [];
+    const stop = onDrawingsChanged((change) => { heard.push(change); });
+    store().updateDrawing(level('a', 210), left);
+    store().removeDrawing('a', right);
+    stop();
+    expect(heard).toHaveLength(2);
+    expect(heard[0]!.after.drawings).toContainEqual(expect.objectContaining({ id: 'a', price: 210 }));
+    expect(heard[1]!.chartTabs).toHaveLength(store().chartTabs.length);
+    for (const { drawings, drawingScopes, sheets, activeSheetId } of heard[1]!.chartTabs) {
+      expect(JSON.stringify([drawings, drawingScopes, sheets.filter((sheet) => sheet.id !== activeSheetId)])).not.toContain('"id":"a"');
+    }
   });
 
   it('places them on the bars of another time frame', async () => {
@@ -336,6 +474,33 @@ describe('H-21: the same drawings on all charts of a symbol', () => {
     store().toggleSharedDrawings();
     await start('E:\\db\\eod');
     expect(ids(left)).toEqual(ids(right));
+  });
+
+  it('takes what is on the charts when the list was not saved with them', async () => {
+    store().toggleSharedDrawings();
+    await wait(300);
+    platform.failWrites = true;
+    store().updateDrawing(level('a', 260), left);
+    store().addDrawing(level('c', 203), left);
+    await wait(300);
+    platform.failWrites = false;
+    platform.settings[platform.open]!.set('workspace.chartLayout.v1', platform.settings[platform.open]!.get('workspace.chartLayout.v1')!);
+    useChartStore.setState({ snapshot: null });
+    await start();
+    expect(tabOf(right).drawings).toMatchObject([{ id: 'a', price: 260 }, { id: 'b' }, { id: 'c' }]);
+    expect(ids(left)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('gives each chart its own again when a layout from that time is loaded with the switch off', async () => {
+    store().toggleSharedDrawings();
+    await wait(300);
+    const layout = platform.settings[platform.open]!.get('workspace.chartLayout.v1')!;
+    store().toggleSharedDrawings();
+    store().loadWorkspaceFromLayout(layout);
+    await wait(10);
+    expect(new Set([...ids(left), ...ids(right)]).size).toBe(4);
+    expect(tabOf(left).drawings).toMatchObject([{ price: 200 }, { price: 201 }]);
+    expect(tabOf(right).drawings).toMatchObject([{ price: 200 }, { price: 201 }]);
   });
 
   it('brings a closed chart back with the drawings of now', async () => {
@@ -441,4 +606,92 @@ it('gives a copy the same names only while the drawings are the same on all char
   expect(copyChartTab(active()).drawings[0]!.id).not.toBe('a');
   store().toggleSharedDrawings();
   expect(copyChartTab(active()).drawings[0]!.id).toBe('a');
+});
+
+/** Any order of what a user does. Each drawing has a color of its own, by which a copy is known too. */
+describe('H-20 and H-21: many steps in any order', () => {
+  it.each(Array.from({ length: 10 }, (_, index) => index + 1))('lose no drawing and no price (%i)', async (seed) => {
+    let state = seed * 7919;
+    const random = (count: number) => {
+      state = (state * 48271) % 2147483647;
+      return state % count;
+    };
+    const pick = <T,>(items: readonly T[]): T => items[random(items.length)]!;
+    const prices = new Map<string, Set<number>>();
+    const deleted = new Set<string>();
+    const charts = () => store().chartTabs.filter((tab) => tab.instrument);
+    const factorOf = (tab: ChartTabState) => (tab.loadedAdjusted ? 5 : 1);
+    const line = (color: string) => {
+      const plain = 500 + random(500);
+      prices.set(color, (prices.get(color) ?? new Set()).add(plain));
+      const { rawBars, timeframe } = active();
+      const [from, to] = timeframe === 'D' ? [10, 40] : [2, 6];
+      return {
+        id: crypto.randomUUID(), kind: 'trendline', color, locked: false, startPrice: plain / factorOf(active()), endPrice: plain / factorOf(active()),
+        startIndex: from, startTimestamp: rawBars[10]!.timestamp, endIndex: to, endTimestamp: rawBars[40]!.timestamp,
+      } as ChartDrawing;
+    };
+    /** What Undo or Redo takes off is gone by the user's will. */
+    const steps = (step: () => void) => () => {
+      const before = active().drawings.map(({ color }) => color);
+      step();
+      const after = new Set(active().drawings.map(({ color }) => color));
+      before.filter((color) => !after.has(color)).forEach((color) => deleted.add(color));
+    };
+    const actions: Array<() => unknown> = [
+      () => store().addDrawing(line(`#${(prices.size + 1).toString(16).padStart(6, '0')}`)),
+      () => {
+        const drawing = active().drawings[0];
+        if (drawing) store().updateDrawing({ ...line(drawing.color), id: drawing.id } as ChartDrawing);
+      },
+      () => {
+        const drawing = active().drawings.at(-1);
+        if (!drawing) return;
+        deleted.add(drawing.color);
+        store().removeDrawing(drawing.id);
+      },
+      () => active().drawings[0] && store().orderDrawing(active().drawings[0]!.id, 'front'),
+      steps(() => store().undoChartChange()),
+      steps(() => store().redoChartChange()),
+      () => open(pick(['AAA', 'BBB'])),
+      () => (charts().length < 5 ? newChart(pick(['AAA', 'BBB'])) : undefined),
+      () => (charts().length < 5 ? store().duplicateChartTab(store().activeChartTabId) : undefined),
+      () => (charts().length > 1 ? store().closeChart(store().activeChartTabId) : undefined),
+      () => store().reopenClosedChartTab(),
+      () => store().activateChartTab(pick(charts()).id),
+      () => store().setAdjustedMode(!store().adjustedMode),
+      () => store().setTimeframe(pick(['D', 'W'])),
+      () => active().sheets.length < 3 && store().saveCurrentAsSheet(store().activeChartTabId, `S${random(99)}`),
+      () => active().sheets.length > 0 && store().loadSheet(store().activeChartTabId, pick(active().sheets).id),
+      () => store().toggleSharedDrawings(),
+      () => restart(),
+    ];
+    await open('AAA');
+    for (let step = 0; step < 70; step += 1) {
+      const action = random(actions.length);
+      await actions[action]!();
+      await wait(300);
+      const at = `step ${step}, action ${action}`;
+      const isShared = useUiStore.getState().sharedDrawings;
+      const seen = new Map<string, string>();
+      for (const tab of charts()) {
+        const key = `NSE:${tab.instrument!.symbol}`;
+        if (isShared) expect([...ids(tab.id)].sort(), at).toEqual([...savedIds(tab.instrument!.symbol)].sort());
+        for (const drawing of tab.drawings as Array<ChartDrawing & { startPrice: number }>) {
+          if (!isShared) expect(seen.has(drawing.id) ? `${key} on two charts` : '', at).toBe('');
+          seen.set(drawing.id, tab.id);
+          // The scale of a chart that is not on the screen is read when it is shown.
+          const isScaleKnown = !tab.loadedAdjusted || Boolean(tab.priceFactors) || tab.id === store().activeChartTabId;
+          if (tab.displayBars.length > 0 && isScaleKnown) {
+            const plain = Math.round(drawing.startPrice * factorOf(tab) * 100) / 100;
+            expect([...prices.get(drawing.color)!].some((price) => Math.abs(price - plain) < 0.01), `${at}: ${plain}`).toBe(true);
+          }
+        }
+      }
+      const text = platform.settings[platform.open]!.get(KEY) ?? '';
+      for (const color of prices.keys()) {
+        if (!deleted.has(color)) expect(text.includes(color) ? '' : `${color} is gone`, at).toBe('');
+      }
+    }
+  });
 });

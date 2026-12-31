@@ -7,7 +7,7 @@ import {
 } from '@/features/charts/chartSheetWorkspaceService';
 import { shouldHydrateChartTab } from '@/features/charts/chartTabWorkspaceService';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
-import { withDrawingsOfLayout, withDrawingsOfReopened } from '@/features/drawings/symbolDrawings';
+import { keepDrawingsOfClosed, withDrawingsOfLayout, withDrawingsOfReopened } from '@/features/drawings/symbolDrawings';
 import {
   addBlankChartGroup,
   addChartToGroup,
@@ -200,10 +200,11 @@ export function createChartTabSessionController(
     kind: ClosedChartTabsKind = 'close',
     isClosed?: (tab: ChartTabState) => boolean,
   ) => {
-    const openIds = new Set(deps.getState().chartTabs.map((tab) => tab.id));
-    const entry = rememberClosedChartTabs(
-      before.chartTabs, isClosed ?? ((tab) => !openIds.has(tab.id)), kind, groupsOf(before),
-    );
+    const open = deps.getState().chartTabs;
+    const openIds = new Set(open.map((tab) => tab.id));
+    const isGone = isClosed ?? ((tab: ChartTabState) => !openIds.has(tab.id));
+    keepDrawingsOfClosed(before.chartTabs.filter(isGone), open);
+    const entry = rememberClosedChartTabs(before.chartTabs, isGone, kind, groupsOf(before));
     if (entry) deps.onChartTabsClosed?.(entry);
   };
 
@@ -517,7 +518,7 @@ export function createChartTabSessionController(
       const workspace = restoreWorkspaceState(persistedWorkspace);
       const current = deps.getState();
       setState({
-        chartTabs: withDrawingsOfLayout(workspace.chartTabs),
+        chartTabs: withDrawingsOfLayout(workspace.chartTabs, workspace.activeChartTabId),
         activeChartTabId: workspace.activeChartTabId,
         // UX-26: the tabs of the layout. One saved before has none; its grid, else the grid
         // chosen then, says which charts were on screen together.
