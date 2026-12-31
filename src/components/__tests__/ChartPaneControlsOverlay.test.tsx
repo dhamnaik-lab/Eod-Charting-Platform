@@ -253,6 +253,16 @@ describe('ChartPaneControlsOverlay hover visibility, focus isolation, and contra
     expect(onResetPaneHeight).toHaveBeenCalledWith(macdPane.id);
   });
 
+  it('shows the grip of the line only with the mouse or the keyboard on it', () => {
+    const tree = ChartPaneControlsOverlay(buildProps());
+    const [line] = collectElements(tree, (el) => el.props.className === 'pane-resize-handle');
+    const grip = line.props.children as ReactElement<{ style: { background: string } }>;
+    expect(grip.props.style.background).toBe('transparent');
+    expect(globalCss).toMatch(
+      /\.pane-resize-handle:hover div,\s*\.pane-resize-handle:focus-visible div\s*\{[^}]*background:\s*var\(--accent\)\s*!important;/,
+    );
+  });
+
   it('uses opaque surface/button contrast tokens, accessible disabled states, and SVG icons instead of washed-out glyphs', () => {
     const markup = renderToStaticMarkup(
       <ChartPaneControlsOverlay

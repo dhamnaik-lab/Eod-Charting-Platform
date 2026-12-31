@@ -535,7 +535,8 @@ const paneResizeGripStyle: CSSProperties = {
   width: 40,
   height: 2,
   borderRadius: 999,
-  background: 'var(--border2)',
+  // Not seen until the mouse or the keyboard is on the line: global.css gives it the colour then.
+  background: 'transparent',
 };
 
 const hiddenPaneListStyle: CSSProperties = {

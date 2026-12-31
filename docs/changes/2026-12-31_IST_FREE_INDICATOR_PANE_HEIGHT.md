@@ -1,6 +1,6 @@
 # Free height for indicator panes, and a double-click in the sidebar — 31 December 2026 IST
 
-The owner asked for free height in place of the fixed height, read the review, and approved its six points: "Backup, free height, corrected dragging and focused tests; no maximize or equal heights". From `main @ 749c38a6`. On the branch `claude/indicator-pane-height-3e461e`, with a pull request. **Not merged, not built, not seen in the Windows application.** The renderer was looked at in a browser with made-up prices.
+The owner asked for free height in place of the fixed height, read the review, and approved its six points: "Backup, free height, corrected dragging and focused tests; no maximize or equal heights". From `main @ 749c38a6`. On the branch `claude/indicator-pane-height-3e461e`, with [PR #469](https://github.com/dhamnaik-lab/TickAnvil/pull/469). **Not merged, not built, not seen in the Windows application.** The renderer was looked at in a browser with made-up prices.
 
 ## What is different
 
@@ -13,6 +13,7 @@ The owner asked for free height in place of the fixed height, read the review, a
 | Too many panes took the whole price chart (five panes on 300 pixels left 0) | The price chart keeps about a third, up to 180 pixels. Many panes may press it to 72 pixels, or a third of a very low chart. After that the panes go below 40 |
 | Without room, all panes shrank by the same number of pixels | The tallest shrink first, to one common height |
 | The line could be caught on 4 pixels | On 9 pixels, ending above the buttons of the pane |
+| A short grey bar (the grip) stood in the middle of the line all the time | The grip is seen, in blue, only with the mouse on the line or the line reached with Tab |
 | A double-click on the line did nothing | It gives that pane its default height again (104 pixels). "Reset indicator pane heights" in the tool dock resets all, as before |
 
 A pane lower than 60 pixels has fewer labels on its scale, so that they do not lie on each other. From 60 pixels on the scale is as before.
@@ -36,7 +37,7 @@ Asked by the owner before the pull request. One click of the mouse on an indicat
 - `setIndicatorPaneHeights` in [chartStore.ts](../../src/store/chartStore.ts) and [chartTabStateMutationService.ts](../../src/features/charts/chartTabStateMutationService.ts); the limit is gone from [chartIndicatorPaneService.ts](../../src/features/charts/chartIndicatorPaneService.ts) and [workspacePersistence.ts](../../src/features/workspace/workspacePersistence.ts).
 - `niceYTicks` in [ScaleManager.ts](../../src/engine/ScaleManager.ts): fewer labels under 60 pixels.
 - Tests: new [indicatorPaneLayout.test.ts](../../src/engine/__tests__/indicatorPaneLayout.test.ts); additions in `ChartPaneControlsOverlay.test.tsx` and `chartStoreUndo.test.ts`; changed props in three others.
-- Backup for the sidebar: `backups/pre_opencode_changes_20261231_105454_sidebar-indicator-double-click`. Backups for the panes (in the worktree `indicator-pane-height-3e461e`): `backups/pre_opencode_changes_20261231_104146_free-indicator-pane-height` and `backups/pre_opencode_changes_20261231_104256_free-indicator-pane-height-tests`.
+- Backup for the grip: `backups/pre_opencode_changes_20261231_110254_hide-pane-resize-grip`. Backup for the sidebar: `backups/pre_opencode_changes_20261231_105454_sidebar-indicator-double-click`. Backups for the panes (in the worktree `indicator-pane-height-3e461e`): `backups/pre_opencode_changes_20261231_104146_free-indicator-pane-height` and `backups/pre_opencode_changes_20261231_104256_free-indicator-pane-height-tests`.
 
 ## Checks
 
@@ -44,4 +45,5 @@ Asked by the owner before the pull request. One click of the mouse on an indicat
 - All renderer tests, `npx vitest run --exclude tmp/**` in three shards: 6,919 tests, 6,917 passed, 1 skipped, 1 stopped by its 5 second limit: `renkoLive.test.ts` "sits at multiples of its size and goes on from day to day", which is known for this in full runs. PASS: that file alone, 25 tests.
 - Seen in a browser (renderer only, made-up prices, RSI, MACD and ATR, 546 pixels of chart): drags with the mouse to both limits, RSI at 222 pixels, MACD at 40, double-click, arrow key. With events sent by script: a drag on squeezed panes (28 asked, 28 moved, and back), a drag past a collapsed pane, the guide line at the limit. No error in the console.
 - Seen in the browser, in the sidebar: one click on RSI adds nothing, a double-click on MACD adds one, Enter on the row adds one, + adds one.
+- After the grip was hidden: PASS: the type check, and `npx vitest run src/components src/features/app src/store src/engine/__tests__/indicatorPaneLayout.test.ts` (1,003 tests). Seen in the browser: no grip at rest, blue with the mouse on the line, gone again after a drag.
 - Not checked: dragging an indicator from the sidebar onto the chart, the Windows application, several charts in one window, a restart with a saved workspace (only the saving and reading of it, by a test).
