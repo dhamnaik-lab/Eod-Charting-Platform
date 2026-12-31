@@ -2,7 +2,7 @@
 
 On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`, joined with `main @ 8e999de0` (pull request 474).
 
-**State on 31 December, 16:35 IST: pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (build 20261231.154420, from `d4936cf0`) and tested in the Windows application by Claude. The test found two faults, both corrected on the branch after that build (see "What the test in the application found"). The corrections are not in a build yet. Not merged.**
+**State on 31 December, 16:50 IST: pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (build 20261231.154420, from `d4936cf0`) and tested in the Windows application by Claude. The test found two faults, both corrected on the branch after that build (see "What the test in the application found"). A second build with them (build 20261231.163357, from `896e142a`, EXE SHA-256 `48885CAC0150A1A68F3E42961CD38D8FF82267F4DFE452C78CE2F2B59CAD2B87`) was checked by Claude in the application: both are right. Not merged.**
 
 ## The three faults
 
@@ -59,7 +59,7 @@ On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batc
 | In a real browser: the windows of all 56 kinds on every tab, dark and light, down to the least width of 340 pixels, with nothing cut; levels, defaults, reset, dates on D, 5m and 30s, a Text of three lines, the menu at the bottom edge, a drag of the chart. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
 | All renderer tests with the two corrections: 7,487 pass, 1 skipped as before; type check | PASS |
-| In the application | Build 20261231.154420: 18 of 19 tests pass. The two corrections: not tested in the application |
+| In the application | Build 20261231.154420: 18 of 19 tests pass. Build 20261231.163357, only the two corrections: PASS. The other 18 tests were not repeated on it |
 
 **A second read** by a fresh pair of eyes found 5 points, all corrected, each with a test that fails without the correction: "Reset to default" was partly undone when a candle came while the window was open; older templates did not colour a Cross Line or a Projection; a date far ahead was saved as another date; a Date Range without a border could not be taken by its dots; a line of 0 percent took clicks.
 
@@ -75,6 +75,12 @@ Claude tested build 20261231.154420 with computer use on 31 December, 15:57 to 1
 | In Drawing Properties of a Text, the Font line lay over the lower part of the text field | The part of the window that scrolls was the column of the lines too. When the window reached the bottom of the screen it pressed the lines together before it scrolled, and the text field is the only one higher than its line | The lines have a column of their own inside the part that scrolls, as in Indicator Settings |
 
 Each has a test that fails without its correction. In a real browser, the Style tab of all 56 kinds and of a Text of 1, 3 and 8 lines, at full height and limited to 260 and 200 pixels: before, the text field lay 12 to 77 pixels over the next lines at 260; now nothing overlaps.
+
+**The corrections in the application.** Build 20261231.163357, 31 December, 16:42 to 16:44 IST, on a copy of the BANKNIFTY tab on 5m, with the feed not connected:
+
+- PASS: a Vertical Line typed at 14-01-2027 09:15 shows 14-01-2027 09:20 when it is opened again.
+- PASS: one typed at 31-12-2026 09:15, a day that is on the chart, stands on the first candle of that day and shows 09:20.
+- PASS: the Style tab of a Text of three lines shows all three, with the Font and Format lines below the field, in a small and in the maximised window.
 
 Also seen, and not changed: after Cancel in Properties the Delete key did nothing until the chart was clicked (once); the line of a colored Fib Fan level stays in the color of the grid inside the grid; with Bar compression off, one very large minute makes the other volume bars almost flat.
 
