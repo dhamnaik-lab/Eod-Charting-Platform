@@ -1,8 +1,8 @@
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
-- **Completed:** batch 3 of the drawing tools audit on the branch `claude/drawing-batch3-clicks-magnet`, written and tested in the cloud. Not pushed, not built, not merged. See the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
+- **Completed:** batch 3 of the drawing tools audit on the branch `claude/drawing-batch3-clicks-magnet`, written and tested in the cloud, pushed with a pull request on 31 December. Not built, not merged. See the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
 - **Running:** nothing.
-- **Next:** on the owner's word: push and pull request, then a build by the owner and the ten looks of the record in the application, then the merge. After that batch 4 of the audit, also only on the owner's word.
+- **Next:** a build by the owner and the ten looks of the record in the application, then the merge on the owner's word. After that batch 4 of the audit, also only on the owner's word.
 
 ## Draw right of the last candle, and four small points from the test — 31 December 2026 IST
 

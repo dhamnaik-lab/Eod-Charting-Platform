@@ -2,7 +2,7 @@
 
 On 31 December at 09:52 the owner wrote: "Start Batch 3". This is batch 3 of the drawing tools audit, the handling of drawings with the mouse (H-05, H-06, H-08, H-11, M-15, M-20, M-21, L-04, L-06, L-12, L-16), on the branch `claude/drawing-batch3-clicks-magnet`, from `main @ f41bc4c1` (with pull request 466), later joined with `main @ 749c38a6`.
 
-**State on 31 December, 11:00 IST: written and tested in the cloud. Not pushed, not built, not merged. Not seen in the application.**
+**State on 31 December, 11:00 IST: written and tested in the cloud, and pushed with a pull request on the owner's word "Push and open it". Not built, not merged. Not seen in the application.**
 
 ## What is different
 
