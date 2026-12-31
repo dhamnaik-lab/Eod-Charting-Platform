@@ -1,3 +1,9 @@
+## Three fixes to "Bar compression" and zoomed-out volume — 31 December 2026 IST
+
+- **Completed on the branch `claude/bar-compression-fixes`, pushed with a pull request, not merged, not built:** with the switch on, gaps between intraday days stay open; volume no longer vanishes when zoomed far out; Cancel in Chart Settings leaves the switch as it was. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word, the owner's build, then a look at the three points in the application.
+
 ## Steady clicks and a better magnet — 31 December 2026 IST
 
 - **Completed, merged as [PR #470](https://github.com/dhamnaik-lab/TickAnvil/pull/470) (`main @ 6e4e9b53`), built by the owner (`20261231.130750`) and tested in the application by Claude (21 checks pass, none failed):** batch 3 of the drawing tools audit, from the branch `claude/drawing-batch3-clicks-magnet`. `main` has no file that differs from the built commit `cc9576b0`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_STEADY_CLICKS_AND_MAGNET.md).
@@ -30,7 +36,7 @@
 - **Running:** nothing.
 - **Decided by the owner on 31 December:** candles that share a pixel column stay drawn one by one, so the picture stays the same.
 - **Built on 31 December** as part of build 20261231.084426; candles looked at with the switch off, normal and zoomed far out.
-- **Next:** a look in the application with "Bar compression" on.
+- **Tested with the switch on** on 31 December (build 20261231.130750): no check failed, three points found, see the top of this file.
 
 ## The status bar says in words that a feed saves into a database that is not open — 30 December 2026 IST
 
