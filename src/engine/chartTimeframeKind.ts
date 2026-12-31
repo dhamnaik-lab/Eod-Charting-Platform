@@ -60,6 +60,12 @@ export function isIntradayChartTimeframe(timeframe: string): timeframe is Intrad
   );
 }
 
+/** True for time-based intraday time frames (seconds, minutes, hours), excluding ticks and ranges. */
+export function isTimeBasedIntradayTimeframe(timeframe: string): boolean {
+  const unit = chartTimeframeParts(timeframe)?.unit;
+  return unit === 's' || unit === 'm' || unit === 'h';
+}
+
 /**
  * True for the time frames built straight from trades: ticks, seconds and
  * ranges. Their bars can be shorter than a minute, so times show seconds.

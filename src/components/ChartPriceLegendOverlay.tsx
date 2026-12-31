@@ -130,7 +130,7 @@ export function buildChartPriceLegendSnapshot({
   }).overlays;
   const legendItems = [
     ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex, timeframe),
-    ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex),
+    ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex, timeframe),
   ];
 
   return {
@@ -216,6 +216,7 @@ export function ChartPriceLegendOverlay({
         viewport,
         chartType,
         valueIndex,
+        timeframe,
       ),
     ],
     [
@@ -783,6 +784,7 @@ function buildCompareLegendItems(
   viewport: Viewport,
   chartType: ChartType,
   valueIndex: number,
+  timeframe: ChartTimeframe,
 ): CompareLegendItem[] {
   if (
     !bars.length ||
@@ -798,17 +800,28 @@ function buildCompareLegendItems(
     bars.length - 1,
     Math.max(visibleStartIndex, Math.ceil(viewport.endIndex) - 1),
   );
+  const useTimestamp = isIntradayChartTimeframe(timeframe);
   return compareOverlays.flatMap((overlay) => {
     if (!overlay.displayBars.length) {
       return [];
     }
-    const compareCloseByDate = new Map<string, number>();
+    const compareCloseByKey = new Map<string | number, number>();
     overlay.displayBars.forEach((bar) => {
-      compareCloseByDate.set(bar.date, bar.close);
+      if (useTimestamp) {
+        if (Number.isFinite(bar.timestamp)) {
+          compareCloseByKey.set(bar.timestamp, bar.close);
+        }
+      } else {
+        compareCloseByKey.set(bar.date, bar.close);
+      }
     });
+    const lookupClose = (bar: OHLCBar) =>
+      useTimestamp
+        ? (Number.isFinite(bar.timestamp) ? compareCloseByKey.get(bar.timestamp) : undefined)
+        : compareCloseByKey.get(bar.date);
     let referenceCompareClose: number | null = null;
     for (let index = visibleStartIndex; index <= visibleEndIndex; index += 1) {
-      const compareClose = compareCloseByDate.get(bars[index].date);
+      const compareClose = lookupClose(bars[index]);
       if (
         typeof compareClose === "number" &&
         Number.isFinite(compareClose) &&
@@ -818,7 +831,7 @@ function buildCompareLegendItems(
         break;
       }
     }
-    const activeCompareClose = compareCloseByDate.get(bars[valueIndex].date);
+    const activeCompareClose = lookupClose(bars[valueIndex]);
     if (
       referenceCompareClose === null ||
       typeof activeCompareClose !== "number" ||

@@ -166,9 +166,21 @@ export interface PersistedCompareOverlay {
   color: string;
 }
 
+/** In-memory intraday history for a compare overlay on time-based intraday charts (`s`/`m`/`h`); never persisted. */
+export interface ChartCompareOverlayIntradayState {
+  key: string;
+  timeframe: string;
+  fromUs: number;
+  toUs: number;
+  status: 'loading' | 'ready' | 'error';
+  bars: OHLCBar[];
+  message?: string | null;
+}
+
 export interface ChartCompareOverlay extends PersistedCompareOverlay {
   rawBars: OHLCBar[];
   displayBars: OHLCBar[];
+  intraday?: ChartCompareOverlayIntradayState | null;
 }
 
 /** Heights as shares of the chart, written for a chart of one size: see `indicatorPaneLayout.ts`. */

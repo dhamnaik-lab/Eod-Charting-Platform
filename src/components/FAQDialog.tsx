@@ -208,7 +208,7 @@ export function FAQDialog() {
           />
           <Item
             question="How does ICT SMT Divergence work, and what about shorting rules?"
-            answer="Attach a compare symbol on daily or longer charts to compute ICT SMT Divergence (leave Compare Symbol blank to use the first attached compare overlay, or enter a specific ticker such as BANKNIFTY). Because compare overlays hold daily history only, intraday charts show an unavailable status instead of carrying stale values forward. In the Backtester, supply secondarySymbol with strict date/timestamp alignment and zero forward-fill. Short-only strategies such as ICT Market Maker Sell Model (MMSM) keep the daily NSE/BSE cash-shorting guardrail off by default unless you run intraday or explicitly acknowledge theoretical / F&O proxy shorting."
+            answer="Attach a compare symbol on daily/HTF (D/W/M/Q/Y) or time-based intraday (1s-4h) charts to compute ICT SMT Divergence (leave Compare Symbol blank to use the first attached compare overlay, or enter a specific ticker such as BANKNIFTY) with strict date/timestamp alignment and zero forward-fill. Intraday compare overlays reflect stored/saved intraday history (live tick streaming is not subscribed for compare symbols); tick (100t), range (10r), and Renko charts remain excluded and show an unavailable status because bar timestamps cannot align across symbols. In the Backtester, supply secondarySymbol with strict date/timestamp alignment and zero forward-fill. Short-only strategies such as ICT Market Maker Sell Model (MMSM) keep the daily NSE/BSE cash-shorting guardrail off by default unless you run intraday or explicitly acknowledge theoretical / F&O proxy shorting."
           />
         </Section>
 
