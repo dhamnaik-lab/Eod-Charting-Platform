@@ -2,7 +2,6 @@ import { Fragment, type CSSProperties, type MouseEvent, type SyntheticEvent } fr
 import { createPortal } from 'react-dom';
 import type {
   CollapsedIndicatorPanes,
-  IndicatorPaneHeights,
   OHLCBar,
   OverlayIndicator,
   PaneScaleOverrides,
@@ -11,10 +10,13 @@ import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsu
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { CustomFormulaWindow } from './CustomFormulaWindow';
-import { IndicatorSettingsWindow } from './IndicatorSettingsWindow';
+import { IndicatorSettingsWindow, type IndicatorSettingsWindowProps } from './IndicatorSettingsWindow';
 
 interface ChartPaneControlsOverlayProps {
+  /** The panes on the chart, in the same order as `layout.paneTops`. */
   paneIndicators: OverlayIndicator[];
+  /** Panes that the chart does not draw now. Each keeps a small line to show it again. */
+  hiddenPaneIndicators?: OverlayIndicator[];
   allIndicators?: OverlayIndicator[];
   sourceBars?: OHLCBar[];
   layout: {
@@ -24,8 +26,6 @@ interface ChartPaneControlsOverlayProps {
     axisWidth: number;
     leftAxisWidth?: number;
   };
-  indicatorPaneHeights: IndicatorPaneHeights;
-  indicatorPaneHeight: number;
   collapsedIndicatorPanes: CollapsedIndicatorPanes;
   paneScaleOverrides: PaneScaleOverrides;
   paneSettingsIndicator: OverlayIndicator | null;
@@ -42,8 +42,10 @@ interface ChartPaneControlsOverlayProps {
   paneSettingsWindowScope?: string | null;
   /** Review item 3: Remove inside the settings window (defaults to `onRemoveIndicator`). */
   onRemoveSettingsIndicator?: (indicatorId: string) => void;
-  onStartPaneResize: (paneId: string, startHeight: number, startY: number) => void;
-  onResizePane: (paneId: string, height: number) => void;
+  onStartPaneResize: (paneId: string, startY: number) => void;
+  /** Moves the line above the pane by so many pixels. Down is positive. */
+  onResizePane: (paneId: string, delta: number) => void;
+  onResetPaneHeight: (paneId: string) => void;
   onTogglePaneCollapsed: (paneId: string, nextCollapsed: boolean) => void;
   onResetPaneScale: (paneId: string) => void;
   onMovePane: (paneId: string, direction: 'up' | 'down') => void;
@@ -53,15 +55,20 @@ interface ChartPaneControlsOverlayProps {
   onRemoveIndicator: (indicatorId: string) => void;
   onToggleIndicatorVisibility: (indicatorId: string, visible: boolean) => void;
   onClosePaneSettings: () => void;
+  onPreviewSettingsIndicator?: IndicatorSettingsWindowProps['onPreview'];
+  paneSettingsCloseRequestRef?: IndicatorSettingsWindowProps['closeRequestRef'];
+  paneSettingsSetVisibleRef?: IndicatorSettingsWindowProps['setVisibleRef'];
+  paneSettingsScaleValuesShown?: boolean;
+  paneSettingsSubtitle?: string;
+  paneSettingsOpenAt?: IndicatorSettingsWindowProps['openAt'];
 }
 
 export function ChartPaneControlsOverlay({
   paneIndicators,
+  hiddenPaneIndicators = [],
   allIndicators = paneIndicators,
   sourceBars = [],
   layout,
-  indicatorPaneHeights,
-  indicatorPaneHeight,
   collapsedIndicatorPanes,
   paneScaleOverrides,
   paneSettingsIndicator,
@@ -73,6 +80,7 @@ export function ChartPaneControlsOverlay({
   onRemoveSettingsIndicator,
   onStartPaneResize,
   onResizePane,
+  onResetPaneHeight,
   onTogglePaneCollapsed,
   onResetPaneScale,
   onMovePane,
@@ -82,6 +90,12 @@ export function ChartPaneControlsOverlay({
   onRemoveIndicator,
   onToggleIndicatorVisibility,
   onClosePaneSettings,
+  onPreviewSettingsIndicator,
+  paneSettingsCloseRequestRef,
+  paneSettingsSetVisibleRef,
+  paneSettingsScaleValuesShown,
+  paneSettingsSubtitle,
+  paneSettingsOpenAt,
 }: ChartPaneControlsOverlayProps) {
   const paneSettingsDialog =
     paneSettingsIndicator?.kind === 'CUSTOM' ? (
@@ -109,6 +123,12 @@ export function ChartPaneControlsOverlay({
         onSave={onSaveIndicator}
         onRemove={onRemoveSettingsIndicator ?? onRemoveIndicator}
         onClose={onClosePaneSettings}
+        onPreview={onPreviewSettingsIndicator}
+        closeRequestRef={paneSettingsCloseRequestRef}
+        setVisibleRef={paneSettingsSetVisibleRef}
+        scaleValuesShown={paneSettingsScaleValuesShown}
+        subtitle={paneSettingsSubtitle}
+        openAt={paneSettingsOpenAt}
       />
     ) : null;
 
@@ -117,7 +137,6 @@ export function ChartPaneControlsOverlay({
       {paneIndicators.map((indicator, index) => {
         const indicatorLabel = getCompactIndicatorDisplayLabel(indicator);
         const paneTop = layout.paneTops[index] ?? layout.priceHeight + layout.volumeHeight;
-        const paneHeightValue = indicatorPaneHeights[indicator.id] ?? indicatorPaneHeight;
         const isCollapsed = collapsedIndicatorPanes[indicator.id] === true;
         const isVisible = indicator.visible !== false;
         const hasManualScaleOverride = Boolean(paneScaleOverrides[indicator.id]);
@@ -139,21 +158,24 @@ export function ChartPaneControlsOverlay({
                   ...paneResizeHandleStyle,
                   left: layout.leftAxisWidth ?? 0,
                   right: layout.axisWidth,
-                  top: Math.max(paneTop - 2, 0),
+                  top: Math.max(paneTop - 5, 0),
                 }}
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  onStartPaneResize(indicator.id, paneHeightValue, event.clientY);
+                  onStartPaneResize(indicator.id, event.clientY);
                 }}
-                onDoubleClick={stopPaneControlPointer}
+                onDoubleClick={(event) => {
+                  stopPaneControlPointer(event);
+                  onResetPaneHeight(indicator.id);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                     event.preventDefault();
                     event.stopPropagation();
-                    onResizePane(indicator.id, paneHeightValue + (event.key === 'ArrowUp' ? 12 : -12));
+                    onResizePane(indicator.id, event.key === 'ArrowUp' ? -12 : 12);
                   }
                 }}
-                title={`Drag to resize ${indicatorLabel} pane`}
+                title={`Drag to resize ${indicatorLabel} pane. Double-click to reset its height.`}
               >
                 <div style={paneResizeGripStyle} />
               </div>
@@ -162,16 +184,14 @@ export function ChartPaneControlsOverlay({
               className="pane-controls"
               style={{
                 position: 'absolute',
-                top: paneTop + (isCollapsed ? 2 : 6),
+                top: paneTop + (isCollapsed ? 7 : 3),
                 right: layout.axisWidth + 4,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4,
-                padding: 2,
-                borderRadius: 6,
+                padding: 1,
+                borderRadius: 4,
                 background: 'var(--bg2)',
                 border: '1px solid var(--border2)',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.06)',
                 zIndex: 7,
                 pointerEvents: 'auto',
               }}
@@ -188,7 +208,7 @@ export function ChartPaneControlsOverlay({
                 onCreateAlert(indicator.id);
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
                 <button
                   type="button"
                   style={paneActionButtonStyle}
@@ -203,7 +223,6 @@ export function ChartPaneControlsOverlay({
                   type="button"
                   style={{
                     ...paneActionButtonStyle,
-                    background: isVisible ? 'var(--bg4)' : 'var(--bg3)',
                     color: isVisible ? 'var(--text)' : 'var(--text-dim)',
                   }}
                   aria-label={`${isVisible ? 'Hide' : 'Show'} ${indicatorLabel}`}
@@ -300,6 +319,62 @@ export function ChartPaneControlsOverlay({
           </Fragment>
         );
       })}
+      {hiddenPaneIndicators.length > 0 ? (
+        <div
+          className="hidden-pane-controls"
+          style={{
+            ...hiddenPaneListStyle,
+            right: layout.axisWidth + 4,
+            bottom: `calc(100% - ${Math.round(layout.priceHeight + layout.volumeHeight - 6)}px)`,
+          }}
+          onMouseDown={stopPaneControlPointer}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={stopPaneControlPointer}
+          onWheel={stopPortalBubble}
+        >
+          {hiddenPaneIndicators.map((indicator) => {
+            const indicatorLabel = getCompactIndicatorDisplayLabel(indicator);
+            const hiddenHere = indicator.visible !== false;
+            return (
+              <div key={indicator.id} style={hiddenPaneLineStyle}>
+                <span title={hiddenHere ? `${indicatorLabel} is hidden on this time frame. Its settings change that.` : `${indicatorLabel} is hidden`}>
+                  {indicatorLabel}{hiddenHere ? ' (not on this time frame)' : ''}
+                </span>
+                {hiddenHere ? null : (
+                  <button
+                    type="button"
+                    style={paneActionButtonStyle}
+                    aria-label={`Show ${indicatorLabel}`}
+                    title={`Show ${indicatorLabel}`}
+                    onClick={() => onToggleIndicatorVisibility(indicator.id, true)}
+                  >
+                    <PaneEyeOffIcon />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  style={paneActionButtonStyle}
+                  aria-label={`${indicatorLabel} settings`}
+                  title={`${indicatorLabel} settings`}
+                  onClick={() => onOpenPaneSettings(indicator.id)}
+                >
+                  <PaneSettingsIcon />
+                </button>
+                <button
+                  type="button"
+                  data-tone="danger"
+                  style={{ ...paneActionButtonStyle, color: 'var(--red-text)' }}
+                  aria-label={`Remove ${indicatorLabel}`}
+                  title={`Remove ${indicatorLabel}`}
+                  onClick={() => onRemoveIndicator(indicator.id)}
+                >
+                  <PaneRemoveIcon />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       {paneSettingsDialog
         ? (typeof document !== 'undefined' && document.body
             ? createPortal(
@@ -333,7 +408,7 @@ function stopPortalBubble(event: SyntheticEvent) {
 
 function PaneCollapseIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M3.5 8h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
@@ -341,7 +416,7 @@ function PaneCollapseIcon() {
 
 function PaneExpandIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
@@ -349,7 +424,7 @@ function PaneExpandIcon() {
 
 function PaneEyeIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4Z"
         stroke="currentColor"
@@ -364,7 +439,7 @@ function PaneEyeIcon() {
 
 function PaneEyeOffIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M2.2 2.2 13.8 13.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       <path
         d="M6.4 4.2A6.6 6.6 0 0 1 8 4c3.9 0 6.2 4 6.2 4a11.3 11.3 0 0 1-1.9 2.4M4.1 5.6A11.3 11.3 0 0 0 1.8 8S4.1 12 8 12c.9 0 1.8-.2 2.5-.5"
@@ -379,7 +454,7 @@ function PaneEyeOffIcon() {
 
 function PaneResetScaleIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M3.2 8a4.8 4.8 0 1 0 1.3-3.3L3 6.2"
         stroke="currentColor"
@@ -394,7 +469,7 @@ function PaneResetScaleIcon() {
 
 function PaneArrowUpIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -402,7 +477,7 @@ function PaneArrowUpIcon() {
 
 function PaneArrowDownIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 3.5v9M4.5 9 8 12.5 11.5 9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -410,7 +485,7 @@ function PaneArrowDownIcon() {
 
 function PaneSettingsIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <circle cx="8" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.6" />
       <path
         d="M8 2.2v2M8 11.8v2M3.9 3.9l1.4 1.4M10.7 10.7l1.4 1.4M2.2 8h2M11.8 8h2M3.9 12.1l1.4-1.4M10.7 5.3l1.4-1.4"
@@ -424,7 +499,7 @@ function PaneSettingsIcon() {
 
 function PaneAlertIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 2.6v6.8" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
       <circle cx="8" cy="12.4" r="1.15" fill="currentColor" />
     </svg>
@@ -433,7 +508,7 @@ function PaneAlertIcon() {
 
 function PaneRemoveIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
     </svg>
   );
@@ -443,7 +518,8 @@ const paneResizeHandleStyle: CSSProperties = {
   position: 'absolute',
   left: 0,
   right: 66,
-  height: 4,
+  // Ends above the buttons of the pane, which start 3 pixels below the line.
+  height: 9,
   cursor: 'row-resize',
   zIndex: 10,
   display: 'flex',
@@ -459,18 +535,40 @@ const paneResizeGripStyle: CSSProperties = {
   width: 40,
   height: 2,
   borderRadius: 999,
-  background: 'var(--border2)',
+  // Not seen until the mouse or the keyboard is on the line: global.css gives it the colour then.
+  background: 'transparent',
+};
+
+const hiddenPaneListStyle: CSSProperties = {
+  position: 'absolute',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-end',
+  gap: 2,
+  zIndex: 6,
+  pointerEvents: 'auto',
+};
+
+const hiddenPaneLineStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 4,
+  padding: '1px 2px 1px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--border2)',
+  background: 'var(--bg2)',
+  color: 'var(--text-dim)',
+  fontSize: 11,
 };
 
 const paneActionButtonStyle: CSSProperties = {
-  width: 22,
-  height: 22,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg4)',
+  width: 16,
+  height: 16,
+  border: 'none',
+  borderRadius: 3,
+  background: 'transparent',
   color: 'var(--text)',
   cursor: 'pointer',
-  fontSize: 12,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',

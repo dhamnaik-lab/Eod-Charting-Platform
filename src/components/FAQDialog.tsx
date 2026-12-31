@@ -146,7 +146,7 @@ export function FAQDialog() {
           />
           <Item
             question="How do I get live prices from my broker?"
-            answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into. Symbols that you add to the live watchlist later start by themselves: the prices pause for some seconds."
+            answer="Add the broker's plugin in Settings > Brokers. Then open Database > Database Settings, choose the broker as the data source, pick a watchlist for the live symbols, log in and press Connect. The choice belongs to this database; a local database gets no live prices. The status bar names the database that the prices are saved into. The broker stays connected when you open another database: the status bar then turns amber and says that it is saving into a database that is not open, until you disconnect. Symbols that you add to the live watchlist later start by themselves: the prices pause for some seconds."
           />
           <Item
             question="Which live prices are saved?"

@@ -25,7 +25,11 @@ export const buildDONCHIAN: IndicatorBuilder<Extract<ChartIndicator, { kind: 'DO
   return {
     indicator,
     title,
-    lines: [buildLineSeries('mid', 'Mid', mid, bars.length, indicator.color, 1)],
+    lines: [
+      buildLineSeries('mid', 'Mid', mid, bars.length, indicator.color, 1),
+      buildLineSeries('upper', 'Upper', upper, bars.length, indicator.color, 1),
+      buildLineSeries('lower', 'Lower', lower, bars.length, indicator.color, 1),
+    ],
     band: { upper, lower, color: indicator.color },
   };
 };

@@ -25,6 +25,9 @@ const avwap: OverlayIndicator = {
   color: '#666666', anchorIndex: 4,
 };
 
+/** The label of a setting, as the window writes it. */
+const label = (text: string) => new RegExp(`<span[^>]*>${text.replace(/[%()]/g, '\\$&')}</span>`);
+
 function inputMarkup(indicator: OverlayIndicator): string {
   return renderToStaticMarkup(createElement(IndicatorSettingsDialog, {
     indicator,
@@ -37,28 +40,32 @@ function inputMarkup(indicator: OverlayIndicator): string {
 describe('B11 typed indicator schema runtime preservation', () => {
   it('retains the B08 STDEV and B09 TWAP unsupported-field exclusions', () => {
     const stdevHtml = inputMarkup(stdev);
-    expect(stdevHtml).toContain('<span>Period</span>');
-    expect(stdevHtml).not.toContain('<span>Source</span>');
+    expect(stdevHtml).toMatch(label('Period'));
+    expect(stdevHtml).not.toMatch(label('Source'));
     const twapHtml = inputMarkup(twap);
-    expect(twapHtml).toContain('<span>Source</span>');
-    expect(twapHtml).not.toContain('<span>Period</span>');
-    expect(stdevHtml).toContain('Save');
-    expect(twapHtml).toContain('Save');
+    expect(twapHtml).toMatch(label('Source'));
+    expect(twapHtml).not.toMatch(label('Period'));
+    expect(stdevHtml).toContain('OK</button>');
+    expect(twapHtml).toContain('OK</button>');
   });
 
   it('retains all four B10 STOCHRSI period controls', () => {
     const html = inputMarkup(stochRsi);
-    for (const label of ['RSI Period', 'Stochastic Period', '%K Smoothing', '%D Smoothing']) {
-      expect(html).toContain(`<span>${label}</span>`);
+    for (const name of ['RSI Period', 'Stochastic Period', '%K Smoothing', '%D Smoothing']) {
+      expect(html).toMatch(label(name));
     }
-    expect((html.match(/type="number"/g) ?? [])).toHaveLength(4);
+    // The four periods and Shift.
+    expect((html.match(/type="number"/g) ?? [])).toHaveLength(5);
   });
 
   it('retains CPR and AVWAP input presentation without adding unsupported controls', () => {
     for (const indicator of [cpr, avwap]) {
       const html = inputMarkup(indicator);
-      expect(html).toContain('No editable inputs.');
-      expect(html).toContain('Save');
+      // Shift moves the drawn line and is on every line's Inputs; no other number is offered.
+      expect((html.match(/type="number"/g) ?? [])).toHaveLength(1);
+      expect(html).toContain('aria-label="Shift in bars"');
+      expect(html).not.toMatch(label('Source'));
+      expect(html).toContain('OK</button>');
     }
   });
 

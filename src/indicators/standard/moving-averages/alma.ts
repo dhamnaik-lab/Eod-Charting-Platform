@@ -8,7 +8,7 @@ export const buildALMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ALMA' 
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const { period, sigma, offset } = indicator;
   const m = offset * (period - 1);

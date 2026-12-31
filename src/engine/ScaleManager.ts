@@ -12,7 +12,9 @@ import {
   startOfQuarter,
   startOfYear,
 } from 'date-fns';
-import { calendarTimeframeFor, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
+import { dateLikeBars, dayOfBarIndex, timeOfBarIndex, type BarCalendar } from './barTimes';
+import { calendarTimeframeFor, chartTimeframeParts, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
+import { isRenkoBarSeries } from './drawingAnchorBars';
 import { formatIntradayDateTime, niceIntradayXTicks } from './IntradayTimeAxis';
 import type { ChartTimeframe, FutureMarginMode, OHLCBar, ScaleX, ScaleY, Viewport } from './types';
 
@@ -292,7 +294,9 @@ export interface NiceTicks {
 }
 
 export function niceYTicks(min: number, max: number, paneHeight = 300): NiceTicks {
-  const targetCount = Math.max(5, Math.floor(paneHeight / 50));
+  // Five labels need 60 pixels. A lower pane has fewer, so that they do not lie on each other.
+  const leastCount = Math.min(5, Math.max(2, Math.floor(paneHeight / 12)));
+  const targetCount = Math.max(leastCount, Math.floor(paneHeight / 50));
   // The floor follows the data so low-priced symbols and small oscillator ranges still get several labels.
   const range = Math.max(max - min, Math.abs((min + max) / 2) * 1e-4, 1e-6);
   const roughStep = range / Math.max(targetCount, 1);
@@ -319,6 +323,7 @@ export function niceXTicks(
   canvasWidth: number,
   requestedTimeframe: ChartTimeframe = 'D',
   minGapPx = 80,
+  marketDays: Omit<BarCalendar, 'timeframe'> = {},
 ): XAxisTick[] {
   // IEOD-01 I6: intraday charts label the time of day. Several days, weeks or
   // months are labelled like one of them.
@@ -326,6 +331,7 @@ export function niceXTicks(
     return niceIntradayXTicks(bars, viewport, scaleX, canvasWidth, minGapPx);
   }
   const timeframe = calendarTimeframeFor(requestedTimeframe);
+  const calendar: BarCalendar = { ...marketDays, timeframe: requestedTimeframe };
   const ticks: XAxisTick[] = [];
   const start = Math.max(Math.floor(viewport.startIndex), 0);
   // Safety: Limit the end index to avoid massive loops if viewport is corrupted or extreme.
@@ -334,13 +340,13 @@ export function niceXTicks(
   const visibleBars = Math.max(viewport.endIndex - viewport.startIndex, 1);
   const targetTicks = Math.max(2, Math.floor(canvasWidth / minGapPx));
   const step = Math.max(1, Math.ceil(visibleBars / targetTicks));
-  const boundaryMode = resolveBoundaryMode(bars, start, end, timeframe, scaleX, canvasWidth, visibleBars);
+  const boundaryMode = resolveBoundaryMode(bars, start, end, timeframe, scaleX, canvasWidth, visibleBars, calendar);
   const tickByIndex = new Map<number, XAxisTick>();
   let lastPixel = -Infinity;
   let hasFutureTick = false;
   let previousDate: Date | null = null;
 
-  collectBoundaryTicks(bars, start, end, timeframe, boundaryMode, scaleX, canvasWidth, visibleBars).forEach((tick) => {
+  collectBoundaryTicks(bars, start, end, timeframe, boundaryMode, scaleX, canvasWidth, visibleBars, calendar).forEach((tick) => {
     tickByIndex.set(tick.index, tick);
   });
 
@@ -356,14 +362,14 @@ export function niceXTicks(
       continue;
     }
 
-    const logicalDate = getLogicalDateForIndex(bars, index, timeframe);
+    const logicalDate = getLogicalDateForIndex(bars, index, timeframe, calendar);
     if (!logicalDate) {
       index += 1;
       previousDate = null;
       continue;
     }
 
-    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe);
+    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe, calendar);
     const isBoundaryTick = shouldRenderBoundaryTick(logicalDate, previousBarDate, boundaryMode);
     const hasExistingTick = tickByIndex.has(index);
 
@@ -411,7 +417,7 @@ export function niceXTicks(
   }
 
   if (tickByIndex.size === 0) {
-    const fallbackDate = getLogicalDateForIndex(bars, start, timeframe);
+    const fallbackDate = getLogicalDateForIndex(bars, start, timeframe, calendar);
     if (fallbackDate) {
       const fallbackTick = {
         index: start,
@@ -424,7 +430,7 @@ export function niceXTicks(
 
   if (!hasFutureTick && end >= bars.length && (boundaryMode === 'step' || boundaryMode === 'week')) {
     const existingTicks = Array.from(tickByIndex.values()).sort((left, right) => left.index - right.index);
-    const futureTick = buildFutureTick(bars, start, end, timeframe, scaleX, canvasWidth, minGapPx, existingTicks, visibleBars, previousDate);
+    const futureTick = buildFutureTick(bars, start, end, timeframe, scaleX, canvasWidth, minGapPx, existingTicks, visibleBars, previousDate, calendar);
     if (futureTick) {
       tickByIndex.set(futureTick.index, futureTick);
     }
@@ -437,15 +443,19 @@ export function formatCrosshairLogicalDate(
   bars: OHLCBar[],
   logicalIndex: number,
   requestedTimeframe: ChartTimeframe = 'D',
+  marketDays: Omit<BarCalendar, 'timeframe'> = {},
 ): string | null {
   if (isIntradayChartTimeframe(requestedTimeframe)) {
-    // IEOD-01 I6: the bar's own time; nothing is guessed past the last bar.
-    const bar = bars[Math.round(logicalIndex)];
-    if (!bar) return null;
-    return formatIntradayDateTime(bar.date, isTradeBuiltChartTimeframe(requestedTimeframe));
+    const index = Math.round(logicalIndex);
+    const bySeconds = isTradeBuiltChartTimeframe(requestedTimeframe);
+    // Outside the bars: the time that a point placed there gets. The next tick, range bar or brick has none.
+    const hasClock = ['s', 'm', 'h'].includes(chartTimeframeParts(requestedTimeframe)?.unit ?? '') && !isRenkoBarSeries(bars);
+    const date = bars[index]?.date
+      ?? (hasClock ? dateLikeBars(bars, timeOfBarIndex(bars, index, { ...marketDays, timeframe: requestedTimeframe })) : null);
+    return date ? formatIntradayDateTime(date, bySeconds) : null;
   }
   const timeframe = calendarTimeframeFor(requestedTimeframe);
-  const logicalDate = getLogicalDateForIndex(bars, Math.round(logicalIndex), timeframe);
+  const logicalDate = getLogicalDateForIndex(bars, Math.round(logicalIndex), timeframe, { ...marketDays, timeframe: requestedTimeframe });
   if (!logicalDate) {
     return null;
   }
@@ -520,6 +530,7 @@ function resolveBoundaryMode(
   scaleX: ScaleX,
   canvasWidth: number,
   visibleBars: number,
+  calendar: BarCalendar,
 ): BoundaryMode {
   const averageGap = (mode: BoundaryMode) => averageBoundaryGapPx(
     bars,
@@ -529,6 +540,7 @@ function resolveBoundaryMode(
     mode,
     scaleX,
     canvasWidth,
+    calendar,
   );
 
   if (timeframe === 'D') {
@@ -638,6 +650,7 @@ function collectBoundaryTicks(
   scaleX: ScaleX,
   canvasWidth: number,
   visibleBars: number,
+  calendar: BarCalendar,
 ): XAxisTick[] {
   if (boundaryMode === 'step' || bars.length === 0) {
     return [];
@@ -653,8 +666,8 @@ function collectBoundaryTicks(
       continue;
     }
 
-    const logicalDate = getLogicalDateForIndex(bars, index, timeframe);
-    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe);
+    const logicalDate = getLogicalDateForIndex(bars, index, timeframe, calendar);
+    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe, calendar);
     if (!shouldRenderBoundaryTick(logicalDate, previousBarDate, boundaryMode) || !logicalDate) {
       continue;
     }
@@ -680,6 +693,7 @@ function averageBoundaryGapPx(
   boundaryMode: BoundaryMode,
   scaleX: ScaleX,
   canvasWidth: number,
+  calendar: BarCalendar,
 ): number {
   if (boundaryMode === 'step' || bars.length === 0) {
     return 0;
@@ -695,8 +709,8 @@ function averageBoundaryGapPx(
       continue;
     }
 
-    const logicalDate = getLogicalDateForIndex(bars, index, timeframe);
-    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe);
+    const logicalDate = getLogicalDateForIndex(bars, index, timeframe, calendar);
+    const previousBarDate = getPreviousBarLogicalDate(bars, index, timeframe, calendar);
     if (shouldRenderBoundaryTick(logicalDate, previousBarDate, boundaryMode)) {
       pixels.push(pixel);
     }
@@ -713,12 +727,13 @@ function getPreviousBarLogicalDate(
   bars: OHLCBar[],
   index: number,
   timeframe: ChartTimeframe,
+  calendar: BarCalendar,
 ): Date | null {
   if (index <= 0) {
     return null;
   }
   // For real-data indices use the actual bar; for future indices extrapolate.
-  return getLogicalDateForIndex(bars, index - 1, timeframe);
+  return getLogicalDateForIndex(bars, index - 1, timeframe, calendar);
 }
 
 function hasNearbyTick(
@@ -741,6 +756,7 @@ function buildFutureTick(
   existingTicks: XAxisTick[],
   visibleBars: number,
   previousDate: Date | null,
+  calendar: BarCalendar,
 ): XAxisTick | null {
   const lastTickPixel = existingTicks.length > 0 ? scaleX.toPixel(existingTicks[existingTicks.length - 1].index) : -Infinity;
 
@@ -753,7 +769,7 @@ function buildFutureTick(
       continue;
     }
 
-    const logicalDate = getLogicalDateForIndex(bars, index, timeframe);
+    const logicalDate = getLogicalDateForIndex(bars, index, timeframe, calendar);
     if (!logicalDate) {
       continue;
     }
@@ -776,6 +792,7 @@ function getLogicalDateForIndex(
   bars: OHLCBar[],
   index: number,
   timeframe: ChartTimeframe,
+  calendar: BarCalendar,
 ): Date | null {
   if (bars.length === 0) {
     return null;
@@ -789,6 +806,13 @@ function getLogicalDateForIndex(
 
   if (index === clampedIndex) {
     return baseDate;
+  }
+
+  if (index > clampedIndex && (timeframe === 'D' || timeframe === 'W' || timeframe === 'M')) {
+    // The same days that a point placed there gets.
+    const day = dayOfBarIndex(bars, index, calendar);
+    const date = day === undefined ? null : addDays(new Date(1970, 0, 1), day);
+    if (date) return timeframe === 'M' ? endOfMonth(date) : date;
   }
 
   return shiftLogicalDate(baseDate, index - clampedIndex, timeframe);

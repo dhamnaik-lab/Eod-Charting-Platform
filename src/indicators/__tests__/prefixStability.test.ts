@@ -80,7 +80,7 @@ function build(
   indicator: OverlayIndicator,
   compareSeriesMap?: Map<string, OHLCBar[]>,
 ): RenderableOverlay | RenderablePane {
-  const bundle = buildRenderableIndicators(bars, [indicator], compareSeriesMap);
+  const bundle = buildRenderableIndicators(bars, [indicator], { compareSeriesMap });
   const [renderable] = [...bundle.overlays, ...bundle.panes];
   if (!renderable) throw new Error(`${indicator.kind} gave no output: ${JSON.stringify(bundle.diagnostics)}`);
   return renderable;

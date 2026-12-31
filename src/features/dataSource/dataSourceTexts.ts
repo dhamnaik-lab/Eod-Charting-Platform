@@ -7,7 +7,42 @@ import { formatSessionMinute, MINUTES_PER_DAY } from '@/features/intraday/intrad
 import { utcOffsetLabel } from '@/features/intraday/intradaySettingsForm';
 import type { BrokerRow, DataSourceOverview, PastPricesStatus, TradingSession } from '@/platform';
 
-export type DataSourceTone = 'good' | 'warning' | 'bad' | 'quiet';
+/** `elsewhere`: a feed that is well, and saves into a database that is not the open one. */
+export type DataSourceTone = 'good' | 'warning' | 'bad' | 'quiet' | 'elsewhere';
+
+export interface DataSourceToneColors {
+  dot: string;
+  text: string;
+  /** Of the whole item. Transparent for every tone but `elsewhere`. */
+  background: string;
+  border: string;
+}
+
+const TONE_TEXT: Record<Exclude<DataSourceTone, 'elsewhere'>, string> = {
+  good: 'var(--green-text)',
+  warning: 'var(--yellow-text)',
+  bad: 'var(--red-text)',
+  quiet: 'var(--text-dim)',
+};
+
+/**
+ * A feed that saves elsewhere is no fault, so it must not look like one. The warning colour of the
+ * light theme is a red-brown close to its red; this status has an amber of its own, the same in
+ * every theme, behind text in the colour of the theme.
+ */
+export const FEED_ELSEWHERE_AMBER = '#f59e0b';
+
+export function dataSourceToneColors(tone: DataSourceTone): DataSourceToneColors {
+  if (tone === 'elsewhere') {
+    return {
+      dot: FEED_ELSEWHERE_AMBER,
+      text: 'var(--text)',
+      background: 'rgba(245, 158, 11, 0.22)',
+      border: 'rgba(217, 119, 6, 0.75)',
+    };
+  }
+  return { dot: TONE_TEXT[tone], text: TONE_TEXT[tone], background: 'transparent', border: 'transparent' };
+}
 
 export interface DataSourceStatusText {
   text: string;
@@ -38,10 +73,14 @@ export function dataSourceStatus(
     const target = source?.feedDatabase ?? null;
     const name = target?.name ?? (feed.databasePath ? databaseNameOf(feed.databasePath) : 'its database');
     const elsewhere = target !== null && target.path !== source?.database?.path;
+    const feedName = feed.name ?? 'Live feed';
     return {
-      text: `${feed.name ?? 'Live feed'}: ${word} > ${name}`,
-      tone: elsewhere && tone === 'good' ? 'warning' : tone,
-      explanation: `The prices are saved into ${name}.${elsewhere ? ' This is not the open database.' : ''}`,
+      // The feed goes on when another database is opened, and the line must say so in words.
+      text: elsewhere ? `${feedName}: ${word}, saving into ${name} (not open)` : `${feedName}: ${word} > ${name}`,
+      tone: elsewhere && tone === 'good' ? 'elsewhere' : tone,
+      explanation: `The prices are saved into ${name}.${
+        elsewhere ? ' This is not the open database. The feed goes on until Disconnect.' : ''
+      }`,
       running: true,
     };
   }

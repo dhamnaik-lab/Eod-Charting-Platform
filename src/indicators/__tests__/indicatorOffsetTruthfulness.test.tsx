@@ -66,17 +66,17 @@ describe('B02: algorithm offsets remain distinct from unsupported visual plot sh
   it('hides the generic visual Offset control but keeps the ordinary EMA Inputs', () => {
     const html = dialogHtml({ ...ema, offset: 4 });
     expect(html).toContain('Period');
-    expect(html).toContain('Save');
+    expect(html).toContain('OK</button>');
     expect(html).not.toContain('Offset (bars)');
-    expect(html).not.toMatch(/<span>Offset<\/span>/);
+    expect(html).not.toMatch(/<span[^>]*>Offset<\/span>/);
   });
 
   it.each([alma, lsma])('retains exactly one algorithmic Offset input for $kind', (indicator) => {
     const html = dialogHtml(indicator);
-    expect(html.match(/<span>Offset<\/span>/g)).toHaveLength(1);
+    expect(html.match(/<span[^>]*>Offset<\/span>/g)).toHaveLength(1);
     expect(html).not.toContain('Offset (bars)');
     expect(html).toContain('Period');
-    expect(html).toContain('Save');
+    expect(html).toContain('OK</button>');
   });
 
   it('does not claim a generic offset shifts an EMA plot or its label', () => {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { raiseOpenWindow } from '@/store/windowStore';
 import type { DrawingTool, ChartTheme, OHLCBar } from '@/engine/types';
+import type { MagnetStrength } from '@/engine/drawingPointerRules';
 import type { AppThemeId } from '@/features/app/themeService';
 import { DEFAULT_APP_THEME_ID } from '@/features/app/themeService';
 import type {
@@ -18,6 +19,7 @@ import type { AutoDrawGroup, AutoDrawPreviewState } from '@/features/autoDraw';
 import type { CrosshairTime } from '@/features/charts/drawingTimeframeAnchorService';
 
 const MAGNET_ENABLED_KEY = 'eod-chart.magnet.enabled.v1';
+const MAGNET_STRENGTH_KEY = 'eod-chart.magnet.strength.v1';
 // CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
 // it is now turned on only from the Chart Patterns settings checkbox.
 const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v2';
@@ -49,6 +51,10 @@ function writeStoredMagnetEnabled(enabled: boolean): void {
   }
 
   window.localStorage.setItem(MAGNET_ENABLED_KEY, enabled ? '1' : '0');
+}
+
+function readStoredMagnetStrength(): MagnetStrength {
+  return typeof window !== 'undefined' && window.localStorage.getItem(MAGNET_STRENGTH_KEY) === 'strong' ? 'strong' : 'weak';
 }
 
 function readStoredAutoChartPatternsEnabled(): boolean {
@@ -246,6 +252,10 @@ interface UiStoreState {
   customFormulaDialogOpen: boolean;
   chartScreenshotRequest: ChartScreenshotRequest | null;
   drawingPropertiesDrawingId: string | null;
+  /** The chart whose drawing it is. Only that chart shows, saves and closes the window. */
+  drawingPropertiesTabId: string | null;
+  /** Goes up each time Drawing Properties is asked for, so that an open window comes to the front. */
+  drawingPropertiesOpenCount: number;
   quoteEditorOpen: boolean;
   quoteEditorOpenRequestCount: number;
   mergeSymbolsOpen: boolean;
@@ -304,6 +314,7 @@ interface UiStoreState {
   /** UX-16: cursor or crosshair, whichever was used last. The chart goes back to it after a drawing. */
   pointerTool: 'cursor' | 'crosshair';
   magnetEnabled: boolean;
+  magnetStrength: MagnetStrength;
   favoriteDrawingTools: DrawingTool[];
   favoriteToolbarVisible: boolean;
   favoriteToolbarOrientation: 'horizontal' | 'vertical';
@@ -401,15 +412,22 @@ interface UiStoreState {
   requestChartScreenshot: (action: ChartScreenshotAction) => void;
   setCommandPaletteOpen: (open: boolean, mode?: 'all' | 'symbol') => void;
   toggleCommandPalette: (mode?: 'all' | 'symbol') => void;
+  /** Picks a tool. Drawing Properties stays open with what was typed in it, also while another chart is drawn on. */
   setDrawingTool: (tool: DrawingTool) => void;
   /** Puts a drawing tool down, back to the cursor or the crosshair. */
   releaseDrawingTool: () => void;
   setMagnetEnabled: (enabled: boolean) => void;
   toggleMagnet: () => void;
-  openDrawingProperties: (drawingId: string | null) => void;
+  /** Chooses how far the magnet reaches, and turns it on. */
+  setMagnetStrength: (strength: MagnetStrength) => void;
+  /** `tabId` is the chart of the drawing. */
+  openDrawingProperties: (drawingId: string | null, tabId?: string | null) => void;
   closeDrawingProperties: () => void;
-  resetDrawingInteraction: () => void;
+  /** Puts the pointer back. Drawing Properties closes too, unless it is asked to stay with its chart. */
+  resetDrawingInteraction: (keepDrawingProperties?: boolean) => void;
 }
+
+const NO_DRAWING_PROPERTIES = { drawingPropertiesDrawingId: null, drawingPropertiesTabId: null } as const;
 
 function createInitialUiFlags(): UiFlagsState {
   return {
@@ -453,6 +471,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   customFormulaDialogOpen: false,
   chartScreenshotRequest: null,
   drawingPropertiesDrawingId: null,
+  drawingPropertiesTabId: null,
+  drawingPropertiesOpenCount: 0,
   quoteEditorOpen: false,
   quoteEditorOpenRequestCount: 0,
   mergeSymbolsOpen: false,
@@ -505,6 +525,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   activeDrawingTool: 'cursor',
   pointerTool: 'cursor',
   magnetEnabled: readStoredMagnetEnabled(),
+  magnetStrength: readStoredMagnetStrength(),
   toggleSidebar: () =>
     set((state) => ({ uiFlags: { ...state.uiFlags, sidebarVisible: !state.uiFlags.sidebarVisible } })),
   toggleOhlcvBar: () =>
@@ -762,7 +783,6 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     set({
       activeDrawingTool: tool,
       ...(tool === 'cursor' || tool === 'crosshair' ? { pointerTool: tool } : {}),
-      drawingPropertiesDrawingId: null,
     }),
   releaseDrawingTool: () => get().setDrawingTool(get().pointerTool),
   setMagnetEnabled: (enabled) => {
@@ -773,6 +793,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     const nextEnabled = !get().magnetEnabled;
     writeStoredMagnetEnabled(nextEnabled);
     set({ magnetEnabled: nextEnabled });
+  },
+  setMagnetStrength: (strength) => {
+    if (typeof window !== 'undefined') window.localStorage.setItem(MAGNET_STRENGTH_KEY, strength);
+    get().setMagnetEnabled(true);
+    set({ magnetStrength: strength });
   },
   favoriteDrawingTools: readStoredFavoriteTools(),
   favoriteToolbarVisible: readStoredFavoriteToolbarVisible(),
@@ -802,15 +827,17 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     writeStoredFavoriteToolbarOrientation(orientation);
     set({ favoriteToolbarOrientation: orientation });
   },
-  openDrawingProperties: (drawingId) =>
-    set({
+  openDrawingProperties: (drawingId, tabId = null) =>
+    set((state) => ({
       drawingPropertiesDrawingId: drawingId,
-    }),
-  closeDrawingProperties: () => set({ drawingPropertiesDrawingId: null }),
-  resetDrawingInteraction: () =>
+      drawingPropertiesTabId: drawingId ? tabId : null,
+      drawingPropertiesOpenCount: state.drawingPropertiesOpenCount + 1,
+    })),
+  closeDrawingProperties: () => set(NO_DRAWING_PROPERTIES),
+  resetDrawingInteraction: (keepDrawingProperties = false) =>
     set((state) => ({
       activeDrawingTool: state.pointerTool,
-      drawingPropertiesDrawingId: null,
+      ...(keepDrawingProperties ? {} : NO_DRAWING_PROPERTIES),
     })),
 }));
 

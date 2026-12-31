@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { getActiveChartTab, saveWaitingWorkspaceChange, useChartStore } from '@/store/chartStore';
 import { findChartGroup } from '@/features/workspace/chartGroups';
 import { useUiStore } from '@/store/uiStore';
 import { pluginHost } from '@/plugins/registry';
@@ -36,6 +36,7 @@ export function AppTitleBar() {
   const ohlcvBarVisible = useUiStore((state) => state.uiFlags.ohlcvBarVisible);
   const statusBarVisible = useUiStore((state) => state.uiFlags.statusBarVisible);
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
+  const magnetStrength = useUiStore((state) => state.magnetStrength);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
 
   const [pluginRevision, setPluginRevision] = useState(0);
@@ -121,6 +122,7 @@ export function AppTitleBar() {
           ohlcvBarVisible,
           statusBarVisible,
           magnetEnabled,
+          magnetStrength,
           activeDrawingTool,
           showSplitEvents: chartEventVisibility.SPLIT !== false,
           showBonusEvents: chartEventVisibility.BONUS !== false,
@@ -145,6 +147,7 @@ export function AppTitleBar() {
       ohlcvBarVisible,
       statusBarVisible,
       magnetEnabled,
+      magnetStrength,
       activeDrawingTool,
       chartEventVisibility,
       isFullscreen,
@@ -228,7 +231,7 @@ export function AppTitleBar() {
     closeMenus();
     const shell = getDesktopShellApi();
     if (shell?.closeWindow) {
-      void shell.closeWindow().catch(() => undefined);
+      void saveWaitingWorkspaceChange(true).then(() => shell.closeWindow?.()).catch(() => undefined);
     } else if (typeof window !== 'undefined') {
       window.close();
     }

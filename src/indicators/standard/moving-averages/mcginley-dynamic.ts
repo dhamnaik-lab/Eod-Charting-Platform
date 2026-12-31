@@ -17,7 +17,8 @@ export function calculateMcGinley(values: number[], period: number, kFactor = 0.
       continue;
     }
     const ratio = src / prevMD;
-    const k = period * Math.pow(ratio, 4);
+    // 0.6 is the usual factor and the pace this line has always had here; a smaller one follows faster.
+    const k = period * (kFactor / 0.6) * Math.pow(ratio, 4);
     const md = prevMD + (src - prevMD) / (k || 1);
     result[i] = md;
     prevMD = md;

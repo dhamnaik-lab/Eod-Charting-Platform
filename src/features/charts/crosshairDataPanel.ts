@@ -5,7 +5,7 @@
  */
 import { formatVolume } from '@/engine/Crosshair';
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
-import { formatPrice, formatSignedValue } from '@/engine/Renderer';
+import { formatIndicatorValue, formatPrice, formatSignedValue } from '@/engine/Renderer';
 import type { OHLCBar } from '@/engine/types';
 
 export const CROSSHAIR_PANEL_CURSOR_OFFSET = 16;
@@ -83,6 +83,7 @@ export interface CrosshairIndicatorValue {
   label: string;
   value: number | null | undefined;
   color?: string;
+  decimals?: number;
 }
 
 export interface CrosshairReadout {
@@ -129,7 +130,7 @@ export function formatCrosshairReadout(
   const indicatorRows: CrosshairReadoutRow[] = [];
   for (const item of indicatorValues) {
     if (typeof item.value !== 'number' || !Number.isFinite(item.value)) continue;
-    indicatorRows.push({ label: item.label, value: formatPrice(item.value), ...(item.color ? { color: item.color } : {}) });
+    indicatorRows.push({ label: item.label, value: formatIndicatorValue(item, item.value), ...(item.color ? { color: item.color } : {}) });
   }
   return { title: formatBarDateForReadout(bar.date), rows, indicatorRows };
 }

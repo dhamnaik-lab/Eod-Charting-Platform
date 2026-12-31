@@ -1,232 +1,137 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { FIBONACCI_MAX_LEVEL_ROWS, createFibonacciLevelId, type FibonacciLevelDefinition } from '@/engine/DrawingFibonacciContracts';
-import type { UnifiedLinePresentationSettings, UnifiedLineStyle } from '@/engine/UnifiedStyleContracts';
+import { useRef, type CSSProperties } from 'react';
+import {
+  ColorSwatch,
+  compactButtonStyle,
+  compactLineStyle,
+  LineStyleSelect,
+  LineWidthSelect,
+  OpacityInput,
+  TypedNumberInput,
+} from '@/components/common/CompactSettings';
+import type { DrawingPropertiesState } from '@/components/ChartDrawingPropertiesDialog';
+import { FIBONACCI_MAX_LEVEL_ROWS, createFibonacciLevelId } from '@/engine/DrawingFibonacciContracts';
+import { resolveDrawingLinePresentationForSlot } from '@/engine/DrawingStyleSchema';
+import type { ChartDrawing } from '@/engine/types';
+import type { UnifiedLinePresentationSettings } from '@/engine/UnifiedStyleContracts';
+import { fibonacciLevelName, type FibonacciLevelRow } from '@/features/drawings/drawingPropertiesForm';
 
-export interface FibonacciLevelEditorProps {
-  levels: readonly FibonacciLevelDefinition[];
-  slotPrefix?: 'level' | 'price' | 'time';
-  lineSettings?: Record<string, UnifiedLinePresentationSettings>;
-  onLevelsChange: (levels: FibonacciLevelDefinition[]) => void;
-  onLineSettingsChange?: (slotId: string, patch: Partial<UnifiedLinePresentationSettings>) => void;
-  allowCustomText?: boolean;
-  allowRemove?: boolean;
-  allowAdd?: boolean;
-  maxLevels?: number;
-  renderColorControl?: (args: { slotId: string; color: string; onChange: (color: string) => void }) => ReactNode;
-}
+const COMMON_LEVELS = [0.5, 0.618, 0.382, 0.236, 0.786, 0.65, 0.886, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236, 4.618];
+const COLORS = ['#f23645', '#ff9800', '#089981', '#00bcd4', '#2962ff', '#7e57c2', '#e91e63', '#787b86'];
 
-/**
- * Shared F1 level-row editor. F1A ships this component unmounted so the current
- * renderers cannot expose editable coefficients before they consume stable IDs.
- * F1B-F1D plug it into tool-specific Style panels as each geometry migrates.
- */
-export function FibonacciLevelEditor({
-  levels,
-  slotPrefix = 'level',
-  lineSettings = {},
-  onLevelsChange,
-  onLineSettingsChange,
-  allowCustomText = false,
-  allowRemove = true,
-  allowAdd = true,
-  maxLevels = FIBONACCI_MAX_LEVEL_ROWS,
-  renderColorControl,
-}: FibonacciLevelEditorProps) {
-  const updateLevel = (index: number, patch: Partial<FibonacciLevelDefinition>) => {
-    onLevelsChange(levels.map((level, rowIndex) => (rowIndex === index ? { ...level, ...patch } : { ...level })));
-  };
+/** A radius or a distance from a point cannot be below 0. */
+const isGoodLevel = (kind: ChartDrawing['kind'], value: number): boolean =>
+  Math.abs(value) <= 1_000 && (value >= 0 || !['fibCircles', 'fibArcs', 'fibWedge', 'fibFan'].includes(kind));
 
-  const removeLevel = (index: number) => {
-    onLevelsChange(levels.filter((_level, rowIndex) => rowIndex !== index).map((level) => ({ ...level })));
-  };
+/** The levels of a Fibonacci tool, one in a line: its number, how its line is drawn, and a cross that takes it away. */
+export function FibonacciLevelEditor({ drawing, levels, lineWidths, updateLine, update }: {
+  /** The drawing with the style that the window shows. */
+  drawing: ChartDrawing;
+  levels: readonly FibonacciLevelRow[];
+  lineWidths: readonly number[];
+  updateLine: (name: string, patch: Partial<UnifiedLinePresentationSettings>) => void;
+  update: (change: (state: DrawingPropertiesState) => Partial<DrawingPropertiesState>) => void;
+}) {
+  const addedId = useRef<string | null>(null);
 
-  const addLevel = () => {
-    if (levels.length >= maxLevels) return;
-    const lastValue = levels.at(-1)?.value ?? 0;
-    const value = Math.round((lastValue + 0.1) * 1000) / 1000;
-    onLevelsChange([...levels.map((level) => ({ ...level })), { id: createFibonacciLevelId(slotPrefix), value, enabled: true }]);
-  };
+  const setValue = (row: FibonacciLevelRow, value: number) => update((state) => ({
+    fibLevels: state.fibLevels.map((level) => (level.id === row.id && level.family === row.family ? { ...level, value } : level)),
+  }));
+  const remove = (row: FibonacciLevelRow) => update((state) => {
+    const { [fibonacciLevelName(row)]: _gone, ...lines } = state.presentation.lines ?? {};
+    return {
+      fibLevels: state.fibLevels.filter((level) => level.id !== row.id || level.family !== row.family),
+      presentation: { ...state.presentation, lines },
+    };
+  });
+  const add = (family: FibonacciLevelRow['family']) => update((state) => {
+    const taken = state.fibLevels.filter((level) => level.family === family);
+    const value = COMMON_LEVELS.find((level) => !taken.some((row) => row.value === level))
+      ?? Math.ceil(Math.max(...taken.map((row) => row.value))) + 1;
+    const row = { family, id: createFibonacciLevelId(), value };
+    addedId.current = row.id;
+    const line = { visible: true, color: COLORS[taken.length % COLORS.length], lineWidth: Number(state.lineWidth), lineStyle: state.lineStyle, opacity: 1 };
+    return {
+      fibLevels: [...state.fibLevels, row],
+      presentation: { ...state.presentation, useOneColor: false, lines: { ...state.presentation.lines, [fibonacciLevelName(row)]: line } },
+    };
+  });
 
-  const gridTemplateColumns = buildGridTemplateColumns(allowCustomText, allowRemove);
-
+  const families = drawing.kind === 'fibFan' ? (['price', 'time'] as const) : (['level'] as const);
   return (
-    <div style={wrapStyle}>
-      <div style={{ ...headerStyle, gridTemplateColumns }}>
-        <span>Show</span>
-        <span>Coefficient</span>
-        <span>Color</span>
-        <span>Width</span>
-        <span>Style</span>
-        <span>Opacity</span>
-        {allowCustomText ? <span>Text</span> : null}
-        {allowRemove ? <span /> : null}
-      </div>
-      {levels.map((level, index) => {
-        const slotId = `${slotPrefix}:${level.id}`;
-        const line = lineSettings[slotId] ?? {};
-        const color = line.color ?? '#ffffff';
+    <>
+      {families.map((family) => {
+        const rows = levels.filter((level) => level.family === family);
+        const title = family === 'price' ? 'Price level' : family === 'time' ? 'Time level' : 'Level';
         return (
-          <div key={level.id} style={{ ...rowStyle, gridTemplateColumns }} data-fibonacci-level-id={level.id}>
-            <input
-              aria-label={`Show Fibonacci level ${level.value}`}
-              type="checkbox"
-              checked={level.enabled !== false}
-              onChange={(event) => updateLevel(index, { enabled: event.target.checked })}
-            />
-            <input
-              aria-label={`Fibonacci coefficient ${index + 1}`}
-              type="number"
-              step="0.001"
-              value={level.value}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (Number.isFinite(value)) updateLevel(index, { value });
-              }}
-              style={inputStyle}
-            />
-            {renderColorControl ? (
-              renderColorControl({
-                slotId,
-                color,
-                onChange: (nextColor) => onLineSettingsChange?.(slotId, { color: nextColor }),
-              })
-            ) : (
-              <input
-                aria-label={`Fibonacci level ${index + 1} color`}
-                type="color"
-                value={normalizeHex(color)}
-                onChange={(event) => onLineSettingsChange?.(slotId, { color: event.target.value })}
-                style={colorInputStyle}
-              />
-            )}
-            <input
-              aria-label={`Fibonacci level ${index + 1} width`}
-              type="number"
-              min="1"
-              max="6"
-              step="0.2"
-              value={line.lineWidth ?? 1.2}
-              onChange={(event) => onLineSettingsChange?.(slotId, { lineWidth: Number(event.target.value) })}
-              style={inputStyle}
-            />
-            <select
-              aria-label={`Fibonacci level ${index + 1} style`}
-              value={line.lineStyle ?? 'solid'}
-              onChange={(event) => onLineSettingsChange?.(slotId, { lineStyle: event.target.value as UnifiedLineStyle })}
-              style={inputStyle}
+          <div key={family} role="group" aria-label={`${title}s`} style={listStyle}>
+            {family === 'level' ? null : <span style={headingStyle}>{title}s</span>}
+            {rows.map((row) => {
+              const name = fibonacciLevelName(row);
+              const line = resolveDrawingLinePresentationForSlot(drawing, name);
+              const label = `${title} ${row.value}`;
+              return (
+                <div key={row.id} style={compactLineStyle}>
+                  <input
+                    type="checkbox"
+                    checked={line.visible}
+                    aria-label={`Show ${label.toLowerCase()}`}
+                    title={`Show ${label.toLowerCase()}`}
+                    onChange={(event) => updateLine(name, { visible: event.target.checked })}
+                    style={tickStyle}
+                  />
+                  <TypedNumberInput
+                    value={row.value}
+                    step="any"
+                    grow
+                    accept={(value) => isGoodLevel(drawing.kind, value)}
+                    label={`${title} value`}
+                    focusFirst={row.id === addedId.current}
+                    onChange={(value) => setValue(row, value)}
+                  />
+                  <ColorSwatch value={line.color} onChange={(color) => updateLine(name, { color })} label={`Choose ${label} color`} allowAlpha={false} />
+                  <LineWidthSelect value={line.lineWidth} widths={lineWidths} onChange={(lineWidth) => updateLine(name, { lineWidth })} label={`${label} width`} />
+                  <LineStyleSelect value={line.lineStyle} onChange={(lineStyle) => updateLine(name, { lineStyle })} label={`${label} style`} />
+                  <OpacityInput short value={line.opacity} onChange={(opacity) => updateLine(name, { opacity })} label={`${label} opacity percent`} />
+                  <button
+                    type="button"
+                    disabled={rows.length < 2}
+                    style={{ ...removeStyle, opacity: rows.length < 2 ? 0.35 : 1 }}
+                    aria-label={`Remove ${label.toLowerCase()}`}
+                    title={rows.length < 2 ? 'A tool keeps at least one level' : `Remove ${label.toLowerCase()}`}
+                    onClick={() => remove(row)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              disabled={rows.length >= FIBONACCI_MAX_LEVEL_ROWS}
+              title={rows.length >= FIBONACCI_MAX_LEVEL_ROWS ? `A tool has at most ${FIBONACCI_MAX_LEVEL_ROWS} levels` : undefined}
+              style={{ ...compactButtonStyle, alignSelf: 'flex-start' }}
+              onClick={() => add(family)}
             >
-              <option value="solid">Solid</option>
-              <option value="dashed">Dashed</option>
-              <option value="dotted">Dotted</option>
-            </select>
-            <input
-              aria-label={`Fibonacci level ${index + 1} opacity`}
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              value={Math.round((line.opacity ?? 1) * 100)}
-              onChange={(event) => {
-                const opacity = Math.max(0, Math.min(100, Number(event.target.value) || 0)) / 100;
-                onLineSettingsChange?.(slotId, { opacity });
-              }}
-              style={inputStyle}
-            />
-            {allowCustomText ? (
-              <input
-                aria-label={`Fibonacci level ${index + 1} custom text`}
-                type="text"
-                value={level.customText ?? ''}
-                onChange={(event) => updateLevel(index, { customText: event.target.value })}
-                style={inputStyle}
-              />
-            ) : null}
-            {allowRemove ? (
-              <button type="button" onClick={() => removeLevel(index)} style={removeButtonStyle} aria-label={`Remove Fibonacci level ${index + 1}`}>
-                ×
-              </button>
-            ) : null}
+              + Add {title.toLowerCase()}
+            </button>
           </div>
         );
       })}
-      {allowAdd ? (
-        <button
-          type="button"
-          onClick={addLevel}
-          disabled={levels.length >= maxLevels}
-          style={{ ...addButtonStyle, opacity: levels.length >= maxLevels ? 0.45 : 1 }}
-        >
-          + Add Level
-        </button>
-      ) : null}
-    </div>
+    </>
   );
 }
 
-function buildGridTemplateColumns(allowCustomText: boolean, allowRemove: boolean): string {
-  return [
-    '40px',
-    '92px',
-    '54px',
-    '62px',
-    '88px',
-    '68px',
-    ...(allowCustomText ? ['minmax(110px, 1fr)'] : []),
-    ...(allowRemove ? ['30px'] : []),
-  ].join(' ');
-}
-
-function normalizeHex(color: string): string {
-  return /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff';
-}
-
-const wrapStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 };
-const headerStyle: CSSProperties = {
-  display: 'grid',
-  gap: 6,
-  color: 'var(--text-dim)',
-  fontSize: 10,
-  fontWeight: 700,
-  textTransform: 'uppercase',
-};
-const rowStyle: CSSProperties = {
-  display: 'grid',
-  gap: 6,
-  alignItems: 'center',
-};
-const inputStyle: CSSProperties = {
-  minWidth: 0,
-  width: '100%',
-  height: 28,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--bg2)',
-  color: 'var(--text)',
-  padding: '0 6px',
-  fontSize: 11,
-};
-const colorInputStyle: CSSProperties = { width: 46, height: 28, padding: 1, border: '1px solid var(--border2)', borderRadius: 4 };
-const removeButtonStyle: CSSProperties = {
-  width: 28,
-  height: 28,
+const listStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 };
+const headingStyle: CSSProperties = { color: 'var(--text-dim)', fontSize: 11 };
+const tickStyle: CSSProperties = { width: 14, height: 14, margin: 0, flex: 'none' };
+const removeStyle: CSSProperties = {
+  width: 16,
+  height: 24,
   padding: 0,
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
+  border: 'none',
   background: 'transparent',
   color: 'var(--text-dim)',
-  cursor: 'pointer',
-};
-
-const addButtonStyle: CSSProperties = {
-  alignSelf: 'flex-start',
-  minWidth: 92,
-  height: 28,
-  marginTop: 2,
-  padding: '0 10px',
-  border: '1px solid var(--border2)',
-  borderRadius: 4,
-  background: 'var(--control-bg)',
-  color: 'var(--text)',
-  cursor: 'pointer',
   fontSize: 11,
+  cursor: 'pointer',
+  flex: 'none',
 };

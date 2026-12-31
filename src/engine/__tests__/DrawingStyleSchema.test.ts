@@ -122,7 +122,7 @@ describe('DrawingStyleSchema', () => {
       'fib', 'fibExtension', 'fibFan', 'gann',
       'longPosition', 'shortPosition',
       'xabcdPattern', 'abcdPattern', 'headAndShouldersPattern', 'doubleTopBottomPattern', 'tripleTopBottomPattern',
-      'elliottImpulse', 'elliottCorrection',
+      'elliottImpulse', 'elliottCorrection', 'crossLine', 'projection',
     ]);
 
     const parallel: ChartDrawing = {
@@ -138,7 +138,7 @@ describe('DrawingStyleSchema', () => {
       offset: 8,
     };
     expect(resolveDrawingLinePresentationForSlot(parallel, 'base').lineStyle).toBe('solid');
-    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('dashed');
+    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('solid');
     expect(resolveDrawingFillPresentationForSlot(parallel, 'channel')).toEqual({
       visible: false,
       color: '#8ab4f8',
@@ -197,7 +197,7 @@ describe('DrawingStyleSchema', () => {
     expect(draft.lines?.base?.color).toBe('#ffffff');
     expect(draft.lines?.center?.color).toBe('#ffffff');
     expect(draft.lines?.offset?.color).toBe('#ffffff');
-    expect(draft.lines?.center?.lineStyle).toBe('dashed');
+    expect(draft.lines?.center?.lineStyle).toBe('solid');
     expect(draft.fills?.channel?.visible).toBe(false);
 
     const independentWithoutFlag = {
@@ -244,7 +244,7 @@ describe('DrawingStyleSchema', () => {
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:0.5').opacity).toBe(1);
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:0.618').opacity).toBe(1);
     expect(resolveDrawingLinePresentationForSlot(fan, 'ray:1').opacity).toBe(0.65);
-    expect(getDrawingStyleSchema('pitchfan').lines.map((line) => line.label)).toContain('Median (50.0%)');
+    expect(getDrawingStyleSchema('pitchfan').lines.map((line) => line.label)).toContain('50.0% Median');
   });
 
 

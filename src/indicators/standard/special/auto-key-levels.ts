@@ -44,7 +44,7 @@ export const buildAUTO_KEY_LEVELS: IndicatorBuilder<Extract<ChartIndicator, { ki
       series[i] = lvl.price;
     }
     const color = lvl.kind === 'high' ? resColor : supColor;
-    return buildLineSeries(`lvl_${idx}`, `${lvl.kind === 'high' ? 'Res' : 'Sup'} ${lvl.price.toFixed(2)}`, series, bars.length, color, 1.2, 'dashed');
+    return buildLineSeries(`lvl_${idx}`, `${lvl.kind === 'high' ? 'Res' : 'Sup'} ${lvl.price.toFixed(2)}`, series, bars.length, color, 1.2);
   });
 
   return {

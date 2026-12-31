@@ -152,6 +152,14 @@ describe('N-01: a sloped line keeps its place whatever the look-back', () => {
     expect(rule.drawingEndPrice).toBeCloseTo(209.9, 9);
     expect(getDrawingAlertLineValue(rule, bars(oldLineRows), 1599)).toBeCloseTo(209.9, 9);
   });
+
+  it.each([[1605, 200, 1615, 210], [1615, 210, 1605, 200]])('gives a line that lies wholly past the last bar the same value with fewer bars (%d to %d)', (startIndex, startPrice, endIndex, endPrice) => {
+    const drawing = { id: 'd1', kind: 'trendline', startIndex, startPrice, endIndex, endPrice } as unknown as ChartDrawing;
+    const rule = createDrawingAlertRule(target, drawing, bars(oldLineRows))!;
+    expect(rule.drawingStartDate).toBe(dateOf(1599));
+    expect(getDrawingAlertLineValue(rule, bars(oldLineRows), 1599)).toBeCloseTo(194, 9);
+    expect(getDrawingAlertLineValue(rule, bars(oldLineRows).slice(-500), 499)).toBeCloseTo(194, 9);
+  });
 });
 
 describe('N-03: an alert is checked on its own symbol, whatever is chosen in the window', () => {

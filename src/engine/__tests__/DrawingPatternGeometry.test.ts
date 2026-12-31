@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getXabcdRatios, limitPatternShift } from '../DrawingPatternGeometry';
+import { limitDrawingShift } from '../DrawingGeometry';
+import { getXabcdRatios } from '../DrawingPatternGeometry';
 import { drawDrawing } from '../Renderer';
 import type { ChartDrawing, ScaleX, ScaleY, Viewport } from '../types';
 
@@ -94,17 +95,15 @@ describe('XABCD ratios', () => {
   });
 });
 
-describe('moving a whole pattern', () => {
-  const at = (...indexes: number[]) => indexes.map((barIndex) => ({ barIndex }));
-
-  it('stops at the first and the last bar as one shape', () => {
-    expect(limitPatternShift(at(10, 20, 30), 5, 99)).toBe(5);
-    expect(limitPatternShift(at(10, 20, 30), 200, 99)).toBe(69);
-    expect(limitPatternShift(at(10, 20, 30), -50, 99)).toBe(-10);
+describe('moving a whole drawing', () => {
+  it('stops at the first bar as one shape, and goes past the last bar', () => {
+    expect(limitDrawingShift([10, 20, 30], 5)).toBe(5);
+    expect(limitDrawingShift([10, 20, 30], 200)).toBe(200);
+    expect(limitDrawingShift([10, 20, 30], -50)).toBe(-10);
   });
 
-  it('does not pull points that lie ahead of the last bar back to it', () => {
-    expect(limitPatternShift(at(80, 90, 104), 3, 99) + 0).toBe(0);
-    expect(limitPatternShift(at(80, 90, 104), -3, 99)).toBe(-3);
+  it('moves a drawing that began before the first bar both ways', () => {
+    expect(limitDrawingShift([-40, 20], -3)).toBe(-3);
+    expect(limitDrawingShift([-40, 20], 3)).toBe(3);
   });
 });

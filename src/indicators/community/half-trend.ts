@@ -101,8 +101,8 @@ export const buildHALF_TREND: IndicatorBuilder<Extract<ChartIndicator, { kind: '
     title,
     lines: [
       buildLineSeries('half_trend', 'HalfTrend', halfTrend, bars.length, indicator.color ?? '#2962FF', 2),
-      buildLineSeries('atr_high', 'ATR High', atrHigh, bars.length, indicator.atrHighColor ?? '#EF5350', 1, 'dashed'),
-      buildLineSeries('atr_low', 'ATR Low', atrLow, bars.length, indicator.atrLowColor ?? '#26A69A', 1, 'dashed'),
+      buildLineSeries('atr_high', 'ATR High', atrHigh, bars.length, indicator.atrHighColor ?? '#EF5350', 1),
+      buildLineSeries('atr_low', 'ATR Low', atrLow, bars.length, indicator.atrLowColor ?? '#26A69A', 1),
     ],
   };
 };

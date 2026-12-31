@@ -102,9 +102,9 @@ export const buildORDER_BLOCKS: IndicatorBuilder<Extract<ChartIndicator, { kind:
     title,
     lines: [
       buildLineSeries('bull_top', 'Bull OB Top', bullObTop, bars.length, indicator.bullColor ?? '#26A69A', 1.8),
-      buildLineSeries('bull_bot', 'Bull OB Bottom', bullObBottom, bars.length, indicator.bullColor ?? '#26A69A', 1.2, 'dashed'),
+      buildLineSeries('bull_bot', 'Bull OB Bottom', bullObBottom, bars.length, indicator.bullColor ?? '#26A69A', 1.2),
       buildLineSeries('bear_top', 'Bear OB Top', bearObTop, bars.length, indicator.bearColor ?? '#EF5350', 1.8),
-      buildLineSeries('bear_bot', 'Bear OB Bottom', bearObBottom, bars.length, indicator.bearColor ?? '#EF5350', 1.2, 'dashed'),
+      buildLineSeries('bear_bot', 'Bear OB Bottom', bearObBottom, bars.length, indicator.bearColor ?? '#EF5350', 1.2),
     ],
   };
 };

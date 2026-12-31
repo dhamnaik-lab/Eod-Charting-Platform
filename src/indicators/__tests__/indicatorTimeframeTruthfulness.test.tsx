@@ -37,7 +37,7 @@ describe('B01: indicator timeframe presentation is truthful', () => {
 
     expect(html).toContain('Period');
     expect(html).not.toContain('Offset (bars)'); // The generic offset control is unsupported.
-    expect(html).toContain('Save');
+    expect(html).toContain('OK</button>');
     expect(html).not.toContain('Weekly (W)');
     expect(html).not.toContain('Same as Chart (Daily)');
     expect(html).not.toMatch(/<span>Timeframe<\/span>/);

@@ -52,6 +52,8 @@ export interface UiPreferences {
   crosshairSync: boolean;
   /** The app-wide "Link symbol across grid" of before UX-27. Read as `crosshairSync` is. */
   symbolLink: boolean;
+  /** Charts draw bars narrower than one pixel merged. Off by default: charts draw every bar. */
+  barCompression: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
@@ -64,6 +66,7 @@ export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
   whatsNewLastSeenVersion: '',
   crosshairSync: false,
   symbolLink: false,
+  barCompression: false,
 };
 
 /** Reads the UI preferences from a plugin-configurations map, falling back per field. */
@@ -82,6 +85,7 @@ export function readUiPreferencesFromConfigurations(
     whatsNewLastSeenVersion: typeof bag.whatsNewLastSeenVersion === 'string' ? bag.whatsNewLastSeenVersion : '',
     crosshairSync: bag.crosshairSync === true,
     symbolLink: bag.symbolLink === true,
+    barCompression: bag.barCompression === true,
   };
 }
 
@@ -108,7 +112,8 @@ function publish(next: UiPreferences): void {
     sameOnboardingSteps(next.onboardingCompletedSteps, snapshot.onboardingCompletedSteps) &&
     next.whatsNewLastSeenVersion === snapshot.whatsNewLastSeenVersion &&
     next.crosshairSync === snapshot.crosshairSync &&
-    next.symbolLink === snapshot.symbolLink
+    next.symbolLink === snapshot.symbolLink &&
+    next.barCompression === snapshot.barCompression
   ) {
     return;
   }

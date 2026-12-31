@@ -35,6 +35,8 @@ import {
   createIndicatorFromKind,
   type IndicatorCatalogId,
 } from '@/indicators/catalog';
+import { withIndicatorDefault } from '@/indicators/indicatorTemplates';
+import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import {
   createCustomFormulaIndicator,
   type CustomFormulaIndicatorInput,
@@ -135,7 +137,7 @@ export function regroupWeekChartOnTab(tab: ChartTabState): ChartTabState {
     tab.drawings,
     tab.displayBars,
     displayBars,
-    drawingRemapOptionsForExchange(tab.instrument?.exchange),
+    drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe),
   );
   return {
     ...tab,
@@ -176,11 +178,11 @@ export function applyTimeframeToTab(
   // bar again when they do.
   // IEOD-01 I7: an anchor goes to the bar of its trading day, by the Intraday
   // settings of the symbol's exchange name.
-  const remapOptions = drawingRemapOptionsForExchange(tab.instrument?.exchange);
+  const exchange = tab.instrument?.exchange;
   const from = drawingBarsOf(tab).bars;
   const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
-    ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, remapOptions)
-    : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, remapOptions);
+    ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, drawingRemapOptionsForExchange(exchange, tab.timeframe))
+    : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, drawingRemapOptionsForExchange(exchange, tab.timeframe, timeframe));
   return {
     ...tab,
     ...(tab.drawingsFrom ? { drawingsFrom: null } : {}),
@@ -208,7 +210,7 @@ function drawingsOnDisplayBars(
   const from = drawingBarsOf(tab).bars;
   const isWaiting = newBars.length === 0 && instrument !== null && isIntradayChartTimeframe(tab.timeframe);
   const drawings = remapDrawingsAcrossTimeframe(tab.drawings, from, isWaiting ? from : newBars, {
-    ...drawingRemapOptionsForExchange(instrument?.exchange),
+    ...drawingRemapOptionsForExchange(instrument?.exchange, tab.timeframe),
     sameLoadedBars: true,
   });
   return {
@@ -477,6 +479,18 @@ export function setTabIndicatorPaneHeight(
   };
 }
 
+/** The heights of several panes at once, as a drag of the line between two panes gives them. */
+export function setTabIndicatorPaneHeights(tab: ChartTabState, heights: IndicatorPaneHeights): ChartTabState {
+  return {
+    ...tab,
+    indicatorPaneHeights: ensureIndicatorPaneHeights(
+      tab.indicators,
+      { ...tab.indicatorPaneHeights, ...heights },
+      tab.indicatorPaneHeight,
+    ),
+  };
+}
+
 export function resetTabIndicatorPaneHeights(tab: ChartTabState): ChartTabState {
   return {
     ...tab,
@@ -658,7 +672,7 @@ export function addTabIndicator(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromKind(kind),
+    withIndicatorDefault(createIndicatorFromKind(kind)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -669,7 +683,7 @@ export function addTabIndicatorCatalog(
 ): ChartTabState {
   const nextIndicators = addPaneIndicator(
     tab.indicators,
-    createIndicatorFromCatalogId(catalogId),
+    withIndicatorDefault(createIndicatorFromCatalogId(catalogId)),
   );
   return applyIndicatorState(tab, nextIndicators);
 }
@@ -726,7 +740,8 @@ export function moveTabIndicatorPane(
   indicatorId: string,
   direction: 'up' | 'down',
 ): ChartTabState {
-  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction);
+  const nextIndicators = movePaneIndicator(tab.indicators, indicatorId, direction,
+    (indicator) => isIndicatorOnChart(indicator, tab.timeframe));
   if (nextIndicators === tab.indicators) {
     return tab;
   }
@@ -794,6 +809,7 @@ export function toggleTabDrawingLock(
   };
 }
 
+/** Takes off the selected drawing. Nothing is selected after it, so Delete pressed twice, or held, takes off one. */
 export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
   if (!tab.selectedDrawingId) {
     return tab;
@@ -811,7 +827,7 @@ export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
     ...tab,
     drawings,
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
-    selectedDrawingId: drawings[drawings.length - 1]?.id ?? null,
+    selectedDrawingId: null,
   };
 }
 
@@ -823,6 +839,6 @@ export function clearTabDrawings(tab: ChartTabState): ChartTabState {
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
     selectedDrawingId: drawings.some((drawing) => drawing.id === tab.selectedDrawingId)
       ? tab.selectedDrawingId
-      : drawings[drawings.length - 1]?.id ?? null,
+      : null,
   };
 }

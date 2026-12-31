@@ -90,11 +90,12 @@ describe('B14: indicator-kind numeric input validation', () => {
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain('Correct invalid numeric inputs before saving.');
     expect(html).toContain('role="alert"');
-    expect(html).toMatch(/disabled=""[^>]*>Save|disabled=""[^>]*>\s*Save/);
+    expect(html).toMatch(/disabled=""[^>]*>OK/);
     expect(html).toContain('Enter a value of at least 1.');
     const valid = markup(rsi);
     expect(valid).not.toContain('Correct invalid numeric inputs before saving.');
     expect(valid).toContain('aria-invalid="false"');
+    expect(valid).not.toMatch(/disabled=""[^>]*>OK/);
   });
 
   it('permits fractional ALMA and signed LSMA values in settings without disabling Save', () => {
@@ -102,7 +103,8 @@ describe('B14: indicator-kind numeric input validation', () => {
     const lsmaHtml = markup(lsma);
     for (const html of [almaHtml, lsmaHtml]) {
       expect(html).not.toContain('Correct invalid numeric inputs before saving.');
-      expect(html).toContain('Save</button>');
+      expect(html).toContain('OK</button>');
+      expect(html).not.toMatch(/disabled=""[^>]*>OK/);
     }
     expect(almaHtml).toContain('value="0.85"');
     expect(lsmaHtml).toContain('value="-3"');

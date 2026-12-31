@@ -842,3 +842,18 @@ button:disabled {
     animation-name: none;
   }
 }
+
+/* A number in a full line of a settings window, without the arrows that would lie over it. */
+.compact-plain-number::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* The lines of the small menus in the settings windows. */
+.compact-menu-item {
+  background: transparent;
+}
+.compact-menu-item:hover,
+.compact-menu-item:focus-visible {
+  background: var(--control-bg-hover);
+}

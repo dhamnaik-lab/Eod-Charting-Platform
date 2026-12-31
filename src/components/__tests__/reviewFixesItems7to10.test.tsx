@@ -111,10 +111,10 @@ describe('Review item 10: settings windows on duplicated tabs', () => {
   });
 
   it('gives the same indicator on two tabs two window ids, and keeps the ids used without a tab', () => {
-    expect(TAB_A).toBe('indicator-settings:tab-a:rsi-1');
+    expect(TAB_A).toBe('indicator-window:tab-a:rsi-1');
     expect(TAB_B).not.toBe(TAB_A);
-    expect(indicatorSettingsWindowId('rsi-1')).toBe('indicator-settings:rsi-1');
-    expect(indicatorSettingsWindowId('rsi-1', null)).toBe('indicator-settings:rsi-1');
+    expect(indicatorSettingsWindowId('rsi-1')).toBe('indicator-window:rsi-1');
+    expect(indicatorSettingsWindowId('rsi-1', null)).toBe('indicator-window:rsi-1');
 
     expect(customFormulaWindowId('formula-1', 'tab-a')).toBe('custom-formula:tab-a:formula-1');
     expect(customFormulaWindowId('formula-1', 'tab-b')).not.toBe(customFormulaWindowId('formula-1', 'tab-a'));

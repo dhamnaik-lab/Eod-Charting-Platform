@@ -271,8 +271,9 @@ describe('other bars than the ones a step was made on', () => {
     expect([lineOf(undone).startIndex, lineOf(undone).endIndex]).toEqual([2 * 75, 5 * 75]);
     const older = undoChartStep({ ...newest, displayBars: minutes(35, 48) });
     expect([lineOf(older).startIndex, lineOf(older).endIndex]).toEqual([7 * 75, 10 * 75]);
-    // Its days are not among the loaded ones: it is hidden, as after a change of time frame.
-    expect(lineOf(undoChartStep({ ...newest, displayBars: minutes(47, 50) })).offLoadedBars).toBe(true);
+    // Its days are not among the loaded ones: it lies before them by the bars of the days between, and is not hidden.
+    const before = lineOf(undoChartStep({ ...newest, displayBars: minutes(47, 50) }));
+    expect([before.startIndex, before.endIndex, before.offLoadedBars]).toEqual([-5 * 75, -2 * 75, undefined]);
   });
 
   it('older bars were loaded in front: the drawing keeps its day', () => {
@@ -288,6 +289,17 @@ describe('other bars than the ones a step was made on', () => {
     const deleted = remove(add(chart(early), drawn), 'line');
     expect(undoChartStep(deleted).drawings).toEqual([drawn]);
     expect(undoChartStep({ ...deleted, displayBars: BARS.slice(0, 51) }).drawings).toEqual([drawn]);
+  });
+
+  it('a point ahead goes by its day when the bars that came were other ones than expected', () => {
+    const early = BARS.slice(0, 50);
+    const drawn = { ...trend('line', 40, 49, early), endIndex: 53, endTimestamp: BARS[53].timestamp } as ChartDrawing;
+    const recoloured = update(add(chart(early), drawn), { ...drawn, color: '#f00' });
+    // Two of the days that came had no bar.
+    const later = BARS.filter((_, index) => index !== 50 && index !== 52);
+    const undone = lineOf(undoChartStep({ ...recoloured, displayBars: later }));
+    expect([undone.color, undone.startIndex, undone.endIndex]).toEqual(['#fff', 40, 51]);
+    expect(later[undone.endIndex].timestamp).toBe(BARS[53].timestamp);
   });
 
   it('a drawing of an old workspace without times is placed by its day too', () => {

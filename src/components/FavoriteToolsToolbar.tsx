@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { DrawingTool } from '@/engine/types';
+import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { getDrawingToolMeta } from './ChartToolDock';
 import { DrawingToolIcon } from './DrawingToolIcon';
+import { shouldDockEscapeCancelDrawingTool } from './DrawingToolStatusChip';
 import { clampCoordinate } from './common/useDraggableFloatingWindow';
 
 interface Position {
@@ -62,6 +64,8 @@ export function FavoriteToolsToolbar() {
   const orientation = useUiStore((state) => state.favoriteToolbarOrientation);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
   const setDrawingTool = useUiStore((state) => state.setDrawingTool);
+  const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
+  const selectDrawing = useChartStore((state) => state.selectDrawing);
   const setFavoriteToolbarVisible = useUiStore((state) => state.setFavoriteToolbarVisible);
   const setFavoriteToolbarOrientation = useUiStore((state) => state.setFavoriteToolbarOrientation);
 
@@ -149,6 +153,13 @@ export function FavoriteToolsToolbar() {
       role="group"
       aria-label="Favorite drawing tools"
       onPointerDown={handlePointerDown}
+      onKeyDown={(event) => {
+        // A click on a tool leaves the focus here, so Esc has to put the tool down from here too.
+        if (!shouldDockEscapeCancelDrawingTool(event.key, event.defaultPrevented, false, activeDrawingTool)) return;
+        event.preventDefault();
+        releaseDrawingTool();
+        selectDrawing(null);
+      }}
       style={{
         position: 'fixed',
         left: position.x,

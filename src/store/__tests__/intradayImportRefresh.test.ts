@@ -95,6 +95,8 @@ describe('the chart store after an intraday import', () => {
       getDbStats: () => stats.promise,
       listSymbols,
       getIntradaySettings: () => Promise.reject(new Error('no settings in this test')),
+      listMarketHolidays: async () => [],
+      listOfficialExchangeHolidays: async () => [],
     });
     useChartStore.setState({
       snapshot: snapshot(),
@@ -145,6 +147,8 @@ describe('the chart store after an intraday import', () => {
       getDbStats: async () => null,
       listSymbols: async () => [],
       getIntradaySettings: () => Promise.reject(new Error('no settings in this test')),
+      listMarketHolidays: async () => [],
+      listOfficialExchangeHolidays: async () => [],
       getIntradayHistory,
       // The symbol's daily bars, built from the import: one bar a day.
       getEodData: async (input: EodDataInput) => {
@@ -199,6 +203,8 @@ describe('the chart store after an intraday import', () => {
       getDbStats: async () => null,
       listSymbols,
       getIntradaySettings: () => Promise.reject(new Error('no settings in this test')),
+      listMarketHolidays: async () => [],
+      listOfficialExchangeHolidays: async () => [],
     });
     useChartStore.setState({
       snapshot: snapshot(),

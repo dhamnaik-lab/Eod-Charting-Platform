@@ -1,4 +1,5 @@
 import { appendIndicator } from '@/features/charts/chartDataUtils';
+import { DEFAULT_INDICATOR_PANE_HEIGHT } from '@/engine/indicatorPaneLayout';
 import type {
   CollapsedIndicatorPanes,
   IndicatorPaneHeights,
@@ -6,19 +7,18 @@ import type {
   PaneScaleOverrides,
 } from '@/engine/types';
 
-export const MIN_INDICATOR_PANE_HEIGHT = 72;
-export const DEFAULT_INDICATOR_PANE_HEIGHT = 104;
-export const MAX_INDICATOR_PANE_HEIGHT = 168;
+export { DEFAULT_INDICATOR_PANE_HEIGHT };
 
 function shouldWarnInvalidPaneScaleOverride(): boolean {
   return typeof window !== 'undefined' && window.location.protocol !== 'tauri:';
 }
 
+/**
+ * A saved height is a share of the chart (`indicatorPaneLayout.ts`), kept to a hundredth. It has no
+ * limits of its own: the chart it is shown on sets them.
+ */
 export function normalizeIndicatorPaneHeight(height: number): number {
-  return Math.max(
-    MIN_INDICATOR_PANE_HEIGHT,
-    Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(height)),
-  );
+  return height > 0 ? Math.round(height * 100) / 100 : DEFAULT_INDICATOR_PANE_HEIGHT;
 }
 
 export function getPaneIndicatorIds(indicators: OverlayIndicator[]): string[] {
@@ -93,6 +93,7 @@ export function movePaneIndicator(
   indicators: OverlayIndicator[],
   indicatorId: string,
   direction: 'up' | 'down',
+  isShown: (indicator: OverlayIndicator) => boolean = () => true,
 ): OverlayIndicator[] {
   const paneIndicators = indicators.filter((indicator) => indicator.placement === 'pane');
   const currentIndex = paneIndicators.findIndex((indicator) => indicator.id === indicatorId);
@@ -100,7 +101,11 @@ export function movePaneIndicator(
     return indicators;
   }
 
-  const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+  // The next pane that is on the chart: changing places with a hidden one would show nothing.
+  const step = direction === 'up' ? -1 : 1;
+  let targetIndex = currentIndex + step;
+  while (paneIndicators[targetIndex] && !isShown(paneIndicators[targetIndex])) targetIndex += step;
+  if (!paneIndicators[targetIndex]) targetIndex = currentIndex + step;
   if (targetIndex < 0 || targetIndex >= paneIndicators.length) {
     return indicators;
   }

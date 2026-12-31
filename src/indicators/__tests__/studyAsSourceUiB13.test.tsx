@@ -122,7 +122,7 @@ describe('B13: valid Study-as-Source choices and both settings mounts', () => {
     expect(markup).toContain(`value="${studySourceOptionValue(rsi.id, 'rsi')}"`);
     expect(markup).toContain(`value="${studySourceOptionValue(macd.id, 'macd-hist')}"`);
     expect(markup).not.toContain('study:downstream:');
-    expect(markup).toContain('Save');
+    expect(markup).toContain('OK</button>');
   });
 
   it('preserves saved chosen plot and flags missing source rather than silently displaying Close', () => {
@@ -173,13 +173,12 @@ describe('B13: valid Study-as-Source choices and both settings mounts', () => {
       allIndicators: [downstream, rsi, macd],
       sourceBars: bars,
       layout: { paneTops: [], priceHeight: 300, volumeHeight: 0, axisWidth: 65 },
-      indicatorPaneHeights: {},
-      indicatorPaneHeight: 160,
       collapsedIndicatorPanes: {},
       paneScaleOverrides: {},
       paneSettingsIndicator: downstream,
       onStartPaneResize: () => undefined,
       onResizePane: () => undefined,
+      onResetPaneHeight: () => undefined,
       onTogglePaneCollapsed: () => undefined,
       onResetPaneScale: () => undefined,
       onMovePane: () => undefined,

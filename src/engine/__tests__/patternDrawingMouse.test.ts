@@ -328,7 +328,7 @@ describe('pattern drawings and the mouse', () => {
     expect(mount([pattern(headAndShoulders, noNeckline)]).pick([48, 92])).toBeNull();
   });
 
-  it('keeps its shape at the end of the chart, with Target and Stop ahead of the last bar', () => {
+  it('keeps its shape at the end of the chart, and goes past the last bar', () => {
     const entry = PATTERNS.find((candidate) => candidate.kind === 'headAndShouldersPattern')!;
     const late = entry.points.map(([bar, price]): [number, number] => [bar + (LAST_BAR - 68), price]);
     expect(late[5][0]).toBe(LAST_BAR + 4);
@@ -342,7 +342,7 @@ describe('pattern drawings and the mouse', () => {
     const xabcd = PATTERNS[0];
     const from = middle([xabcd.points[0], xabcd.points[1]]);
     const pushed = pairs(mount([pattern(xabcd)]).drag(from, [LAST_BAR, from[1]]));
-    expect(pushed.map(([bar]) => bar)).toEqual(xabcd.points.map(([bar]) => bar + (LAST_BAR - 80)));
+    expect(pushed.map(([bar]) => bar)).toEqual(xabcd.points.map(([bar]) => bar + (LAST_BAR - from[0])));
   });
 
   describe('a pattern drawn by the Scanner or Chart Patterns', () => {
@@ -386,7 +386,10 @@ describe('pattern drawings and the mouse', () => {
   describe('the other live drawings', () => {
     const live = (id: string, rest: Record<string, unknown>) =>
       ({ id: `scanner-overlay:live:${id}`, color: '#3b82f6', locked: true, ...rest }) as unknown as ChartDrawing;
-    const box = live('zone:range', { kind: 'rect', startIndex: 30, startPrice: 115, endIndex: 80, endPrice: 85 });
+    const box = live('zone:range', {
+      kind: 'rect', startIndex: 30, startPrice: 115, endIndex: 80, endPrice: 85,
+      presentation: { fills: { body: { visible: true, color: '#3b82f6', opacity: 0.12 } } },
+    });
     const level = live('level:0', { kind: 'ray', startIndex: 30, startPrice: 100, endIndex: 60, endPrice: 100 });
     const boundary = live('trend:upper', { kind: 'trendline', startIndex: 30, startPrice: 100, endIndex: 80, endPrice: 100 });
     const label = live('label', { kind: 'text', barIndex: 55, price: 100, text: 'Rectangle', fontSize: 12 });
@@ -438,13 +441,14 @@ describe('pattern drawings and the mouse', () => {
       expect(engine.viewport).toEqual(before);
     });
 
-    it.each([box, marker])('a press on $id beside the drawings of the user selects it and moves the chart', (drawing) => {
+    it.each([box, marker])('a drag from $id beside the drawings of the user moves the chart', (drawing) => {
       const { engine, events, drag } = mount([{ ...line, startPrice: 75, endPrice: 75 } as ChartDrawing, box, marker]);
       engine.setViewport({ startIndex: 20, endIndex: 100 });
       const before = { ...engine.viewport };
       const from: [number, number] = drawing === marker ? [55, 100] : [40, 108];
       expect(drag(from, [from[0] + 10, from[1]])).toBeUndefined();
-      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual([drawing.id]);
+      // The marker is pressed itself. Inside the box the chart is dragged as beside it.
+      expect(events.filter((event) => event.type === 'drawingSelect').map((event) => event.drawingId)).toEqual(drawing === marker ? [marker.id] : []);
       expect(engine.viewport.startIndex).toBeLessThan(before.startIndex);
     });
 
@@ -467,18 +471,20 @@ describe('pattern drawings and the mouse', () => {
     });
 
     it('the preview of Auto Draw still wins over the live drawings below it', () => {
-      expect(mount([box, marker, preview]).pick([55, 100])).toBe(preview.id);
+      expect(mount([box, marker, preview]).pick([40, 108])).toBe(preview.id);
     });
 
     it('a drawing that Auto Draw has added is one of the user', () => {
       const added = { ...preview, id: 'autodraw:run:zone', locked: false } as ChartDrawing;
-      expect(mount([line, added, preview, marker]).pick([55, 100])).toBe(added.id);
+      expect(mount([line, added, preview, marker]).pick([40, 108])).toBe(added.id);
     });
 
     it('keeps the order among the drawings of the user, also locked ones', () => {
       const own = { ...box, id: 'user-box' } as ChartDrawing;
-      expect(mount([line, own, box]).pick([55, 100])).toBe('user-box');
-      expect(mount([own, line, box]).pick([55, 100])).toBe('user-line');
+      // Where the line crosses the edge of the box, the upper one is taken. Inside the box it is the line.
+      expect(mount([line, own, box]).pick([30, 100])).toBe('user-box');
+      expect(mount([own, line, box]).pick([30, 100])).toBe('user-line');
+      expect(mount([line, own, box]).pick([55, 100])).toBe('user-line');
     });
   });
 

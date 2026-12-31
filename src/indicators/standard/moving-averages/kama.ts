@@ -8,7 +8,7 @@ export const buildKAMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'KAMA' 
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const period = indicator.period;
   const values: Array<number | null> = new Array(bars.length).fill(null);

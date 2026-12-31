@@ -49,10 +49,10 @@ describe('F1C.3 Fib Wedge contracts', () => {
   });
 
   it('persists wedge coefficient/percent formatting in Properties', () => {
-    const canvas = source('src/components/ChartCanvas.tsx');
+    const form = source('src/features/drawings/drawingPropertiesForm.ts');
     const dialog = source('src/components/ChartDrawingPropertiesDialog.tsx');
-    expect(canvas).toContain('fibWedgeCoefficientFormat');
-    expect(canvas).toContain('coefficientFormat: drawingProperties.fibWedgeCoefficientFormat');
+    expect(form).toContain('fibWedgeCoefficientFormat');
+    expect(form).toContain('coefficientFormat: drawingProperties.fibWedgeCoefficientFormat');
     expect(dialog).toContain('isFibWedgeDrawing');
     expect(dialog).toContain('drawingProperties.fibWedgeCoefficientFormat');
   });

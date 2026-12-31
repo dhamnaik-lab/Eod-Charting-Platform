@@ -1,6 +1,7 @@
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import type { DrawingToolSettings } from './DrawingFibonacciContracts';
 import type {
+  TimeframeGroup,
   DrawingPresentationSettings,
   UnifiedFillPresentationSettings,
   UnifiedLinePresentationSettings,
@@ -170,6 +171,7 @@ export interface ChartCompareOverlay extends PersistedCompareOverlay {
   displayBars: OHLCBar[];
 }
 
+/** Heights as shares of the chart, written for a chart of one size: see `indicatorPaneLayout.ts`. */
 export type IndicatorPaneHeights = Record<string, number>;
 export type CollapsedIndicatorPanes = Record<string, boolean>;
 export type PaneScaleOverrides = Record<string, PaneScaleRange>;
@@ -267,20 +269,57 @@ export interface IndicatorPlotSettings extends UnifiedPlotPresentationSettings {
   secondaryColor?: string;
   positiveColor?: string;
   negativeColor?: string;
+  /** Colors of a plot that changes color by state, by the state's id (`indicatorPlotRows.ts`). */
+  colors?: Record<string, string>;
+  /** 0..1, for a fill between two lines. */
+  fillOpacity?: number;
+  /**
+   * How the line is drawn. `plotStyle` is the older name. An older window offered it, and `opacity`,
+   * where neither changed the chart, so those are not read there (`plotSettingsOf`).
+   */
+  plotType?: PlotStyle;
   legendVisible?: boolean;
   valueLabelVisible?: boolean;
 }
 
+export type IndicatorSmoothingType = 'SMA' | 'EMA' | 'WMA';
+
+/** The chart time frames an indicator can be shown on or hidden from, as groups. */
+export type IndicatorTimeframeGroup = TimeframeGroup;
+
+/**
+ * How an indicator is drawn. None of it changes the calculation: it is applied to the finished
+ * result in `indicatorPresentation.ts`, so a hidden line can still feed another indicator.
+ */
 export interface IndicatorPresentationSettings {
   plots?: Record<string, IndicatorPlotSettings>;
   levels?: IndicatorLevelSettings[];
   bandFills?: BandFillSettings[];
+  /** Fill between the highest and the lowest shown level. Drawn only when `visible` is true. */
+  levelFill?: UnifiedFillPresentationSettings;
+  /** An average of a one-line indicator, drawn with it. */
+  smoothing?: { type: IndicatorSmoothingType; length: number };
+  /** Bars to move the drawn plots to the right (or, below 0, to the left). */
+  shift?: number;
+  /** Fixed decimals for the values in the legend and on the price scale. Omitted means automatic. */
+  decimals?: number;
+  /** False hides the indicator's name in the legend. */
+  legendName?: boolean;
+  /** False hides the indicator's inputs in the legend. */
+  legendInputs?: boolean;
+  /** False hides the last value on the price scale for this indicator. */
+  scaleValue?: boolean;
+  /** Time frame groups the indicator is hidden on: `false` hides it, a missing group shows it. */
+  timeframes?: Partial<Record<IndicatorTimeframeGroup, boolean>>;
 }
 
 export interface IndicatorLevelSettings extends UnifiedLinePresentationSettings {
   id: string;
   label?: string;
-  value: number;
+  /** Omitted means the indicator's own value for this level. */
+  value?: number;
+  /** One of the indicator's own levels that the user took away. */
+  removed?: boolean;
 }
 
 export interface CustomFormulaIndicator {
@@ -335,6 +374,11 @@ export interface RenkoDrawingAnchor {
   close: number;
   direction?: RenkoBrickDirection;
   complete?: boolean;
+  /**
+   * Set for a point after the newest brick: how many bricks after this one, and the time the point
+   * has. A point put there on a Renko chart has no time of its own on other charts, only the count.
+   */
+  ahead?: { bricks: number; timestamp: number; putOnBricks?: true };
 }
 
 export interface AnchoredDrawingBase extends ChartDrawingBase {
@@ -546,7 +590,7 @@ export type ChartIndicator =
   | { id: string; kind: 'TEMA'; placement: 'overlay'; period: number; color: string; source?: IndicatorSource }
   | { id: string; kind: 'VWAP'; placement: 'overlay'; color: string }
   // --- Overlay: Volatility / Bands ---
-  | { id: string; kind: 'BOLL'; placement: 'overlay'; period: number; stdDev: number; color: string; source?: IndicatorSource }
+  | { id: string; kind: 'BOLL'; placement: 'overlay'; period: number; stdDev: number; color: string; source?: IndicatorSource; maType?: 'SMA' | 'EMA' | 'WMA' }
   | { id: string; kind: 'PSAR'; placement: 'overlay'; step: number; max: number; color: string }
   // --- Overlay: Trend direction ---
   | { id: string; kind: 'SUPERTREND'; placement: 'overlay'; period: number; multiplier: number; upColor: string; downColor: string }
@@ -567,20 +611,20 @@ export type ChartIndicator =
   | { id: string; kind: 'MFI'; placement: 'pane'; period: number; color: string }
   | { id: string; kind: 'OBV'; placement: 'pane'; color: string }
   | { id: string; kind: 'CMF'; placement: 'pane'; period: number; color: string }
-  | { id: string; kind: 'KAMA'; placement: 'overlay'; period: number; color: string }
+  | { id: string; kind: 'KAMA'; placement: 'overlay'; period: number; color: string; source?: IndicatorSource }
   | { id: string; kind: 'ULTIMATE'; placement: 'pane'; shortPeriod: number; medPeriod: number; longPeriod: number; color: string }
-  | { id: string; kind: 'HMA'; placement: 'overlay'; period: number; color: string }
-  | { id: string; kind: 'ALMA'; placement: 'overlay'; period: number; sigma: number; offset: number; color: string }
+  | { id: string; kind: 'HMA'; placement: 'overlay'; period: number; color: string; source?: IndicatorSource }
+  | { id: string; kind: 'ALMA'; placement: 'overlay'; period: number; sigma: number; offset: number; color: string; source?: IndicatorSource }
   | { id: string; kind: 'BOP'; placement: 'pane'; color: string }
-  | { id: string; kind: 'CMO'; placement: 'pane'; period: number; color: string }
+  | { id: string; kind: 'CMO'; placement: 'pane'; period: number; color: string; source?: IndicatorSource }
   | { id: string; kind: 'AVGPRICE'; placement: 'overlay'; color: string }
   | { id: string; kind: 'MEDPRICE'; placement: 'overlay'; color: string }
   | { id: string; kind: 'TYPPRICE'; placement: 'overlay'; color: string }
   | { id: string; kind: 'WCLPRICE'; placement: 'overlay'; color: string }
-  | { id: string; kind: 'TRIX'; placement: 'pane'; period: number; color: string }
-  | { id: string; kind: 'APO'; placement: 'pane'; fastPeriod: number; slowPeriod: number; color: string }
-  | { id: string; kind: 'PPO'; placement: 'pane'; fastPeriod: number; slowPeriod: number; color: string }
-  | { id: string; kind: 'DPO'; placement: 'pane'; period: number; color: string }
+  | { id: string; kind: 'TRIX'; placement: 'pane'; period: number; color: string; source?: IndicatorSource }
+  | { id: string; kind: 'APO'; placement: 'pane'; fastPeriod: number; slowPeriod: number; color: string; source?: IndicatorSource }
+  | { id: string; kind: 'PPO'; placement: 'pane'; fastPeriod: number; slowPeriod: number; color: string; source?: IndicatorSource }
+  | { id: string; kind: 'DPO'; placement: 'pane'; period: number; color: string; source?: IndicatorSource }
   | {
       id: string;
       kind: 'ICHIMOKU';
@@ -599,7 +643,7 @@ export type ChartIndicator =
   | { id: string; kind: 'DONCHIAN'; placement: 'overlay'; period: number; color: string }
   | { id: string; kind: 'ZIGZAG'; placement: 'overlay'; deviation: number; color: string }
   | { id: string; kind: 'ELDER_RAY'; placement: 'pane'; period: number; bullColor: string; bearColor: string }
-  | { id: string; kind: 'COPPOCK'; placement: 'pane'; wmaPeriod: number; rocFast: number; rocSlow: number; color: string }
+  | { id: string; kind: 'COPPOCK'; placement: 'pane'; wmaPeriod: number; rocFast: number; rocSlow: number; color: string; source?: IndicatorSource }
   | { id: string; kind: 'FORCE_INDEX'; placement: 'pane'; period: number; color: string }
   | { id: string; kind: 'MASS_INDEX'; placement: 'pane'; emaPeriod: number; sumPeriod: number; color: string }
   | {
@@ -641,8 +685,8 @@ export type ChartIndicator =
       teethColor: string;
       lipsColor: string;
     }
-  | { id: string; kind: 'MA_CROSS'; placement: 'overlay'; fastPeriod: number; slowPeriod: number; fastColor: string; slowColor: string; crossColor?: string; maType?: 'SMA' | 'EMA' | 'WMA' }
-  | { id: string; kind: 'MA_RIBBON'; placement: 'overlay'; period1: number; period2: number; period3: number; period4: number; color1: string; color2: string; color3: string; color4: string; maType?: 'SMA' | 'EMA' | 'WMA' }
+  | { id: string; kind: 'MA_CROSS'; placement: 'overlay'; fastPeriod: number; slowPeriod: number; fastColor: string; slowColor: string; crossColor?: string; maType?: 'SMA' | 'EMA' | 'WMA'; source?: IndicatorSource }
+  | { id: string; kind: 'MA_RIBBON'; placement: 'overlay'; period1: number; period2: number; period3: number; period4: number; color1: string; color2: string; color3: string; color4: string; maType?: 'SMA' | 'EMA' | 'WMA'; source?: IndicatorSource }
   // --- Batch 2: Momentum & Oscillators ---
   | { id: string; kind: 'AO'; placement: 'pane'; fastPeriod: number; slowPeriod: number; positiveColor: string; negativeColor: string }
   | { id: string; kind: 'TSI'; placement: 'pane'; longLength: number; shortLength: number; signalLength: number; color: string; signalColor: string }

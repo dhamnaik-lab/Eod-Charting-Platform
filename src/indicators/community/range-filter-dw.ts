@@ -77,8 +77,8 @@ export const buildRANGE_FILTER_DW: IndicatorBuilder<Extract<ChartIndicator, { ki
     title,
     lines: [
       buildLineSeries('filter', 'Range Filter', filter, bars.length, indicator.color ?? '#2962FF', 2),
-      buildLineSeries('upper', 'Upper Band', upperBand, bars.length, indicator.upperColor ?? '#26A69A', 1.2, 'dashed'),
-      buildLineSeries('lower', 'Lower Band', lowerBand, bars.length, indicator.lowerColor ?? '#EF5350', 1.2, 'dashed'),
+      buildLineSeries('upper', 'Upper Band', upperBand, bars.length, indicator.upperColor ?? '#26A69A', 1.2),
+      buildLineSeries('lower', 'Lower Band', lowerBand, bars.length, indicator.lowerColor ?? '#EF5350', 1.2),
     ],
   };
 };

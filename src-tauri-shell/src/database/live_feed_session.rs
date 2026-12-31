@@ -288,6 +288,17 @@ impl LiveFeedSession {
         })
     }
 
+    /// Past prices of a symbol were stored into this database. Its live charts read
+    /// the files again: a brick has a number that counts the bricks before it.
+    pub(super) fn past_prices_stored(&self, folder: &Path, exchange: &str, symbol: &str) {
+        if !self.saves_into(folder) {
+            return;
+        }
+        if let Some(index) = self.symbol_index(exchange, symbol) {
+            locked(&self.recent).past_stored(index);
+        }
+    }
+
     /// The database the feed saves into, from its start on.
     pub fn database_folder(&self) -> Option<PathBuf> {
         let board = locked(&self.board);

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ChartEngine } from '@/engine/ChartEngine';
 import { SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
+import type { MagnetStrength } from '@/engine/drawingPointerRules';
 import type {
   ChartTheme,
   ChartVisualSettings,
@@ -22,6 +23,8 @@ export interface ChartDisplaySyncProps {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   magnetEnabled: boolean;
+  magnetStrength: MagnetStrength;
+  barCompression: boolean;
 }
 
 /**
@@ -73,6 +76,10 @@ export function useChartDisplaySync(
   }, [engine, props.futureMarginMode]);
 
   useEffect(() => {
-    engine?.setMagnetEnabled(props.magnetEnabled);
-  }, [engine, props.magnetEnabled]);
+    engine?.setMagnet(props.magnetEnabled, props.magnetStrength);
+  }, [engine, props.magnetEnabled, props.magnetStrength]);
+
+  useEffect(() => {
+    engine?.setBarCompression(props.barCompression);
+  }, [engine, props.barCompression]);
 }

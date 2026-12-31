@@ -61,10 +61,9 @@ describe('D3B.2 properties and label-position contracts', () => {
     const rendererSource = readFileSync(resolve(process.cwd(), 'src/engine/Renderer.ts'), 'utf8');
 
     expect(dialogSource).toContain('`${getDrawingKindTitle(selectedDrawing.kind)} Properties`');
-    expect(dialogSource).toContain('<strong style={subSectionTitleStyle}>Labels</strong>');
-    expect(dialogSource).toContain('<span>Position</span>');
-    expect(dialogSource).toContain('<option value="left">Left</option>');
-    expect(dialogSource).toContain('<option value="right">Right</option>');
+    expect(dialogSource).toContain('<SettingsRow label="Labels">');
+    expect(dialogSource).toContain('options={LABEL_POSITION_OPTIONS} label="Label position"');
+    expect(dialogSource).toMatch(/LABEL_POSITION_OPTIONS = \[\s*\{ value: 'left' as const, label: 'Left' \},\s*\{ value: 'right' as const, label: 'Right' \},\s*\]/);
 
     // S2.3.1 deliberately replaced the old heavy outlined/halo label treatment
     // with clean colored glyphs plus a small dark shadow.

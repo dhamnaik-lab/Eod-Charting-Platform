@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 export interface DrawingContextMenuState {
   x: number;
@@ -25,12 +25,23 @@ export function ChartDrawingContextMenu({
   onToggleLock,
   onDelete,
 }: ChartDrawingContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // The menu has three or four lines, so only its own size tells whether it fits. Before the picture is
+  // shown, it is moved up and to the left until all of it is inside the chart.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const chart = menu?.offsetParent;
+    if (!menu || !chart || !drawingContextMenu) return;
+    menu.style.left = `${placeInside(drawingContextMenu.x, menu.offsetWidth, chart.clientWidth)}px`;
+    menu.style.top = `${placeInside(drawingContextMenu.y, menu.offsetHeight, chart.clientHeight)}px`;
+  }, [drawingContextMenu, canCreateAlert]);
   if (!drawingContextMenu) {
     return null;
   }
 
   return (
     <div
+      ref={menuRef}
       style={{ ...drawingContextMenuStyle, left: drawingContextMenu.x, top: drawingContextMenu.y }}
       onMouseDown={(event) => event.stopPropagation()}
     >
@@ -75,6 +86,11 @@ export function ChartDrawingContextMenu({
       </button>
     </div>
   );
+}
+
+/** Where something of this size begins so that it ends inside. What is too large begins at the edge. */
+export function placeInside(wanted: number, size: number, room: number): number {
+  return Math.max(4, Math.min(wanted, room - size - 4));
 }
 
 const drawingContextMenuStyle: CSSProperties = {

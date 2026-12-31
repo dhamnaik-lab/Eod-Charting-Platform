@@ -128,7 +128,7 @@ export const buildWADDAH_ATTAR: IndicatorBuilder<Extract<ChartIndicator, { kind:
     title,
     lines: [
       buildLineSeries('explosion', 'Explosion Line', explosionLine, bars.length, indicator.explosionColor ?? '#A0522D', 2),
-      buildLineSeries('dead_zone', 'Dead Zone', deadZone, bars.length, indicator.deadZoneColor ?? '#2962FF', 1.4, 'dashed'),
+      buildLineSeries('dead_zone', 'Dead Zone', deadZone, bars.length, indicator.deadZoneColor ?? '#2962FF', 1.4),
     ],
     histogram: {
       key: 'wae_hist',

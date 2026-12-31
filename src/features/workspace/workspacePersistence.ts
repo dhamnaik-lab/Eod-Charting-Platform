@@ -6,6 +6,7 @@ import type {
   ChartDrawing,
   ChartDrawingScopes,
   CollapsedIndicatorPanes,
+  DrawingTool,
   FutureMarginMode,
   IndicatorPaneHeights,
   OverlayIndicator,
@@ -15,6 +16,7 @@ import type {
   Viewport,
 } from '@/engine/types';
 import { normalizeFibonacciDrawing } from '@/engine/DrawingFibonacciMigration';
+import { isMultiAnchorDrawingTool } from '@/engine/DrawingMultiAnchorGeometry';
 import {
   DEFAULT_CHART_VISUAL_SETTINGS,
   normalizeChartVisualSettings,
@@ -22,8 +24,7 @@ import {
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import {
   DEFAULT_INDICATOR_PANE_HEIGHT,
-  MAX_INDICATOR_PANE_HEIGHT,
-  MIN_INDICATOR_PANE_HEIGHT,
+  normalizeIndicatorPaneHeight,
 } from '@/features/charts/chartIndicatorPaneService';
 import {
   normalizeChartType,
@@ -179,6 +180,26 @@ function keepValidWorkspaceItems(items: unknown[]): unknown[] {
   );
   droppedWorkspaceItemCount += items.length - kept.length;
   return kept;
+}
+
+/**
+ * True when the chart can draw this saved drawing. One without its points, or a text without its
+ * words, used to stop the whole chart from drawing. A kind this version does not know is kept: a
+ * newer version saved it.
+ */
+function isDrawable(item: unknown): boolean {
+  if (!isRecord(item)) return false;
+  if (item.kind === 'text') return typeof item.text === 'string';
+  if (!isMultiAnchorDrawingTool(item.kind as DrawingTool)) return true;
+  return Array.isArray(item.anchors) && item.anchors.every((anchor) =>
+    isRecord(anchor) && Number.isFinite(anchor.barIndex) && Number.isFinite(anchor.price));
+}
+
+function readDrawings(items: unknown[]): ChartDrawing[] {
+  const kept = keepValidWorkspaceItems(items);
+  const drawable = kept.filter(isDrawable) as ChartDrawing[];
+  droppedWorkspaceItemCount += kept.length - drawable.length;
+  return drawable.map(normalizeFibonacciDrawing);
 }
 
 /** Returns the one-time warning left by the last saved-layout read, then clears it. */
@@ -430,7 +451,7 @@ function sanitizePersistedChartContent(value: unknown, index: number): Persisted
   const compareOverlays = sanitizeCompareOverlays(value.compareOverlays);
   const indicatorPaneHeight =
     typeof value.indicatorPaneHeight === 'number'
-      ? Math.max(MIN_INDICATOR_PANE_HEIGHT, Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(value.indicatorPaneHeight)))
+      ? normalizeIndicatorPaneHeight(value.indicatorPaneHeight)
       : DEFAULT_INDICATOR_PANE_HEIGHT;
   const indicatorPaneHeights = sanitizeIndicatorPaneHeights(
     value.indicatorPaneHeights,
@@ -443,13 +464,13 @@ function sanitizePersistedChartContent(value: unknown, index: number): Persisted
   );
   const paneScaleOverrides = sanitizePaneScaleOverrides(value.paneScaleOverrides, indicators);
   const drawings = Array.isArray(value.drawings)
-    ? (keepValidWorkspaceItems(value.drawings) as ChartDrawing[]).map(normalizeFibonacciDrawing)
+    ? readDrawings(value.drawings)
     : [];
   const drawingScopes: ChartDrawingScopes = {};
   if (isRecord(value.drawingScopes)) {
     Object.entries(value.drawingScopes).forEach(([key, scopedDrawings]) => {
       if (Array.isArray(scopedDrawings)) {
-        drawingScopes[key] = (keepValidWorkspaceItems(scopedDrawings) as ChartDrawing[]).map(normalizeFibonacciDrawing);
+        drawingScopes[key] = readDrawings(scopedDrawings);
       }
     });
   }
@@ -550,10 +571,7 @@ function sanitizeIndicatorPaneHeights(
   if (isRecord(value)) {
     Object.entries(value).forEach(([paneId, height]) => {
       if (typeof height === 'number' && Number.isFinite(height)) {
-        next[paneId] = Math.max(
-          MIN_INDICATOR_PANE_HEIGHT,
-          Math.min(MAX_INDICATOR_PANE_HEIGHT, Math.round(height)),
-        );
+        next[paneId] = normalizeIndicatorPaneHeight(height);
       }
     });
   }

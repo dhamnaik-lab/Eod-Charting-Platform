@@ -2,15 +2,23 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import { getDesktopApi } from '@/platform';
 import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
-import { anchorBarsMark } from '@/engine/drawingAnchorBars';
+import { barCalendarForExchange, crosshairTimeOfBar } from '@/features/charts/drawingTimeframeAnchorService';
 import {
-  applyAnchorCoordinates,
-  crosshairTimeOfBar,
-} from '@/features/charts/drawingTimeframeAnchorService';
+  applyDrawingPropertiesToDrawing,
+  previewDrawingProperties,
+  withDraggedPlace,
+  withMyDefaultStyle,
+  withoutPreviewEdits,
+  createDrawingPropertiesState,
+  isDrawingPropertiesOfChart,
+  mergeDrawingPropertiesEdits,
+} from '@/features/drawings/drawingPropertiesForm';
+import { barDatesOf } from '@/features/drawings/barDates';
 import { nextLinkedCrosshairStep } from '@/features/charts/linkedCrosshair';
 import { alertRefusalOnTimeframe } from '@/features/charts/intradayChartToolRules';
 import { intradayChartHasNothingStored, intradayChartNotice, intradayKeyOfChart } from '@/features/charts/chartIntradayBarsService';
 import { IntradayChartNotesBar } from '@/components/IntradayChartNotes';
+import { dragPaneEdge } from '@/engine/indicatorPaneLayout';
 import { ChartEngine, computeChartLayout, PRICE_AXIS_HEADER_HEIGHT, SHARED_AXIS_WIDTH } from '@/engine/ChartEngine';
 import {
   computeChartScrollbarGeometry,
@@ -21,17 +29,6 @@ import {
   type ChartScrollbarGeometry,
 } from '@/features/charts/chartScrollbarModel';
 import { getAllowedFutureBars } from '@/engine/ScaleManager';
-import { createDrawingPresentationDraft, isAdvancedDrawingStyleKind } from '@/engine/DrawingStyleSchema';
-import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
-import { isPatternDrawing } from '@/engine/DrawingPatternGeometry';
-import { normalizeFibonacciDrawing, getNormalizedFibonacciSettings } from '@/engine/DrawingFibonacciMigration';
-import {
-  drawingSupportsExtension,
-  drawingSupportsLabelPosition,
-  drawingSupportsLabelVisibility,
-  getDrawingLabelPosition,
-  getEffectiveDrawingExtendRight,
-} from '@/engine/DrawingCapabilities';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { SignalSettingsDialog } from '@/components/SignalSettingsDialog';
 import { openChartIndicators } from '@/features/signals/signalIndicators';
@@ -125,6 +122,8 @@ import { type DrawingPropertiesState } from './ChartDrawingPropertiesDialog';
 import { DrawingPropertiesWindow, drawingPropertiesWindowId } from './DrawingPropertiesWindow';
 import { raiseOpenWindow } from '@/store/windowStore';
 import { indicatorSettingsWindowId } from './IndicatorSettingsWindow';
+import { chartTabTimeframeLabel } from '@/features/charts/chartTimeFrameMenu';
+import { isIndicatorOnChart } from '@/indicators/indicatorPresentation';
 import { customFormulaWindowId } from './CustomFormulaWindow';
 import { ChartPaneControlsOverlay } from './ChartPaneControlsOverlay';
 import { buildChartPriceLegendSnapshot, ChartPriceLegendOverlay } from './ChartPriceLegendOverlay';
@@ -230,9 +229,10 @@ export function ChartCanvas({
   const latestBarsRef = useRef<OHLCBar[]>(bars);
   const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
   const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
+  const barCompression = useUiPreference('barCompression');
   const bhavcopyActive = usePluginActive('india-bhavcopy');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
-  const inlineTextInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineTextInputRef = useRef<HTMLTextAreaElement | null>(null);
   const inlineTextEditorCancelledRef = useRef(false);
   const handledScreenshotRequestRef = useRef(
     useUiStore.getState().chartScreenshotRequest?.requestCount ?? 0,
@@ -251,6 +251,7 @@ export function ChartCanvas({
   const addIndicatorCatalog = useChartStore((state) => state.addIndicatorCatalog);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
+  const magnetStrength = useUiStore((state) => state.magnetStrength);
   const currentTheme = useUiStore((state) => state.currentTheme);
   const customChartColors = useUiStore((state) => state.customChartColors);
   const chartScreenshotRequest = useUiStore((state) => state.chartScreenshotRequest);
@@ -259,6 +260,14 @@ export function ChartCanvas({
   const releaseDrawingTool = useUiStore((state) => state.releaseDrawingTool);
   const selectDrawing = useChartStore((state) => state.selectDrawing);
   const drawingPropertiesDrawingId = useUiStore((state) => state.drawingPropertiesDrawingId);
+  const drawingPropertiesTabId = useUiStore((state) => state.drawingPropertiesTabId);
+  const drawingPropertiesOpenCount = useUiStore((state) => state.drawingPropertiesOpenCount);
+  // Every chart of the tab sees the request; only the chart of the drawing acts on it.
+  const ownsDrawingProperties = isDrawingPropertiesOfChart(
+    { drawingPropertiesDrawingId, drawingPropertiesTabId },
+    tabId,
+    activeChartTabId,
+  );
   const openDrawingPropertiesRequest = useUiStore((state) => state.openDrawingProperties);
   const closeDrawingProperties = useUiStore((state) => state.closeDrawingProperties);
   const clearScannerChartOverlay = useUiStore((state) => state.clearScannerChartOverlay);
@@ -287,6 +296,7 @@ export function ChartCanvas({
   const deleteSelectedDrawing = useChartStore((state) => state.deleteSelectedDrawing);
   const clearDrawings = useChartStore((state) => state.clearDrawings);
   const setIndicatorPaneHeight = useChartStore((state) => state.setIndicatorPaneHeight);
+  const setIndicatorPaneHeights = useChartStore((state) => state.setIndicatorPaneHeights);
   const setIndicatorPaneCollapsed = useChartStore((state) => state.setIndicatorPaneCollapsed);
   const moveIndicatorPane = useChartStore((state) => state.moveIndicatorPane);
   const setPaneScaleOverride = useChartStore((state) => state.setPaneScaleOverride);
@@ -333,6 +343,8 @@ export function ChartCanvas({
   const [drawingContextMenu, setDrawingContextMenu] = useState<DrawingContextMenuState | null>(null);
   const [chartContextMenu, setChartContextMenu] = useState<ChartContextMenuState | null>(null);
   const [drawingProperties, setDrawingProperties] = useState<DrawingPropertiesState | null>(null);
+  // The values as they were when the window opened, or when its drawing last changed: Save compares with them.
+  const openedDrawingPropertiesRef = useRef<DrawingPropertiesState | null>(null);
   const [inlineTextEditor, setInlineTextEditor] = useState<InlineTextEditorState | null>(null);
   const [chartSettingsOpen, setChartSettingsOpen] = useState(false);
   const [volumeProfileEnabled, setVolumeProfileEnabled] = useState(false);
@@ -345,10 +357,6 @@ export function ChartCanvas({
   const [resizeGhostY, setResizeGhostY] = useState<number | null>(null);
   const [legendBarIndex, setLegendBarIndex] = useState<number | null>(null);
   const [priceLegendExpanded, setPriceLegendExpanded] = useState(true);
-  const selectedDrawing = useMemo(
-    () => drawings.find((drawing) => drawing.id === selectedDrawingId) ?? null,
-    [drawings, selectedDrawingId],
-  );
   const intradayNotice = intradayChartNotice(chartTab);
   const isSymbolOfFeed = useIsSymbolOfFeed(instrument);
   // An intraday chart waits too, instead of asking for an import.
@@ -404,9 +412,22 @@ export function ChartCanvas({
     () => getChartTheme(currentTheme, customChartColors ?? undefined),
     [currentTheme, customChartColors],
   );
+  // While an indicator's settings are open the chart draws them as they stand. They are saved with OK.
+  const [indicatorPreview, setIndicatorPreview] = useState<{ tabKey: string | null; indicator: OverlayIndicator } | null>(null);
+  const chartOverlays = useMemo(
+    () => (indicatorPreview && indicatorPreview.tabKey === (tabId ?? null)
+      ? overlays.map((indicator) => (indicator.id === indicatorPreview.indicator.id ? indicatorPreview.indicator : indicator))
+      : overlays),
+    [indicatorPreview, overlays, tabId],
+  );
+  // The same panes as the chart draws, so that their controls stand on them.
   const paneIndicators = useMemo(
-    () => overlays.filter((indicator) => indicator.placement === 'pane'),
-    [overlays],
+    () => chartOverlays.filter((indicator) => indicator.placement === 'pane' && isIndicatorOnChart(indicator, timeframe)),
+    [chartOverlays, timeframe],
+  );
+  const hiddenPaneIndicators = useMemo(
+    () => chartOverlays.filter((indicator) => indicator.placement === 'pane' && !isIndicatorOnChart(indicator, timeframe)),
+    [chartOverlays, timeframe],
   );
   const scannerSourceTab = chartTab;
   const scannerDatabasePath = useChartStore((state) => state.snapshot?.activeDatabasePath ?? null);
@@ -733,17 +754,32 @@ export function ChartCanvas({
     },
     [autoDrawPreviewForTab, addDrawings, tabId, clearAutoDrawPreview, addToast],
   );
+  // While Drawing Properties is open the chart draws the drawing as the window shows it. It is saved with OK.
+  const drawingPreview = useMemo(() => {
+    const opened = openedDrawingPropertiesRef.current;
+    if (!drawingProperties || !opened || opened.drawingId !== drawingProperties.drawingId) return null;
+    const stored = drawings.find((drawing) => drawing.id === drawingProperties.drawingId);
+    if (!stored || JSON.stringify(opened) === JSON.stringify(drawingProperties)) return null;
+    const shown = previewDrawingProperties(stored, opened, drawingProperties, bars, barCalendarForExchange(instrument?.exchange, timeframe));
+    return shown && { stored, shown };
+  }, [bars, drawingProperties, drawings, instrument?.exchange, timeframe]);
+  const drawingBarDates = useMemo(
+    () => (drawingProperties ? barDatesOf(bars, barCalendarForExchange(instrument?.exchange, timeframe)) : null),
+    [bars, drawingProperties?.drawingId, instrument?.exchange, timeframe],
+  );
+  const drawingPreviewRef = useRef(drawingPreview);
+  drawingPreviewRef.current = drawingPreview;
   const renderDrawings = useMemo(
     () => [
       // First, so that a drawing of the user that lies on a mark can still be clicked.
       ...backtestMarkDrawings,
-      ...drawings,
+      ...(drawingPreview ? drawings.map((drawing) => (drawing.id === drawingPreview.shown.id ? drawingPreview.shown : drawing)) : drawings),
       ...scannerOverlayDrawings,
       ...scannerPatternMapGeometryDrawings,
       ...scannerPatternMapMarkerDrawings,
       ...autoDrawPreviewDrawings,
     ],
-    [backtestMarkDrawings, drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
+    [backtestMarkDrawings, drawingPreview, drawings, scannerOverlayDrawings, scannerPatternMapGeometryDrawings, scannerPatternMapMarkerDrawings, autoDrawPreviewDrawings],
   );
   const contextMenuDrawingItems = useMemo(
     () =>
@@ -793,6 +829,19 @@ export function ChartCanvas({
     [paneSettingsTarget, paneSettingsIndicators],
   );
   const paneSettingsTabId = paneSettingsTarget?.tabKey ?? tabId ?? null;
+  const paneSettingsCloseRequestRef = useRef<((afterClose?: () => void) => void) | null>(null);
+  const paneSettingsSetVisibleRef = useRef<((visible: boolean) => void) | null>(null);
+  const [paneSettingsOpenAt, setPaneSettingsOpenAt] = useState<{ x: number; y: number } | null>(null);
+  const paneSettingsTab = paneSettingsOnShownTab ? chartTab : paneSettingsOwnerTab;
+  const paneSettingsLabels = paneSettingsTab?.valueLabelSettings ?? DEFAULT_CHART_VALUE_LABEL_SETTINGS;
+  /** The top left of this chart, under its title lines: over the oldest candles, not the newest. */
+  const settingsWindowPlace = (): { x: number; y: number } | null => {
+    const chart = containerRef.current?.getBoundingClientRect();
+    return chart ? {
+      x: Math.max(0, Math.round(chart.left + (showLeftAxis ? SHARED_AXIS_WIDTH : 0) + 12)),
+      y: Math.max(0, Math.round(chart.top + 72)),
+    } : null;
+  };
   const openIndicatorSettings = (indicatorId: string) => {
     const indicator = overlays.find((o) => o.id === indicatorId);
     // Review item 4: choosing an open (or minimized) settings window again brings it back.
@@ -807,9 +856,23 @@ export function ChartCanvas({
     ) {
       return;
     }
-    setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
+    const open = () => {
+      setPaneSettingsOpenAt(settingsWindowPlace());
+      setPaneSettingsTarget({ tabKey: tabId ?? null, indicatorId });
+    };
+    // One settings window at a time: the open one asks first when it holds unsaved changes.
+    if (paneSettingsTarget && paneSettingsIndicator && paneSettingsIndicator.kind !== 'CUSTOM' && paneSettingsCloseRequestRef.current) {
+      raiseOpenWindow(indicatorSettingsWindowId(paneSettingsTarget.indicatorId, paneSettingsTarget.tabKey));
+      paneSettingsCloseRequestRef.current(open);
+      return;
+    }
+    open();
   };
   const closeIndicatorSettings = () => setPaneSettingsTarget(null);
+  // An indicator that left the chart, as with another sheet, does not bring its window back when it returns.
+  useEffect(() => {
+    if (paneSettingsTarget && !paneSettingsIndicator) setPaneSettingsTarget(null);
+  }, [paneSettingsTarget, paneSettingsIndicator]);
   // The open settings hold the values from before an Undo or Redo; saving them would undo it again.
   useEffect(
     () => onIndicatorsStepped(({ tabId: steppedTabId, indicatorIds }) => {
@@ -858,11 +921,16 @@ export function ChartCanvas({
     () => resolveChartSettingsMenuWidth(layout.axisWidth, layout.chartWidth),
     [layout.axisWidth, layout.chartWidth],
   );
-  const clearTransientDrawingUi = () => {
+  /** Takes off the selection and the open menus. A tool that is picked by a key needs no more than this. */
+  const clearDrawingSelectionAndMenus = () => {
     selectDrawing(null);
     setChartContextMenu(null);
     setDrawingContextMenu(null);
-    closeDrawingProperties();
+  };
+  /** The same, and Drawing Properties of this chart too. The window of another chart stays open. */
+  const clearTransientDrawingUi = () => {
+    clearDrawingSelectionAndMenus();
+    if (ownsDrawingProperties) closeDrawingProperties();
   };
 
   useEffect(() => {
@@ -1008,7 +1076,7 @@ export function ChartCanvas({
         bars,
         viewport,
         compareOverlays,
-        overlays,
+        overlays: chartOverlays,
         hoverBarIndex: legendBarIndex,
         showPriceSummary,
       }),
@@ -1135,7 +1203,7 @@ export function ChartCanvas({
   const togglePrimaryDrawingTool = (tool: Extract<DrawingTool, 'hline' | 'vline' | 'trendline'>) => {
     if (activeDrawingTool === tool) releaseDrawingTool();
     else setDrawingTool(tool);
-    clearTransientDrawingUi();
+    clearDrawingSelectionAndMenus();
   };
 
   useEffect(() => {
@@ -1176,6 +1244,8 @@ export function ChartCanvas({
 
     const engine = new ChartEngine(containerRef.current, {
       volumePct: DEFAULT_VOLUME_PCT,
+      // Known from the start: a view with more free bars than the engine allows would be moved.
+      futureMarginMode,
       timeframe,
       chartType,
       leftAxisWidth: showLeftAxis ? SHARED_AXIS_WIDTH : 0,
@@ -1236,7 +1306,13 @@ export function ChartCanvas({
         }
       }
       if (event.type === 'drawingUpdate' && event.drawing) {
-        updateDrawing(event.drawing, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
+        const preview = drawingPreviewRef.current;
+        const dragged = event.drawing;
+        const moved = preview?.stored.id === dragged.id ? withoutPreviewEdits(preview.stored, preview.shown, dragged) : dragged;
+        if (preview?.stored.id === dragged.id) {
+          setDrawingProperties((edited) => (edited?.drawingId === dragged.id ? withDraggedPlace(edited, preview.shown, dragged) : edited));
+        }
+        updateDrawing(moved, tabId ?? undefined, { mergeKey: `drag:${event.dragId}`, verb: 'move' });
       }
       if (event.type === 'drawingSelect') {
         // A mark of a backtest is only there to look at.
@@ -1291,6 +1367,7 @@ export function ChartCanvas({
     });
     const offDrawingActivity = registerDrawingActivity(() => engine.isDrawingInProgress());
     engine.mount();
+    engine.setNewDrawingStyler(withMyDefaultStyle);
     setDisplayEngine(engine);
 
     return () => {
@@ -1307,6 +1384,7 @@ export function ChartCanvas({
     const engine = engineRef.current;
     if (!engine) return;
     engine.setSymbol(instrument);
+    engine.setBarCalendarSource(() => barCalendarForExchange(instrument?.exchange));
     engine.loadBars(bars);
     recentEngineViewportsRef.current.length = 0;
     engine.setViewport(latestViewportRef.current);
@@ -1317,8 +1395,8 @@ export function ChartCanvas({
   }, [renderDrawings]);
 
   useEffect(() => {
-    engineRef.current?.setOverlays(overlays);
-  }, [overlays]);
+    engineRef.current?.setOverlays(chartOverlays);
+  }, [chartOverlays]);
 
   useEffect(() => {
     engineRef.current?.setEvents(visibleEvents);
@@ -1512,6 +1590,8 @@ export function ChartCanvas({
     showLeftAxis,
     futureMarginMode,
     magnetEnabled,
+    magnetStrength,
+    barCompression,
   });
 
   useEffect(() => {
@@ -1598,350 +1678,53 @@ export function ChartCanvas({
   }, [chartContextMenu]);
 
   useEffect(() => {
-    if (!drawingPropertiesDrawingId) {
+    const openedDrawing = ownsDrawingProperties
+      ? drawings.find((item) => item.id === drawingPropertiesDrawingId)
+      : undefined;
+    if (!openedDrawing) {
+      openedDrawingPropertiesRef.current = null;
       setDrawingProperties(null);
+      if (ownsDrawingProperties) closeDrawingProperties();
       return;
     }
 
-    const drawing = drawings.find((item) => item.id === drawingPropertiesDrawingId);
-    if (!drawing) {
-      setDrawingProperties(null);
-      closeDrawingProperties();
-      return;
-    }
+    const latest = createDrawingPropertiesState(openedDrawing);
+    const opened = openedDrawingPropertiesRef.current;
+    openedDrawingPropertiesRef.current = latest;
+    // A new candle makes a new list of drawings. What was typed so far must outlive that.
+    setDrawingProperties((edited) =>
+      edited && opened?.drawingId === latest.drawingId ? mergeDrawingPropertiesEdits(opened, edited, latest) : latest);
+  }, [closeDrawingProperties, drawingPropertiesDrawingId, drawings, ownsDrawingProperties]);
 
-    const normalizedDrawing = normalizeFibonacciDrawing(drawing);
-    const normalizedPositionAnchors =
-      normalizedDrawing.kind === 'longPosition' || normalizedDrawing.kind === 'shortPosition'
-        ? normalizePositionAnchors(normalizedDrawing.kind, normalizedDrawing.anchors)
-        : null;
-    const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
-    const fibArcSettings = normalizedFibonacciSettings?.kind === 'fibArcs' ? normalizedFibonacciSettings : null;
-    const fibWedgeSettings = normalizedFibonacciSettings?.kind === 'fibWedge' ? normalizedFibonacciSettings : null;
-    const fibSpiralSettings = normalizedFibonacciSettings?.kind === 'fibSpiral' ? normalizedFibonacciSettings : null;
-    const fibFanSettings = normalizedFibonacciSettings?.kind === 'fibFan' ? normalizedFibonacciSettings : null;
-
+  useEffect(() => {
+    if (!ownsDrawingProperties) return undefined;
     raiseOpenWindow(drawingPropertiesWindowId(tabId ?? 'main'));
-    setDrawingProperties({
-      drawingId: normalizedDrawing.id,
-      color: normalizedDrawing.color,
-      lineWidth: String(normalizedDrawing.lineWidth ?? 1.4),
-      lineStyle: normalizedDrawing.lineStyle ?? (normalizedDrawing.kind === 'hline' || normalizedDrawing.kind === 'vline' ? 'dashed' : 'solid'),
-      locked: Boolean(normalizedDrawing.locked),
-      extendLeft: drawingSupportsExtension(normalizedDrawing.kind) ? Boolean(normalizedDrawing.extendLeft) : false,
-      extendRight: drawingSupportsExtension(normalizedDrawing.kind) ? getEffectiveDrawingExtendRight(normalizedDrawing) : false,
-      showLabel: drawingSupportsLabelVisibility(normalizedDrawing.kind) ? normalizedDrawing.showLabel !== false : false,
-      labelPosition: drawingSupportsLabelPosition(normalizedDrawing.kind) ? getDrawingLabelPosition(normalizedDrawing) : 'left',
-      price: 'price' in normalizedDrawing ? String(normalizedDrawing.price) : '',
-      barIndex: 'barIndex' in normalizedDrawing ? String(normalizedDrawing.barIndex) : '',
-      startIndex: 'startIndex' in normalizedDrawing ? String(normalizedDrawing.startIndex) : '',
-      endIndex: 'endIndex' in normalizedDrawing ? String(normalizedDrawing.endIndex) : '',
-      startPrice: 'startPrice' in normalizedDrawing ? String(normalizedDrawing.startPrice) : '',
-      endPrice: 'endPrice' in normalizedDrawing ? String(normalizedDrawing.endPrice) : '',
-      anchorCoordinates: 'anchors' in normalizedDrawing
-        ? normalizedDrawing.anchors.map((anchor) => ({ barIndex: String(anchor.barIndex), price: String(anchor.price) }))
-        : [],
-      offset: 'offset' in normalizedDrawing ? String(normalizedDrawing.offset) : '',
-      text: normalizedDrawing.kind === 'text' ? normalizedDrawing.text : '',
-      fontSize: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.fontSize ?? 13) : '13',
-      fontFamily: normalizedDrawing.kind === 'text' ? normalizedDrawing.fontFamily ?? 'sans' : 'sans',
-      bold: normalizedDrawing.kind === 'text' ? Boolean(normalizedDrawing.bold) : false,
-      italic: normalizedDrawing.kind === 'text' ? Boolean(normalizedDrawing.italic) : false,
-      textAlign: normalizedDrawing.kind === 'text' ? normalizedDrawing.textAlign ?? 'left' : 'left',
-      boxWidth: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.width ?? 180) : '180',
-      boxHeight: normalizedDrawing.kind === 'text' ? String(normalizedDrawing.height ?? 32) : '32',
-      presentation: isAdvancedDrawingStyleKind(normalizedDrawing.kind)
-        ? createDrawingPresentationDraft(normalizedDrawing)
-        : normalizedDrawing.presentation ?? {},
-      visibility: normalizedDrawing.visibility ?? {},
-      positionEntry: normalizedPositionAnchors ? String(normalizedPositionAnchors[0]?.price ?? '') : '',
-      positionTarget: normalizedPositionAnchors ? String(normalizedPositionAnchors[1]?.price ?? '') : '',
-      positionStop: normalizedPositionAnchors ? String(normalizedPositionAnchors[2]?.price ?? '') : '',
-      fibArcFullCircles: fibArcSettings?.fullCircles === true,
-      fibArcCoefficientFormat: fibArcSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibArcLabelSides: {
-        left: fibArcSettings?.labelSides?.left === true,
-        right: fibArcSettings?.labelSides?.right === true,
-        top: fibArcSettings?.labelSides?.top !== false,
-        bottom: fibArcSettings?.labelSides?.bottom === true,
-      },
-      fibWedgeCoefficientFormat: fibWedgeSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibSpiralCounterclockwise: fibSpiralSettings?.counterclockwise === true,
-      fibFanCoefficientFormat: fibFanSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
-      fibFanReverse: fibFanSettings?.reverse === true,
-      fibFanShowBackground: fibFanSettings?.showBackground !== false,
-      fibFanShowGrid: fibFanSettings?.showGrid !== false,
-      fibFanPriceLabelSides: {
-        left: fibFanSettings?.priceLabelSides?.left !== false,
-        right: fibFanSettings?.priceLabelSides?.right !== false,
-      },
-      fibFanTimeLabelSides: {
-        top: fibFanSettings?.timeLabelSides?.top !== false,
-        bottom: fibFanSettings?.timeLabelSides?.bottom !== false,
-      },
-    });
-  }, [closeDrawingProperties, drawingPropertiesDrawingId, drawings]);
+    // The window goes with its chart: another tab, or another layout, does not bring it back later.
+    return () => {
+      const ui = useUiStore.getState();
+      if (
+        ui.drawingPropertiesDrawingId === drawingPropertiesDrawingId &&
+        ui.drawingPropertiesTabId === drawingPropertiesTabId &&
+        ui.drawingPropertiesOpenCount === drawingPropertiesOpenCount
+      ) {
+        ui.closeDrawingProperties();
+      }
+    };
+  }, [drawingPropertiesDrawingId, drawingPropertiesOpenCount, drawingPropertiesTabId, ownsDrawingProperties, tabId]);
 
   const applyDrawingProperties = () => {
-    if (!drawingProperties) {
-      return;
-    }
-
-    const drawing = drawings.find((item) => item.id === drawingProperties.drawingId);
-    if (!drawing) {
+    const drawing = drawings.find((item) => item.id === drawingProperties?.drawingId);
+    const opened = openedDrawingPropertiesRef.current;
+    if (!drawingProperties || !drawing || !opened) {
       closeDrawingProperties();
       return;
     }
-
-    const normalizedDrawing = normalizeFibonacciDrawing(drawing);
-    const nextLineWidth = Number(drawingProperties.lineWidth);
-    if (!Number.isFinite(nextLineWidth) || nextLineWidth <= 0) {
+    const result = applyDrawingPropertiesToDrawing(drawing, opened, drawingProperties, bars, barCalendarForExchange(instrument?.exchange, timeframe));
+    if ('error' in result) {
+      addToast(result.error, 'warning', 'Drawing Properties');
       return;
     }
-
-    const capabilityProperties = {
-      ...(drawingSupportsExtension(drawing.kind)
-        ? { extendLeft: drawingProperties.extendLeft, extendRight: drawingProperties.extendRight }
-        : {}),
-      ...(drawingSupportsLabelVisibility(drawing.kind)
-        ? { showLabel: drawingProperties.showLabel }
-        : {}),
-      ...(drawingSupportsLabelPosition(drawing.kind)
-        ? { labelPosition: drawingProperties.labelPosition }
-        : {}),
-    };
-    const advancedStyleProperties = isAdvancedDrawingStyleKind(drawing.kind)
-      ? { presentation: drawingProperties.presentation }
-      : {};
-    const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
-    const nextToolSettings = normalizedFibonacciSettings?.kind === 'fibSpiral'
-      ? {
-          ...normalizedDrawing.toolSettings,
-          fibonacci: {
-            ...normalizedFibonacciSettings,
-            counterclockwise: drawingProperties.fibSpiralCounterclockwise,
-          },
-        }
-      : normalizedFibonacciSettings?.kind === 'fibArcs'
-      ? {
-          ...normalizedDrawing.toolSettings,
-          fibonacci: {
-            ...normalizedFibonacciSettings,
-            fullCircles: drawingProperties.fibArcFullCircles,
-            coefficientFormat: drawingProperties.fibArcCoefficientFormat,
-            labelSides: { ...drawingProperties.fibArcLabelSides },
-          },
-        }
-      : normalizedFibonacciSettings?.kind === 'fibWedge'
-        ? {
-            ...normalizedDrawing.toolSettings,
-            fibonacci: {
-              ...normalizedFibonacciSettings,
-              coefficientFormat: drawingProperties.fibWedgeCoefficientFormat,
-              levels: normalizedFibonacciSettings.levels.map((level) => ({
-                ...level,
-                enabled:
-                  drawingProperties.presentation.lines?.[`level:${level.id}`]?.visible ??
-                  drawingProperties.presentation.lines?.[`level:${level.value}`]?.visible ??
-                  level.enabled,
-              })),
-            },
-          }
-        : normalizedFibonacciSettings?.kind === 'fibFan'
-          ? {
-              ...normalizedDrawing.toolSettings,
-              fibonacci: {
-                ...normalizedFibonacciSettings,
-                coefficientFormat: drawingProperties.fibFanCoefficientFormat,
-                reverse: drawingProperties.fibFanReverse,
-                showBackground: drawingProperties.fibFanShowBackground,
-                showGrid: drawingProperties.fibFanShowGrid,
-                priceLabelSides: { ...drawingProperties.fibFanPriceLabelSides },
-                timeLabelSides: { ...drawingProperties.fibFanTimeLabelSides },
-                priceLevels: normalizedFibonacciSettings.priceLevels.map((level) => ({
-                  ...level,
-                  enabled:
-                    drawingProperties.presentation.lines?.[`price:${level.id}`]?.visible ??
-                    drawingProperties.presentation.lines?.[`price:${level.value}`]?.visible ??
-                    level.enabled,
-                })),
-                timeLevels: normalizedFibonacciSettings.timeLevels.map((level) => ({
-                  ...level,
-                  enabled:
-                    drawingProperties.presentation.lines?.[`time:${level.id}`]?.visible ??
-                    drawingProperties.presentation.lines?.[`time:${level.value}`]?.visible ??
-                    level.enabled,
-                })),
-              },
-            }
-          : normalizedDrawing.toolSettings;
-    const sharedProperties = {
-      color: drawingProperties.color,
-      lineWidth: nextLineWidth,
-      lineStyle: drawingProperties.lineStyle,
-      locked: drawingProperties.locked,
-      visibility: drawingProperties.visibility,
-      toolSettings: nextToolSettings,
-      ...capabilityProperties,
-      ...advancedStyleProperties,
-    };
-
-    const clampBarIndex = (value: number): number =>
-      Math.max(0, Math.min(Math.max(0, bars.length - 1), Math.round(value)));
-
-    if (drawing.kind === 'hline') {
-      const nextPrice = Number(drawingProperties.price);
-      if (!Number.isFinite(nextPrice)) return;
-      const updatedDrawing: ChartDrawing = { ...drawing, ...sharedProperties, price: nextPrice };
-      updateDrawing(updatedDrawing);
-    } else if (drawing.kind === 'vline') {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      if (!Number.isFinite(nextBarIndex)) return;
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        ...anchorBarsMark(bars),
-      });
-    } else if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
-      const entry = Number(drawingProperties.positionEntry);
-      const target = Number(drawingProperties.positionTarget);
-      const stop = Number(drawingProperties.positionStop);
-      if (
-        !Number.isFinite(entry) ||
-        !Number.isFinite(target) ||
-        !Number.isFinite(stop) ||
-        Math.abs(target - entry) < 1e-9 ||
-        Math.abs(stop - entry) < 1e-9
-      ) {
-        return;
-      }
-      const nextAnchors = drawing.anchors.map((anchor) => ({ ...anchor }));
-      if (nextAnchors.length < 3) return;
-      nextAnchors[0] = { ...nextAnchors[0], price: entry };
-      nextAnchors[1] = { ...nextAnchors[1], price: target };
-      nextAnchors[2] = { ...nextAnchors[2], price: stop };
-      const normalizedAnchors = normalizePositionAnchors(drawing.kind, nextAnchors).map((anchor) => ({
-        ...anchor,
-        timestamp: bars[clampBarIndex(anchor.barIndex)]?.timestamp,
-        renkoAnchor: undefined,
-      }));
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        anchors: normalizedAnchors,
-      });
-    } else if (drawing.kind === 'text') {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      const nextPrice = Number(drawingProperties.price);
-      const nextFontSize = Number(drawingProperties.fontSize);
-      const nextWidth = Number(drawingProperties.boxWidth);
-      const nextHeight = Number(drawingProperties.boxHeight);
-      if (
-        !Number.isFinite(nextBarIndex) ||
-        !Number.isFinite(nextPrice) ||
-        !Number.isFinite(nextFontSize) ||
-        !Number.isFinite(nextWidth) ||
-        !Number.isFinite(nextHeight) ||
-        nextFontSize <= 0 ||
-        nextWidth < 60 ||
-        nextHeight < 20
-      ) {
-        return;
-      }
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        price: nextPrice,
-        text: drawingProperties.text || 'Text',
-        fontSize: nextFontSize,
-        fontFamily: drawingProperties.fontFamily,
-        bold: drawingProperties.bold,
-        italic: drawingProperties.italic,
-        textAlign: drawingProperties.textAlign,
-        width: Math.round(nextWidth),
-        height: Math.round(nextHeight),
-      });
-    } else if ('barIndex' in drawing && 'price' in drawing) {
-      const nextBarIndex = Number(drawingProperties.barIndex);
-      const nextPrice = Number(drawingProperties.price);
-      if (!Number.isFinite(nextBarIndex) || !Number.isFinite(nextPrice)) return;
-      const clampedBarIndex = clampBarIndex(nextBarIndex);
-      updateDrawing({
-        ...drawing,
-        ...sharedProperties,
-        barIndex: clampedBarIndex,
-        anchorTimestamp: bars[clampedBarIndex]?.timestamp,
-        renkoAnchor: undefined,
-        price: nextPrice,
-      });
-    } else if ('anchors' in drawing) {
-      if (drawingProperties.anchorCoordinates.length !== drawing.anchors.length) return;
-      const nextAnchors = drawingProperties.anchorCoordinates.map((anchor) => ({
-        barIndex: Number(anchor.barIndex),
-        price: Number(anchor.price),
-      }));
-      if (nextAnchors.some((anchor) => !Number.isFinite(anchor.barIndex) || !Number.isFinite(anchor.price))) return;
-      const updatedDrawing: ChartDrawing = {
-        ...drawing,
-        ...sharedProperties,
-        anchors: applyAnchorCoordinates(drawing.anchors, nextAnchors, bars),
-        // The times above come from the bars shown now, so the note of which bars they came from does too.
-        ...(isPatternDrawing(drawing) ? anchorBarsMark(bars) : {}),
-      };
-      updateDrawing(updatedDrawing);
-    } else if ('startIndex' in drawing) {
-      const nextStartIndex = Number(drawingProperties.startIndex);
-      const nextEndIndex = Number(drawingProperties.endIndex);
-      const nextStartPrice = Number(drawingProperties.startPrice);
-      const nextEndPrice = Number(drawingProperties.endPrice);
-      if (
-        !Number.isFinite(nextStartIndex) ||
-        !Number.isFinite(nextEndIndex) ||
-        !Number.isFinite(nextStartPrice) ||
-        !Number.isFinite(nextEndPrice)
-      ) {
-        return;
-      }
-      const startIndex = clampBarIndex(nextStartIndex);
-      const endIndex = clampBarIndex(nextEndIndex);
-      const coordinateProperties = {
-        startIndex,
-        endIndex,
-        startPrice: nextStartPrice,
-        endPrice: nextEndPrice,
-        startTimestamp: bars[startIndex]?.timestamp,
-        endTimestamp: bars[endIndex]?.timestamp,
-        startRenkoAnchor: undefined,
-        endRenkoAnchor: undefined,
-        ...anchorBarsMark(bars),
-      };
-      if (drawing.kind === 'channel') {
-        const nextOffset = Number(drawingProperties.offset);
-        if (!Number.isFinite(nextOffset)) return;
-        updateDrawing({
-          ...drawing,
-          ...sharedProperties,
-          ...coordinateProperties,
-          offset: nextOffset,
-        });
-      } else {
-        const updatedDrawing: ChartDrawing = {
-          ...drawing,
-          ...sharedProperties,
-          ...coordinateProperties,
-        };
-        updateDrawing(updatedDrawing);
-      }
-    }
-
+    updateDrawing(result.drawing, tabId ?? undefined);
     closeDrawingProperties();
   };
 
@@ -1949,17 +1732,26 @@ export function ChartCanvas({
     const indicator = overlays.find((o) => o.id === indicatorId);
     if (indicator) {
       updateIndicator({ ...indicator, visible });
+      // The eye shows what the open settings show, so a Visible that waits there for OK changes too.
+      if (paneSettingsOnShownTab && paneSettingsTarget?.indicatorId === indicatorId) paneSettingsSetVisibleRef.current?.(visible);
     }
   };
 
-  const startPaneSeparatorResize = (paneId: string, startHeight: number, startY: number) => {
-    const rect = chartViewportRef.current?.getBoundingClientRect();
-    if (!rect) return;
+  // Every step of a drag starts from the heights on the screen when the button went down.
+  const dragPaneFromHere = (paneId: string, delta: number) =>
+    dragPaneEdge(layout, paneIndicators.map((indicator) => indicator.id), indicatorPaneHeights, collapsedIndicatorPanes, paneId, delta);
 
+  const startPaneSeparatorResize = (paneId: string, startY: number) => {
+    const startTop = layout.paneTops[paneIndicators.findIndex((indicator) => indicator.id === paneId)];
+    if (startTop === undefined) return;
+
+    let lastDelta = 0;
     const onMove = (moveEvent: MouseEvent) => {
-      const delta = moveEvent.clientY - startY;
-      setIndicatorPaneHeight(startHeight - delta, paneId, tabId ?? undefined);
-      setResizeGhostY(moveEvent.clientY - rect.top);
+      const drag = dragPaneFromHere(paneId, moveEvent.clientY - startY);
+      if (!drag || drag.delta === lastDelta) return;
+      lastDelta = drag.delta;
+      setIndicatorPaneHeights(drag.heights, tabId ?? undefined);
+      setResizeGhostY(startTop + drag.delta);
     };
     const onUp = () => {
       setResizeGhostY(null);
@@ -1967,7 +1759,7 @@ export function ChartCanvas({
       window.removeEventListener('mouseup', onUp);
     };
 
-    setResizeGhostY(startY - rect.top);
+    setResizeGhostY(startTop);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
@@ -1996,7 +1788,7 @@ export function ChartCanvas({
         if (lowerKey === 'x') {
           event.preventDefault();
           setDrawingTool(activeDrawingTool === 'crosshair' ? 'cursor' : 'crosshair');
-          clearTransientDrawingUi();
+          clearDrawingSelectionAndMenus();
           return;
         }
         if (lowerKey === 'h') {
@@ -2017,7 +1809,7 @@ export function ChartCanvas({
         if (lowerKey === 'c') {
           event.preventDefault();
           setDrawingTool('cursor');
-          clearTransientDrawingUi();
+          clearDrawingSelectionAndMenus();
           return;
         }
       }
@@ -2101,6 +1893,7 @@ export function ChartCanvas({
       activeDrawingTool,
       releaseDrawingTool,
       setDrawingTool,
+      clearDrawingSelectionAndMenus,
       clearTransientDrawingUi,
       togglePrimaryDrawingTool,
       navigateSymbol,
@@ -2188,8 +1981,8 @@ export function ChartCanvas({
           releaseDrawingTool();
           setDrawingContextMenu({
             drawingId: drawing.id,
-            x: Math.min(event.clientX - rect.left, Math.max(rect.width - 150, 8)),
-            y: Math.min(event.clientY - rect.top, Math.max(rect.height - 122, 8)),
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
           });
         }}
         onMouseDownCapture={(event) => {
@@ -2279,19 +2072,19 @@ export function ChartCanvas({
         <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative', background: 'var(--chart-bg)' }} />
         <TypedTimeframeBox text={typedTimeframe} />
         {inlineTextEditor ? (
-          <input
+          <textarea
             ref={inlineTextInputRef}
-            type="text"
             value={inlineTextEditor.text}
-            placeholder="Text"
+            rows={inlineTextEditor.text.split('\n').length}
+            placeholder="Text (Shift+Enter: new line)"
             aria-label="Chart text"
-            style={inlineTextEditorStyle(inlineTextEditor.x, inlineTextEditor.y, viewportSize.width, viewportSize.height)}
+            style={inlineTextEditorStyle(inlineTextEditor, viewportSize.width, viewportSize.height)}
             onMouseDown={(event) => event.stopPropagation()}
             onChange={(event) =>
               setInlineTextEditor((editor) => (editor ? { ...editor, text: event.target.value } : editor))
             }
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 finishInlineTextEditor(inlineTextEditor);
               }
@@ -2351,7 +2144,7 @@ export function ChartCanvas({
           bars={bars}
           viewport={viewport}
           compareOverlays={compareOverlays}
-          overlays={overlays}
+          overlays={chartOverlays}
           paneScaleOverrides={paneScaleOverrides}
           layout={layout}
           hoverBarIndex={legendBarIndex}
@@ -2371,9 +2164,10 @@ export function ChartCanvas({
           <CrosshairDataPanel
             ref={crosshairDataPanelRef}
             bars={bars}
-            overlays={overlays}
+            overlays={chartOverlays}
             axisWidth={layout.axisWidth}
             leftAxisWidth={layout.leftAxisWidth}
+            timeframe={timeframe}
             intraday={isIntradayChartTimeframe(timeframe)}
           />
         ) : null}
@@ -2555,11 +2349,10 @@ export function ChartCanvas({
         ) : null}
         <ChartPaneControlsOverlay
           paneIndicators={paneIndicators}
+          hiddenPaneIndicators={hiddenPaneIndicators}
           allIndicators={overlays}
           sourceBars={bars}
           layout={layout}
-          indicatorPaneHeights={indicatorPaneHeights}
-          indicatorPaneHeight={indicatorPaneHeight}
           collapsedIndicatorPanes={collapsedIndicatorPanes}
           paneScaleOverrides={paneScaleOverrides}
           paneSettingsIndicator={paneSettingsIndicator}
@@ -2569,7 +2362,11 @@ export function ChartCanvas({
           paneSettingsKey={paneSettingsTarget ? `${paneSettingsTarget.tabKey ?? 'main'}:${paneSettingsTarget.indicatorId}` : undefined}
           paneSettingsWindowScope={paneSettingsTarget?.tabKey ?? null}
           onStartPaneResize={startPaneSeparatorResize}
-          onResizePane={(paneId, height) => setIndicatorPaneHeight(height, paneId, tabId ?? undefined)}
+          onResizePane={(paneId, delta) => {
+            const drag = dragPaneFromHere(paneId, delta);
+            if (drag && drag.delta !== 0) setIndicatorPaneHeights(drag.heights, tabId ?? undefined);
+          }}
+          onResetPaneHeight={(paneId) => setIndicatorPaneHeight(indicatorPaneHeight, paneId, tabId ?? undefined)}
           onTogglePaneCollapsed={setIndicatorPaneCollapsed}
           onResetPaneScale={(paneId) => setPaneScaleOverride(paneId, null)}
           onMovePane={moveIndicatorPane}
@@ -2590,6 +2387,17 @@ export function ChartCanvas({
           }}
           onToggleIndicatorVisibility={toggleIndicatorVisibility}
           onClosePaneSettings={closeIndicatorSettings}
+          onPreviewSettingsIndicator={(indicator) =>
+            setIndicatorPreview(indicator ? { tabKey: paneSettingsTarget?.tabKey ?? null, indicator } : null)}
+          paneSettingsCloseRequestRef={paneSettingsCloseRequestRef}
+          paneSettingsSetVisibleRef={paneSettingsSetVisibleRef}
+          paneSettingsScaleValuesShown={paneSettingsIndicator?.placement === 'pane'
+            ? paneSettingsLabels.showIndicatorPaneValues
+            : paneSettingsLabels.showOverlayIndicatorValues}
+          paneSettingsSubtitle={paneSettingsTab?.instrument
+            ? [paneSettingsTab.instrument.symbol, chartTabTimeframeLabel(paneSettingsTab)].filter(Boolean).join(', ')
+            : undefined}
+          paneSettingsOpenAt={paneSettingsOpenAt}
         />
         {resizeGhostY !== null ? (
           <div
@@ -2611,7 +2419,7 @@ export function ChartCanvas({
           canCreateAlert={drawingContextMenuCanCreateAlert}
           onOpenProperties={(drawingId) => {
             if (!isScannerOverlayDrawingId(drawingId)) {
-              openDrawingPropertiesRequest(drawingId);
+              openDrawingPropertiesRequest(drawingId, tabId ?? activeChartTabId);
             }
             setDrawingContextMenu(null);
           }}
@@ -2637,7 +2445,7 @@ export function ChartCanvas({
           <DrawingPropertiesWindow
             windowId={drawingPropertiesWindowId(tabId ?? 'main')}
             drawingProperties={drawingProperties}
-            selectedDrawing={selectedDrawing}
+            selectedDrawing={drawings.find((drawing) => drawing.id === drawingProperties.drawingId) ?? null}
             setDrawingProperties={setDrawingProperties}
             onClose={closeDrawingProperties}
             onDelete={(drawingId) => {
@@ -2645,12 +2453,16 @@ export function ChartCanvas({
               if (drawing?.locked) {
                 return;
               }
-              selectDrawing(drawingId);
-              deleteSelectedDrawing();
+              runForChart(() => {
+                selectDrawing(drawingId);
+                deleteSelectedDrawing();
+              });
               closeDrawingProperties();
             }}
             onSave={applyDrawingProperties}
-            actionButtonStyle={chartControlButtonStyle}
+            barDates={drawingBarDates}
+            subtitle={instrument ? [instrument.symbol, chartTab ? chartTabTimeframeLabel(chartTab) : null].filter(Boolean).join(', ') : undefined}
+            openAt={settingsWindowPlace()}
           />
         ) : null}
       </div>
@@ -3883,18 +3695,32 @@ const dropHintStyle: React.CSSProperties = {
 };
 
 const inlineTextEditorStyle = (
-  x: number,
-  y: number,
+  { x, y, text }: InlineTextEditorState,
   viewportWidth: number,
   viewportHeight: number,
-): React.CSSProperties => ({
+): React.CSSProperties => {
+  // The field grows upward, as the text on the chart does: its last line stays over the point.
+  const height = text.split('\n').length * INLINE_TEXT_LINE_HEIGHT + 8;
+  return {
+    ...inlineTextFieldStyle,
+    left: Math.max(6, Math.min(x + 4, Math.max(6, viewportWidth - 210))),
+    top: Math.max(6, Math.min(y - 4 - height, Math.max(6, viewportHeight - height - 6))),
+    height,
+  };
+};
+
+const INLINE_TEXT_LINE_HEIGHT = 17;
+
+const inlineTextFieldStyle: React.CSSProperties = {
   position: 'absolute',
-  left: Math.max(6, Math.min(x + 4, Math.max(6, viewportWidth - 190))),
-  top: Math.max(6, Math.min(y - 28, Math.max(6, viewportHeight - 30))),
   zIndex: 20,
-  width: 180,
-  height: 24,
-  padding: '2px 6px',
+  width: 200,
+  boxSizing: 'border-box',
+  padding: '3px 6px',
+  lineHeight: `${INLINE_TEXT_LINE_HEIGHT}px`,
+  resize: 'none',
+  overflow: 'hidden',
+  whiteSpace: 'pre',
   border: '1px solid var(--accent)',
   borderRadius: 3,
   outline: 'none',
@@ -3903,7 +3729,7 @@ const inlineTextEditorStyle = (
   fontSize: 13,
   fontFamily: '"Segoe UI", sans-serif',
   boxShadow: 'var(--shadow-lg)',
-});
+};
 
 const hoverReadoutCardStyle: React.CSSProperties = {
   position: 'absolute',

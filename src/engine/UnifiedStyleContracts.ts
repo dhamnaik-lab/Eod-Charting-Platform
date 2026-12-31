@@ -5,9 +5,11 @@
  * common persistence/UI boundary used by the drawing Properties redesign and by
  * existing indicator presentation settings.
  */
-export type UnifiedLineStyle = 'solid' | 'dashed' | 'dotted';
+export type UnifiedLineStyle = 'solid' | 'dashed' | 'dotted' | 'longdash' | 'dashdot';
 export type UnifiedPlotStyle = 'line' | 'stepline' | 'histogram' | 'area' | 'cross' | 'circles';
 export type UnifiedSettingsTimeframe = 'D' | 'W' | 'M' | 'Q' | 'Y';
+/** The chart time frames as groups, each of which can be switched off for an indicator or a drawing. */
+export type TimeframeGroup = 'ticks' | 'seconds' | 'minutes' | 'hours' | 'ranges' | UnifiedSettingsTimeframe;
 export type UnifiedFontFamily = 'sans' | 'serif' | 'mono';
 export type UnifiedTextAlign = 'left' | 'center' | 'right';
 export type UnifiedLabelHorizontalPosition = 'left' | 'center' | 'right';
@@ -56,8 +58,11 @@ export interface UnifiedLabelPresentationSettings extends UnifiedTextPresentatio
 export interface UnifiedTimeframeVisibilitySettings {
   /** Master visibility. Hidden only when explicitly false. */
   visible?: boolean;
-  /** Per-timeframe overrides. Missing entries remain visible for backward compatibility. */
-  timeframes?: Partial<Record<UnifiedSettingsTimeframe, boolean>>;
+  /**
+   * Per-timeframe overrides. Missing entries remain visible for backward compatibility. An intraday
+   * group that is missing follows D: before the groups were there, the D switch held them all.
+   */
+  timeframes?: Partial<Record<TimeframeGroup, boolean>>;
 }
 
 export interface DrawingPresentationSettings {
@@ -82,9 +87,10 @@ export function normalizeUnitOpacity(value: unknown, fallback = 1): number {
 export function isVisibleOnTimeframe(
   settings: UnifiedTimeframeVisibilitySettings | undefined,
   timeframe: UnifiedSettingsTimeframe,
+  group: TimeframeGroup = timeframe,
 ): boolean {
   if (settings?.visible === false) {
     return false;
   }
-  return settings?.timeframes?.[timeframe] !== false;
+  return (settings?.timeframes?.[group] ?? settings?.timeframes?.[timeframe]) !== false;
 }

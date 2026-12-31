@@ -151,23 +151,23 @@ describe('Phase ICT-4 — Multi-Symbol SMT Divergence', () => {
 
     // 2. Same `bars` array reference + divergent peer -> emits SMT- marker at index 7.
     const peerMap1 = new Map<string, OHLCBar[]>([['NSE:BANKNIFTY', peerDivergent]]);
-    const divBundle = buildRenderableIndicators(prim, [autoSmt], peerMap1);
+    const divBundle = buildRenderableIndicators(prim, [autoSmt], { compareSeriesMap: peerMap1 });
     expect(divBundle.overlays).toHaveLength(1);
     expect(divBundle.overlays[0]!.markers?.map((m) => [m.index, m.label])).toEqual([[7, 'SMT-']]);
 
     // 3. Same `bars` array reference + modified peer -> cache invalidates immediately.
     const peerMap2 = new Map<string, OHLCBar[]>([['NSE:BANKNIFTY', peerAligned]]);
-    const alignedBundle = buildRenderableIndicators(prim, [autoSmt], peerMap2);
+    const alignedBundle = buildRenderableIndicators(prim, [autoSmt], { compareSeriesMap: peerMap2 });
     expect(alignedBundle.overlays).toHaveLength(1);
     expect(alignedBundle.overlays[0]!.markers ?? []).toEqual([]);
 
     // 4. Explicit compareSymbol matching vs non-matching.
     const namedOk: OverlayIndicator = { ...autoSmt, id: 'smt-2', compareSymbol: 'banknifty' };
     expect(resolveComparePeerBars(peerMap1, 'banknifty')?.peerKey).toBe('NSE:BANKNIFTY');
-    expect(buildRenderableIndicators(prim, [namedOk], peerMap1).overlays[0]!.markers).toHaveLength(1);
+    expect(buildRenderableIndicators(prim, [namedOk], { compareSeriesMap: peerMap1 }).overlays[0]!.markers).toHaveLength(1);
 
     const namedMissing: OverlayIndicator = { ...autoSmt, id: 'smt-3', compareSymbol: 'FINNIFTY' };
-    const missingBundle = buildRenderableIndicators(prim, [namedMissing], peerMap1);
+    const missingBundle = buildRenderableIndicators(prim, [namedMissing], { compareSeriesMap: peerMap1 });
     expect(missingBundle.overlays).toEqual([]);
     expect(missingBundle.diagnostics?.[0]?.message).toContain('FINNIFTY');
   });

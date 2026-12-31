@@ -9,7 +9,7 @@ export const buildHMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'HMA' }>
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const period = indicator.period;
   const wmaHalf = WMA.calculate({ values: srcValues, period: Math.floor(period / 2) });

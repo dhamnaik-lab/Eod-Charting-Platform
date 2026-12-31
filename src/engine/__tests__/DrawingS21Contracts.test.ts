@@ -39,7 +39,7 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
       lineWidth: 2,
       lineStyle: 'solid',
     });
-    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('dashed');
+    expect(resolveDrawingLinePresentationForSlot(parallel, 'center').lineStyle).toBe('solid');
     expect(resolveDrawingFillPresentationForSlot(parallel, 'channel')).toEqual({
       visible: false,
       color: '#60a5fa',
@@ -49,21 +49,21 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
     const draft = createDrawingPresentationDraft(parallel);
     expect(draft.useOneColor).toBe(false);
     expect(draft.lines?.base?.color).toBe('#60a5fa');
-    expect(draft.lines?.center?.lineStyle).toBe('dashed');
+    expect(draft.lines?.center?.lineStyle).toBe('solid');
   });
 
   it('binds per-component visibility/color/width/style/opacity plus fill controls into Properties', () => {
     const dialogSource = readFileSync(resolve(process.cwd(), 'src/components/ChartDrawingPropertiesDialog.tsx'), 'utf8');
-    const chartCanvasSource = readFileSync(resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
+    const formSource = readFileSync(resolve(process.cwd(), 'src/features/drawings/drawingPropertiesForm.ts'), 'utf8');
 
     expect(dialogSource).not.toContain('>Use one color<');
-    expect(dialogSource).toContain('advancedStyleSchema.lines.map');
+    expect(dialogSource).toContain('styleSchema?.lines.filter(');
     expect(dialogSource).toContain('updateLinePresentation');
     expect(dialogSource).toContain('updateFillPresentation');
     expect(dialogSource).toContain('opacity percent');
     expect(dialogSource).toContain('Handle / construction color');
-    expect(chartCanvasSource).toContain('createDrawingPresentationDraft(');
-    expect(chartCanvasSource).toContain('presentation: drawingProperties.presentation');
+    expect(formSource).toContain('createDrawingPresentationDraft(');
+    expect(formSource).toContain('presentation: presentationToSave(withEditedStyle(drawing, drawingProperties), drawingProperties.presentation)');
   });
 
   it('binds renderer output to resolved component styles for all S2.1 families', () => {

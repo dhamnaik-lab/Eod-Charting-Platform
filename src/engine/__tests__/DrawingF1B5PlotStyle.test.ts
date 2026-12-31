@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getEffectiveDrawingExtendRight } from '../DrawingCapabilities';
 import { buildF1BRetracementLevels } from '../DrawingF1BGeometry';
+import { newDrawingStyle } from '../newDrawingStyle';
 import type { ChartDrawing } from '../types';
 
 const levels = [0, 0.5, 1].map((value, index) => ({ id: `plot-${index}`, value, enabled: true }));
@@ -37,12 +38,11 @@ describe('F1B.5 Fib Retracement plotting-style parity with Trend-Based Fib Exten
   it('uses one effective Extend Right rule in renderer, hit testing, creation, and Properties initialization', () => {
     const renderer = fs.readFileSync(path.resolve(process.cwd(), 'src/engine/Renderer.ts'), 'utf8');
     const engine = fs.readFileSync(path.resolve(process.cwd(), 'src/engine/ChartEngine.ts'), 'utf8');
-    const chartCanvas = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ChartCanvas.tsx'), 'utf8');
+    const form = fs.readFileSync(path.resolve(process.cwd(), 'src/features/drawings/drawingPropertiesForm.ts'), 'utf8');
 
     expect(renderer).toContain('getEffectiveDrawingExtendRight(drawing)');
     expect(engine).toContain('getEffectiveDrawingExtendRight(drawing)');
-    expect(engine).toContain("if (kind === 'fib') {");
-    expect(engine).toContain('extendRight: true,');
-    expect(chartCanvas).toContain('getEffectiveDrawingExtendRight(normalizedDrawing)');
+    expect(newDrawingStyle('fib').extendRight).toBe(true);
+    expect(form).toContain('getEffectiveDrawingExtendRight(normalizedDrawing)');
   });
 });

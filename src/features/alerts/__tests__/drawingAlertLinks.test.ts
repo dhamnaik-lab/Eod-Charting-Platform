@@ -219,6 +219,27 @@ describe('alerts on drawings', () => {
     expect(alertOf('a')).toMatchObject({ drawingStartDate: BARS[6].date, drawingEndDate: BARS[30].date });
   });
 
+  it('keeps its dates when a drawing on a weekly chart only gets another colour', async () => {
+    drawWithAlerts(trend('a', 5, 20), level('b'));
+    const before = structuredClone(rules());
+    const weeks = BARS.filter((_, index) => index % 7 === 0);
+    const { id } = tab();
+    useChartStore.setState({
+      chartTabs: [{
+        ...tab(),
+        timeframe: 'W',
+        displayBars: weeks,
+        drawings: [{ ...trend('a', 5, 20), startIndex: 0, endIndex: 2 } as ChartDrawing, level('b')],
+      }],
+      activeChartTabId: id,
+    });
+    store().updateDrawing({ ...tab().drawings[0], color: '#f00' });
+    store().updateDrawing({ ...tab().drawings[1], color: '#f00' });
+    await waitForMove();
+    expect(platform.reads).toBe(0);
+    expect(rules()).toEqual(before);
+  });
+
   it('writes nothing when no alert changes, and does not read for drawings that cannot have one', async () => {
     drawWithAlerts(level('a'));
     store().toggleDrawingLock('a');

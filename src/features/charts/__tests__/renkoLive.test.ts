@@ -342,6 +342,36 @@ describe('Renko from every price', () => {
     expect(chart.bricks().map(([, close]) => close)).toEqual([110, 120, 130, 140, 130, 129]);
   });
 
+  it('puts no live brick of before on bricks that past prices gave other numbers', async () => {
+    const chart = chartOf(EVERY_PRICE);
+    const [first, last] = [brick(0, 0, [60, 64], [100, 110]), brick(0, 1, [64, 69], [110, 113], true)];
+    await chart.load([first, last]);
+    await chart.price([last]);
+    // An answer with the old numbers is still under way when the chart reads its bars again.
+    let answer = () => {};
+    const usual = chart.getLiveChartBars.getMockImplementation()!;
+    chart.getLiveChartBars.mockImplementationOnce(async (input) => {
+      const old = await usual(input);
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return old;
+    });
+    chart.controller.followLiveCharts();
+    await chart.settle();
+    // The broker's prices of the minute before make two bricks in front of these.
+    const anew = [
+      brick(0, 0, [0, 9], [80, 90]), brick(0, 1, [9, 20], [90, 100]), brick(0, 2, [60, 64], [100, 110]), brick(0, 3, [64, 70], [110, 114], true),
+    ];
+    chart.controller.reloadIntradayCharts(new Set(['IDX:BANK']));
+    await chart.load(anew);
+    const closes = () => chart.bricks().map(([, close]) => close);
+    expect(closes()).toEqual([90, 100, 110, 114]);
+    answer();
+    await chart.settle();
+    expect(closes()).toEqual([90, 100, 110, 114]);
+    await chart.price([brick(0, 3, [64, 71], [110, 117], true)]);
+    expect(closes()).toEqual([90, 100, 110, 117]);
+  });
+
   it('keeps a drawing on its brick when the brick is finished and when bricks are read anew', async () => {
     const chart = chartOf(EVERY_PRICE);
     await chart.load([brick(0, 0, [0, 4], [100, 110]), brick(0, 1, [4, 9], [110, 113], true)]);

@@ -120,14 +120,19 @@ export const buildSUPERTREND_AI: IndicatorBuilder<Extract<ChartIndicator, { kind
   const step = indicator.factorStep ?? 0.5;
   const alpha = indicator.perfAlpha ?? 10;
 
-  const { supertrend, supertrendAma } = calculateSuperTrendAI(bars, atrLen, minF, maxF, step, alpha);
+  const { supertrend, supertrendAma, direction } = calculateSuperTrendAI(bars, atrLen, minF, maxF, step, alpha);
+  const upColor = indicator.upColor ?? '#26A69A';
+  const downColor = indicator.downColor ?? '#EF5350';
 
   return {
     indicator,
     title,
     lines: [
-      buildLineSeries('st_ai', 'SuperTrend AI', supertrend, bars.length, indicator.upColor ?? '#26A69A', 2),
-      buildLineSeries('st_ama', 'SuperTrend AMA', supertrendAma, bars.length, '#26A69A80', 1.2, 'dashed'),
+      {
+        ...buildLineSeries('st_ai', 'SuperTrend AI', supertrend, bars.length, upColor, 2),
+        colorValues: direction.map((value) => (value === null ? null : value > 0 ? upColor : downColor)),
+      },
+      buildLineSeries('st_ama', 'SuperTrend AMA', supertrendAma, bars.length, '#26A69A80', 1.2),
     ],
   };
 };

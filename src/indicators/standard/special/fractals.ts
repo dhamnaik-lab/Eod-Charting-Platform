@@ -54,8 +54,8 @@ export const buildFRACTALS: IndicatorBuilder<Extract<ChartIndicator, { kind: 'FR
     indicator,
     title,
     lines: [
-      buildLineSeries('up_fractal', 'Up Fractal', upFractals, bars.length, upColor, 2, 'solid'),
-      buildLineSeries('down_fractal', 'Down Fractal', downFractals, bars.length, downColor, 2, 'solid'),
+      buildLineSeries('up_fractal', 'Up Fractal', upFractals, bars.length, upColor, 2, 'solid', 'circles'),
+      buildLineSeries('down_fractal', 'Down Fractal', downFractals, bars.length, downColor, 2, 'solid', 'circles'),
     ],
   };
 };

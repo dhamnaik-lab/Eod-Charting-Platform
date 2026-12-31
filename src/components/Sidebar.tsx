@@ -996,14 +996,17 @@ export function Sidebar({ width, collapsed, pinned, onToggleCollapse, onTogglePi
               whiteSpace: 'nowrap',
               padding: '0 4px',
             }}
-            onClick={() => addIndicatorCatalog(item.id)}
+            onClick={(event) => {
+              // One click of the mouse adds nothing. Enter and Space come as a click without a count.
+              if (event.detail === 0) addIndicatorCatalog(item.id);
+            }}
             onDoubleClick={() => addIndicatorCatalog(item.id)}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'copy';
               event.dataTransfer.setData('application/x-eod-indicator-preset', item.id);
               event.dataTransfer.setData('application/x-eod-indicator-kind', item.kind);
             }}
-            title={`${item.label} — ${item.description}\nClick + or double-click to add to chart.`}
+            title={`${item.label} — ${item.description}\nDouble-click, or click +, to add to chart.`}
           >
             <span>{item.label}</span>
           </button>

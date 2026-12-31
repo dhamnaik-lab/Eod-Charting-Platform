@@ -6,6 +6,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from 'react';
 import { buildRenderableIndicators } from '@/engine/Indicators';
+import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
 import type { CrosshairState, OHLCBar, OverlayIndicator } from '@/engine/types';
 import {
   computeCrosshairPanelPlacement,
@@ -25,6 +26,7 @@ export interface CrosshairDataPanelProps {
   overlays: OverlayIndicator[];
   axisWidth: number;
   leftAxisWidth: number;
+  timeframe?: string;
   /** UX-01: on an intraday chart the change is measured from the previous trading day's close. */
   intraday?: boolean;
 }
@@ -33,6 +35,7 @@ interface IndicatorSeries {
   label: string;
   color: string;
   values: Array<number | null>;
+  decimals?: number;
 }
 
 const TONE_COLORS = {
@@ -42,7 +45,7 @@ const TONE_COLORS = {
 } as const;
 
 export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, CrosshairDataPanelProps>(
-  function CrosshairDataPanel({ bars, overlays, axisWidth, leftAxisWidth, intraday = false }, ref) {
+  function CrosshairDataPanel({ bars, overlays, axisWidth, leftAxisWidth, timeframe, intraday = false }, ref) {
     const panelRef = useRef<HTMLDivElement | null>(null);
     const frameRef = useRef<number | null>(null);
     const pendingRef = useRef<CrosshairState | null>(null);
@@ -51,14 +54,18 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
     const indicatorSeries = useMemo<IndicatorSeries[]>(() => {
       if (!bars.length || !overlays.some((indicator) => indicator.visible !== false)) return [];
       try {
-        const bundle = buildRenderableIndicators(bars, overlays);
+        const bundle = buildRenderableIndicators(bars, overlays, { timeframe });
         const series: IndicatorSeries[] = [];
         for (const renderable of [...bundle.overlays, ...bundle.panes]) {
           for (const line of renderable.lines) {
+            if (line.readout === false) continue;
             series.push({
-              label: line.label && line.label !== renderable.title ? `${renderable.title} ${line.label}` : renderable.title,
+              label: line.label && line.label !== renderable.title
+                ? `${renderable.title} ${line.label}`.trim()
+                : renderable.title || getCompactIndicatorDisplayLabel(renderable.indicator),
               color: line.color,
               values: line.values,
+              decimals: renderable.decimals,
             });
             if (series.length >= CROSSHAIR_PANEL_MAX_INDICATOR_ROWS) return series;
           }
@@ -67,7 +74,7 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
       } catch {
         return [];
       }
-    }, [bars, overlays]);
+    }, [bars, overlays, timeframe]);
 
     const latestRef = useRef({ bars, indicatorSeries, axisWidth, leftAxisWidth, intraday });
     latestRef.current = { bars, indicatorSeries, axisWidth, leftAxisWidth, intraday };
@@ -105,13 +112,14 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
           label: item.label,
           color: item.color,
           value: item.values[index],
+          decimals: item.decimals,
         }));
         writeReadout(panel, formatCrosshairReadout(bar, index > 0 ? currentBars[index - 1] : null, values, onIntraday));
         renderedKeyRef.current = key;
       }
       const container = panel.offsetParent as HTMLElement | null;
       const placement = computeCrosshairPanelPlacement({
-        cursorX: crosshair.x,
+        cursorX: left + crosshair.x,
         cursorY: crosshair.y,
         paneTop: crosshair.paneTop,
         paneHeight: crosshair.paneHeight,

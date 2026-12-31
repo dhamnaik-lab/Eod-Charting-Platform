@@ -62,32 +62,29 @@ function pane(indicator: OverlayIndicator) {
 afterEach(() => { showStyleTab = false; });
 
 describe('B12: MACD settings reflect actual supported plot rendering', () => {
-  it('hides only ineffective MACD Plot Type and Opacity controls', () => {
+  it('gives the two MACD lines every line control, and the columns their two colors', () => {
     const html = styleMarkup(macd);
-    expect(html).toContain('MACD');
-    expect(html).toContain('Signal');
-    expect(html).toContain('Histogram');
-    expect(html).not.toContain('<span>Plot Type</span>');
-    expect(html).not.toContain('<span>Opacity (');
-    expect(html).toContain('<span>Width</span>');
-    expect(html).toContain('<span>Line Style</span>');
-    expect(html).toContain('aria-label="Color"');
-    expect(html).toContain('aria-label="Up"');
-    expect(html).toContain('aria-label="Down"');
-    expect(html).toContain('Save');
+    for (const line of ['MACD', 'Signal']) {
+      for (const control of ['color', 'width', 'line style', 'plot type']) expect(html).toContain(`aria-label="${line} ${control}"`);
+    }
+    expect(html).toContain('aria-label="Histogram: Up"');
+    expect(html).toContain('aria-label="Histogram: Down"');
+    // Columns have no width, line style or plot type, so none is shown.
+    for (const control of ['width', 'line style', 'plot type']) expect(html).not.toContain(`aria-label="Histogram ${control}"`);
+    expect(html).toContain('OK</button>');
   });
 
-  it('does not hide plot controls for another indicator kind', () => {
+  it('gives another indicator kind the same controls', () => {
     const adx: OverlayIndicator = {
       id: 'b12-adx', kind: 'ADX', placement: 'pane',
       period: 14, color: '#112233', plusColor: '#223344', minusColor: '#334455',
     };
     const html = styleMarkup(adx);
-    expect(html).toContain('<span>Plot Type</span>');
-    expect(html).toContain('<span>Opacity (100%)</span>');
+    expect(html.match(/aria-label="[^"]+ plot type"/g)).toHaveLength(3);
+    expect(html.match(/aria-label="[^"]+ line style"/g)).toHaveLength(3);
   });
 
-  it('retains exact numeric MACD, signal and histogram values for ignored legacy metadata', () => {
+  it('retains exact numeric MACD, signal and histogram values whatever their style', () => {
     const legacy: OverlayIndicator = {
       ...macd,
       presentation: {
@@ -98,8 +95,6 @@ describe('B12: MACD settings reflect actual supported plot rendering', () => {
         },
       },
     };
-    expect(styleMarkup(legacy)).not.toContain('<span>Plot Type</span>');
-    expect(styleMarkup(legacy)).not.toContain('<span>Opacity (');
     const original = pane(macd);
     const previous = pane(legacy);
     expect(previous.lines.map(line => line.values)).toEqual(original.lines.map(line => line.values));
@@ -153,8 +148,12 @@ describe('B12: MACD settings reflect actual supported plot rendering', () => {
     const restored = parsePersistedWorkspace(saved);
     const indicator = restored?.chartTabs[0].indicators[0];
     expect(indicator).toMatchObject(legacy);
-    expect(indicator && styleMarkup(indicator)).not.toContain('<span>Plot Type</span>');
-    expect(indicator && styleMarkup(indicator)).not.toContain('<span>Opacity (');
+    // This plot type and opacity were saved by a window whose choice the chart did not follow, so
+    // the chart still draws a full line, and the window says so.
+    expect(indicator && styleMarkup(indicator)).toMatch(/aria-label="MACD plot type"[^>]*><option value="line" selected="">/);
+    expect(indicator && pane(indicator).lines[0].plotStyle).toBeUndefined();
+    expect(indicator && pane(indicator).lines[0].opacity).toBeUndefined();
+    expect(indicator && pane(indicator).histogram?.opacity).toBeUndefined();
     expect(indicator && pane(indicator).lines[0]).toMatchObject({
       color: '#aabbcc', lineWidth: 2.5, lineStyle: 'dotted',
     });

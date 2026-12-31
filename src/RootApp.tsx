@@ -20,6 +20,7 @@ import {
 } from '@/features/app/whatsNew';
 import { WhatsNewDialog } from '@/components/WhatsNewDialog';
 import { OnboardingChecklist } from '@/components/OnboardingChecklist';
+import { startSavingOnLeave } from '@/features/workspace/saveOnLeave';
 import { startDrawingAlertLinks } from '@/features/alerts/drawingAlertLinks';
 import { applyUiDensityToElement } from '@/features/app/uiDensity';
 import { useChartHistoryShortcuts } from '@/features/app/useChartHistoryShortcuts';
@@ -35,7 +36,7 @@ import { StatusBar } from '@/components/StatusBar';
 import { Toolbar } from '@/components/Toolbar';
 import { WindowTray } from '@/components/WindowTray';
 import { FavoriteToolsToolbar } from '@/components/FavoriteToolsToolbar';
-import { getActiveChartTab, useChartStore } from '@/store/chartStore';
+import { getActiveChartTab, saveWaitingWorkspaceChange, useChartStore } from '@/store/chartStore';
 import { connectIntradayAlerts, playIntradayAlertSound } from '@/features/alerts/intradayAlertStore';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
 import { listenToIntradayScans } from '@/features/scanner/intradayScanStore';
@@ -208,6 +209,7 @@ export default function RootApp() {
   useChartHistoryShortcuts();
   useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
+  useEffect(() => startSavingOnLeave(saveWaitingWorkspaceChange), []);
   // UX-26: an arrangement no longer changes the time frame buttons. Buttons that an older
   // version kept for "Back to My Arrangement" are put back once.
   useEffect(() => {
