@@ -2,7 +2,7 @@
 
 On 30 December at 23:50 the owner wrote: "Start both". Both are on the branch `claude/drawing-batch2-pointer`, from `main @ 6dfd32c8`: the four small points that the test of [PR #456](https://github.com/dhamnaik-lab/TickAnvil/pull/456) left open, and batch 2 of the drawing tools audit, "one pointer and one coordinate rule" (C-02, H-01, H-02, H-03, H-04, H-07, H-09, M-01). Tried in a real browser with the project's own chart engine. Pushed as [PR #466](https://github.com/dhamnaik-lab/TickAnvil/pull/466) on the owner's word.
 
-**State on 31 December, 02:55 IST:** the owner built commit `f19ab050` (build 20261231.005341) and it was tested in the application: 18 of 21 tests passed, see [the test in the application](#the-test-in-the-application-31-december-2026-0111-to-0150-ist). After that `main` with [PR #467](https://github.com/dhamnaik-lab/TickAnvil/pull/467) (`455ee525`) was merged into the branch, and the corrections F1 to F5 and the display points G1 to G6 were added, see [after the test](#after-the-test-five-corrections-and-six-points-of-the-display). **Not merged. The corrections are committed on the branch, not pushed and not built.**
+**State on 31 December, 09:50 IST: merged** as `main @ f41bc4c1` on the owner's word, after build 20261231.084426 from `75ee0dad` passed the second test in the application, see [the second test](#the-second-test-in-the-application-31-december-2026-0853-to-0938-ist). Before that, at 02:55 IST: the owner built commit `f19ab050` (build 20261231.005341) and it was tested in the application: 18 of 21 tests passed, see [the test in the application](#the-test-in-the-application-31-december-2026-0111-to-0150-ist). After that `main` with [PR #467](https://github.com/dhamnaik-lab/TickAnvil/pull/467) (`455ee525`) was merged into the branch, and the corrections F1 to F5 and the display points G1 to G6 were added, see [after the test](#after-the-test-five-corrections-and-six-points-of-the-display). **Not merged. The corrections are committed on the branch, not pushed and not built.**
 
 ## What is different
 
@@ -137,8 +137,37 @@ On 31 December at 02:44 IST the owner sent the text of this work with the file `
 | `npx vitest run src/features/charts/__tests__/renkoLive.test.ts`, alone | PASS, 25 of 25 |
 | The new tests for F1 to F5 against the code from before the patch | They fail, as they should: 7 tests |
 | Rust | Not run, no Rust file is changed |
-| A build, and a look in the application | Not done yet |
+| The check "Renderer tests, typecheck, build" of the pull request on `75ee0dad` | PASS |
+| A build, and a look in the application | Done, see the second test below |
 
 ### To look at in the application
 
 The owner builds; then Claude tests R1 to R17 of the owner's text with computer use on the owner's databases: the time ahead on 5m and 15m (F1), no time ahead on Renko, the Date Range labels (F4, F5), the red field in the owner's theme and a light one (F2), the MOTILALOFS tab against its status bar (F3), the pane buttons (G1), the name and values over the plot (G2), thin Fibonacci labels and the hidden guide (G3, G4), the five line types (G5), tools and plots that start as a plain line (G6), and the candles of pull request 467.
+
+## The second test in the application, 31 December 2026, 08:53 to 09:38 IST
+
+Claude built commit `75ee0dad` on the owner's word (build 20261231.084426) and tested it with computer use on the owner's profile and both databases, in copies of the owner's tabs. The report with every number and 326 screenshots is `tmp/batch2-fixes-test-20261231/report.md` in the main folder; it is not in the repository.
+
+| Test | Result | Seen |
+| --- | --- | --- |
+| R1 time ahead on intraday (F1) | PASS | 5m: 1, 3 and 7 bars ahead "31 Dec 2026 09:20", "09:30", "09:50"; a Date Range that ends there names the same time. Also on 15m, with the left scale on and in the RSI pane |
+| R2 Renko | PASS | No time right of the last brick; pointer and preview work |
+| R3 Date Range on Renko (F5) | PASS | "36 bars", no time |
+| R4 label of a range outside the picture (F4) | PASS | Gone when the range is out, back when it is in |
+| R5 new candles | PASS | With Definedge connected by the owner: a 1m line that ended where the axis said 09:36 stood on the 09:36 candle afterwards |
+| R6 same four numbers | PASS | Bar 4057 / 62694.75 and bar 4098 / 62877.8229 through 15m, 1h, D and a restart |
+| R7 wrong Shift (F2) | PASS | Red border and red text in "Light" and in "Midnight Slate Pro"; OK grey; line unmoved |
+| R8 chart at its saved place (F3) | PASS | MOTILALOFS: first candle = first date of the status bar after two tab changes and a restart |
+| R9 dates ahead on D | PASS | The same twelve dates as in the first test |
+| R10 scroll bar | reported | Reached the oldest candle, 03 Nov 1994, with the handle at its left end |
+| R11 pane buttons (G1) | PASS | Only on their own place; every button works |
+| R12 name and values over the plot (G2) | PASS | No empty strip; a line in the RSI pane ends where it was clicked, also in the lowest pane |
+| R13 Fibonacci labels and guide (G3, G4) | PASS | Five tools, on D and on 5m |
+| R14 line types (G5) | PASS | Five names, none cut, each drawn differently, kept after a restart |
+| R15 plain line at the start (G6) | PASS | Six drawing tools, STOCH, Supertrend and CPR; 80 and 20 stay dashed |
+| R16 another theme, the owner's own tab | PASS | Readable in the dark theme; the owner's dashed line and dashed STOCH are still dashed |
+| R17 candles of pull request 467 | PASS | Normal and zoomed far out, with "Bar compression" off |
+
+The owner's tabs and charts were the same before and after; only saved scroll positions moved.
+
+**Seen and not acted on:** an extra tab of the old symbol after a duplicated tab, whose symbol had been changed with the Command Palette, was closed; a Date Range drawn on 5m reads 10 minutes later on 15m ("09:40" on the bar the crosshair calls 09:30); light boxes behind the name and values of a collapsed pane; arrow keys on a list of a settings window also zoom the chart; "All" on a daily chart showed 108 bars; with the left price scale on, the name of a pane stands over the left scale; in R5 two more bars lay between the two points of the line after six minutes of live data.
