@@ -1076,7 +1076,7 @@ mod tests {
     use crate::database::intraday_bar_store::bar_partition_path;
     use crate::database::intraday_format::{
         encode_bar_partition, encode_tick_partition, BarRecord, IntradayPartitionSpec, TickRecord,
-        BAR_FLAG_BUILT_FROM_TICKS, INTRADAY_DEFAULT_PRICE_SCALE, TICK_SIDE_BUY,
+        BAR_FLAG_IMPORTED, INTRADAY_DEFAULT_PRICE_SCALE, TICK_SIDE_BUY,
     };
     use crate::database::intraday_store::{tick_partition_path, write_synced_file};
     use crate::database::open_connection_for_folder;
@@ -1175,16 +1175,23 @@ mod tests {
             [],
         )
         .unwrap();
-        // 50% drop WITH CA on 2026-02-04
+        // Calm session separating non-CA spike from CA spike beyond ±1 day window
         conn.execute(
             "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume, open_interest)
-             VALUES ('ABC', 'NSE', '2026-02-04', 50.0, 52.0, 49.0, 50.0, 4000, 0)",
+             VALUES ('ABC', 'NSE', '2026-02-05', 100.0, 102.0, 99.0, 100.0, 1800, 0)",
+            [],
+        )
+        .unwrap();
+        // 50% drop WITH CA on 2026-02-06
+        conn.execute(
+            "INSERT INTO eod_prices (symbol, exchange, date, open, high, low, close, volume, open_interest)
+             VALUES ('ABC', 'NSE', '2026-02-06', 50.0, 52.0, 49.0, 50.0, 4000, 0)",
             [],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO corporate_actions (symbol, exchange, effective_date, action_type, factor, adjust_volume)
-             VALUES ('ABC', 'NSE', '2026-02-04', 'SPLIT', 0.5, 1)",
+             VALUES ('ABC', 'NSE', '2026-02-06', 'SPLIT', 2.0, 1)",
             [],
         )
         .unwrap();
@@ -1317,7 +1324,7 @@ mod tests {
                 volume: 0, // zero-volume flat bar
                 open_interest: 0,
                 trade_count: 0,
-                flags: BAR_FLAG_BUILT_FROM_TICKS,
+                flags: BAR_FLAG_IMPORTED,
             }],
         )
         .unwrap();

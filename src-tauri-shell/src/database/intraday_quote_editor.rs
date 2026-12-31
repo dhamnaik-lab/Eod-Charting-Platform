@@ -1437,7 +1437,8 @@ pub(crate) fn batch_mutate_intraday_quotes_internal(
                             &[INTRADAY_ROOT_DIR, INTRADAY_TICKS_DIR],
                         )?);
                     } else {
-                        let (start_us, end_us) = tick_partition_bounds_us(day_number)?;
+                        let (start_us, end_us) =
+                            tick_partition_bounds_us(day_number * MICROS_PER_DAY)?;
                         let spec = IntradayPartitionSpec {
                             symbol: symbol.clone(),
                             exchange: exchange.clone(),

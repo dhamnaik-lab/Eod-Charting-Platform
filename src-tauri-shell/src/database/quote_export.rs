@@ -350,6 +350,7 @@ struct ExportBarRecord {
     symbol: String,
     date_iso: String,
     time_hms: String,
+    #[allow(dead_code)]
     time_us: i64,
     open: f64,
     high: f64,
@@ -2761,7 +2762,7 @@ mod tests {
         .unwrap();
         conn.execute(
             "INSERT INTO corporate_actions (symbol, exchange, effective_date, action_type, factor, adjust_volume, note)
-             VALUES ('TCS', 'NSE', '2026-08-03', 'SPLIT', 0.5, 1, '2:1 split')",
+             VALUES ('TCS', 'NSE', '2026-08-03', 'SPLIT', 2.0, 1, '2:1 split')",
             [],
         )
         .unwrap();
