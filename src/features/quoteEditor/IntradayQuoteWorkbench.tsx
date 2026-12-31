@@ -66,6 +66,7 @@ import {
   type IntradayBatchState,
   type StagedIntradayRow,
 } from './intradayQuoteBatchStore';
+import { nextTimeJumpStep, type TimeJumpPages } from './quoteEditorNavigation';
 import { QuoteAnomalyPanel } from '@/components/QuoteAnomalyPanel';
 import {
   QuoteTransformModal,
@@ -127,6 +128,15 @@ export interface IntradayQuoteWorkbenchProps {
   confirmDiscard: (message: string) => Promise<boolean>;
   onOpenExport?: (context: IntradayExportTriggerContext) => void;
   navigationTarget?: { date?: string; timestampUs?: number; requestId: number } | null;
+  onNavigationConsumed?: () => void;
+}
+
+interface PendingJump {
+  rowKey?: string;
+  date?: string;
+  timestampUs?: number;
+  /** Set while the page of a time is being looked for. */
+  pages?: TimeJumpPages;
 }
 
 function storeLabel(store: Exclude<QuoteStoreKind, 'daily_raw'>): string {
@@ -164,6 +174,7 @@ export function IntradayQuoteWorkbench({
   confirmDiscard,
   onOpenExport,
   navigationTarget,
+  onNavigationConsumed,
 }: IntradayQuoteWorkbenchProps) {
   const api = getDesktopApi();
   const isAdjusted = store === 'daily_adj';
@@ -207,8 +218,13 @@ export function IntradayQuoteWorkbench({
   const [anomalyError, setAnomalyError] = useState<string | null>(null);
   const [anomalyResult, setAnomalyResult] = useState<ScanQuoteAnomaliesResult | null>(null);
   const [transformModalOpen, setTransformModalOpen] = useState(false);
-  const pendingJumpRef = useRef<{ rowKey?: string; date?: string; timestampUs?: number } | null>(null);
-  const pendingJumpFallbackRef = useRef<string | null>(null);
+  const pendingJumpRef = useRef<PendingJump | null>(null);
+  // Only the newest load may fill the grid; a jump waits until that load has.
+  const loadSeqRef = useRef(0);
+  const [loadedSeq, setLoadedSeq] = useState(0);
+  // What the rows on screen were asked for. Prev, Next and Refresh ask for the same again.
+  const loadedQueryRef = useRef<{ from: string; to: string; partition: string } | null>(null);
+  const jumpLoadTargetRef = useRef<string | null>(null);
   const consumedNavReqRef = useRef<number | null>(null);
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -288,7 +304,10 @@ export function IntradayQuoteWorkbench({
         inlineInputRef.current.select();
       }
     }
-  }, [editingCell]);
+    // Not on `editingCell` itself: it holds the text, and selecting the text after every
+    // character would leave only the last one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingCell?.rowKey, editingCell?.field]);
 
   const handleScroll = () => {
     if (scrollRafRef.current !== null) return;
@@ -315,6 +334,8 @@ export function IntradayQuoteWorkbench({
       to?: string;
       timezone?: QuoteTimezone;
       confirmUnsaved?: boolean;
+      /** Another page, or the same rows again: ask for what is on screen, not for what the boxes say. */
+      sameQuery?: boolean;
     }) => {
       if (!api || !hasDatabase || !target) {
         return;
@@ -326,10 +347,20 @@ export function IntradayQuoteWorkbench({
         if (!ok) return;
       }
       const nextOffset = opts?.offset ?? 0;
-      const nextFrom = opts?.from !== undefined ? opts.from : fromDate;
-      const nextTo = opts?.to !== undefined ? opts.to : toDate;
-      const nextPartition = opts?.partition !== undefined ? opts.partition : partition;
+      const base =
+        (opts?.sameQuery ? loadedQueryRef.current : null) ?? { from: fromDate, to: toDate, partition };
+      const nextFrom = opts?.from !== undefined ? opts.from : base.from;
+      const nextTo = opts?.to !== undefined ? opts.to : base.to;
+      const nextPartition = opts?.partition !== undefined ? opts.partition : base.partition;
       const nextTz = opts?.timezone ?? effectiveTimezone;
+      const loadSeq = ++loadSeqRef.current;
+      const showLoadedQuery = (loadedPartition: string) => {
+        loadedQueryRef.current = { from: nextFrom, to: nextTo, partition: loadedPartition };
+        setFromDate(nextFrom);
+        setToDate(nextTo);
+        setPartition(loadedPartition);
+        setLoadedSeq(loadSeq);
+      };
 
       setEditingCell(null);
       onBusyChange(true);
@@ -350,6 +381,8 @@ export function IntradayQuoteWorkbench({
             limit: PAGE_LIMIT,
             includeAdjustedDiff: true,
           });
+          if (loadSeq !== loadSeqRef.current) return;
+          showLoadedQuery('');
           setAdjRows(page.rows);
           setTotalCount(page.totalCount);
           setPageOffset(page.offset);
@@ -380,6 +413,8 @@ export function IntradayQuoteWorkbench({
           offset: nextOffset,
           limit: PAGE_LIMIT,
         });
+        if (loadSeq !== loadSeqRef.current) return;
+        showLoadedQuery(usesPartition ? nextPartition.trim() || page.activePartition || '' : '');
         setBatchState(createIntradayBatchState(intradayStore, page.rows));
         setTotalCount(page.totalCount);
         setPageOffset(page.offset);
@@ -387,9 +422,6 @@ export function IntradayQuoteWorkbench({
         setSizeScale(page.sizeScale > 0 ? page.sizeScale : 1);
         setAvailablePartitions(page.availablePartitions ?? []);
         setActivePartition(page.activePartition ?? null);
-        if (usesPartition && !nextPartition && page.activePartition) {
-          setPartition(page.activePartition);
-        }
         setResolvedOffsetMinutes(page.resolvedUtcOffsetMinutes ?? 0);
         setLiveFeedActive(Boolean(page.liveFeedActive));
         setLiveFeedReason(page.liveFeedReason ?? null);
@@ -406,9 +438,11 @@ export function IntradayQuoteWorkbench({
               : `Loaded ${page.rows.length} of ${page.totalCount.toLocaleString()} ${storeLabel(store)} row(s).`,
         );
       } catch (error) {
+        if (loadSeq !== loadSeqRef.current) return;
+        pendingJumpRef.current = null;
         onStatusChange(error instanceof Error ? error.message : `Could not load ${storeLabel(store)}.`);
       } finally {
-        onBusyChange(false);
+        if (loadSeq === loadSeqRef.current) onBusyChange(false);
       }
     },
     [
@@ -441,8 +475,21 @@ export function IntradayQuoteWorkbench({
     }
   }, []);
 
+  const focusRowAt = useCallback(
+    (idx: number) => {
+      const row = mergedRows[idx];
+      setSelectedKeys(new Set([row.rowKey]));
+      setAnchorKey(row.rowKey);
+      const fields = getEditableFieldsForStore(intradayStore, row.isNew);
+      setFocusedCell({ rowKey: row.rowKey, field: fields[fields.length - 1] ?? fields[0] });
+      scrollRowIndexIntoView(idx);
+    },
+    [intradayStore, mergedRows, scrollRowIndexIntoView],
+  );
+
+  /** Goes to the row itself when it is loaded. A time that has no row of its own is looked for by the jump. */
   const tryScrollToTarget = useCallback(
-    (spec: { rowKey?: string; date?: string; timestampUs?: number }) => {
+    (spec: PendingJump) => {
       if (isAdjusted) {
         const idx = spec.date
           ? adjRows.findIndex((row) => row.date === spec.date)
@@ -452,36 +499,33 @@ export function IntradayQuoteWorkbench({
         scrollRowIndexIntoView(idx);
         return true;
       }
-      let idx = -1;
-      if (spec.rowKey) {
-        idx = mergedRows.findIndex((row) => row.rowKey === spec.rowKey);
-      }
-      if (idx < 0 && typeof spec.timestampUs === 'number' && Number.isFinite(spec.timestampUs)) {
-        let bestDiff = Number.POSITIVE_INFINITY;
-        for (let i = 0; i < mergedRows.length; i += 1) {
-          const diff = Math.abs(mergedRows[i].timeUs - spec.timestampUs);
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            idx = i;
-          }
-        }
-        if (idx >= 0 && bestDiff > 24 * 60 * 60 * 1_000_000) {
-          idx = -1;
-        }
-      }
-      if (idx < 0 && spec.date) {
+      let idx = spec.rowKey ? mergedRows.findIndex((row) => row.rowKey === spec.rowKey) : -1;
+      if (idx < 0 && spec.date && spec.timestampUs === undefined) {
         idx = mergedRows.findIndex((row) => row.displayDate === spec.date);
       }
       if (idx < 0) return false;
-      const row = mergedRows[idx];
-      setSelectedKeys(new Set([row.rowKey]));
-      setAnchorKey(row.rowKey);
-      const fields = getEditableFieldsForStore(intradayStore, row.isNew);
-      setFocusedCell({ rowKey: row.rowKey, field: fields[fields.length - 1] ?? fields[0] });
-      scrollRowIndexIntoView(idx);
+      focusRowAt(idx);
       return true;
     },
-    [adjRows, intradayStore, isAdjusted, mergedRows, scrollRowIndexIntoView],
+    [adjRows, focusRowAt, isAdjusted, mergedRows, scrollRowIndexIntoView],
+  );
+
+  /** Loads the days around a date and leaves the jump for the effect below. */
+  const loadAroundJump = useCallback(
+    (jump: PendingJump) => {
+      pendingJumpRef.current = jump;
+      if (!jump.date) return false;
+      const days = isAdjusted || store === 'broker_daily' ? 30 : 1;
+      setActivePreset('ALL');
+      void loadData({
+        from: addDaysIsoDate(jump.date, -days),
+        to: addDaysIsoDate(jump.date, days),
+        partition: '',
+        offset: 0,
+      });
+      return true;
+    },
+    [isAdjusted, loadData, store],
   );
 
   // Reset anomaly results when target changes
@@ -499,56 +543,60 @@ export function IntradayQuoteWorkbench({
       return;
     }
     consumedNavReqRef.current = navigationTarget.requestId;
-    pendingJumpFallbackRef.current = null;
-    pendingJumpRef.current = {
-      date: navigationTarget.date,
-      timestampUs: navigationTarget.timestampUs,
-    };
-    if (navigationTarget.date) {
-      const fromWin = isAdjusted || store === 'broker_daily'
-        ? addDaysIsoDate(navigationTarget.date, -30)
-        : addDaysIsoDate(navigationTarget.date, -2);
-      const toWin = isAdjusted || store === 'broker_daily'
-        ? addDaysIsoDate(navigationTarget.date, 30)
-        : addDaysIsoDate(navigationTarget.date, 2);
-      setFromDate(fromWin);
-      setToDate(toWin);
-      setActivePreset('ALL');
-      setPartition('');
-      void loadData({ from: fromWin, to: toWin, partition: '', offset: 0 });
+    if (loadAroundJump({ date: navigationTarget.date, timestampUs: navigationTarget.timestampUs })) {
+      jumpLoadTargetRef.current = `${target.exchange}:${target.symbol}`;
     }
-  }, [hasDatabase, isAdjusted, loadData, navigationTarget, store, target]);
+    onNavigationConsumed?.();
+  }, [hasDatabase, loadAroundJump, navigationTarget, onNavigationConsumed, target]);
 
-  // Fulfill pending jump after data loads
+  // Fulfil a pending jump once the rows it asked for are there
   useEffect(() => {
     const spec = pendingJumpRef.current;
-    if (!spec || busy || !target) {
+    if (!spec || busy || !target || loadedSeq !== loadSeqRef.current) {
       return;
     }
     if (tryScrollToTarget(spec)) {
       pendingJumpRef.current = null;
-      pendingJumpFallbackRef.current = null;
       return;
     }
-    const fallbackKey = `${spec.rowKey ?? ''}:${spec.date ?? ''}:${spec.timestampUs ?? ''}`;
-    if (!spec.date || pendingJumpFallbackRef.current === fallbackKey) {
-      pendingJumpRef.current = null;
-      pendingJumpFallbackRef.current = null;
-      return;
+    if (!isAdjusted && spec.timestampUs !== undefined) {
+      const step = nextTimeJumpStep({
+        rows: mergedRows,
+        pageOffset,
+        totalCount,
+        pageLimit: PAGE_LIMIT,
+        targetUs: spec.timestampUs,
+        pages: spec.pages,
+      });
+      if (step.kind === 'page') {
+        spec.pages = step.pages;
+        void loadData({ offset: step.offset, sameQuery: true });
+        return;
+      }
+      if (step.kind === 'row') {
+        pendingJumpRef.current = null;
+        focusRowAt(step.index);
+        return;
+      }
     }
-    pendingJumpFallbackRef.current = fallbackKey;
-    const fromWin = isAdjusted || store === 'broker_daily'
-      ? addDaysIsoDate(spec.date, -30)
-      : addDaysIsoDate(spec.date, -1);
-    const toWin = isAdjusted || store === 'broker_daily'
-      ? addDaysIsoDate(spec.date, 30)
-      : addDaysIsoDate(spec.date, 1);
-    setFromDate(fromWin);
-    setToDate(toWin);
-    setActivePreset('ALL');
-    setPartition('');
-    void loadData({ from: fromWin, to: toWin, partition: '', offset: 0 });
-  }, [adjRows, busy, isAdjusted, loadData, mergedRows, store, target, tryScrollToTarget]);
+    pendingJumpRef.current = null;
+    onStatusChange(
+      `No ${storeLabel(store)} row for ${spec.date ?? 'that bar'} in ${quoteEditorExchangeLabel(target.exchange)}:${target.symbol}.`,
+    );
+  }, [
+    busy,
+    focusRowAt,
+    isAdjusted,
+    loadData,
+    loadedSeq,
+    mergedRows,
+    onStatusChange,
+    pageOffset,
+    store,
+    target,
+    totalCount,
+    tryScrollToTarget,
+  ]);
 
   const handleScanAnomalies = useCallback(
     async (options: { spikeThresholdPct: number; maxCalendarGapDays: number }) => {
@@ -598,21 +646,9 @@ export function IntradayQuoteWorkbench({
         onStatusChange(`Jumped to ${item.date}${item.time ? ` ${item.time}` : ''} (${item.kind}).`);
         return;
       }
-      pendingJumpRef.current = spec;
-      pendingJumpFallbackRef.current = `${item.rowKey}:${item.date}:${item.timestampUs ?? ''}`;
-      const fromWin = isAdjusted || store === 'broker_daily'
-        ? addDaysIsoDate(item.date, -30)
-        : addDaysIsoDate(item.date, -1);
-      const toWin = isAdjusted || store === 'broker_daily'
-        ? addDaysIsoDate(item.date, 30)
-        : addDaysIsoDate(item.date, 1);
-      setFromDate(fromWin);
-      setToDate(toWin);
-      setActivePreset('ALL');
-      setPartition('');
-      void loadData({ from: fromWin, to: toWin, partition: '', offset: 0 });
+      loadAroundJump(spec);
     },
-    [isAdjusted, loadData, onStatusChange, store, tryScrollToTarget],
+    [loadAroundJump, onStatusChange, tryScrollToTarget],
   );
 
   const handleApplyAnomalyFix = useCallback(
@@ -717,19 +753,25 @@ export function IntradayQuoteWorkbench({
   // Auto-load when target or database readiness changes
   const targetKey = target ? `${target.exchange}:${target.symbol}` : '';
   useEffect(() => {
+    // A jump from the chart to this symbol has started its own load.
+    const jumpLoads = target !== null && hasDatabase && jumpLoadTargetRef.current === targetKey;
+    jumpLoadTargetRef.current = null;
     setPartition('');
     setAvailablePartitions([]);
     setActivePartition(null);
     setPageOffset(0);
+    // The rows of the symbol before must not stand under the new name, not even if its load fails.
+    setAdjRows([]);
+    setBatchState(createIntradayBatchState(intradayStore, []));
+    setTotalCount(0);
+    loadedQueryRef.current = null;
     if (!hasDatabase || !target) {
-      setAdjRows([]);
-      setBatchState(createIntradayBatchState(intradayStore, []));
-      setTotalCount(0);
       setLiveFeedActive(false);
       setLiveFeedReason(null);
       setBrokerOwnerName(null);
       return;
     }
+    if (jumpLoads) return;
     void loadData({ offset: 0, partition: '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasDatabase, store, targetKey]);
@@ -753,7 +795,7 @@ export function IntradayQuoteWorkbench({
         overwriteManualBars,
       );
       const res = await api.batchMutateIntradayQuotes(req);
-      await loadData({ offset: pageOffset });
+      await loadData({ offset: pageOffset, sameQuery: true });
       await onAfterMutation(target.symbol, target.exchange);
       const extras: string[] = [];
       if (res.bars1mRebuilt > 0) extras.push(`${res.bars1mRebuilt} 1m file(s) rebuilt`);
@@ -828,7 +870,7 @@ export function IntradayQuoteWorkbench({
     registerActions({
       commit: handleCommit,
       discard: handleDiscard,
-      reload: () => loadData({ offset: pageOffset }),
+      reload: () => loadData({ offset: pageOffset, sameQuery: true }),
     });
     return () => registerActions(null);
   }, [handleCommit, handleDiscard, loadData, pageOffset, registerActions]);
@@ -836,8 +878,6 @@ export function IntradayQuoteWorkbench({
   const applyPreset = (preset: DateRangePreset) => {
     setActivePreset(preset);
     const range = computeDateRangeForPreset(preset, toDate || todayIsoUtc());
-    setFromDate(range.fromDate);
-    setToDate(range.toDate);
     void loadData({ from: range.fromDate, to: range.toDate, partition: '', offset: 0, confirmUnsaved: true });
   };
 
@@ -1314,7 +1354,6 @@ export function IntradayQuoteWorkbench({
                 value={partition}
                 onChange={(event) => {
                   const next = event.target.value;
-                  setPartition(next);
                   void loadData({
                     partition: next,
                     from: next ? '' : fromDate,
@@ -1401,7 +1440,7 @@ export function IntradayQuoteWorkbench({
                     setTimezoneMode(nextMode);
                     const nextTz: QuoteTimezone =
                       nextMode === 'OFFSET' ? { offsetMinutes: customOffsetMinutes } : nextMode;
-                    void loadData({ timezone: nextTz, offset: pageOffset, confirmUnsaved: true });
+                    void loadData({ timezone: nextTz, offset: pageOffset, sameQuery: true, confirmUnsaved: true });
                   }}
                   style={compactSelectStyle}
                   aria-label="Timestamp timezone mode"
@@ -1421,6 +1460,7 @@ export function IntradayQuoteWorkbench({
                     void loadData({
                       timezone: { offsetMinutes: offset },
                       offset: pageOffset,
+                      sameQuery: true,
                       confirmUnsaved: true,
                     });
                   }}
@@ -1624,7 +1664,7 @@ export function IntradayQuoteWorkbench({
             type="button"
             style={compactButtonStyle}
             disabled={busy || !hasDatabase || !target}
-            onClick={() => void loadData({ offset: pageOffset, confirmUnsaved: true })}
+            onClick={() => void loadData({ offset: pageOffset, sameQuery: true, confirmUnsaved: true })}
           >
             Refresh
           </button>
@@ -1649,6 +1689,7 @@ export function IntradayQuoteWorkbench({
             onClick={() =>
               void loadData({
                 offset: Math.max(0, pageOffset - PAGE_LIMIT),
+                sameQuery: true,
                 confirmUnsaved: true,
               })
             }
@@ -1662,6 +1703,7 @@ export function IntradayQuoteWorkbench({
             onClick={() =>
               void loadData({
                 offset: pageOffset + PAGE_LIMIT,
+                sameQuery: true,
                 confirmUnsaved: true,
               })
             }
@@ -1779,7 +1821,7 @@ export function IntradayQuoteWorkbench({
                           key={row.date}
                           role="row"
                           style={{
-                            ...dataRowStyle('clean', false, false, factorDiff),
+                            ...dataRowStyle('clean', selectedKeys.has(row.date), false, factorDiff),
                             gridTemplateColumns: gridTemplate,
                           }}
                         >

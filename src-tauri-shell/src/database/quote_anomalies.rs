@@ -56,7 +56,10 @@ pub enum QuoteAnomalyStore {
     DailyRaw,
     DailyAdj,
     BrokerDaily,
+    // `snake_case` alone makes these `bars1m` and `bars1s`, which the app never sends.
+    #[serde(rename = "bars_1m")]
     Bars1m,
+    #[serde(rename = "bars_1s")]
     Bars1s,
     Ticks,
 }
@@ -1406,5 +1409,24 @@ mod tests {
         assert_eq!(tick_result.items[0].row_key, format!("{tick_ts}:1"));
         assert_eq!(tick_result.items[0].kind, QuoteAnomalyKind::UnadjustedSpike);
         assert_eq!(tick_result.items[0].timestamp_us, Some(tick_ts));
+    }
+
+    #[test]
+    fn store_names_are_the_ones_the_app_sends() {
+        // `QuoteStoreKind` in src/types/desktop.ts.
+        for (name, store) in [
+            ("daily_raw", QuoteAnomalyStore::DailyRaw),
+            ("daily_adj", QuoteAnomalyStore::DailyAdj),
+            ("broker_daily", QuoteAnomalyStore::BrokerDaily),
+            ("bars_1m", QuoteAnomalyStore::Bars1m),
+            ("bars_1s", QuoteAnomalyStore::Bars1s),
+            ("ticks", QuoteAnomalyStore::Ticks),
+        ] {
+            let sent = serde_json::Value::String(name.to_string());
+            assert_eq!(
+                serde_json::from_value::<QuoteAnomalyStore>(sent).unwrap(),
+                store
+            );
+        }
     }
 }

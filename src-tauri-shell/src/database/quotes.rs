@@ -662,6 +662,24 @@ fn load_sqlite_eod_records(
         .collect())
 }
 
+/// Gives every record of a changed file its previous close.
+///
+/// The previous close in a file is often the exchange's own value, or zero where
+/// none was delivered. It is therefore kept, except where the change itself made
+/// it wrong: a new record takes the close before it, and a record that held the
+/// close of the bar before it follows that bar when its close changed or when
+/// another bar took its place.
+fn relink_previous_closes(records: &mut [EodRecord], before: &BTreeMap<u32, (i64, i64)>) {
+    let mut close_before = 0_i64;
+    for record in records {
+        record.prev_close = match before.get(&record.date) {
+            Some(&(stored, old_close_before)) if stored != old_close_before => stored,
+            _ => close_before,
+        };
+        close_before = record.close;
+    }
+}
+
 fn apply_binary_batch(
     bin_path: &Path,
     connection: &Connection,
@@ -685,6 +703,14 @@ fn apply_binary_batch(
         }
     } else if storage_mode == PriceStorageMode::Hybrid && !upserts.is_empty() {
         records_map = load_sqlite_eod_records(connection, symbol, exchange, price_scale)?;
+    }
+
+    // Per date: the stored previous close, and the close of the record before it.
+    let mut previous_closes_before: BTreeMap<u32, (i64, i64)> = BTreeMap::new();
+    let mut close_before = 0_i64;
+    for (date, record) in &records_map {
+        previous_closes_before.insert(*date, (record.prev_close, close_before));
+        close_before = record.close;
     }
 
     let mut deleted_binary = 0_usize;
@@ -714,11 +740,7 @@ fn apply_binary_batch(
     }
 
     let mut records: Vec<EodRecord> = records_map.into_values().collect();
-    let mut previous_close = 0_i64;
-    for record in &mut records {
-        record.prev_close = previous_close;
-        previous_close = record.close;
-    }
+    relink_previous_closes(&mut records, &previous_closes_before);
 
     if records.is_empty() {
         if existed {
@@ -4508,5 +4530,100 @@ mod v16_localized_state_invalidation_tests {
         assert_eq!(outcome.result.deleted_count, 1);
         assert!(!bin_path.exists());
         assert!(access.begin_read().is_ok());
+    }
+
+    #[test]
+    fn batch_commit_keeps_stored_previous_closes_of_other_bars() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("market-data.sqlite3");
+        let conn = setup_test_db_on(Connection::open(&db_path).unwrap());
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+        let eod_dir = dir.path().join("eod_data").join("NSE");
+        fs::create_dir_all(&eod_dir).unwrap();
+        let path = eod_dir.join("KEEP.eod");
+        let bar = |date: u32, close: i64, prev_close: i64| EodRecord {
+            date,
+            flags: 0,
+            open: close,
+            high: close + 1_000_000,
+            low: close - 100_000,
+            close,
+            prev_close,
+            volume: 1_000,
+            oi: 0,
+        };
+        // 14 May holds the exchange's own value, 16 May none; 15 and 17 May follow the bar before.
+        let mut records = vec![
+            bar(20240513, 1_000_000, 0),
+            bar(20240514, 1_020_000, 1_005_000),
+            bar(20240515, 1_040_000, 1_020_000),
+            bar(20240516, 1_060_000, 0),
+            bar(20240517, 1_080_000, 1_060_000),
+        ];
+        BinaryEodFile::write_all(&path, "KEEP", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        let original = fs::read(&path).unwrap();
+
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+        let commit = |upserts: &[(&str, f64)], deletes: &[&str]| {
+            let request = BatchQuoteMutationRequest {
+                exchange: "NSE".into(),
+                symbol: "KEEP".into(),
+                upserts: upserts
+                    .iter()
+                    .map(|&(date, close)| BatchQuoteUpsertRow {
+                        date: date.into(),
+                        open: close,
+                        high: close + 100.0,
+                        low: close - 10.0,
+                        close,
+                        volume: 1_000.0,
+                        open_interest: Some(0.0),
+                    })
+                    .collect(),
+                deletes: deletes.iter().map(|date| (*date).to_string()).collect(),
+                trigger_adjusted_sync: false,
+            };
+            let outcome = batch_mutate_quotes_reporting(dir.path(), &request, &access, || {
+                Connection::open(&db_path).map_err(|e| e.to_string())
+            })
+            .unwrap();
+            assert!(outcome.binary_failure.is_none());
+            BinaryEodFile::open(&path)
+                .unwrap()
+                .read_all()
+                .unwrap()
+                .iter()
+                .map(|record| (record.date, record.prev_close))
+                .collect::<Vec<_>>()
+        };
+
+        // The bar after the changed one follows its close. The others stay.
+        assert_eq!(
+            commit(&[("2024-05-14", 103.0)], &[]),
+            vec![
+                (20240513, 0),
+                (20240514, 1_005_000),
+                (20240515, 1_030_000),
+                (20240516, 0),
+                (20240517, 1_060_000),
+            ]
+        );
+        // Changed back, the file is what it was.
+        commit(&[("2024-05-14", 102.0)], &[]);
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        // A new bar takes the close before it, and the bar after it follows the new one.
+        // A bar whose predecessor was deleted follows the one before that.
+        assert_eq!(
+            commit(&[("2024-05-18", 109.0)], &["2024-05-16"]),
+            vec![
+                (20240513, 0),
+                (20240514, 1_005_000),
+                (20240515, 1_020_000),
+                (20240517, 1_040_000),
+                (20240518, 1_080_000),
+            ]
+        );
     }
 }

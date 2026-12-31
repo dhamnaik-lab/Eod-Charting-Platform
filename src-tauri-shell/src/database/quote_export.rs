@@ -113,7 +113,10 @@ pub enum QuoteExportStore {
     DailyRaw,
     DailyAdj,
     BrokerDaily,
+    // `snake_case` alone makes these `bars1m` and `bars1s`, which the app never sends.
+    #[serde(rename = "bars_1m")]
     Bars1m,
+    #[serde(rename = "bars_1s")]
     Bars1s,
     Ticks,
 }
@@ -3042,5 +3045,24 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
             .count();
         assert_eq!(leftover_tmps, 0);
+    }
+
+    #[test]
+    fn store_names_are_the_ones_the_app_sends() {
+        // `QuoteStoreKind` in src/types/desktop.ts.
+        for (name, store) in [
+            ("daily_raw", QuoteExportStore::DailyRaw),
+            ("daily_adj", QuoteExportStore::DailyAdj),
+            ("broker_daily", QuoteExportStore::BrokerDaily),
+            ("bars_1m", QuoteExportStore::Bars1m),
+            ("bars_1s", QuoteExportStore::Bars1s),
+            ("ticks", QuoteExportStore::Ticks),
+        ] {
+            let sent = serde_json::Value::String(name.to_string());
+            assert_eq!(
+                serde_json::from_value::<QuoteExportStore>(sent).unwrap(),
+                store
+            );
+        }
     }
 }
