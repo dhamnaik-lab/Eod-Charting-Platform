@@ -570,7 +570,7 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
                     value={String(value ?? '')}
                     placeholder={field.placeholder}
                     onChange={(event) => setDraft((state) => withIndicatorValue(state, key, event.target.value))}
-                    style={{ ...inputStyle, width: '100%' }}
+                    style={{ ...inputStyle, flex: '1 1 0', width: 0, minWidth: 0 }}
                   />
                 )}
               </InputCell>

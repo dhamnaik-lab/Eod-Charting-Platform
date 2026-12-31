@@ -1,4 +1,5 @@
-import type { ChartIndicator, OHLCBar, OverlayIndicator } from '@/engine/types';
+import { isIntradayChartTimeframe, isTimeBasedIntradayTimeframe } from '@/engine/chartTimeframeKind';
+import type { ChartIndicator, ChartType, OHLCBar, OverlayIndicator } from '@/engine/types';
 import {
   buildLineSeries,
   type IndicatorBuilder,
@@ -588,6 +589,8 @@ export interface BuildRenderableIndicatorsOptions {
   presented?: boolean;
   /** The chart's time frame. Indicators that are set to stay away from it are left out. */
   timeframe?: string;
+  /** The chart's type. It only words the message of an indicator that cannot work on Renko bricks. */
+  chartType?: ChartType;
   /** Optional compare-symbol bar map for multi-symbol indicators (e.g. `ICT_SMT_DIVERGENCE`). */
   compareSeriesMap?: Map<string, OHLCBar[]>;
 }
@@ -595,7 +598,7 @@ export interface BuildRenderableIndicatorsOptions {
 export function buildRenderableIndicators(
   bars: OHLCBar[],
   chartIndicators: OverlayIndicator[],
-  { presented = true, timeframe, compareSeriesMap }: BuildRenderableIndicatorsOptions = {},
+  { presented = true, timeframe, chartType, compareSeriesMap }: BuildRenderableIndicatorsOptions = {},
 ): RenderableIndicatorBundle {
   // Calculated without colors and style, so that a change of those needs no new calculation.
   const indicators = chartIndicators.map(calculationIndicatorOf);
@@ -729,10 +732,15 @@ export function buildRenderableIndicators(
       if (!renderable && !diagnosticByIndicator.has(indicator) && bars.length) {
         if (indicator.kind === 'ICT_SMT_DIVERGENCE' && failure === undefined) {
           const requested = indicator.compareSymbol?.trim();
+          // No compare symbol can help here, so do not ask for one.
+          const barsCannotAlign = chartType === 'renko'
+            || (timeframe !== undefined && isIntradayChartTimeframe(timeframe) && !isTimeBasedIntradayTimeframe(timeframe));
           report(
             indicator,
             'unavailable',
-            requested
+            barsCannotAlign
+              ? 'ICT SMT Divergence does not work on tick, range and Renko charts, because their bars do not line up across symbols. Use a 1s-4h or D, W, M, Q, Y chart.'
+              : requested
               ? `Compare symbol "${requested}" is not attached or has no matching timeframe bars.`
               : 'Attach a compare symbol with matching timeframe bars to compute ICT SMT Divergence.',
           );

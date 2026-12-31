@@ -202,8 +202,8 @@ export function ChartPriceLegendOverlay({
     [compareOverlays],
   );
   const indicatorBundle = useMemo(
-    () => buildRenderableIndicators(bars, overlays, { timeframe, compareSeriesMap }),
-    [bars, overlays, timeframe, compareSeriesMap],
+    () => buildRenderableIndicators(bars, overlays, { timeframe, chartType, compareSeriesMap }),
+    [bars, overlays, timeframe, chartType, compareSeriesMap],
   );
   const renderableOverlays = indicatorBundle.overlays;
   const indicatorDiagnostics = indicatorBundle.diagnostics ?? [];

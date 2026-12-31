@@ -171,4 +171,24 @@ describe('Phase ICT-4 — Multi-Symbol SMT Divergence', () => {
     expect(missingBundle.overlays).toEqual([]);
     expect(missingBundle.diagnostics?.[0]?.message).toContain('FINNIFTY');
   });
+
+  it('asks for no compare symbol on tick, range and Renko charts, where none can work', () => {
+    const bars = makeDaily(primHighRows);
+    const message = (compareSymbol: string, options: Parameters<typeof buildRenderableIndicators>[2]) => buildRenderableIndicators(
+      bars,
+      [{ id: 'smt', kind: 'ICT_SMT_DIVERGENCE', placement: 'overlay', leftLen: 2, rightLen: 1, compareSymbol }],
+      options,
+    ).diagnostics?.[0];
+
+    for (const compareSymbol of ['', 'BANKNIFTY']) {
+      for (const options of [{ timeframe: '100t' }, { timeframe: '10r' }, { timeframe: '5m', chartType: 'renko' }, { timeframe: 'D', chartType: 'renko' }] as const) {
+        const shown = message(compareSymbol, options);
+        expect(shown?.severity).toBe('unavailable');
+        expect(shown?.message).toContain('does not work on tick, range and Renko charts');
+      }
+    }
+    for (const timeframe of ['1s', '5m', '4h', 'D', '3D', 'W']) {
+      expect(message('', { timeframe, chartType: 'candles' })?.message).toContain('Attach a compare symbol');
+    }
+  });
 });

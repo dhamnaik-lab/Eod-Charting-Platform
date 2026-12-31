@@ -1,3 +1,18 @@
+## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
+
+- **Resume point:** finished on the branch `claude/tickanvil-pr481-acceptance-61f51e`, from `main @ b842c9d1`, in a pull request, not merged. Needs a portable build by the owner and a look in the application.
+- **The test:** all 12 areas of the ICT test passed in build `20261231.200725` on the owner's databases (`10r` not tested, no price step set). Report: `tmp/ict-acceptance-test-20261231/report.md` in the worktree `backtester-remaining-steps-227c2f`. It found four faults and two wrong FAQ sentences, corrected here.
+- **D1, Backtester form:** the Run section, longer since the peer symbol was added, squeezed the strategy to a strip of about 25 px. Run now takes at most half of the column, its fields scroll, and Run backtest and Cancel stay in place below them.
+- **D2, Compare:** the note on intraday, tick, range and Renko charts stands above the search box, also before a symbol is chosen. The box with the details scrolls and no longer runs over Cancel.
+- **D3, ICT SMT Divergence:** on tick, range and Renko charts the message says that it does not work there; it no longer asks for a compare symbol.
+- **D4, its settings window:** the Compare Symbol field fits in the window. Its label has no "(optional)" any more; the field says "First attached compare symbol".
+- **FAQ:** 23 ICT overlays are under Smart Money and 7 under Strategies; daily shorting of cash shares is blocked by default.
+- **Affected:** `BacktesterWindow.tsx`, `CompareOverlayDialog.tsx`, `IndicatorSettingsDialog.tsx`, `ChartPriceLegendOverlay.tsx`, `FAQDialog.tsx`, `indicatorInputFields.ts`, `registry.ts`; tests `BacktesterWindow.test.tsx`, `ictPhase4.test.ts`. No Rust file, no calculation and no saved data changed.
+- **Backup:** `backups/pre_opencode_changes_20261231_215811_ict-acceptance-fixes`, in the worktree. It lacks `indicatorInputFields.ts` (one label changed; git has the old text).
+- **Checks:** type check PASS. Renderer tests of `src/components`, `src/indicators`, `src/features/backtester`, `charts` and `app`: 3,489 of 3,490 passed; `renkoLive.test.ts` ran over its 5 seconds under load and passed when run again alone (25 of 25). The three windows were measured in a real browser at 1536x824, the Backtester also at its smallest size and maximized.
+- **To know:** a reason beside a Run field can be below the visible part of the Run fields; scroll there to read it.
+- **Remaining:** the owner's build, then D1 to D4 in the application.
+
 ## START HERE: Universal Quotations Editor, Phases 1–4 (Foundation, Intraday, Export, Anomaly QA, Bulk Transforms & Chart Sync) — 31 December 2026 IST
 
 - **Resume point:** Phases 1–4 authored and verified on branch `void_quasar_leaps_11h40` (commits `b97a54ac`, `ec2f731f`, `c7b5ce44`), reconciled with `main @ 148ba460` (PRs #469–#481). **Ready for PR/merge; portable build & interactive app acceptance remain.** Full audited plan: [implementation plan](docs/plans/2026-12-30_IST_ADVANCED_QUOTE_EDITOR_IMPLEMENTATION_PLAN.html).

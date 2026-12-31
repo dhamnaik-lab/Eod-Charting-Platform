@@ -462,6 +462,15 @@ describe('the run', () => {
     expect(button(section({ running: true }), 'Cancel')).not.toContain('disabled');
   });
 
+  it('scrolls its fields and keeps the buttons in place, so that they never squeeze the strategy away', () => {
+    const html = section({ onSecondaryExchange: nothing, onSecondarySymbol: nothing });
+    const fields = /<section[^>]*><div style="([^"]*)"/.exec(html)![1]!;
+    expect(fields).toContain('overflow-y:auto');
+    expect(fields).toContain('min-height:0');
+    // The buttons stand after the scrolling part, not in it.
+    expect(html.slice(html.lastIndexOf('</fieldset>'))).toMatch(/<\/div><div style="[^"]*flex:none[^"]*"><button/);
+  });
+
   it('shows the reasons that belong to no field', () => {
     const shown = text(section({
       target: null,

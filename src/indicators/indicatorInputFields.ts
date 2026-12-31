@@ -491,7 +491,7 @@ const INDICATOR_INPUTS: ValidIndicatorInputs = {
   ICT_SMT_DIVERGENCE: [
     numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
     numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
-    textField('compareSymbol', 'Compare Symbol (optional)', 'First attached compare symbol'),
+    textField('compareSymbol', 'Compare Symbol', 'First attached compare symbol'),
   ],
   CUSTOM: [],
 };
