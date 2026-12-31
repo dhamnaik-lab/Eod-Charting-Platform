@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { DrawingLineStyle, PlotStyle } from '@/engine/types';
+import type { BarDates } from '@/features/drawings/barDates';
 import { ColorToolbox, placeColorPopover } from './ColorToolbox';
 
 /**
@@ -182,7 +183,7 @@ export function PlotStyleSelect({ value, onChange, label = 'Plot type' }: {
  * still not good when the field is left stays, is marked, and is told to `onBadText`, so that the
  * window does not save a shorter number than the one it shows.
  */
-export function TypedNumberInput({ value, onChange, label, step, accept, rule, badText, onBadText, width = 62, min, max }: {
+export function TypedNumberInput({ value, onChange, label, step, accept, rule, badText, onBadText, width = 62, min, max, focusFirst = false, grow = false }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
@@ -195,7 +196,15 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
   width?: number;
   min?: number;
   max?: number;
+  /** The field was just added: what is typed next goes into it. */
+  focusFirst?: boolean;
+  /** Takes the space that the line's other controls leave, and has no arrows, which would lie over its number. */
+  grow?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (focusFirst) inputRef.current?.select();
+  }, [focusFirst]);
   const [text, setText] = useState<string | null>(null);
   // The value from before the typing. A number that cannot be kept puts it back: on the way to 1000
   // the good 100 was taken, and the chart must not stay there.
@@ -203,6 +212,7 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
   const shown = badText ?? text ?? value;
   return (
     <input
+      ref={inputRef}
       type="number"
       step={step}
       min={min}
@@ -222,7 +232,47 @@ export function TypedNumberInput({ value, onChange, label, step, accept, rule, b
       }}
       onFocus={() => { beforeTyping.current = value; }}
       onBlur={() => setText(null)}
-      style={{ ...compactInputStyle, flex: 'none', width, ...(badText !== undefined ? { border: '1px solid var(--red-text)' } : {}) }}
+      className={grow ? 'compact-plain-number' : undefined}
+      style={{ ...compactInputStyle, ...(grow ? { flex: '1 1 0', width: 0, minWidth: 34 } : { flex: 'none', width }), ...(badText !== undefined ? { border: '1px solid var(--red-text)' } : {}) }}
+    />
+  );
+}
+
+/**
+ * A place on the chart by its date. A date without a bar goes to the bar that holds it, which the
+ * field shows when it is left. While the chart has no bar for what is typed, the field is marked.
+ */
+export function BarDateInput({ bar, onChange, label, dates }: {
+  bar: number;
+  onChange: (bar: number) => void;
+  label: string;
+  dates: BarDates;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  // A year is typed one figure at a time: 0002, 0020, 0202, 2026.
+  const isWhole = (date: string) => date >= '1900';
+  const isBad = text !== null && (text === '' || (isWhole(text) && dates.barOf(text) === null));
+  return (
+    <input
+      type={dates.type}
+      step={dates.type === 'datetime-local' && dates.withSeconds ? 1 : undefined}
+      value={text ?? dates.dateOf(bar)}
+      aria-label={label}
+      aria-invalid={isBad}
+      title={isBad ? `${label}: the chart has no bar there` : `${label}. Bar ${bar} of the chart.`}
+      onChange={(event) => {
+        const typed = event.target.value;
+        setText(typed);
+        const next = isWhole(typed) ? dates.barOf(typed) : null;
+        if (next !== null) onChange(next);
+      }}
+      onBlur={() => setText(null)}
+      style={{
+        ...compactInputStyle,
+        flex: '0 1 auto',
+        width: dates.type === 'date' ? 118 : dates.withSeconds ? 192 : 174,
+        ...(isBad ? { border: '1px solid var(--red-text)' } : {}),
+      }}
     />
   );
 }

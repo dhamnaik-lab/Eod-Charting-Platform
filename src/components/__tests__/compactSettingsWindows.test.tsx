@@ -209,8 +209,11 @@ describe('the parts of a settings window', () => {
 
   it('give a drawing no second opacity in the palette, since each line and fill has one in its row', () => {
     const dialog = source('src/components/ChartDrawingPropertiesDialog.tsx');
-    expect(dialog.split('<ColorSwatch').length - 1).toBe(4);
-    expect(dialog.split('allowAlpha={false}').length - 1).toBe(4);
+    const levels = source('src/components/drawings/FibonacciLevelEditor.tsx');
+    for (const [text, count] of [[dialog, 5], [levels, 1]] as const) {
+      expect(text.split('<ColorSwatch').length - 1).toBe(count);
+      expect(text.split('allowAlpha={false}').length - 1).toBe(count);
+    }
   });
 });
 

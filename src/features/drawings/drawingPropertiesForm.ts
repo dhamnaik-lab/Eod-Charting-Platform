@@ -8,16 +8,20 @@ import {
   getEffectiveDrawingExtendRight,
 } from '@/engine/DrawingCapabilities';
 import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
+import { resolveFibonacciOptions } from '@/engine/DrawingF1BRuntime';
 import type { FibonacciLevelDefinition, FibonacciToolSettings } from '@/engine/DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings, normalizeFibonacciDrawing } from '@/engine/DrawingFibonacciMigration';
 import {
   createDrawingPresentationDraft,
+  directionColor,
   getDrawingStyleSchemaForDrawing,
   isAdvancedDrawingStyleKind,
 } from '@/engine/DrawingStyleSchema';
+import { newDrawingStyle } from '@/engine/newDrawingStyle';
 import type { ChartDrawing, DrawingAnchor, OHLCBar } from '@/engine/types';
 import { timeOfBarIndex, type BarCalendar } from '@/engine/barTimes';
 import { applyAnchorCoordinates, typedBarIndex, typedRenkoAnchor } from '@/features/charts/drawingTimeframeAnchorService';
+import { extractTemplateStyle, getDefaultDrawingTemplate } from './drawingTemplates';
 
 /**
  * True on the chart whose drawing is open in Drawing Properties. Each chart of a tab sees the
@@ -32,6 +36,23 @@ export function isDrawingPropertiesOfChart(
     && (open.drawingPropertiesTabId ?? activeChartTabId) === (chartTabId ?? activeChartTabId);
 }
 
+/** A level of a Fibonacci tool in the window. Its color and whether it is shown are in the presentation, by its name. */
+export interface FibonacciLevelRow {
+  family: 'level' | 'price' | 'time';
+  id: string;
+  value: number;
+}
+
+export const fibonacciLevelName = (level: Pick<FibonacciLevelRow, 'family' | 'id'>): string => `${level.family}:${level.id}`;
+
+/** The levels that can be edited. Those of the old two-point projection are fixed. */
+function levelRowsOf(settings: FibonacciToolSettings | null): FibonacciLevelRow[] {
+  const rows = (levels: readonly FibonacciLevelDefinition[], family: FibonacciLevelRow['family']) =>
+    levels.map(({ id, value }) => ({ family, id, value }));
+  if (settings?.kind === 'fibFan') return [...rows(settings.priceLevels, 'price'), ...rows(settings.timeLevels, 'time')];
+  return settings && settings.kind !== 'fibExtension' && 'levels' in settings ? rows(settings.levels, 'level') : [];
+}
+
 /** What Drawing Properties shows for this drawing. */
 export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingPropertiesState {
   const normalizedDrawing = normalizeFibonacciDrawing(drawing);
@@ -40,6 +61,7 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
       ? normalizePositionAnchors(normalizedDrawing.kind, normalizedDrawing.anchors)
       : null;
   const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
+  const fibonacciOptions = resolveFibonacciOptions(normalizedDrawing);
   const fibArcSettings = normalizedFibonacciSettings?.kind === 'fibArcs' ? normalizedFibonacciSettings : null;
   const fibWedgeSettings = normalizedFibonacciSettings?.kind === 'fibWedge' ? normalizedFibonacciSettings : null;
   const fibSpiralSettings = normalizedFibonacciSettings?.kind === 'fibSpiral' ? normalizedFibonacciSettings : null;
@@ -80,6 +102,11 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
     positionEntry: normalizedPositionAnchors ? String(normalizedPositionAnchors[0]?.price ?? '') : '',
     positionTarget: normalizedPositionAnchors ? String(normalizedPositionAnchors[1]?.price ?? '') : '',
     positionStop: normalizedPositionAnchors ? String(normalizedPositionAnchors[2]?.price ?? '') : '',
+    fibLevels: levelRowsOf(normalizedFibonacciSettings),
+    fibCoefficientFormat: fibonacciOptions.coefficientFormat,
+    fibReverse: fibonacciOptions.reverse,
+    fibShowPrices: fibonacciOptions.showPrices,
+    fibLogLevels: fibonacciOptions.logScaleLevels,
     fibArcFullCircles: fibArcSettings?.fullCircles === true,
     fibArcCoefficientFormat: fibArcSettings?.coefficientFormat === 'percent' ? 'percent' : 'coefficient',
     fibArcLabelSides: {
@@ -239,20 +266,24 @@ export function adaptTemplatePresentation(
   return { ...current, ...template, lines };
 }
 
-type LevelRows = Record<string, { visible?: boolean } | undefined> | undefined;
-
-const withEnabledRows = (
+/** The levels as the window has them, the least first. */
+const editedLevels = (
   levels: readonly FibonacciLevelDefinition[],
-  family: 'level' | 'price' | 'time',
-  lines: LevelRows,
+  family: FibonacciLevelRow['family'],
+  { fibLevels, presentation }: DrawingPropertiesState,
 ): FibonacciLevelDefinition[] =>
-  levels.map((level) => ({ ...level, enabled: lines?.[`${family}:${level.id}`]?.visible ?? level.enabled }));
+  fibLevels
+    .filter((row) => row.family === family)
+    .map(({ id, value }) => {
+      const own = levels.find((level) => level.id === id);
+      return { ...own, id, value, enabled: presentation.lines?.[fibonacciLevelName({ family, id })]?.visible ?? own?.enabled ?? true };
+    })
+    .sort((a, b) => a.value - b.value);
 
 function nextFibonacciSettings(
   settings: FibonacciToolSettings,
   drawingProperties: DrawingPropertiesState,
 ): FibonacciToolSettings {
-  const { lines } = drawingProperties.presentation;
   switch (settings.kind) {
     case 'fibSpiral':
       return { ...settings, counterclockwise: drawingProperties.fibSpiralCounterclockwise };
@@ -267,13 +298,13 @@ function nextFibonacciSettings(
         showGrid: drawingProperties.fibFanShowGrid,
         priceLabelSides: { ...drawingProperties.fibFanPriceLabelSides },
         timeLabelSides: { ...drawingProperties.fibFanTimeLabelSides },
-        priceLevels: withEnabledRows(settings.priceLevels, 'price', lines),
-        timeLevels: withEnabledRows(settings.timeLevels, 'time', lines),
+        priceLevels: editedLevels(settings.priceLevels, 'price', drawingProperties),
+        timeLevels: editedLevels(settings.timeLevels, 'time', drawingProperties),
       };
     case 'fibArcs':
       return {
         ...settings,
-        levels: withEnabledRows(settings.levels, 'level', lines),
+        levels: editedLevels(settings.levels, 'level', drawingProperties),
         fullCircles: drawingProperties.fibArcFullCircles,
         coefficientFormat: drawingProperties.fibArcCoefficientFormat,
         labelSides: { ...drawingProperties.fibArcLabelSides },
@@ -281,12 +312,85 @@ function nextFibonacciSettings(
     case 'fibWedge':
       return {
         ...settings,
-        levels: withEnabledRows(settings.levels, 'level', lines),
+        levels: editedLevels(settings.levels, 'level', drawingProperties),
         coefficientFormat: drawingProperties.fibWedgeCoefficientFormat,
       };
+    case 'fib':
+    case 'trendFibExtension':
+      return {
+        ...settings,
+        levels: editedLevels(settings.levels, 'level', drawingProperties),
+        coefficientFormat: drawingProperties.fibCoefficientFormat,
+        reverse: drawingProperties.fibReverse,
+        showPrices: drawingProperties.fibShowPrices,
+        logScaleLevels: drawingProperties.fibLogLevels,
+      };
     default:
-      return { ...settings, levels: withEnabledRows(settings.levels, 'level', lines) };
+      return {
+        ...settings,
+        levels: editedLevels(settings.levels, 'level', drawingProperties),
+        coefficientFormat: drawingProperties.fibCoefficientFormat,
+      };
   }
+}
+
+/** The tool settings after the edits: of a Fibonacci tool its levels and how they are drawn. */
+function editedToolSettings(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): ChartDrawing['toolSettings'] {
+  const settings = getNormalizedFibonacciSettings(drawing);
+  return settings
+    ? { ...drawing.toolSettings, fibonacci: nextFibonacciSettings(settings, drawingProperties) }
+    : drawing.toolSettings;
+}
+
+/** The drawing with the style that the window shows, at its own place. The window reads its rows from it. */
+export function withEditedStyle(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): ChartDrawing {
+  const lineWidth = Number(drawingProperties.lineWidth);
+  return {
+    ...drawing,
+    color: drawingProperties.color,
+    // A Text has no line of its own: that of its border is in the presentation.
+    ...(drawing.kind === 'text' ? {} : { lineWidth: lineWidth > 0 ? lineWidth : drawing.lineWidth, lineStyle: drawingProperties.lineStyle }),
+    presentation: drawingProperties.presentation,
+    toolSettings: editedToolSettings(normalizeFibonacciDrawing(drawing), drawingProperties),
+  } as ChartDrawing;
+}
+
+/** The window after a template, or another set of styles, was chosen for its drawing. The place stays. */
+export function withTemplateStyle(
+  drawing: ChartDrawing,
+  drawingProperties: DrawingPropertiesState,
+  style: Partial<DrawingPropertiesState>,
+): DrawingPropertiesState {
+  const { presentation } = drawingProperties;
+  const styled = { ...drawingProperties, ...style, presentation };
+  if (!style.presentation) return styled;
+  return {
+    ...styled,
+    presentation: isAdvancedDrawingStyleKind(drawing.kind)
+      ? adaptTemplatePresentation(withEditedStyle(drawing, styled), presentation, style.presentation)
+      : style.presentation,
+  };
+}
+
+/** What tells a drawing and its place. All else is its style. */
+const PLACE_OF_A_DRAWING = new Set([
+  'id', 'kind', 'paneId', 'barIndex', 'price', 'startIndex', 'startPrice', 'endIndex', 'endPrice', 'offset', 'anchors', 'text',
+]);
+
+/** The window with the style that TickAnvil gives a new drawing of the kind. */
+export function withTickAnvilStyle(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): DrawingPropertiesState {
+  const place = Object.fromEntries(Object.entries(drawing).filter(([name]) => PLACE_OF_A_DRAWING.has(name)));
+  const fresh = createDrawingPropertiesState({ ...place, ...newDrawingStyle(drawing.kind) } as ChartDrawing);
+  return { ...drawingProperties, ...extractTemplateStyle(fresh) };
+}
+
+/** A drawing the user just made, or its preview, in the default style they keep for its kind. */
+export function withMyDefaultStyle(drawing: ChartDrawing): ChartDrawing {
+  const template = getDefaultDrawingTemplate(drawing.kind);
+  if (!template) return drawing;
+  const opened = createDrawingPropertiesState(drawing);
+  const result = applyDrawingPropertiesToDrawing(drawing, opened, withTemplateStyle(drawing, opened, template.style), []);
+  return 'error' in result ? drawing : result.drawing;
 }
 
 /** The rows of the window, without the older names of the same lines and fills: each has one style, not two. */
@@ -295,10 +399,21 @@ export function presentationToSave(
   presentation: DrawingPropertiesState['presentation'],
 ): DrawingPropertiesState['presentation'] {
   const { lines, fills } = getDrawingStyleSchemaForDrawing(drawing);
-  const withoutOlderNames = <T>(styles: Record<string, T> | undefined, rows: readonly { legacyId?: string }[]) => {
+  const withoutOlderNames = <T extends { color?: string }>(
+    styles: Record<string, T> | undefined,
+    rows: readonly { id: string; legacyId?: string }[],
+  ) => {
+    const names = new Set(rows.map(({ id }) => id));
     const olderNames = new Set(rows.flatMap(({ legacyId }) => legacyId ?? []));
-    if (!styles || !Object.keys(styles).some((name) => olderNames.has(name))) return styles;
-    return Object.fromEntries(Object.entries(styles).filter(([name]) => !olderNames.has(name)));
+    // A level that was taken away, or whose older name was its former number, is named `family:level`.
+    const isGone = (name: string) => !names.has(name) && (olderNames.has(name) || name.includes(':'));
+    if (!styles || !Object.entries(styles).some(([name, { color }]) => isGone(name) || (color && color === directionColor(drawing, name)))) return styles;
+    return Object.fromEntries(Object.entries(styles).filter(([name]) => !isGone(name)).map(([name, style]) => {
+      // Left as it is, the target of a Projection goes on changing its color with its direction.
+      if (style.color === undefined || style.color !== directionColor(drawing, name)) return [name, style];
+      const { color: _color, ...rest } = style;
+      return [name, rest as T];
+    }));
   };
   return {
     ...presentation,
@@ -349,23 +464,20 @@ export function applyDrawingPropertiesToDrawing(
     return { error: 'The line width must be more than 0. Nothing was saved.' };
   }
 
-  const normalizedFibonacciSettings = getNormalizedFibonacciSettings(normalizedDrawing);
   const sharedProperties = {
     color: drawingProperties.color,
     lineWidth: nextLineWidth,
     lineStyle: drawingProperties.lineStyle,
     locked: drawingProperties.locked,
     visibility: drawingProperties.visibility,
-    toolSettings: normalizedFibonacciSettings
-      ? { ...normalizedDrawing.toolSettings, fibonacci: nextFibonacciSettings(normalizedFibonacciSettings, drawingProperties) }
-      : normalizedDrawing.toolSettings,
+    toolSettings: editedToolSettings(normalizedDrawing, drawingProperties),
     ...(drawingSupportsExtension(drawing.kind)
       ? { extendLeft: drawingProperties.extendLeft, extendRight: drawingProperties.extendRight }
       : {}),
     ...(drawingSupportsLabelVisibility(drawing.kind) ? { showLabel: drawingProperties.showLabel } : {}),
     ...(drawingSupportsLabelPosition(drawing.kind) ? { labelPosition: drawingProperties.labelPosition } : {}),
-    ...(isAdvancedDrawingStyleKind(drawing.kind)
-      ? { presentation: presentationToSave(drawing, drawingProperties.presentation) }
+    ...(isAdvancedDrawingStyleKind(drawing.kind) || !isSame(drawingProperties.presentation, opened.presentation)
+      ? { presentation: presentationToSave(withEditedStyle(drawing, drawingProperties), drawingProperties.presentation) }
       : {}),
   };
 
@@ -398,7 +510,16 @@ export function applyDrawingPropertiesToDrawing(
 
   if (drawing.kind === 'longPosition' || drawing.kind === 'shortPosition') {
     const { positionEntry, positionTarget, positionStop } = place;
+    const [from, to] = [0, 1].map((index) => {
+      const own = drawing.anchors[index]?.barIndex ?? 0;
+      const typedIndex = typed(place.anchorCoordinates[index]?.barIndex ?? '', opened.anchorCoordinates[index]?.barIndex ?? '', own);
+      return typedIndex === own ? own : typedBarIndex(typedIndex, own, bars);
+    });
+    if (![from, to].every(Number.isFinite)) return { error: BAD_COORDINATE };
+    const isMoved = from !== drawing.anchors[0]?.barIndex || to !== drawing.anchors[1]?.barIndex;
+    if (isMoved && to <= from) return { error: 'A position must end after the bar it begins on. Nothing was saved.' };
     if (
+      !isMoved &&
       positionEntry === opened.positionEntry &&
       positionTarget === opened.positionTarget &&
       positionStop === opened.positionStop
@@ -411,8 +532,17 @@ export function applyDrawingPropertiesToDrawing(
       return { error: 'Target and Stop must differ from Entry. Nothing was saved.' };
     }
     const prices = [entry, target, stop];
-    const anchors = drawing.anchors.map((anchor, index) => ({ ...anchor, price: prices[index] ?? anchor.price }));
-    return save({ anchors: withStopOnTargetBar(normalizePositionAnchors(drawing.kind, anchors)) });
+    const anchors = applyAnchorCoordinates(
+      drawing.anchors,
+      drawing.anchors.map((anchor, index) => ({ barIndex: index === 0 ? from : to, price: prices[index] ?? anchor.price })),
+      bars,
+      calendar,
+    );
+    const moved = anchors.filter((anchor, index) => anchor.barIndex !== drawing.anchors[index].barIndex).length;
+    return save({
+      anchors: withStopOnTargetBar(normalizePositionAnchors(drawing.kind, anchors)),
+      ...(moved > 0 ? anchorMarks(drawing, bars, moved === anchors.length) : {}),
+    });
   }
 
   if ('barIndex' in drawing) {

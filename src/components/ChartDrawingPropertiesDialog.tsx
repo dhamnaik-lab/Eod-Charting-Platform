@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import type { ChartDrawing, DrawingLabelPosition, DrawingLineStyle, TextDrawingBase } from '@/engine/types';
-import type { DrawingPresentationSettings, UnifiedFillPresentationSettings, UnifiedLinePresentationSettings, UnifiedSettingsTimeframe, UnifiedTimeframeVisibilitySettings } from '@/engine/UnifiedStyleContracts';
-import { DRAWING_SETTINGS_TABS, getDrawingSettingsTabs, getDrawingStyleSchemaForDrawing, isAdvancedDrawingStyleKind, type DrawingSettingsTab } from '@/engine/DrawingStyleSchema';
+import type { DrawingPresentationSettings, TimeframeGroup, UnifiedFillPresentationSettings, UnifiedLinePresentationSettings, UnifiedTimeframeVisibilitySettings } from '@/engine/UnifiedStyleContracts';
+import { TIMEFRAME_GROUPS } from '@/engine/chartTimeframeKind';
+import {
+  DRAWING_SETTINGS_TABS,
+  getDrawingSettingsTabs,
+  getDrawingStyleSchemaForDrawing,
+  hasDrawingBorder,
+  isAdvancedDrawingStyleKind,
+  resolveDrawingFillPresentationForSlot,
+  resolveDrawingLinePresentationForSlot,
+  resolveOwnLine,
+  type DrawingLineSlotDefinition,
+  type DrawingSettingsTab,
+} from '@/engine/DrawingStyleSchema';
 import { drawingSupportsExtension, drawingSupportsLabelPosition, drawingSupportsLabelVisibility } from '@/engine/DrawingCapabilities';
 import { getDrawingKindTitle } from '@/engine/DrawingMetadata';
 import {
@@ -10,13 +22,23 @@ import {
   saveDrawingTemplate,
   deleteDrawingTemplate,
   setDefaultDrawingTemplate,
-  applyDrawingTemplate,
+  saveMyDefaultDrawingStyle,
+  removeMyDefaultDrawingStyle,
   type DrawingTemplate,
 } from '@/features/drawings/drawingTemplates';
-import { adaptTemplatePresentation, presentationToSave } from '@/features/drawings/drawingPropertiesForm';
+import {
+  presentationToSave,
+  withEditedStyle,
+  withTemplateStyle,
+  withTickAnvilStyle,
+  type FibonacciLevelRow,
+} from '@/features/drawings/drawingPropertiesForm';
+import type { BarDates } from '@/features/drawings/barDates';
+import { FibonacciLevelEditor } from './drawings/FibonacciLevelEditor';
 import {
   ActionMenu,
   type ActionMenuItem,
+  BarDateInput,
   COMPACT_SETTINGS_WIDTH,
   ColorSwatch,
   CompactSelect,
@@ -68,6 +90,12 @@ export interface DrawingPropertiesState {
   positionEntry: string;
   positionTarget: string;
   positionStop: string;
+  /** The levels of a Fibonacci tool that can be edited, in the order of the window. */
+  fibLevels: FibonacciLevelRow[];
+  fibCoefficientFormat: 'coefficient' | 'percent';
+  fibReverse: boolean;
+  fibShowPrices: boolean;
+  fibLogLevels: boolean;
   fibArcFullCircles: boolean;
   fibArcCoefficientFormat: 'coefficient' | 'percent';
   fibArcLabelSides: { left: boolean; right: boolean; top: boolean; bottom: boolean };
@@ -88,6 +116,8 @@ export interface ChartDrawingPropertiesDialogProps {
   onClose: () => void;
   onDelete: (drawingId: string) => void;
   onSave: () => void;
+  /** The dates of the bars. Left out, a place on the chart is typed as a bar number. */
+  barDates?: BarDates | null;
   /** PW2: rendered inside its FloatingWindow (`DrawingPropertiesWindow`): no backdrop, own drag/resize or focus trap. */
   embedded?: boolean;
 }
@@ -99,6 +129,7 @@ export function ChartDrawingPropertiesDialog({
   onClose,
   onDelete,
   onSave,
+  barDates = null,
   embedded = false,
 }: ChartDrawingPropertiesDialogProps) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -133,21 +164,17 @@ export function ChartDrawingPropertiesDialog({
     setSelectedTemplateId(templateId);
     const target = templates.find((t) => t.id === templateId);
     if (target && selectedDrawing) {
-      setDrawingProperties((state) => (state ? {
-        ...applyDrawingTemplate(target, state),
-        presentation: target.style.presentation
-          ? adaptTemplatePresentation(selectedDrawing, state.presentation, target.style.presentation)
-          : state.presentation,
-      } : state));
+      setDrawingProperties((state) => (state ? withTemplateStyle(selectedDrawing, state, target.style) : state));
     }
   };
 
+  /** What a template keeps: the style in the window, without the older names of its lines. */
+  const styleToKeep = (drawing: ChartDrawing, state: DrawingPropertiesState): DrawingPropertiesState =>
+    ({ ...state, presentation: presentationToSave(withEditedStyle(drawing, state), state.presentation) });
+
   const handleSaveTemplate = () => {
     if (!templateNameInput.trim() || !selectedDrawing || !drawingProperties) return;
-    const created = saveDrawingTemplate(templateNameInput.trim(), selectedDrawing.kind, {
-      ...drawingProperties,
-      presentation: presentationToSave(selectedDrawing, drawingProperties.presentation),
-    });
+    const created = saveDrawingTemplate(templateNameInput.trim(), selectedDrawing.kind, styleToKeep(selectedDrawing, drawingProperties));
     const updated = getDrawingTemplates(selectedDrawing.kind);
     setTemplates(updated);
     setSelectedTemplateId(created.id);
@@ -170,6 +197,19 @@ export function ChartDrawingPropertiesDialog({
       const updated = getDrawingTemplates(selectedDrawing.kind);
       setTemplates(updated);
     }
+  };
+
+  const handleTemplateAction = (action: string) => {
+    if (action === 'save') {
+      setIsSavingTemplate(true);
+      return;
+    }
+    if (!selectedDrawing || !drawingProperties) return;
+    if (action === 'reset') setDrawingProperties((state) => (state ? withTickAnvilStyle(selectedDrawing, state) : state));
+    if (action === 'save-default') saveMyDefaultDrawingStyle(selectedDrawing.kind, styleToKeep(selectedDrawing, drawingProperties));
+    if (action === 'forget-default') removeMyDefaultDrawingStyle(selectedDrawing.kind);
+    setTemplates(getDrawingTemplates(selectedDrawing.kind));
+    setSelectedTemplateId('');
   };
 
   useEffect(() => {
@@ -244,8 +284,10 @@ export function ChartDrawingPropertiesDialog({
   const selectedDrawingPaneId =
     selectedDrawing && selectedDrawing.kind !== 'vline' ? selectedDrawing.paneId ?? 'price' : 'price';
   const valueLabel = selectedDrawingPaneId === 'price' ? 'Price' : 'Value';
-  const advancedStyleSchema =
-    selectedDrawing && isAdvancedDrawingStyleKind(selectedDrawing.kind) ? getDrawingStyleSchemaForDrawing(selectedDrawing) : null;
+  /** The drawing as the window shows it: its rows and their values are read from it. */
+  const styledDrawing = selectedDrawing ? withEditedStyle(selectedDrawing, drawingProperties) : null;
+  const styleSchema = styledDrawing ? getDrawingStyleSchemaForDrawing(styledDrawing) : null;
+  const isAdvanced = selectedDrawing !== null && isAdvancedDrawingStyleKind(selectedDrawing.kind);
 
   const updateLinePresentation = (slotId: string, patch: Partial<UnifiedLinePresentationSettings>) => {
     setDrawingProperties((state) => {
@@ -293,20 +335,25 @@ export function ChartDrawingPropertiesDialog({
     setDrawingProperties((state) => (state ? { ...state, visibility: { ...state.visibility, ...patch } } : state));
   };
 
-  const updateTimeframeVisibility = (timeframe: UnifiedSettingsTimeframe, visible: boolean) => {
-    setDrawingProperties((state) =>
-      state
-        ? {
-            ...state,
-            visibility: {
-              ...state.visibility,
-              timeframes: { ...state.visibility.timeframes, [timeframe]: visible },
-            },
-          }
-        : state,
-    );
+  const isShownOnTimeframes = ({ timeframes }: UnifiedTimeframeVisibilitySettings, group: TimeframeGroup) =>
+    (timeframes?.[group] ?? (INTRADAY_GROUPS.includes(group) ? timeframes?.D : undefined)) !== false;
+
+  const updateTimeframeVisibility = (group: TimeframeGroup, visible: boolean) => {
+    setDrawingProperties((state) => {
+      if (!state) return state;
+      // An intraday group that was never set follows D. It stays as it is shown when D is pressed.
+      const kept = group === 'D'
+        ? Object.fromEntries(INTRADAY_GROUPS.map((intraday) => [intraday, isShownOnTimeframes(state.visibility, intraday)]))
+        : {};
+      return {
+        ...state,
+        visibility: { ...state.visibility, timeframes: { ...state.visibility.timeframes, ...kept, [group]: visible } },
+      };
+    });
   };
 
+  const hasLevelOptions = selectedDrawing?.kind === 'fib' || selectedDrawing?.kind === 'trendFibExtension';
+  const labelFontSize = drawingProperties.presentation.labels?.fontSize ?? (selectedDrawing?.kind === 'measure' ? 12 : 11);
   const extensionMode = drawingProperties.extendLeft
     ? drawingProperties.extendRight ? 'both' : 'left'
     : drawingProperties.extendRight ? 'right' : 'none';
@@ -343,80 +390,132 @@ export function ChartDrawingPropertiesDialog({
   const update = (patch: Partial<DrawingPropertiesState>) =>
     setDrawingProperties((state) => (state ? { ...state, ...patch } : state));
 
-  const renderAdvancedStyle = () => {
-    if (!advancedStyleSchema) return null;
+  const lineRow = (slotDefinition: DrawingLineSlotDefinition) => {
+    const line = resolveDrawingLinePresentationForSlot(styledDrawing!, slotDefinition.id);
     return (
-      <>
-        {advancedStyleSchema.lines.map((slotDefinition) => {
-          const line = drawingProperties.presentation.lines?.[slotDefinition.id] ?? {};
-          return (
-            <div key={slotDefinition.id} style={compactLineStyle}>
-              <TickName
-                checked={line.visible !== false}
-                label={slotDefinition.label}
-                onChange={(visible) => updateLinePresentation(slotDefinition.id, { visible })}
-              />
-              <ColorSwatch
-                value={line.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
-                onChange={(color) => updateLinePresentation(slotDefinition.id, { color })}
-                label={`Choose ${slotDefinition.label} color`}
-                allowAlpha={false}
-              />
-              <LineWidthSelect
-                value={line.lineWidth ?? Number(drawingProperties.lineWidth)}
-                widths={DRAWING_LINE_WIDTHS}
-                onChange={(lineWidth) => updateLinePresentation(slotDefinition.id, { lineWidth })}
-                label={`${slotDefinition.label} width`}
-              />
-              <LineStyleSelect
-                value={line.lineStyle ?? drawingProperties.lineStyle}
-                onChange={(lineStyle) => updateLinePresentation(slotDefinition.id, { lineStyle })}
-                label={`${slotDefinition.label} style`}
-              />
-              <OpacityInput
-                short
-                value={line.opacity ?? 1}
-                onChange={(opacity) => updateLinePresentation(slotDefinition.id, { opacity })}
-                label={`${slotDefinition.label} opacity percent`}
-              />
-            </div>
-          );
-        })}
-        {advancedStyleSchema.fills.map((slotDefinition) => {
-          const fillState = drawingProperties.presentation.fills?.[slotDefinition.id] ?? {};
-          return (
-            <div key={slotDefinition.id} style={compactLineStyle}>
-              <TickName
-                checked={fillState.visible !== false}
-                label={slotDefinition.label}
-                onChange={(visible) => updateFillPresentation(slotDefinition.id, { visible })}
-              />
-              {slotDefinition.usesLineColors ? (
-                <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Level colors</span>
-              ) : (
-                <ColorSwatch
-                  value={fillState.color ?? slotDefinition.defaultColor ?? drawingProperties.color}
-                  onChange={(color) => updateFillPresentation(slotDefinition.id, { color })}
-                  label={`Choose ${slotDefinition.label} color`}
-                  allowAlpha={false}
-                />
-              )}
-              <OpacityInput
-                value={fillState.opacity ?? slotDefinition.defaultOpacity ?? 0.08}
-                onChange={(opacity) => updateFillPresentation(slotDefinition.id, { opacity })}
-                label={`${slotDefinition.label} opacity percent`}
-              />
-            </div>
-          );
-        })}
-        <SettingsRow label="Handles" title="Handle / construction color">
+      <div key={slotDefinition.id} style={compactLineStyle}>
+        <TickName
+          checked={line.visible}
+          label={slotDefinition.label}
+          onChange={(visible) => updateLinePresentation(slotDefinition.id, { visible })}
+        />
+        <ColorSwatch
+          value={line.color}
+          onChange={(color) => updateLinePresentation(slotDefinition.id, { color })}
+          label={`Choose ${slotDefinition.label} color`}
+          allowAlpha={false}
+        />
+        <LineWidthSelect
+          value={line.lineWidth}
+          widths={DRAWING_LINE_WIDTHS}
+          onChange={(lineWidth) => updateLinePresentation(slotDefinition.id, { lineWidth })}
+          label={`${slotDefinition.label} width`}
+        />
+        <LineStyleSelect
+          value={line.lineStyle}
+          onChange={(lineStyle) => updateLinePresentation(slotDefinition.id, { lineStyle })}
+          label={`${slotDefinition.label} style`}
+        />
+        <OpacityInput
+          short
+          value={line.opacity}
+          onChange={(opacity) => updateLinePresentation(slotDefinition.id, { opacity })}
+          label={`${slotDefinition.label} opacity percent`}
+        />
+      </div>
+    );
+  };
+
+  const fillRows = styleSchema?.fills.map((slotDefinition) => {
+    const fill = resolveDrawingFillPresentationForSlot(styledDrawing!, slotDefinition.id);
+    return (
+      <div key={slotDefinition.id} style={compactLineStyle}>
+        <TickName
+          checked={fill.visible}
+          label={slotDefinition.label}
+          onChange={(visible) => updateFillPresentation(slotDefinition.id, { visible })}
+        />
+        {slotDefinition.usesLineColors ? (
+          <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Level colors</span>
+        ) : (
           <ColorSwatch
-            value={drawingProperties.color}
-            onChange={(color) => update({ color })}
-            label="Choose handle and construction color"
+            value={fill.color}
+            onChange={(color) => updateFillPresentation(slotDefinition.id, { color })}
+            label={`Choose ${slotDefinition.label} color`}
             allowAlpha={false}
           />
-        </SettingsRow>
+        )}
+        <OpacityInput
+          value={fill.opacity}
+          onChange={(opacity) => updateFillPresentation(slotDefinition.id, { opacity })}
+          label={`${slotDefinition.label} opacity percent`}
+        />
+      </div>
+    );
+  });
+
+  const renderAdvancedStyle = () => (
+    <>
+      {styleSchema?.lines.filter(({ semantic }) => semantic !== 'level' || !drawingProperties.fibLevels.length).map(lineRow)}
+      {drawingProperties.fibLevels.length ? (
+        <FibonacciLevelEditor
+          drawing={styledDrawing!}
+          levels={drawingProperties.fibLevels}
+          lineWidths={DRAWING_LINE_WIDTHS}
+          updateLine={updateLinePresentation}
+          update={(change) => setDrawingProperties((state) => (state ? { ...state, ...change(state) } : state))}
+        />
+      ) : null}
+      {fillRows}
+      <SettingsRow label="Handles" title="Handle / construction color">
+        <ColorSwatch
+          value={drawingProperties.color}
+          onChange={(color) => update({ color })}
+          label="Choose handle and construction color"
+          allowAlpha={false}
+        />
+      </SettingsRow>
+    </>
+  );
+
+  /** A tool with one line: its color, width and style are the drawing's own. */
+  const renderOwnStyle = () => {
+    if (!styledDrawing || !styleSchema) return null;
+    if (styledDrawing.kind === 'text') {
+      return (
+        <>
+          <SettingsRow label="Color">
+            <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose text color" allowAlpha={false} />
+          </SettingsRow>
+          {styleSchema.lines.map(lineRow)}
+          {fillRows}
+        </>
+      );
+    }
+    const slot = styleSchema.lines[0];
+    const line = resolveOwnLine(styledDrawing);
+    const isArrow = ARROW_MARKER_KINDS.includes(styledDrawing.kind);
+    return (
+      <>
+        <div style={compactLineStyle}>
+          {hasDrawingBorder(styledDrawing.kind) ? (
+            <TickName checked={line.visible} label={slot.label} onChange={(visible) => updateLinePresentation(slot.id, { visible })} />
+          ) : (
+            <span style={{ flex: '1 1 0', color: 'var(--text-dim)' }}>{isArrow ? 'Arrow' : slot.label}</span>
+          )}
+          <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose drawing color" allowAlpha={false} />
+          <LineWidthSelect
+            value={Number(drawingProperties.lineWidth)}
+            widths={DRAWING_LINE_WIDTHS}
+            onChange={(lineWidth) => update({ lineWidth: String(lineWidth) })}
+            label={isArrow ? 'Size' : 'Line width'}
+          />
+          {isArrow ? null : (
+            <LineStyleSelect value={drawingProperties.lineStyle} onChange={(lineStyle) => update({ lineStyle })} label="Line style" />
+          )}
+          <OpacityInput short value={line.opacity} onChange={(opacity) => updateLinePresentation(slot.id, { opacity })} label="Line opacity percent" />
+        </div>
+        {fillRows}
       </>
     );
   };
@@ -432,18 +531,18 @@ export function ChartDrawingPropertiesDialog({
 
   const renderStyleTab = () => (
     <>
-      {advancedStyleSchema ? renderAdvancedStyle() : (
-        <SettingsRow label="Line">
-          <ColorSwatch value={drawingProperties.color} onChange={(color) => update({ color })} label="Choose drawing color" allowAlpha={false} />
-          <LineWidthSelect
-            value={Number(drawingProperties.lineWidth)}
-            widths={DRAWING_LINE_WIDTHS}
-            onChange={(lineWidth) => update({ lineWidth: String(lineWidth) })}
-            label="Line width"
-          />
-          <LineStyleSelect value={drawingProperties.lineStyle} onChange={(lineStyle) => update({ lineStyle })} label="Line style" />
+      {isAdvanced ? renderAdvancedStyle() : renderOwnStyle()}
+
+      {hasLevelOptions ? (
+        <SettingsRow label="Levels">
+          <TickName grow={false} label="Reverse" checked={drawingProperties.fibReverse} onChange={(fibReverse) => update({ fibReverse })} />
+          <TickName grow={false} label="Prices" title="Show the price in the label of a level" checked={drawingProperties.fibShowPrices} onChange={(fibShowPrices) => update({ fibShowPrices })} />
+          <TickName grow={false} label="Log" title="Measure the levels on a log scale, by percent instead of points" checked={drawingProperties.fibLogLevels} onChange={(fibLogLevels) => update({ fibLogLevels })} />
         </SettingsRow>
-      )}
+      ) : null}
+      {drawingProperties.fibLevels.length && !isFibArcsDrawing && !isFibWedgeDrawing && !isFibFanDrawing
+        ? levelFormatRow(drawingProperties.fibCoefficientFormat, (fibCoefficientFormat) => update({ fibCoefficientFormat }))
+        : null}
 
       {isFibArcsDrawing ? (
         <>
@@ -487,7 +586,7 @@ export function ChartDrawingPropertiesDialog({
         </SettingsRow>
       ) : null}
 
-      {supportsLabelVisibility || supportsLabelPosition || advancedStyleSchema?.supportsLabelStyle ? (
+      {supportsLabelVisibility || supportsLabelPosition || styleSchema?.supportsLabelStyle ? (
         <SettingsRow label="Labels">
           {supportsLabelVisibility ? (
             <TickName grow={false} label="Show" title="Show labels" checked={drawingProperties.showLabel} onChange={(showLabel) => update({ showLabel })} />
@@ -495,11 +594,11 @@ export function ChartDrawingPropertiesDialog({
           {supportsLabelPosition ? (
             <CompactSelect value={drawingProperties.labelPosition} onChange={(labelPosition) => update({ labelPosition })} options={LABEL_POSITION_OPTIONS} label="Label position" width={64} />
           ) : null}
-          {advancedStyleSchema?.supportsLabelStyle ? (
+          {styleSchema?.supportsLabelStyle ? (
             <CompactSelect
-              value={String(drawingProperties.presentation.labels?.fontSize ?? 11)}
+              value={String(labelFontSize)}
               onChange={(fontSize) => updateLabelPresentation({ fontSize: Number(fontSize) })}
-              options={sizeOptions(10, 16, drawingProperties.presentation.labels?.fontSize ?? 11)}
+              options={sizeOptions(10, 16, labelFontSize)}
               label="Label font size"
               width={62}
             />
@@ -525,8 +624,14 @@ export function ChartDrawingPropertiesDialog({
 
       {selectedTextDrawing ? (
         <>
-          <SettingsRow label="Text">
-            <input type="text" aria-label="Text" value={drawingProperties.text} onChange={(event) => update({ text: event.target.value })} style={{ ...propertyInputStyle, flex: 1 }} />
+          <SettingsRow label="Text" alignTop>
+            <textarea
+              aria-label="Text"
+              rows={Math.max(2, Math.min(6, drawingProperties.text.split('\n').length))}
+              value={drawingProperties.text}
+              onChange={(event) => update({ text: event.target.value })}
+              style={{ ...propertyInputStyle, flex: 1, height: 'auto', padding: '3px 6px', resize: 'vertical', fontFamily: 'inherit' }}
+            />
           </SettingsRow>
           <SettingsRow label="Font">
             <CompactSelect value={drawingProperties.fontFamily} onChange={(fontFamily) => update({ fontFamily })} options={FONT_OPTIONS} label="Font" width={96} />
@@ -551,30 +656,43 @@ export function ChartDrawingPropertiesDialog({
     <SettingsNote>This drawing is locked. Untick Lock position on the Style tab to move it.</SettingsNote>
   ) : null;
 
-  const coordinateInput = (label: string, value: string, onChange: (value: string) => void, step: '1' | '0.01') => (
-    <input
-      type="number"
-      step={step}
-      value={value}
-      aria-label={label}
-      title={label}
-      onChange={(event) => onChange(event.target.value)}
-      style={step === '1' ? barInputStyle : priceInputStyle}
-    />
+  const numberInput = (label: string, value: string, onChange: (value: string) => void, step: '1' | '0.01', rule: string) => {
+    const isBad = value.trim() === '' || !Number.isFinite(Number(value));
+    return (
+      <input
+        type="number"
+        step={step}
+        value={value}
+        aria-label={label}
+        aria-invalid={isBad}
+        title={isBad ? `${label}: ${rule}` : label}
+        onChange={(event) => onChange(event.target.value)}
+        style={{ ...(step === '1' ? barInputStyle : priceInputStyle), ...(isBad ? { border: '1px solid var(--red-text)' } : {}) }}
+      />
+    );
+  };
+  const priceInput = (label: string, value: string, onChange: (value: string) => void) =>
+    numberInput(label, value, onChange, '0.01', 'type a number');
+  /** The place of a point in time: its date, or its bar number where a date does not tell the bar. */
+  const barInput = (label: string, value: string, onChange: (value: string) => void) => (
+    barDates && Number.isFinite(Number(value)) && value.trim() !== ''
+      ? <BarDateInput bar={Number(value)} onChange={(bar) => onChange(String(bar))} label={`${label} date`} dates={barDates} />
+      : numberInput(`${label} bar`, value, onChange, '1', 'type a bar number')
   );
 
-  /** One point in one line: its bar, then its price. */
+  /** One point in one line: its date or its bar, then its price. */
   const pointRow = (
     label: string,
     bar: { value: string; onChange: (value: string) => void },
     price: { value: string; onChange: (value: string) => void },
   ) => (
-    <SettingsRow key={label} label={label}>
-      <span style={coordinateLabelStyle}>Bar</span>
-      {coordinateInput(`${label} bar`, bar.value, bar.onChange, '1')}
-      <span style={coordinateLabelStyle}>{valueLabel}</span>
-      {coordinateInput(`${label} ${valueLabel.toLowerCase()}`, price.value, price.onChange, '0.01')}
-    </SettingsRow>
+    <div key={label} style={compactLineStyle}>
+      <span style={pointLabelStyle}>{label}</span>
+      {barDates ? null : <span style={coordinateLabelStyle}>Bar</span>}
+      {barInput(label, bar.value, bar.onChange)}
+      {barDates?.type === 'datetime-local' ? null : <span style={coordinateLabelStyle}>{valueLabel}</span>}
+      {priceInput(`${label} ${valueLabel.toLowerCase()}`, price.value, price.onChange)}
+    </div>
   );
 
   const setAnchor = (index: number, patch: Partial<{ barIndex: string; price: string }>) =>
@@ -588,12 +706,12 @@ export function ChartDrawingPropertiesDialog({
       {lockedHint}
       {selectedDrawing?.kind === 'hline' ? (
         <SettingsRow label={valueLabel}>
-          {coordinateInput(valueLabel, drawingProperties.price, (price) => update({ price }), '0.01')}
+          {priceInput(valueLabel, drawingProperties.price, (price) => update({ price }))}
         </SettingsRow>
       ) : null}
       {selectedDrawing?.kind === 'vline' ? (
-        <SettingsRow label="Bar">
-          {coordinateInput('Bar', drawingProperties.barIndex, (barIndex) => update({ barIndex }), '1')}
+        <SettingsRow label={barDates ? 'Date' : 'Bar'}>
+          {barInput('Line', drawingProperties.barIndex, (barIndex) => update({ barIndex }))}
         </SettingsRow>
       ) : null}
       {selectedPointDrawing && selectedDrawing?.kind !== 'vline' ? pointRow(
@@ -615,7 +733,7 @@ export function ChartDrawingPropertiesDialog({
           )}
           {selectedDrawing?.kind === 'channel' ? (
             <SettingsRow label="Channel offset">
-              {coordinateInput('Channel offset', drawingProperties.offset, (offset) => update({ offset }), '0.01')}
+              {priceInput('Channel offset', drawingProperties.offset, (offset) => update({ offset }))}
             </SettingsRow>
           ) : null}
         </>
@@ -643,9 +761,9 @@ export function ChartDrawingPropertiesDialog({
       </SettingsRow>
       <SettingsRow label="Time frames" alignTop>
         <ToggleChips
-          items={DRAWING_TIMEFRAME_CHIPS}
+          items={TIMEFRAME_GROUPS}
           label="Time frames that show this drawing"
-          isOn={(timeframe) => drawingProperties.visibility.timeframes?.[timeframe] !== false}
+          isOn={(group) => isShownOnTimeframes(drawingProperties.visibility, group)}
           onToggle={updateTimeframeVisibility}
         />
       </SettingsRow>
@@ -658,14 +776,19 @@ export function ChartDrawingPropertiesDialog({
       <fieldset disabled={placeIsLocked} style={placeFieldsetStyle}>
         {lockedHint}
         <SettingsRow label="Entry">
-          {coordinateInput('Entry price', drawingProperties.positionEntry, (positionEntry) => update({ positionEntry }), '0.01')}
+          {priceInput('Entry price', drawingProperties.positionEntry, (positionEntry) => update({ positionEntry }))}
         </SettingsRow>
         <SettingsRow label="Target">
-          {coordinateInput('Target price', drawingProperties.positionTarget, (positionTarget) => update({ positionTarget }), '0.01')}
+          {priceInput('Target price', drawingProperties.positionTarget, (positionTarget) => update({ positionTarget }))}
         </SettingsRow>
         <SettingsRow label="Stop">
-          {coordinateInput('Stop price', drawingProperties.positionStop, (positionStop) => update({ positionStop }), '0.01')}
+          {priceInput('Stop price', drawingProperties.positionStop, (positionStop) => update({ positionStop }))}
         </SettingsRow>
+        {(['From', 'To'] as const).map((label, index) => (
+          <SettingsRow key={label} label={label}>
+            {barInput(label, drawingProperties.anchorCoordinates[index]?.barIndex ?? '', (barIndex) => setAnchor(index, { barIndex }))}
+          </SettingsRow>
+        ))}
         <SettingsNote>
           {selectedDrawing?.kind === 'longPosition' ? 'Long: Target > Entry > Stop.' : 'Short: Stop > Entry > Target.'}
           {' '}A price on the wrong side of the entry is put at the same distance on the right side.
@@ -676,7 +799,11 @@ export function ChartDrawingPropertiesDialog({
   };
 
   const templateItems: ActionMenuItem[] = [
-    ...(templates.length > 0 ? [{ kind: 'heading' as const, label: 'Use a template' }] : []),
+    { kind: 'action', id: 'reset', label: 'Reset to default' },
+    { kind: 'heading', label: 'My default, for new ones' },
+    { kind: 'action', id: 'save-default', label: 'Save as my default' },
+    ...(templates.some((template) => template.isDefault) ? [{ kind: 'action' as const, id: 'forget-default', label: 'Remove my default' }] : []),
+    { kind: 'heading', label: 'Templates' },
     ...templates.map((template) => ({
       kind: 'template' as const,
       id: template.id,
@@ -741,9 +868,9 @@ export function ChartDrawingPropertiesDialog({
           <div style={compactFooterStyle}>
             <ActionMenu
               label="Templates"
-              title={usedTemplate ? `Templates. Now: ${usedTemplate.name}` : 'Templates'}
+              title={usedTemplate ? `Defaults and templates. Now: ${usedTemplate.name}` : 'Defaults and templates'}
               items={templateItems}
-              onAction={() => setIsSavingTemplate(true)}
+              onAction={handleTemplateAction}
               onUseTemplate={handleApplyTemplate}
               onDeleteTemplate={handleDeleteTemplate}
             />
@@ -802,7 +929,10 @@ const TEXT_ALIGN_OPTIONS = [
   { value: 'right' as const, label: 'Right' },
 ];
 
-const DRAWING_TIMEFRAME_CHIPS = (['D', 'W', 'M', 'Q', 'Y'] as UnifiedSettingsTimeframe[]).map((id) => ({ id, label: id }));
+const INTRADAY_GROUPS: readonly TimeframeGroup[] = ['ticks', 'seconds', 'minutes', 'hours', 'ranges'];
+
+/** A line style does nothing for these. Their width sets their size. */
+const ARROW_MARKER_KINDS: readonly ChartDrawing['kind'][] = ['arrowMarker', 'arrowUp', 'arrowDown'];
 
 /** Whole sizes from the least to the most, and the present one if it is another. */
 function sizeOptions(least: number, most: number, present: number): Array<{ value: string; label: string }> {
@@ -893,6 +1023,7 @@ const propertyInputStyle: CSSProperties = { ...compactInputStyle, flex: 'none' }
 const barInputStyle: CSSProperties = { ...propertyInputStyle, width: 62 };
 const priceInputStyle: CSSProperties = { ...propertyInputStyle, width: 88 };
 const coordinateLabelStyle: CSSProperties = { color: 'var(--text-dim)' };
+const pointLabelStyle: CSSProperties = { width: 46, flex: 'none', color: 'var(--text-dim)' };
 
 /** A fieldset switches all its fields off together; it looks like the other tabs. */
 const placeFieldsetStyle: CSSProperties = {

@@ -1,10 +1,9 @@
 import type {
   IndicatorPlotSettings,
   IndicatorSmoothingType,
-  IndicatorTimeframeGroup,
   OverlayIndicator,
 } from '@/engine/types';
-import { chartTimeframeParts, type ChartTimeframeUnit } from '@/engine/chartTimeframeKind';
+import { timeframeGroup } from '@/engine/chartTimeframeKind';
 import { parseColor, serializeColor } from '@/engine/colorUtils';
 import {
   applyOffset,
@@ -112,33 +111,11 @@ export function fillColor(color: string, opacity: number): string {
   return serializeColor(parseColor(color).hex, opacity, 'rgba');
 }
 
-const TIMEFRAME_GROUP_OF_UNIT: Record<ChartTimeframeUnit, IndicatorTimeframeGroup> = {
-  t: 'ticks', s: 'seconds', m: 'minutes', h: 'hours', r: 'ranges', D: 'D', W: 'W', M: 'M', Q: 'Q', Y: 'Y',
-};
-
-export const INDICATOR_TIMEFRAME_GROUPS: Array<{ id: IndicatorTimeframeGroup; label: string }> = [
-  { id: 'ticks', label: 'Ticks' },
-  { id: 'seconds', label: 'Seconds' },
-  { id: 'minutes', label: 'Minutes' },
-  { id: 'hours', label: 'Hours' },
-  { id: 'ranges', label: 'Ranges' },
-  { id: 'D', label: 'D' },
-  { id: 'W', label: 'W' },
-  { id: 'M', label: 'M' },
-  { id: 'Q', label: 'Q' },
-  { id: 'Y', label: 'Y' },
-];
-
-export function indicatorTimeframeGroup(timeframe: string): IndicatorTimeframeGroup | null {
-  const parts = chartTimeframeParts(timeframe);
-  return parts ? TIMEFRAME_GROUP_OF_UNIT[parts.unit] : null;
-}
-
 /** False when the indicator is set to stay away from this time frame. It is still calculated there. */
 export function isIndicatorShownOnTimeframe(indicator: OverlayIndicator, timeframe: string | undefined): boolean {
   const groups = indicator.presentation?.timeframes;
   if (!groups || !timeframe) return true;
-  const group = indicatorTimeframeGroup(timeframe);
+  const group = timeframeGroup(timeframe);
   return group === null || groups[group] !== false;
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadSourceFunctions } from './scannerDrawingTestHarness';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
+import { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine } from '@/engine/DrawingStyleSchema';
 import {
   resolveMeasuredMoveTarget,
   resolvePatternTriggers,
@@ -16,6 +17,9 @@ const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [
   'geometryToMultiAnchorDrawing', 'buildScannerOverlayDrawings', 'buildScannerPatternMapGeometryDrawings',
   'findScannerGeometryPointIndex', 'findBarIndexOnOrAfter', 'isFinitePrice', 'getScannerOverlayColor',
 ]);
+/** What the drawing functions of the renderer use to stroke and fill a tool with one line. */
+const OWN_STYLE = ['strokeOwnLine', 'fillOwnArea'];
+const styles = { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine };
 const instrument = { exchange: 'NSE', symbol: 'ABC' };
 const bars = Array.from({ length: 25 }, (_, index) => ({
   date: `2028-06-${String(index + 1).padStart(2, '0')}`,
@@ -130,19 +134,18 @@ describe('scanner geometry conversion', () => {
     }));
 
     const filledRects: number[][] = [];
-    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRectangle'], {
-      resolveTransparentColor: (_color: string, opacity: number) => `rgba(34,197,94,${opacity})`,
-      drawAnchorHandle: () => {},
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRectangle', ...OWN_STYLE], {
+      ...styles, drawAnchorHandle: () => {},
     });
+    let path: number[] = [];
     const ctx = {
-      fillStyle: '',
-      save() {},
-      restore() {},
-      strokeRect() {},
-      fillRect(x: number, y: number, w: number, h: number) { filledRects.push([x, y, w, h]); },
+      fillStyle: '', globalAlpha: 1,
+      save() {}, restore() {}, beginPath() {}, stroke() {},
+      rect(x: number, y: number, w: number, h: number) { path = [x, y, w, h]; },
+      fill() { filledRects.push([...path, ctx.globalAlpha]); },
     };
     renderer.drawRectangle(ctx, zoneRect, { toPixel: (n: number) => n * 10 }, { toPixel: (n: number) => 200 - n }, false);
-    expect(filledRects).toEqual([[50, 88, 70, 14]]);
+    expect(filledRects).toEqual([[50, 88, 70, 14, 0.12]]);
 
     const reversalWithConfirmationLine = {
       ...overlay({
@@ -163,12 +166,12 @@ describe('scanner geometry conversion', () => {
 
   it('keeps the manual three-anchor triangle renderer contract unchanged', () => {
     const paths: number[][] = [];
-    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawTriangle', 'toMultiAnchorPixels'], {
-      resolveTransparentColor: () => '#fff', drawMultiAnchorHandles: () => {},
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawTriangle', 'toMultiAnchorPixels', ...OWN_STYLE], {
+      ...styles, drawMultiAnchorHandles: () => {},
     });
     const ctx = { save() {}, restore() {}, beginPath() {}, closePath() {}, fill() {}, stroke() {},
       moveTo(x: number, y: number) { paths.push([x, y]); }, lineTo(x: number, y: number) { paths.push([x, y]); } };
-    renderer.drawTriangle(ctx, { anchors: [
+    renderer.drawTriangle(ctx, { kind: 'triangle', anchors: [
       { barIndex: 1, price: 120 }, { barIndex: 13, price: 108 }, { barIndex: 4, price: 90 },
     ] }, { toPixel: (n: number) => n * 2 }, { toPixel: (n: number) => n * 3 }, false);
     expect(paths).toEqual([[2, 360], [26, 324], [8, 270]]);
@@ -180,7 +183,7 @@ describe('scanner geometry conversion', () => {
       { id:'l', role:'lower', start:point(4,90), end:point(17,103), extendRight:true },
     ] });
     const boundaries = canvas.buildScannerOverlayDrawings(fixture, instrument, bars).filter((d: { kind:string }) => d.kind === 'ray');
-    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'normalizeIndexDelta', 'drawAnchorHandle']);
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'normalizeIndexDelta', 'drawAnchorHandle', ...OWN_STYLE], styles);
     for (const [startIndex, endIndex, width, projectedPrices] of [
       [0,25,800,[96,111]], [5,20,1000,[101,106]],
     ] as const) {
@@ -189,7 +192,7 @@ describe('scanner geometry conversion', () => {
       const y = buildScaleY(bars.map((bar, i) => ({ ...bar, timestamp:Date.UTC(2028,5,i+1) })), 0, 24, 400, 0, 0, [], { min:80, max:130 }, logScale);
       boundaries.forEach((drawing: any, index: number) => {
         const path: number[][] = [];
-        const ctx = { beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {},
+        const ctx = { save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {},
           moveTo(px:number, py:number) { path.push([px,py]); }, lineTo(px:number, py:number) { path.push([px,py]); } };
         renderer.drawRay(ctx, drawing, viewport, x, y, width, 400, false);
         expect(path).toEqual([

@@ -51,7 +51,7 @@ function compare(chart: ReturnType<typeof page.mount>, drawing: ChartDrawing, se
       const inside = areas.some((area) => within(at, area));
       const hit = chart.inner.hitTestDrawing({ ...pointer, clampedX: x, localY: y });
       if (!hit && (near <= 4 || inside)) missed.push(`${x},${y}`);
-      if (hit && !painting.areas.some((area) => within(at, area)) && Math.min(near, toLines(at, painting.areas), ...points.map((point) => Math.hypot(point.x - x, point.y - y))) > 12) extra.push(`${x},${y}`);
+      if (hit && !painting.areas.some((area) => within(at, area)) && Math.min(near, toLines(at, painting.lines), toLines(at, painting.areas), ...points.map((point) => Math.hypot(point.x - x, point.y - y))) > 12) extra.push(`${x},${y}`);
     }
   }
   return { missed, extra };

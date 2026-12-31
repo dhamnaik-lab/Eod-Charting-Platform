@@ -1,6 +1,7 @@
 import type { InstrumentKey, InstrumentSummary } from '@/platform';
 import type { DrawingToolSettings } from './DrawingFibonacciContracts';
 import type {
+  TimeframeGroup,
   DrawingPresentationSettings,
   UnifiedFillPresentationSettings,
   UnifiedLinePresentationSettings,
@@ -284,8 +285,7 @@ export interface IndicatorPlotSettings extends UnifiedPlotPresentationSettings {
 export type IndicatorSmoothingType = 'SMA' | 'EMA' | 'WMA';
 
 /** The chart time frames an indicator can be shown on or hidden from, as groups. */
-export type IndicatorTimeframeGroup =
-  | 'ticks' | 'seconds' | 'minutes' | 'hours' | 'ranges' | 'D' | 'W' | 'M' | 'Q' | 'Y';
+export type IndicatorTimeframeGroup = TimeframeGroup;
 
 /**
  * How an indicator is drawn. None of it changes the calculation: it is applied to the finished

@@ -57,13 +57,13 @@ describe('Settings S2.1 advanced drawing Style contracts', () => {
     const formSource = readFileSync(resolve(process.cwd(), 'src/features/drawings/drawingPropertiesForm.ts'), 'utf8');
 
     expect(dialogSource).not.toContain('>Use one color<');
-    expect(dialogSource).toContain('advancedStyleSchema.lines.map');
+    expect(dialogSource).toContain('styleSchema?.lines.filter(');
     expect(dialogSource).toContain('updateLinePresentation');
     expect(dialogSource).toContain('updateFillPresentation');
     expect(dialogSource).toContain('opacity percent');
     expect(dialogSource).toContain('Handle / construction color');
     expect(formSource).toContain('createDrawingPresentationDraft(');
-    expect(formSource).toContain('presentation: presentationToSave(drawing, drawingProperties.presentation)');
+    expect(formSource).toContain('presentation: presentationToSave(withEditedStyle(drawing, drawingProperties), drawingProperties.presentation)');
   });
 
   it('binds renderer output to resolved component styles for all S2.1 families', () => {
