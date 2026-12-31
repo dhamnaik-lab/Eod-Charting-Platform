@@ -38,6 +38,7 @@ import {
 import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
 import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
+import { withReadablePriceBasis } from '@/features/charts/drawingPriceBasis';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
   deriveChartGroups,
@@ -199,7 +200,7 @@ function readDrawings(items: unknown[]): ChartDrawing[] {
   const kept = keepValidWorkspaceItems(items);
   const drawable = kept.filter(isDrawable) as ChartDrawing[];
   droppedWorkspaceItemCount += kept.length - drawable.length;
-  return drawable.map(normalizeFibonacciDrawing);
+  return drawable.map(normalizeFibonacciDrawing).map(withReadablePriceBasis);
 }
 
 /** Returns the one-time warning left by the last saved-layout read, then clears it. */

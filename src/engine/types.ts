@@ -385,6 +385,20 @@ interface ChartDrawingBase {
    * is not known. Set and cleared each time the anchors are mapped to bars.
    */
   offLoadedBars?: boolean;
+  /** The prices the user set, and whether they were adjusted for splits and dividends. Written by drawingPriceBasis.ts. */
+  priceBasis?: DrawingPriceBasis;
+}
+
+/** One entry for each price of the drawing, in the order of its points. */
+export interface DrawingPriceBasis {
+  /** The day of each price, in days since 1 January 1970. For a level: the day it was set on. */
+  days: number[];
+  /** A price as it was traded is the set price times this. */
+  factors: number[];
+  /** The prices as they were set. Never rewritten when the chart shows other prices. */
+  prices: number[];
+  /** The prices of the drawing now, while the chart shows others than those it was set on. */
+  shown?: number[];
 }
 
 export interface RenkoDrawingAnchor {

@@ -29,12 +29,18 @@ import type {
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { isSamePriceMode, type PriceMode } from '@/features/charts/chartTabWorkspaceService';
 import {
+  priceFactorsOfResult,
+  readPriceFactors,
+  withDrawingsOnPrices,
+  type ScaledEodResult,
+} from '@/features/charts/chartDrawingPrices';
+import {
   activateInstrumentDrawingScope,
   bindLoadedInstrumentDrawingScope,
 } from '@/features/charts/drawingScopeService';
 
 export interface HydratedChartTabPayload {
-  result: EodDataResult;
+  result: ScaledEodResult;
   compareOverlays: ChartCompareOverlay[];
 }
 
@@ -275,7 +281,7 @@ function showsIntradayBarsOf(tab: ChartTabState, ...instruments: InstrumentKey[]
 export function applyEodResultToTab(
   tab: ChartTabState,
   requestedInstrument: InstrumentKey,
-  result: EodDataResult,
+  result: ScaledEodResult,
   preserveViewport: boolean,
   previousViewport?: Viewport,
 ): ChartTabState {
@@ -298,6 +304,7 @@ export function applyEodResultToTab(
       brokerDays: result.builtDaily?.brokerDays ?? null,
       loadedDividendAdjusted: result.includeDividendAdjustments,
       loadedRightsAdjusted: result.includeRightsAdjustments,
+      priceFactors: priceFactorsOfResult(result),
     };
   }
   // IEOD-01 I6: on an intraday time frame the chart draws the tab's intraday
@@ -345,7 +352,7 @@ export function applyEodResultToTab(
     displayBars,
   );
 
-  return {
+  return withDrawingsOnPrices({
     ...tab,
     instrument: resolvedInstrument,
     instrumentMeta: result.instrument ?? tab.instrumentMeta,
@@ -366,7 +373,8 @@ export function applyEodResultToTab(
       brokerDays: result.builtDaily?.brokerDays ?? null,
     loadedDividendAdjusted: result.includeDividendAdjustments,
     loadedRightsAdjusted: result.includeRightsAdjustments,
-  };
+    priceFactors: priceFactorsOfResult(result),
+  });
 }
 
 /** IPC-01 chart activation: newest bars shown while complete history loads. */
@@ -645,7 +653,32 @@ export async function hydrateChartTabPayload({
       )
     : tab.compareOverlays;
 
-  return { result, compareOverlays };
+  const scaled = await withScaleForDrawings(result, targetInstrument, tab.drawings.length > 0, { api, databasePath, instrumentDataCache });
+  return { result: scaled, compareOverlays };
+}
+
+/**
+ * H-20: the read with the scale of its prices, when a chart that waits for it has drawings: they are
+ * put on their prices with the bars, not a moment later.
+ */
+export async function withScaleForDrawings(
+  result: EodDataResult,
+  instrument: InstrumentKey,
+  hasDrawings: boolean,
+  { api, databasePath, instrumentDataCache, resolveIdentity }: {
+    api: DesktopApi;
+    databasePath: string | null;
+    instrumentDataCache: InstrumentDataCache;
+    resolveIdentity?: boolean;
+  },
+): Promise<ScaledEodResult> {
+  if (!hasDrawings || priceFactorsOfResult(result)) return result;
+  const generation = instrumentDataCache.getGeneration?.();
+  const priceFactors = await readPriceFactors(api, instrument, databasePath, result.bars);
+  if (!priceFactors) return result;
+  const scaled: ScaledEodResult = { ...result, priceFactors };
+  if (generation === instrumentDataCache.getGeneration?.()) instrumentDataCache.write(databasePath, instrument, scaled, resolveIdentity);
+  return scaled;
 }
 
 function toChartEvent(event: EodDataResult['events'][number]): ChartMarkerEvent {

@@ -15,6 +15,7 @@ import {
   canShowHistoryPreview,
   clearHistoryPreviewFromTab,
   loadInstrumentResult,
+  withScaleForDrawings,
   type InstrumentDataCache,
 } from '@/features/charts/chartInstrumentHydrationService';
 import {
@@ -262,7 +263,7 @@ export function createChartInstrumentCompareController(
     }
 
     try {
-      const result = await readLatestChartData((retry) => loadInstrumentResult({
+      const read = await readLatestChartData((retry) => loadInstrumentResult({
         api,
         databasePath,
         instrument: key,
@@ -273,6 +274,10 @@ export function createChartInstrumentCompareController(
         forceReload: retry ? false : options?.forceReload,
         resolveIdentity,
       }), () => deps.getState().chartTabs.some((tab) => canApply(deps.getState(), tab)));
+      const hasDrawings = deps.getState().chartTabs.some((tab) => tab.drawings.length > 0 && canApply(deps.getState(), tab));
+      const result = await withScaleForDrawings(read, key, hasDrawings, {
+        api, databasePath, instrumentDataCache: deps.instrumentDataCache, resolveIdentity,
+      });
       deps.setState((state) => ({
         isLoadingBars: state.chartTabs.some((tab) => tab.id === state.activeChartTabId && canApply(state, tab))
           ? false : state.isLoadingBars,

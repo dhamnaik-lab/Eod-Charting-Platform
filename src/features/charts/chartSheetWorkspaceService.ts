@@ -1,5 +1,6 @@
 import { createDefaultViewport } from '@/features/charts/chartDataUtils';
 import { createChartCompareOverlay } from '@/features/charts/compareOverlayService';
+import { withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { DEFAULT_INDICATOR_PANE_HEIGHT } from '@/features/charts/chartIndicatorPaneService';
 import {
   DEFAULT_RENKO_BRICK_SIZE,
@@ -358,6 +359,7 @@ function showSheetOnChart(
   nextTab.intraday = targetTab.intraday;
   nextTab.displayBars = targetTab.displayBars;
   nextTab.events = targetTab.events;
+  nextTab.priceFactors = targetTab.priceFactors;
 
   // Check if current data is compatible with target sheet's chart settings.
   const isDataCompatible =
@@ -382,7 +384,7 @@ function showSheetOnChart(
   }
 
   return {
-    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? nextTab : tab)),
+    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(nextTab) : tab)),
     activeChartTabId: tabId,
     shouldHydrate: !isDataCompatible && Boolean(nextTab.instrument),
   };

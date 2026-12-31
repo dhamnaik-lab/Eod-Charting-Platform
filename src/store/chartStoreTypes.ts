@@ -39,6 +39,7 @@ import type {
 } from '@/platform';
 import type { SymbolExchangeFilter } from '@/types/desktop';
 import type { ChartHistory, DrawingStepOptions } from '@/features/charts/chartHistoryService';
+import type { PriceFactors } from '@/features/charts/drawingPriceBasis';
 import type {
   WorkspaceLayoutMode,
   WorkspaceSheetLike,
@@ -166,6 +167,8 @@ export interface ChartTabState {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   loadedAdjusted: boolean | null;
+  /** H-20: how the prices of `rawBars` differ from plain ones. Null while that is not known: it is read for a chart with drawings. */
+  priceFactors?: PriceFactors | null;
   /** Whose daily bars these are, when they come from a broker. */
   brokerDays?: BrokerDaysInfo | null;
   loadedDividendAdjusted: boolean | null;

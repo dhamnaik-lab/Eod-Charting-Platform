@@ -109,6 +109,7 @@ import {
   undoChartStep,
   type DrawingStepOptions,
 } from '@/features/charts/chartHistoryService';
+import { needsPriceFactors, readPriceFactors, withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
@@ -578,7 +579,11 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   ) => {
     const before = get();
     set((state) => ({
-      ...updateActiveTab(state, (tab) => recordDrawingStep(tab, change(tab), step), tabId),
+      ...updateActiveTab(state, (tab) => {
+        // Both sides know on which prices they were set, so that Undo is right after a change of the prices too.
+        const known = withDrawingsOnPrices(tab);
+        return recordDrawingStep(known, withDrawingsOnPrices(change(known)), step);
+      }, tabId),
     }));
     announceDrawings(before, tabId, false);
   };
@@ -1205,6 +1210,21 @@ async function readFirstIntradayBarsInTurn(): Promise<void> {
   }
 }
 
+/** The daily bars whose scale was asked for. A read that failed is not made again for the same bars. */
+const askedForPriceFactors = new WeakSet<OHLCBar[]>();
+
+/** H-20: reads the scale of adjusted prices for a chart that got its first drawing after its bars. */
+async function readPriceFactorsOfTab({ instrument, rawBars }: ChartTabState): Promise<void> {
+  if (!instrument || askedForPriceFactors.has(rawBars)) return;
+  askedForPriceFactors.add(rawBars);
+  const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
+  const priceFactors = await readPriceFactors(getApi(), instrument, databasePath, rawBars);
+  if (!priceFactors) return;
+  useChartStore.setState((state) => ({
+    chartTabs: state.chartTabs.map((tab) => (tab.rawBars === rawBars ? withDrawingsOnPrices({ ...tab, priceFactors }) : tab)),
+  }));
+}
+
 // IEOD-01 I6: a tab on an intraday time frame reads its bars from the backend,
 // a page at a time, and reads an older page when the view nears the oldest bar
 // it holds. Bars of another database are dropped when the database changes.
@@ -1239,6 +1259,7 @@ useChartStore.subscribe((state, previousState) => {
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
+    if (needsPriceFactors(tab)) void readPriceFactorsOfTab(tab);
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
     if (needsCompareIntradayLoad(tab)) void syncCompareIntradayBars(tab.id);
     state.refreshMarkedIntradayChart(tab.id);
