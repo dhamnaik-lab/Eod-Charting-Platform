@@ -54,6 +54,7 @@ import { CHART_PATTERN_SETTINGS_WINDOW_ID, ToolbarChartPatternSettingsWindow } f
 import { raiseOpenWindow, useWindowStore } from '@/store/windowStore';
 import { AutoDrawButton } from './AutoDrawButton';
 import { ToolbarPatternsMenu } from './ToolbarPatternsMenu';
+import { ToolbarStrategiesMenu } from './ToolbarStrategiesMenu';
 import {
   createChartPatternEvaluationExecutor,
   type ChartPatternEvaluationExecutor,
@@ -903,6 +904,19 @@ export function Toolbar() {
           >
             Indicators
           </button>
+          <ToolbarStrategiesMenu
+            activeIndicators={activeTab?.indicators ?? []}
+            onToggleStrategy={(item) => {
+              const existing = activeTab?.indicators.find((ind) => ind.kind === item.kind);
+              if (existing) {
+                removeIndicator(existing.id);
+              } else {
+                addIndicatorCatalog(item.id);
+              }
+            }}
+            triggerStyle={actionButtonStyle}
+            activeTriggerStyle={activeActionButtonStyle}
+          />
           <button
             type="button"
             onClick={() => openScannerWindow()}

@@ -53,6 +53,11 @@ export interface OHLCBar {
    * counted from 1 January 1970. Left out when that day is not known.
    */
   prevCloseDay?: number;
+  /**
+   * Intraday bars of an index only: the future whose volume this is, such as
+   * `NIFTY-25JAN2027-FUT`. An index has none of its own. It is never stored.
+   */
+  volumeFrom?: string;
 }
 
 export interface ThemeVariables {
@@ -168,9 +173,21 @@ export interface PersistedCompareOverlay {
   color: string;
 }
 
+/** In-memory intraday history for a compare overlay on time-based intraday charts (`s`/`m`/`h`); never persisted. */
+export interface ChartCompareOverlayIntradayState {
+  key: string;
+  timeframe: string;
+  fromUs: number;
+  toUs: number;
+  status: 'loading' | 'ready' | 'error';
+  bars: OHLCBar[];
+  message?: string | null;
+}
+
 export interface ChartCompareOverlay extends PersistedCompareOverlay {
   rawBars: OHLCBar[];
   displayBars: OHLCBar[];
+  intraday?: ChartCompareOverlayIntradayState | null;
 }
 
 /** Heights as shares of the chart, written for a chart of one size: see `indicatorPaneLayout.ts`. */
@@ -756,6 +773,40 @@ export type ChartIndicator =
   | { id: string; kind: 'DONCHIAN_RIBBON'; placement: 'pane'; dlen: number; bullColor?: string; bearColor?: string }
   | { id: string; kind: 'TRENDLINES_BREAKS'; placement: 'overlay'; length: number; mult: number; upperColor?: string; lowerColor?: string }
   | { id: string; kind: 'CM_VIX_FIX'; placement: 'pane'; length: number; bbLen: number; bbMult: number; lookbackPct: number; pctHighest: number; color?: string; alertColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-1) ---
+  | { id: string; kind: 'ICT_MARKET_STRUCTURE'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BOS'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_CHOCH'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MSS'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_CISD'; placement: 'overlay'; minRun: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_DISPLACEMENT'; placement: 'overlay'; atrPeriod: number; atrMult: number; minBodyRatio: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY'; placement: 'overlay'; leftLen: number; rightLen: number; atrTol: number; bslColor?: string; sslColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_SWEEP'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_RUN'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_PREMIUM_DISCOUNT'; placement: 'overlay'; leftLen: number; rightLen: number; premiumColor?: string; discountColor?: string; eqColor?: string }
+  | { id: string; kind: 'ICT_IPDA'; placement: 'overlay'; shortLen: number; midLen: number; longLen: number; color?: string }
+  | { id: string; kind: 'ICT_DAILY_BIAS'; placement: 'overlay'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_DOL'; placement: 'overlay'; leftLen: number; rightLen: number; bullColor?: string; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-2) ---
+  | { id: string; kind: 'ICT_FVG'; placement: 'overlay'; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string; ceColor?: string }
+  | { id: string; kind: 'ICT_IFVG'; placement: 'overlay'; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BPR'; placement: 'overlay'; atrMult: number; maxAgeBars?: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_VOLUME_IMBALANCE'; placement: 'overlay'; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_LIQUIDITY_VOID'; placement: 'overlay'; atrMult: number; minBars: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_ORDER_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_BREAKER_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MITIGATION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_REJECTION_BLOCK'; placement: 'overlay'; leftLen: number; rightLen: number; wickRatio: number; mitigationMode?: 'close' | 'wick'; bullColor?: string; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-3: Flagship Execution Models) ---
+  | { id: string; kind: 'ICT_MODEL_2022'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_TURTLE_SOUP'; placement: 'overlay'; lookback: number; maxBars: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_POWER_OF_THREE'; placement: 'overlay'; accumBars: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_OTE'; placement: 'overlay'; leftLen: number; rightLen: number; fibLow: number; fibHigh: number; bullColor?: string; bearColor?: string; sweetSpotColor?: string }
+  | { id: string; kind: 'ICT_UNICORN'; placement: 'overlay'; leftLen: number; rightLen: number; atrMult: number; bullColor?: string; bearColor?: string }
+  | { id: string; kind: 'ICT_MMBM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bullColor?: string }
+  | { id: string; kind: 'ICT_MMSM'; placement: 'overlay'; leftLen: number; rightLen: number; htfMult: number; bearColor?: string }
+  // --- Causal ICT Indicators (Phase ICT-4: Multi-Symbol SMT Divergence) ---
+  | { id: string; kind: 'ICT_SMT_DIVERGENCE'; placement: 'overlay'; leftLen: number; rightLen: number; compareSymbol?: string; bullColor?: string; bearColor?: string }
   // --- Custom formula studies ---
   | CustomFormulaIndicator;
 

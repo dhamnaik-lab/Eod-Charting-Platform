@@ -48,6 +48,7 @@ import {
 } from '@/features/intraday/intradayViewSettings';
 import {
   createChartIntradayController,
+  needsCompareIntradayLoad,
   needsIntradayDailyCloses,
   needsIntradayLoad,
   wantsOlderIntradayBars,
@@ -164,6 +165,7 @@ import { getUiStoreState } from '@/store/uiStore';
 import { bindDatabaseLifecycle } from '@/features/workspace/databaseLifecycleService';
 import {
   createChartRuntimeController,
+  getVisibleHydratableChartTabIds,
 } from '@/features/workspace/chartRuntimeController';
 import type {
   ChartStoreState,
@@ -359,6 +361,7 @@ function getChartEventLabel(eventType: ChartMarkerEventType): string {
  * changed without a database event. Set when the store is built.
  */
 let reloadDailyChartData: () => void = () => {};
+let syncCompareIntradayBars: (tabId: string) => Promise<void> = async () => {};
 
 /** UX-26: one message for the charts of a tab that go back to Daily together. */
 const fallbackNotice = createFallbackNotice();
@@ -473,6 +476,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       if (message) get().addToast(message, 'info', 'Time frame');
     },
     getShownTabIds: () => new Set(chartsOnScreen(get()).map((tab) => tab.id)),
+    usesFuturesVolume: () => getUiPreferences().indexFuturesVolume,
     whileLive: (apply) => {
       applyingLiveBars = true;
       try {
@@ -517,6 +521,7 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   });
 
   reloadDailyChartData = runtime.reloadChartData;
+  syncCompareIntradayBars = chartIntraday.syncCompareIntradayBars;
 
   const db = bindDatabaseLifecycle({
     getApi,
@@ -776,6 +781,50 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   resetChartTab: chartTabSession.resetChartTab,
   reopenClosedChartTab: chartTabSession.reopenClosedChartTab,
   loadInstrument: chartInstrumentCompare.loadInstrument,
+  reloadInstrumentTabs: async (key) => {
+    instrumentDataCache.clear();
+    markDailyClosesChanged();
+    const matchKey = `${key.exchange}:${key.symbol}`.toUpperCase();
+    get().reloadIntradayCharts(new Set([matchKey]));
+
+    const state = get();
+    const matchesTarget = (instrument: InstrumentKey | null | undefined) =>
+      instrument !== null &&
+      instrument !== undefined &&
+      instrument.symbol === key.symbol &&
+      instrument.exchange === key.exchange;
+
+    const matchingTabIds = new Set(
+      state.chartTabs
+        .filter((tab) => matchesTarget(tab.instrument) || matchesTarget(tab.requestedInstrument))
+        .map((tab) => tab.id),
+    );
+    if (matchingTabIds.size === 0) {
+      return;
+    }
+
+    const visibleTabIds = new Set(getVisibleHydratableChartTabIds(state));
+    const hydrateNow = Array.from(matchingTabIds).filter(
+      (id) => visibleTabIds.has(id) || id === state.activeChartTabId,
+    );
+
+    set((current) => ({
+      chartTabs: current.chartTabs.map((tab) =>
+        matchingTabIds.has(tab.id)
+          ? {
+              ...tab,
+              loadedAdjusted: null,
+              loadedDividendAdjusted: null,
+              loadedRightsAdjusted: null,
+            }
+          : tab,
+      ),
+    }));
+
+    await Promise.all(
+      hydrateNow.map((tabId) => chartSnapshotHydration.hydrateChartTabData(tabId)),
+    );
+  },
   navigateSymbol: chartInstrumentCompare.navigateSymbol,
   setTimeframe: (timeframe, keep) =>
     set((state) => {
@@ -1164,6 +1213,7 @@ useChartStore.subscribe((state, previousState) => {
       void state.loadOlderIntradayBars(tab.id);
     }
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
+    if (needsCompareIntradayLoad(tab)) void syncCompareIntradayBars(tab.id);
     state.refreshMarkedIntradayChart(tab.id);
   }
   queueFirstIntradayReads(firstReads, state.activeChartTabId);

@@ -361,6 +361,26 @@ describe('F-01 price legend volume', () => {
     expect(snapshot.segments.at(-1)?.text).toContain('+5.50');
   });
 
+  it('names the future whose volume an index shows, and says how to get one', () => {
+    const index = { symbol: 'NIFTY', exchange: 'NSE_INDEX' };
+    const volumeOf = (bar: OHLCBar, overrides: Parameters<typeof buildProps>[0] = {}) =>
+      buildChartPriceLegendSnapshot(buildProps({
+        instrument: index, timeframe: '5m', bars: [bar], viewport: { startIndex: 0, endIndex: 1 }, ...overrides,
+      })).segments.slice(-3, -1);
+
+    const [label, value] = volumeOf({ ...bars[0], volume: 1300, volumeFrom: 'NIFTY-25JAN2027-FUT' });
+    expect(label.text).toBe('Vol (JAN FUT)');
+    expect(value).toMatchObject({ text: '1.3K', tooltip: expect.stringContaining('Volume 1,300 of NIFTY-25JAN2027-FUT') });
+
+    const without = { ...bars[0], volume: 0 };
+    expect(volumeOf(without)[0].text).toBe('Vol');
+    expect(volumeOf(without)[1].tooltip).toContain('Add its nearest future to the live watchlist');
+    // Where a future cannot help: daily bars, a share, and bricks made of every price.
+    expect(volumeOf(without, { timeframe: 'D' })[1].tooltip).toBe('Volume 0');
+    expect(volumeOf(without, { instrument: { symbol: 'SBIN', exchange: 'NSE' } })[1].tooltip).toBe('Volume 0');
+    expect(volumeOf(without, { timeframe: '1s', chartType: 'renko' })[1].tooltip).toBe('Volume 0');
+  });
+
   it('tracks the hovered bar instead of retaining the latest-bar volume', () => {
     const props = buildProps({ hoverBarIndex: 0 });
     const markup = renderToStaticMarkup(<ChartPriceLegendOverlay {...props} />);
@@ -404,5 +424,51 @@ describe('F-01 price legend volume', () => {
   it('does not invent a volume for an empty chart', () => {
     const props = buildProps({ bars: [], viewport: { startIndex: 0, endIndex: 0 } });
     expect(buildChartPriceLegendSnapshot(props).segments).toEqual([]);
+  });
+
+  it('aligns intraday compare legend items strictly by bar.timestamp with zero forward-fill', () => {
+    const baseMs = Date.UTC(2026, 11, 30, 3, 45, 0);
+    const fiveMinMs = 5 * 60 * 1_000;
+    const primaryBars = [
+      { date: '2026-12-30T09:15:00', timestamp: baseMs, open: 100, high: 102, low: 99, close: 101, volume: 100, dayKey: 20261230 },
+      { date: '2026-12-30T09:20:00', timestamp: baseMs + fiveMinMs, open: 101, high: 103, low: 100, close: 102, volume: 120, dayKey: 20261230 },
+      { date: '2026-12-30T09:25:00', timestamp: baseMs + 2 * fiveMinMs, open: 102, high: 104, low: 101, close: 103, volume: 140, dayKey: 20261230 },
+    ];
+    // Peer uses different bar.date strings and omits the middle bar timestamp (no forward-fill).
+    const peerBars = [
+      { date: '2026-12-30T03:45:00', timestamp: baseMs, open: 200, high: 202, low: 199, close: 200, volume: 50, dayKey: 20261230 },
+      { date: '2026-12-30T03:55:00', timestamp: baseMs + 2 * fiveMinMs, open: 210, high: 212, low: 208, close: 210, volume: 60, dayKey: 20261230 },
+    ];
+    const compareOverlays = [
+      {
+        id: 'cmp-banknifty',
+        instrument: { symbol: 'BANKNIFTY', exchange: 'NSE_INDEX' },
+        color: '#6a9bcc',
+        rawBars: [],
+        displayBars: peerBars,
+      },
+    ];
+
+    const matched = buildChartPriceLegendSnapshot(buildProps({
+      timeframe: '5m',
+      bars: primaryBars,
+      viewport: { startIndex: 0, endIndex: primaryBars.length },
+      overlays: [],
+      compareOverlays,
+      hoverBarIndex: 2,
+    }));
+    expect(matched.secondaryItems).toHaveLength(1);
+    expect(matched.secondaryItems[0].label).toBe('BANKNIFTY');
+    expect(matched.secondaryItems[0].segments[0].text).toBe('+5.00%');
+
+    const missing = buildChartPriceLegendSnapshot(buildProps({
+      timeframe: '5m',
+      bars: primaryBars,
+      viewport: { startIndex: 0, endIndex: primaryBars.length },
+      overlays: [],
+      compareOverlays,
+      hoverBarIndex: 1,
+    }));
+    expect(missing.secondaryItems).toEqual([]);
   });
 });

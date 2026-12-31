@@ -1030,3 +1030,85 @@ fn v3_daily_dynamic_stops_are_12_cut_invariant() {
         assert_eq!(got, expected, "daily V3 cut {cut}");
     }
 }
+
+#[test]
+fn ict_smt_div_daily_executes_on_divergence_and_skips_missing_peer_date() {
+    use crate::backtester::job::{run_symbols, RunLimits, MAX_KEPT_TRADES};
+
+    // Bullish SMT at confirmIndex=7 (swings at 2 and 6): primary makes LL, peer makes HL.
+    let d = dates(12);
+    let prim_rows = [
+        (200.0, 201.0, 198.0, 199.0),
+        (199.0, 200.0, 195.0, 196.0),
+        (196.0, 197.0, 190.0, 192.0), // low #1 = 190
+        (192.0, 198.0, 191.0, 197.0), // confirm #1
+        (197.0, 200.0, 196.0, 199.0),
+        (199.0, 199.0, 193.0, 194.0),
+        (194.0, 195.0, 185.0, 188.0), // low #2 = 185 (LL)
+        (188.0, 192.0, 187.0, 191.0), // confirm #2 -> SMT+ fires here
+        (191.0, 196.0, 190.0, 195.0),
+        (195.0, 205.0, 194.0, 204.0),
+        (204.0, 206.0, 202.0, 205.0),
+        (205.0, 207.0, 203.0, 206.0),
+    ];
+    let peer_rows = [
+        (100.0, 101.0, 98.0, 99.0),
+        (99.0, 100.0, 95.0, 96.0),
+        (96.0, 97.0, 88.0, 92.0), // peer low #1 = 88
+        (92.0, 98.0, 91.0, 97.0),
+        (97.0, 100.0, 96.0, 99.0),
+        (99.0, 99.0, 94.0, 95.0),
+        (95.0, 96.0, 90.0, 93.0), // peer low #2 = 90 (HL -> bullish SMT!)
+        (93.0, 97.0, 92.0, 96.0),
+        (96.0, 99.0, 95.0, 98.0),
+        (98.0, 103.0, 97.0, 102.0),
+        (102.0, 104.0, 100.0, 103.0),
+        (103.0, 105.0, 101.0, 104.0),
+    ];
+    let prim_bars: Vec<NativeBar> = prim_rows
+        .iter()
+        .zip(&d)
+        .map(|(&(o, h, l, c), &date)| bar(date, o, h, l, c))
+        .collect();
+    let peer_bars: Vec<NativeBar> = peer_rows
+        .iter()
+        .zip(&d)
+        .map(|(&(o, h, l, c), &date)| bar(date, o, h, l, c))
+        .collect();
+
+    let mut req_val = request(&["INFY"]);
+    req_val["entry"] = expression(compare(
+        "eq",
+        json!({ "kind": "chartIndicator", "name": "ict_smt_div", "leftLen": 2, "rightLen": 1 }),
+        number(1.0),
+    ));
+    req_val["exit"] = json!(null);
+    req_val["secondarySymbol"] = json!({ "exchange": "NSE", "symbol": "BANKNIFTY" });
+    req_val["rules"] = json!({ "targetPct": 2.0, "costPctPerSide": 0.1, "tradeAmount": 100_000.0 });
+    let req = admitted(req_val);
+    let limits = RunLimits {
+        workers: 1,
+        kept_trades: MAX_KEPT_TRADES,
+    };
+
+    let full_src = MadeUp::with(&[
+        ("INFY", prim_bars.clone()),
+        ("BANKNIFTY", peer_bars.clone()),
+    ]);
+    let (complete_full, _) = run_symbols(&full_src, &req, limits, &AtomicBool::new(false), |_| {});
+    assert_eq!(complete_full.symbols.tested, 1);
+    assert_eq!(complete_full.figures.closed_trades, 1);
+
+    // Drop peer bar on confirm date (index 7): zero forward-fill => 0 trades.
+    let gapped_peer: Vec<NativeBar> = peer_bars
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 7)
+        .map(|(_, b)| b)
+        .collect();
+    let gap_src = MadeUp::with(&[("INFY", prim_bars), ("BANKNIFTY", gapped_peer)]);
+    let (complete_gap, _) = run_symbols(&gap_src, &req, limits, &AtomicBool::new(false), |_| {});
+    assert_eq!(complete_gap.symbols.tested, 1);
+    assert_eq!(complete_gap.figures.closed_trades, 0);
+    assert_eq!(complete_gap.figures.open_at_end, 0);
+}

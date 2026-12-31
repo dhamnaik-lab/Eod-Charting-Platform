@@ -65,7 +65,7 @@ describe('PW3: the last blocking popups as full windows', () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-modal');
     expect(html).not.toContain('>Compare</strong>');
-    expect(html).toContain('Add up to three local EOD compare overlays');
+    expect(html).toContain('Add up to three local compare overlays');
     for (const action of ['Cancel</button>', 'Add Compare</button>']) expect(html).toContain(action);
     expect(closeRequestRef.current).toBeTypeOf('function');
     closeRequestRef.current!();

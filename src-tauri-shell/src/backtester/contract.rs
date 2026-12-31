@@ -85,6 +85,9 @@ pub struct BacktestRequestV1 {
     /// Minutes after midnight on the market's clock, required for intraday runs (E8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub square_off_minute: Option<u32>,
+    /// Optional secondary peer symbol for multi-symbol indicators such as `ict_smt_div` (Phase ICT-4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_symbol: Option<TargetV1>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

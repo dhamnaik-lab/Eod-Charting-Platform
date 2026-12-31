@@ -48,6 +48,7 @@ use super::intraday_store::{
     tick_partition_path, INTRADAY_ROOT_DIR, INTRADAY_TICKS_DIR,
 };
 use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
+use super::live_feed_command;
 use super::live_tick_join::{delete_gaps, symbol_waits_in_log};
 use super::price_store_operation_lock::{
     try_acquire_price_store_operation, PriceStoreOperationKind,
@@ -321,6 +322,41 @@ fn remove_file(path: &Path) -> Result<bool, String> {
 /// such as a file this app did not write, stays.
 fn remove_empty_directory(path: &Path) {
     let _ = fs::remove_dir(path);
+}
+
+/// Combined live-feed guard for intraday quote mutations.
+/// Fails closed with `LIVE_FEED_ACTIVE: ...` if either an in-memory live feed
+/// session is active OR unjoined live tick log files exist for `(exchange, symbol)`.
+pub(crate) fn ensure_no_active_live_feed(
+    database_folder: &Path,
+    exchange: &str,
+    symbol: &str,
+) -> Result<(), String> {
+    if live_feed_command::is_running() {
+        return Err(
+            "LIVE_FEED_ACTIVE: A live feed session is running. Stop the feed before editing intraday data."
+                .to_string(),
+        );
+    }
+    if symbol_waits_in_log(database_folder, exchange, symbol)? {
+        return Err(format!(
+            "LIVE_FEED_ACTIVE: Unsaved live ticks are waiting in the log for {exchange}:{symbol}. Save waiting ticks before editing intraday data."
+        ));
+    }
+    Ok(())
+}
+
+/// Non-failing variant of `ensure_no_active_live_feed` for read responses.
+pub(crate) fn live_feed_block_reason(
+    database_folder: &Path,
+    exchange: &str,
+    symbol: &str,
+) -> Result<Option<String>, String> {
+    match ensure_no_active_live_feed(database_folder, exchange, symbol) {
+        Ok(()) => Ok(None),
+        Err(message) if message.starts_with("LIVE_FEED_ACTIVE:") => Ok(Some(message)),
+        Err(error) => Err(error),
+    }
 }
 
 /// Deletes the intraday data of one symbol: its tick files, its 1-minute bar

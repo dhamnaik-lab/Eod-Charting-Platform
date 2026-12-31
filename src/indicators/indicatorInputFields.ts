@@ -16,10 +16,11 @@ export interface IndicatorFieldDefinition {
   id: string;
   label: string;
   key?: string;
-  kind: 'number' | 'source' | 'choice' | 'toggle' | 'date' | 'patterns';
+  kind: 'number' | 'text' | 'source' | 'choice' | 'toggle' | 'date' | 'patterns';
   step?: string;
   min?: number;
   max?: number;
+  placeholder?: string;
   options?: Array<{ value: string; label: string }>;
   /** What the indicator does while the field was never set. */
   defaultValue?: string | boolean;
@@ -29,6 +30,7 @@ export interface IndicatorFieldDefinition {
 // field that the indicator does not know cannot be shown.
 type ValidIndicatorFieldForKind<K extends IndicatorKind> =
   | (IndicatorFieldDefinition & { kind: 'number'; key: IndicatorValueKey<K, number> })
+  | (IndicatorFieldDefinition & { kind: 'text'; key: IndicatorValueKey<K, string> })
   | (IndicatorFieldDefinition & { kind: 'choice'; key: IndicatorValueKey<K, string> })
   | (IndicatorFieldDefinition & { kind: 'toggle'; key: IndicatorValueKey<K, boolean> })
   | (K extends 'AVWAP' ? IndicatorFieldDefinition & { kind: 'date'; key: 'anchorDate' } : never)
@@ -60,6 +62,22 @@ export type InputFieldContractChecks = [
 const numberField = <Key extends string>(
   key: Key, label: string, step = '1', min?: number, max?: number,
 ): IndicatorFieldDefinition & { key: Key; kind: 'number' } => ({ id: key, key, label, kind: 'number', step, min, max });
+
+const textField = <Key extends string>(
+  key: Key, label: string, placeholder?: string,
+): IndicatorFieldDefinition & { key: Key; kind: 'text' } => ({ id: key, key, label, kind: 'text', placeholder });
+
+const mitigationModeField = (): IndicatorFieldDefinition & { key: 'mitigationMode'; kind: 'choice' } => ({
+  id: 'mitigationMode',
+  key: 'mitigationMode',
+  label: 'Mitigation',
+  kind: 'choice',
+  options: [
+    { value: 'close', label: 'Close' },
+    { value: 'wick', label: 'Wick' },
+  ],
+  defaultValue: 'close',
+});
 
 const sourceField = (): IndicatorFieldDefinition & { key: 'source'; kind: 'source' } => ({
   id: 'source', key: 'source', label: 'Source', kind: 'source',
@@ -343,6 +361,137 @@ const INDICATOR_INPUTS: ValidIndicatorInputs = {
     numberField('bbMult', 'Bollinger Multiplier', '0.1', 0.1),
     numberField('lookbackPct', 'Percentile Lookback', '1', 1),
     numberField('pctHighest', 'Percentile Multiplier', '0.01', 0.01, 1.0),
+  ],
+  ICT_MARKET_STRUCTURE: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+  ],
+  ICT_BOS: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+  ],
+  ICT_CHOCH: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+  ],
+  ICT_MSS: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+  ],
+  ICT_CISD: [numberField('minRun', 'Min Delivery Run Bars', '1', 1, 20)],
+  ICT_DISPLACEMENT: [
+    numberField('atrPeriod', 'ATR Period', '1', 1, 200),
+    numberField('atrMult', 'Body ATR Mult', '0.1', 0.1, 10),
+    numberField('minBodyRatio', 'Min Body Ratio', '0.05', 0.1, 1),
+  ],
+  ICT_LIQUIDITY: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrTol', 'EQH/EQL ATR Tolerance', '0.05', 0.01, 5),
+  ],
+  ICT_LIQUIDITY_SWEEP: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+  ],
+  ICT_LIQUIDITY_RUN: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+  ],
+  ICT_PREMIUM_DISCOUNT: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+  ],
+  ICT_IPDA: [
+    numberField('shortLen', 'Short Lookback', '1', 2, 200),
+    numberField('midLen', 'Mid Lookback', '1', 5, 300),
+    numberField('longLen', 'Long Lookback', '1', 10, 500),
+  ],
+  ICT_DAILY_BIAS: [],
+  ICT_DOL: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+  ],
+  ICT_FVG: [
+    numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10),
+    mitigationModeField(),
+  ],
+  ICT_IFVG: [
+    numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10),
+    mitigationModeField(),
+  ],
+  ICT_BPR: [
+    numberField('atrMult', 'Min Gap ATR Mult', '0.05', 0, 10),
+    numberField('maxAgeBars', 'Max Overlap Age Bars', '1', 1, 200),
+    mitigationModeField(),
+  ],
+  ICT_VOLUME_IMBALANCE: [mitigationModeField()],
+  ICT_LIQUIDITY_VOID: [
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    numberField('minBars', 'Min Void Bars', '1', 1, 20),
+    mitigationModeField(),
+  ],
+  ICT_ORDER_BLOCK: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    mitigationModeField(),
+  ],
+  ICT_BREAKER_BLOCK: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    mitigationModeField(),
+  ],
+  ICT_MITIGATION_BLOCK: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+    mitigationModeField(),
+  ],
+  ICT_REJECTION_BLOCK: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('wickRatio', 'Min Wick/Body Ratio', '0.1', 0.1, 10),
+    mitigationModeField(),
+  ],
+  ICT_MODEL_2022: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+  ],
+  ICT_TURTLE_SOUP: [
+    numberField('lookback', 'Lookback Bars', '1', 5, 200),
+    numberField('maxBars', 'Max Reclaim Bars', '1', 1, 10),
+  ],
+  ICT_POWER_OF_THREE: [numberField('accumBars', 'Accumulation Bars', '1', 2, 50)],
+  ICT_OTE: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('fibLow', 'Fib Low', '0.01', 0.5, 0.85),
+    numberField('fibHigh', 'Fib High', '0.01', 0.55, 0.95),
+  ],
+  ICT_UNICORN: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('atrMult', 'Displacement ATR Mult', '0.1', 0.1, 10),
+  ],
+  ICT_MMBM: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('htfMult', 'HTF Bucket Multiplier', '1', 2, 20),
+  ],
+  ICT_MMSM: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    numberField('htfMult', 'HTF Bucket Multiplier', '1', 2, 20),
+  ],
+  ICT_SMT_DIVERGENCE: [
+    numberField('leftLen', 'Pivot Left Bars', '1', 1, 50),
+    numberField('rightLen', 'Pivot Right Bars', '1', 1, 50),
+    textField('compareSymbol', 'Compare Symbol', 'First attached compare symbol'),
   ],
   CUSTOM: [],
 };

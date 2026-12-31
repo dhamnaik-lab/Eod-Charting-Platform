@@ -1,6 +1,6 @@
 # Drawings that measure right on every price scale — 31 December 2026 IST
 
-On 31 December at 16:55 the owner wrote: "Start Batch 5". This is batch 5 of the drawing tools audit, the drawings that measure (H-10, M-02, M-03, M-04, M-05, M-22, L-07, L-13, L-14). Branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`, joined with `main @ c158add2` (documents only).
+On 31 December at 16:55 the owner wrote: "Start Batch 5". This is batch 5 of the drawing tools audit, the drawings that measure (H-10, M-02, M-03, M-04, M-05, M-22, L-07, L-13, L-14). Branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`, joined with `main @ a6b21336`.
 
 **State: written and tested in the cloud, and pushed with a pull request at 17:49 on the word "Push and open it". The merge waits for the owner's word. Not seen in the Windows application.**
 
@@ -53,7 +53,7 @@ On 31 December at 16:55 the owner wrote: "Start Batch 5". This is batch 5 of the
 
 | Check | Result |
 | --- | --- |
-| All renderer tests: 7,555 pass, 1 skipped as before, with `--testTimeout 30000` | PASS |
+| All renderer tests: 7,555 pass, 1 skipped as before, with `--testTimeout 30000`; 7,986 pass after the join with `main @ a6b21336` on 1 January 2027 | PASS |
 | Type check | PASS |
 | `drawingMaths.test.ts`, new: rays, fan, channel and Projection on a regular and a log scale, positions, pitchforks, decimals | PASS |
 | Every one of the 56 kinds on a log scale: what is painted is what can be clicked, on a grid over the pane (run once; eight of them stay as a test). The letters of a Text are not seen by this check | PASS |

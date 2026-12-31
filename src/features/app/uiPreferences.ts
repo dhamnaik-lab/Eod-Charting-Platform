@@ -54,6 +54,8 @@ export interface UiPreferences {
   symbolLink: boolean;
   /** Charts draw bars narrower than one pixel merged. Off by default: charts draw every bar. */
   barCompression: boolean;
+  /** Intraday charts of an index show the volume of its nearest future. On by default: an index has none of its own. */
+  indexFuturesVolume: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
@@ -67,6 +69,7 @@ export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
   crosshairSync: false,
   symbolLink: false,
   barCompression: false,
+  indexFuturesVolume: true,
 };
 
 /** Reads the UI preferences from a plugin-configurations map, falling back per field. */
@@ -86,6 +89,7 @@ export function readUiPreferencesFromConfigurations(
     crosshairSync: bag.crosshairSync === true,
     symbolLink: bag.symbolLink === true,
     barCompression: bag.barCompression === true,
+    indexFuturesVolume: bag.indexFuturesVolume !== false,
   };
 }
 
@@ -113,7 +117,8 @@ function publish(next: UiPreferences): void {
     next.whatsNewLastSeenVersion === snapshot.whatsNewLastSeenVersion &&
     next.crosshairSync === snapshot.crosshairSync &&
     next.symbolLink === snapshot.symbolLink &&
-    next.barCompression === snapshot.barCompression
+    next.barCompression === snapshot.barCompression &&
+    next.indexFuturesVolume === snapshot.indexFuturesVolume
   ) {
     return;
   }

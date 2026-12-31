@@ -315,6 +315,296 @@ export const BACKTEST_STARTER_TEMPLATES: readonly BacktestStarterTemplate[] = [
       },
     }),
   },
+  {
+    id: 'ict-turtle-soup-20',
+    name: 'ICT Turtle Soup (20-Bar Sweep & Reclaim)',
+    description: 'Buy when low sweeps below the prior 20-bar low and closes back above it bullishly; sell on prior 20-bar high sweep and reclaim.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Turtle Soup (20-Bar Sweep & Reclaim)',
+      entry: {
+        kind: 'formula',
+        formula: 'PREV_LOW = ref(lowest(low, 20), 1)\nBUY = low < PREV_LOW and close > PREV_LOW and close > open',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'PREV_HIGH = ref(highest(high, 20), 1)\nSELL = high > PREV_HIGH and close < PREV_HIGH',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-displacement-momentum',
+    name: 'ICT Displacement Momentum',
+    description: 'Buy on a bullish displacement candle (body >= 1.5x ATR and >= 65% of range) above SMA(50); sell when close crosses under EMA(20).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Displacement Momentum',
+      entry: {
+        kind: 'formula',
+        formula: 'BODY = abs(close - open)\nRNG = high - low\nBUY = close > open and BODY >= atr(14) * 1.5 and BODY >= RNG * 0.65 and close > sma(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = crossunder(close, ema(close, 20))',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-3bar-fvg-impulse',
+    name: 'ICT 3-Bar FVG Impulse',
+    description: 'Buy when a bullish 3-bar Fair Value Gap exceeds 0.25x ATR(14) above EMA(50); sell when close breaks below the low 2 bars back.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT 3-Bar FVG Impulse',
+      entry: {
+        kind: 'formula',
+        formula: 'GAP = low - ref(high, 2)\nBUY = GAP > atr(14) * 0.25 and close > open and close > ema(close, 50)',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = close < ref(low, 2)',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-ipda-20-60-discount-reclaim',
+    name: 'ICT IPDA 20/60 Discount Reclaim',
+    description: 'Buy in the discount half of the 20-bar range on close crossover EMA(9); sell at the 20-bar range high.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT IPDA 20/60 Discount Reclaim',
+      entry: {
+        kind: 'formula',
+        formula: 'HI20 = highest(high, 20)\nLO20 = lowest(low, 20)\nEQ20 = (HI20 + LO20) / 2\nBUY = close < EQ20 and crossover(close, ema(close, 9))',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'HI20 = highest(high, 20)\nSELL = close >= HI20',
+        condition: 'SELL',
+      },
+    }),
+  },
+  {
+    id: 'ict-model-2022',
+    name: 'ICT 2022 Model',
+    description: 'Liquidity sweep, displacement MSS, and Discount/Premium FVG retest (ATR 1.5x stop / 3.0x target).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT 2022 Model',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_2022_signal(5, 2, 1.2) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_mss(5, 2, 1.2) == -1 or ict_sweep(5, 2) == -1',
+        condition: 'SELL',
+      },
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_2022_signal(5, 2, 1.2) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_mss(5, 2, 1.2) == 1 or ict_sweep(5, 2) == 1',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+    }),
+  },
+  {
+    id: 'ict-turtle-soup-model',
+    name: 'ICT Turtle Soup (Model)',
+    description: '20-bar liquidity sweep and reclaim within 3 bars (ATR 1.5x stop / 2.5x target).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Turtle Soup (Model)',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_turtle_soup(20, 3) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_turtle_soup(20, 3) == -1 or close >= ict_eq(5, 2)',
+        condition: 'SELL',
+      },
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_turtle_soup(20, 3) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_turtle_soup(20, 3) == 1 or close <= ict_eq(5, 2)',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 2.5,
+    }),
+  },
+  {
+    id: 'ict-power-of-three',
+    name: 'ICT Power of Three (PO3 / AMD)',
+    description: 'Accumulation range sweep and distribution reclaim (ATR 1.5x stop / 3.0x target).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Power of Three (PO3 / AMD)',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_po3_signal(6) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_po3_signal(6) == -1 or ict_sweep(5, 2) == -1',
+        condition: 'SELL',
+      },
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_po3_signal(6) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_po3_signal(6) == 1 or ict_sweep(5, 2) == 1',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+    }),
+  },
+  {
+    id: 'ict-ote-pullback',
+    name: 'ICT Optimal Trade Entry (OTE)',
+    description: 'Displacement BOS/CHoCH pullback into 62%–79% Fib zone (ATR 1.5x stop / 3.0x target).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Optimal Trade Entry (OTE)',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_ote_signal(5, 2, 0.62, 0.79) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_ote_signal(5, 2, 0.62, 0.79) == -1 or ict_choch(5, 2) == -1',
+        condition: 'SELL',
+      },
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_ote_signal(5, 2, 0.62, 0.79) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_ote_signal(5, 2, 0.62, 0.79) == 1 or ict_choch(5, 2) == 1',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+    }),
+  },
+  {
+    id: 'ict-unicorn-model',
+    name: 'ICT Unicorn (Breaker + FVG)',
+    description: 'First mitigation into an active Breaker Block overlapping an active FVG (ATR 1.5x / 3.0x).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Unicorn (Breaker + FVG)',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_unicorn_signal(5, 2, 1.2) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_unicorn_signal(5, 2, 1.2) == -1 or ict_mss(5, 2, 1.2) == -1',
+        condition: 'SELL',
+      },
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_unicorn_signal(5, 2, 1.2) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_unicorn_signal(5, 2, 1.2) == 1 or ict_mss(5, 2, 1.2) == 1',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+    }),
+  },
+  {
+    id: 'ict-mmbm',
+    name: 'ICT Market Maker Buy Model (MMBM)',
+    description: 'Closed HTF Discount arrival, Smart Money Reversal, and buy-curve FVG/OB retest.',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Market Maker Buy Model (MMBM)',
+      side: 'long',
+      entry: {
+        kind: 'formula',
+        formula: 'BUY = ict_mmbm_signal(5, 2, 4) == 1',
+        condition: 'BUY',
+      },
+      exit: {
+        kind: 'formula',
+        formula: 'SELL = ict_mmsm_signal(5, 2, 4) == -1 or ict_cisd(2) == -1',
+        condition: 'SELL',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+      breakevenTriggerPct: 1.5,
+    }),
+  },
+  {
+    id: 'ict-mmsm',
+    name: 'ICT Market Maker Sell Model (MMSM)',
+    description: 'Closed HTF Premium arrival, Smart Money Reversal, and sell-curve FVG/OB retest (intraday / short-enabled).',
+    create: (id) => ({
+      ...newStrategy(id),
+      name: 'ICT Market Maker Sell Model (MMSM)',
+      side: 'short',
+      allowDailyCashShort: false,
+      shortEntry: {
+        kind: 'formula',
+        formula: 'SHORT = ict_mmsm_signal(5, 2, 4) == -1',
+        condition: 'SHORT',
+      },
+      shortExit: {
+        kind: 'formula',
+        formula: 'COVER = ict_mmbm_signal(5, 2, 4) == 1 or ict_cisd(2) == 1',
+        condition: 'COVER',
+      },
+      atrPeriod: 14,
+      atrStopMult: 1.5,
+      atrTargetMult: 3.0,
+      breakevenTriggerPct: 1.5,
+    }),
+  },
 ];
 
 /** What a run needs beside the strategy. Dates are those of a date field, `YYYY-MM-DD` or empty. */
@@ -334,6 +624,10 @@ export interface BacktestRunInput {
   timeFrame?: string;
   /** Minutes after midnight on the market's clock, required for intraday runs (E8). */
   squareOffMinute?: number | null;
+  /** Optional secondary peer symbol exchange for multi-symbol indicators (e.g. `ict_smt_div`). */
+  secondaryExchange?: string;
+  /** Optional secondary peer symbol ticker for multi-symbol indicators (e.g. `ict_smt_div`). */
+  secondarySymbol?: string;
 }
 
 export type BuiltRequest = { request: BacktestRequest; refusals: [] } | { request: null; refusals: BacktestRefusal[] };
@@ -591,6 +885,17 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
     }
   }
 
+  const rawSecondaryExchange = (run.secondaryExchange ?? '').trim().toUpperCase();
+  const rawSecondarySymbol = (run.secondarySymbol ?? '').trim().toUpperCase();
+  let secondarySymbol: BacktestTarget | undefined;
+  if (rawSecondaryExchange || rawSecondarySymbol) {
+    if (!rawSecondaryExchange || !rawSecondarySymbol) {
+      refuse('secondarySymbol', 'Enter both exchange and symbol for the secondary peer symbol.');
+    } else {
+      secondarySymbol = { exchange: rawSecondaryExchange, symbol: rawSecondarySymbol };
+    }
+  }
+
   if (refusals.length > 0 || !entry || (!targets && !universe)) return { request: null, refusals };
   return {
     refusals: [],
@@ -629,6 +934,7 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
       ...(filters === undefined ? {} : { filters }),
       ...(timeFrame === undefined ? {} : { timeFrame }),
       ...(squareOffMinute === undefined ? {} : { squareOffMinute }),
+      ...(secondarySymbol === undefined ? {} : { secondarySymbol }),
     },
   };
 }

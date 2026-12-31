@@ -4,6 +4,36 @@
 - **Running:** nothing.
 - **Next:** a build by the owner and the 15 things to look at in the application, then the merge on the owner's word. Alerts on a sloped line of a log chart, and batches 6 to 8 of the audit, wait for the owner's word.
 
+## Volume of an index from its nearest future — 31 December 2026 IST
+
+- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged; built (`20270101.012939`) and tested in the application with made-up prices, seven of eight points pass:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and three faults were corrected: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
+- **Running:** nothing.
+- **Next:** point 3 of the record on a trading day, with a `NIFTY` future in Definedge's live watchlist: do live and past minutes of `NFO` count the same, units or lots. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+
+## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
+
+- **Completed, merged as [PR #486](https://github.com/dhamnaik-lab/TickAnvil/pull/486) (`main @ 6e4d3aee`), built by the owner (`20270101.002729`) and tested in the application by Claude (all seven steps pass):** D1 to D7 of the test of PR #483 (wrong symbol's rows, typing in intraday cells, Follow Chart, 1-Min and 1-Sec export and scan, the jump from a chart bar, paging, previous close). See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** nothing for this change. The export preview (D8), the polish items (D9) and the two points seen in the code (staged edits lost by Edit Bar; a database change with the editor open) wait for the owner's word.
+
+## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
+
+- **Completed, merged as [PR #484](https://github.com/dhamnaik-lab/TickAnvil/pull/484) (`main @ e498c5f5`), built by the owner (`20261231.220957`) and tested in the application by Claude (all pass):** the ICT acceptance test (12 of 12 areas pass, `10r` not tested) and the corrections of its four faults (D1 to D4) and two FAQ sentences. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** nothing for this change. SMT and Compare on `10r` can be tested once a symbol has a price step.
+
+## Universal Quotations Editor, Streaming Export, Anomaly QA & Chart Sync — 31 December 2026 IST
+
+- **Completed (branch `void_quasar_leaps_11h40`, commits `b97a54ac`, `ec2f731f`, `c7b5ce44`, reconciled with `main @ 148ba460`; all checks PASS in main root):** Audited & corrected [implementation plan](docs/plans/2026-12-30_IST_ADVANCED_QUOTE_EDITOR_IMPLEMENTATION_PLAN.html) + **Phase 1A/1B** (foundation, `list_quote_editor_symbols`, `batch_mutate_quotes`, 3-zone `QuoteEditorDialog.tsx`) + **Phase 2A/2B** (`BAR_FLAG_MANUAL = 1 << 4`, `LIVE_FEED_ACTIVE` guard, `broker_daily` owner rule, `broker_seconds` atomic writer, `intraday_quote_editor.rs` incl. `tick_partition_bounds_us` fix, `intradayQuoteBatchStore.ts`, `IntradayQuoteWorkbench.tsx`) + **Phase 3A/3B** (`quote_export.rs`, `QuoteExportCancelState`, streaming `BufWriter`, offset-aligned O(1) `StreamingResampler`, `quoteExportModel.ts`, `QuoteExportDialog.tsx`) + **Phase 4A/4B** (`quote_anomalies.rs` read-only scanner + `scan_quote_anomalies` IPC, undoable bulk transforms in both batch stores + tests, `QuoteAnomalyPanel.tsx`, `QuoteTransformModal.tsx`, `uiStore.ts` `QuoteEditorTarget`, `ChartEngine.pickBarAt` + minimal `ChartCanvas.tsx` hook + `ChartContextMenu.tsx` *"Edit Bar in Quote Editor"*, `chartStore.reloadInstrumentTabs` + `DatabaseToolsDialogs.tsx` multi-tab reload, and editor wiring). Checks PASS: `rustfmt --check` (15 Rust files), `typecheck:renderer` (`EXIT=0`), `vitest` (`4 files, 31/31`), `cargo check` (`0 errors`), `cargo test` (10 modules, `76/76`). See top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** Review/merge PR to `main`, rebuild portable Windows EXE manually, and verify interactively in app (chart right-click jump, anomaly scan/fix, bulk transform + undo/redo, multi-tab reload on commit).
+
+## ICT Indicators & Backtester Strategies — Integrated on `feat/ict-integration` — 31 December 2026 IST
+
+- **Completed:** Combined all 7 ICT branches + `feat/ict-0a-starter-templates @ c61046a4` (`36d6e53c`) + Secondary Symbol UI (`28058705`) + `Strategies` indicator group / `ToolbarStrategiesMenu` (`20ba2ffb`), reconciled with `main @ d1165b31` (`693f7a88`, PR #455–#478), implemented **Option 1 (Time-based Intraday Compare Overlays for `ICT_SMT_DIVERGENCE`, Sequence B)** (`0a418a2b`), pushed and opened **PR #481**, and resolved all 4 Renderer CI failures (null-safe `compareOverlays` guards, 33 `ICT_*` plot defaults aligned to plain `'solid'` lines per PR #466 G6 rule, updated `intradayChartToolRulesIEOD01I7.test.ts`). Backups: `backups/pre_opencode_changes_20261231_173757_ict-intraday-compare-overlays`, `backups/pre_opencode_changes_20261231_174017_ict-intraday-compare-pw3-test`, `backups/pre_opencode_changes_20261231_180008_ict-pr481-ci-fixes`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** nothing. Merged as [PR #481](https://github.com/dhamnaik-lab/TickAnvil/pull/481) (`main @ 148ba460`) and tested in the application on 31 December; see the section above on the corrections after that test.
+
 ## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 
 - **Completed, merged as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475) (`main @ 87aef1f2`), built (`20261231.154420`) and tested in the application by Claude (18 of 19 tests pass; the two faults it found are corrected, and right in the application in build `20261231.163357`):** batch 4 of the drawing tools audit and three older faults (the chart that slid on after a drag, "Chart Load Failure" while past prices are saved, the menu of a drawing cut off at the bottom), on the branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWING_SETTINGS_COMPLETE.md).

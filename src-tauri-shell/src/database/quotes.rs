@@ -1,14 +1,17 @@
-use super::storage_paths::{check_sibling, eod_directory, eod_file, eod_path, eod_write_path};
+use super::storage_paths::{
+    adjusted_eod_path, check_sibling, eod_directory, eod_file, eod_path, eod_write_path,
+};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
-use std::collections::{BTreeSet, HashMap};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::binary_eod::{date_to_u32, u32_to_date, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use super::database_use::{
-    BinaryAfterDelete, CanonicalAccess, QuoteContext, QuoteDeletion, QuoteDeletionContext,
-    QuoteIntent,
+    BinaryAfterDelete, CanonicalAccess, CanonicalWriterIntent, QuoteContext, QuoteDeletion,
+    QuoteDeletionContext, QuoteIntent,
 };
 use super::eod_binary_state::{BinaryStateIndex, BinaryStateKey};
 use super::{
@@ -341,6 +344,596 @@ pub(super) fn list_quotes_internal(
     final_rows.truncate(limit);
 
     Ok(final_rows)
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuoteRangeListInput {
+    pub exchange: String,
+    pub symbol: String,
+    pub from_date: Option<String>,
+    pub to_date: Option<String>,
+    pub offset: Option<usize>,
+    pub limit: Option<usize>,
+    pub include_adjusted_diff: Option<bool>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EodQuoteRow {
+    pub date: String,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub prev_close: Option<f64>,
+    pub volume: i64,
+    pub open_interest: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adj_open: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adj_high: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adj_low: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adj_close: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adj_factor: Option<f64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagedQuoteRows<T> {
+    pub rows: Vec<T>,
+    pub total_count: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub price_scale: u32,
+    pub size_scale: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_partitions: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchQuoteUpsertRow {
+    pub date: String,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: f64,
+    pub open_interest: Option<f64>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchQuoteMutationRequest {
+    pub exchange: String,
+    pub symbol: String,
+    #[serde(default)]
+    pub upserts: Vec<BatchQuoteUpsertRow>,
+    #[serde(default)]
+    pub deletes: Vec<String>,
+    #[serde(default = "default_true")]
+    pub trigger_adjusted_sync: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchQuoteMutationResult {
+    pub upserted_count: usize,
+    pub deleted_count: usize,
+    pub adjusted_refreshed: bool,
+    pub affected_min_date: Option<String>,
+    pub affected_max_date: Option<String>,
+}
+
+pub(super) struct BatchQuoteMutationOutcome {
+    pub result: BatchQuoteMutationResult,
+    pub exchange: String,
+    pub symbol: String,
+    pub binary_failure: Option<String>,
+}
+
+pub(super) fn list_quotes_range_internal(
+    connection: &Connection,
+    input: &QuoteRangeListInput,
+    base_path: Option<&Path>,
+) -> AppResult<PagedQuoteRows<EodQuoteRow>> {
+    let symbol = normalize_symbol(&input.symbol)?;
+    let exchange = normalize_exchange(&input.exchange)?;
+    let mut from_date = input
+        .from_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(normalize_trade_date)
+        .transpose()?;
+    let mut to_date = input
+        .to_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(normalize_trade_date)
+        .transpose()?;
+    if let (Some(from), Some(to)) = (&from_date, &to_date) {
+        if from > to {
+            std::mem::swap(&mut from_date, &mut to_date);
+        }
+    }
+    let offset = input.offset.unwrap_or(0);
+    let limit = input.limit.unwrap_or(2_000).clamp(1, 50_000);
+    let storage_mode = get_price_storage_mode(connection)?;
+    let mut price_scale = DEFAULT_SCALE;
+    let mut merged: HashMap<String, EodQuoteRow> = HashMap::new();
+
+    if let Some(folder_path) = base_path {
+        let bin_path = eod_path(folder_path, &exchange, &symbol)?;
+        if bin_path.exists() {
+            let bin_file = BinaryEodFile::open(&bin_path)?;
+            if bin_file.header.price_scale > 0 {
+                price_scale = bin_file.header.price_scale;
+            }
+            let start_u32 = from_date.as_deref().map(date_to_u32).unwrap_or(0);
+            let end_u32 = to_date.as_deref().map(date_to_u32).unwrap_or(99_999_999);
+            let scale = price_scale as f64;
+            for record in bin_file.read_range(start_u32, end_u32)? {
+                let date_str = u32_to_date(record.date);
+                merged.insert(
+                    date_str.clone(),
+                    EodQuoteRow {
+                        date: date_str,
+                        open: record.open as f64 / scale,
+                        high: record.high as f64 / scale,
+                        low: record.low as f64 / scale,
+                        close: record.close as f64 / scale,
+                        prev_close: Some(record.prev_close as f64 / scale),
+                        volume: record.volume as i64,
+                        open_interest: record.oi as i64,
+                        adj_open: None,
+                        adj_high: None,
+                        adj_low: None,
+                        adj_close: None,
+                        adj_factor: None,
+                    },
+                );
+            }
+        }
+    }
+
+    if storage_mode == PriceStorageMode::Hybrid {
+        let mut statement = connection
+            .prepare(
+                "
+                  SELECT
+                    date,
+                    open,
+                    high,
+                    low,
+                    close,
+                    prev_close,
+                    volume,
+                    open_interest
+                  FROM eod_prices
+                  WHERE symbol = ?1
+                    AND exchange = ?2
+                    AND (?3 IS NULL OR date >= ?3)
+                    AND (?4 IS NULL OR date <= ?4)
+                  ORDER BY date DESC
+                ",
+            )
+            .map_err(|error| error.to_string())?;
+        let sql_rows = statement
+            .query_map(
+                params![symbol, exchange, from_date.as_deref(), to_date.as_deref()],
+                |row| {
+                    Ok(EodQuoteRow {
+                        date: row.get(0)?,
+                        open: row.get(1)?,
+                        high: row.get(2)?,
+                        low: row.get(3)?,
+                        close: row.get(4)?,
+                        prev_close: row.get(5)?,
+                        volume: row.get(6)?,
+                        open_interest: row.get(7).unwrap_or(0),
+                        adj_open: None,
+                        adj_high: None,
+                        adj_low: None,
+                        adj_close: None,
+                        adj_factor: None,
+                    })
+                },
+            )
+            .map_err(|error| error.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?;
+
+        for row in sql_rows {
+            merged.entry(row.date.clone()).or_insert(row);
+        }
+    }
+
+    let mut all_rows: Vec<EodQuoteRow> = merged.into_values().collect();
+    all_rows.sort_by(|a, b| b.date.cmp(&a.date));
+    let total_count = all_rows.len();
+    let start = offset.min(total_count);
+    let end = start.saturating_add(limit).min(total_count);
+    let mut page_rows = all_rows[start..end].to_vec();
+
+    if input.include_adjusted_diff == Some(true) && !page_rows.is_empty() {
+        if let Some(folder_path) = base_path {
+            let adj_path = adjusted_eod_path(folder_path, &exchange, &symbol)?;
+            if adj_path.exists() {
+                if let Ok(adj_bin) = BinaryEodFile::open(&adj_path) {
+                    let adj_scale = (if adj_bin.header.price_scale > 0 {
+                        adj_bin.header.price_scale
+                    } else {
+                        DEFAULT_SCALE
+                    }) as f64;
+                    let min_date = date_to_u32(&page_rows[page_rows.len() - 1].date);
+                    let max_date = date_to_u32(&page_rows[0].date);
+                    if let Ok(adj_records) = adj_bin.read_range(min_date, max_date) {
+                        let adj_map: HashMap<String, EodRecord> = adj_records
+                            .into_iter()
+                            .map(|record| (u32_to_date(record.date), record))
+                            .collect();
+                        for row in &mut page_rows {
+                            if let Some(adj) = adj_map.get(&row.date) {
+                                let adj_close = adj.close as f64 / adj_scale;
+                                row.adj_open = Some(adj.open as f64 / adj_scale);
+                                row.adj_high = Some(adj.high as f64 / adj_scale);
+                                row.adj_low = Some(adj.low as f64 / adj_scale);
+                                row.adj_close = Some(adj_close);
+                                row.adj_factor = if row.close > 0.0 {
+                                    Some(adj_close / row.close)
+                                } else {
+                                    None
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(PagedQuoteRows {
+        rows: page_rows,
+        total_count,
+        offset,
+        limit,
+        price_scale,
+        size_scale: 1,
+        available_partitions: None,
+    })
+}
+
+fn load_sqlite_eod_records(
+    connection: &Connection,
+    symbol: &str,
+    exchange: &str,
+    price_scale: u32,
+) -> AppResult<BTreeMap<u32, EodRecord>> {
+    let mut statement = connection
+        .prepare(
+            "
+              SELECT date, open, high, low, close, prev_close, volume, open_interest
+              FROM eod_prices
+              WHERE symbol = ?
+                AND exchange = ?
+              ORDER BY date ASC
+            ",
+        )
+        .map_err(|error| error.to_string())?;
+    let scale = price_scale as f64;
+    let rows = statement
+        .query_map(params![symbol, exchange], |row| {
+            let date_str: String = row.get(0)?;
+            let open: f64 = row.get(1)?;
+            let high: f64 = row.get(2)?;
+            let low: f64 = row.get(3)?;
+            let close: f64 = row.get(4)?;
+            let prev_close: Option<f64> = row.get(5)?;
+            let volume: i64 = row.get(6)?;
+            let oi: i64 = row.get::<_, Option<i64>>(7)?.unwrap_or(0);
+            Ok(EodRecord {
+                date: date_to_u32(&date_str),
+                flags: 0,
+                open: (open * scale).round() as i64,
+                high: (high * scale).round() as i64,
+                low: (low * scale).round() as i64,
+                close: (close * scale).round() as i64,
+                prev_close: (prev_close.unwrap_or(0.0) * scale).round() as i64,
+                volume: volume.max(0) as u64,
+                oi: oi.max(0) as u64,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|record| (record.date, record))
+        .collect())
+}
+
+/// Gives every record of a changed file its previous close.
+///
+/// The previous close in a file is often the exchange's own value, or zero where
+/// none was delivered. It is therefore kept, except where the change itself made
+/// it wrong: a new record takes the close before it, and a record that held the
+/// close of the bar before it follows that bar when its close changed or when
+/// another bar took its place.
+fn relink_previous_closes(records: &mut [EodRecord], before: &BTreeMap<u32, (i64, i64)>) {
+    let mut close_before = 0_i64;
+    for record in records {
+        record.prev_close = match before.get(&record.date) {
+            Some(&(stored, old_close_before)) if stored != old_close_before => stored,
+            _ => close_before,
+        };
+        close_before = record.close;
+    }
+}
+
+fn apply_binary_batch(
+    bin_path: &Path,
+    connection: &Connection,
+    storage_mode: PriceStorageMode,
+    exchange: &str,
+    symbol: &str,
+    upserts: &BTreeMap<String, NormalizedQuoteInput>,
+    deletes: &BTreeSet<String>,
+) -> AppResult<usize> {
+    let mut price_scale = DEFAULT_SCALE;
+    let mut records_map: BTreeMap<u32, EodRecord> = BTreeMap::new();
+    let existed = bin_path.exists();
+
+    if existed {
+        let bin_file = BinaryEodFile::open(bin_path)?;
+        if bin_file.header.price_scale > 0 {
+            price_scale = bin_file.header.price_scale;
+        }
+        for record in bin_file.read_all()? {
+            records_map.insert(record.date, record);
+        }
+    } else if storage_mode == PriceStorageMode::Hybrid && !upserts.is_empty() {
+        records_map = load_sqlite_eod_records(connection, symbol, exchange, price_scale)?;
+    }
+
+    // Per date: the stored previous close, and the close of the record before it.
+    let mut previous_closes_before: BTreeMap<u32, (i64, i64)> = BTreeMap::new();
+    let mut close_before = 0_i64;
+    for (date, record) in &records_map {
+        previous_closes_before.insert(*date, (record.prev_close, close_before));
+        close_before = record.close;
+    }
+
+    let mut deleted_binary = 0_usize;
+    for date in deletes {
+        if records_map.remove(&date_to_u32(date)).is_some() {
+            deleted_binary += 1;
+        }
+    }
+
+    let scale = price_scale as f64;
+    for quote in upserts.values() {
+        let date_u32 = date_to_u32(&quote.date);
+        records_map.insert(
+            date_u32,
+            EodRecord {
+                date: date_u32,
+                flags: 0,
+                open: (quote.open * scale).round() as i64,
+                high: (quote.high * scale).round() as i64,
+                low: (quote.low * scale).round() as i64,
+                close: (quote.close * scale).round() as i64,
+                prev_close: 0,
+                volume: quote.volume.max(0) as u64,
+                oi: quote.open_interest.max(0) as u64,
+            },
+        );
+    }
+
+    let mut records: Vec<EodRecord> = records_map.into_values().collect();
+    relink_previous_closes(&mut records, &previous_closes_before);
+
+    if records.is_empty() {
+        if existed {
+            fs::remove_file(bin_path).map_err(|error| error.to_string())?;
+        }
+    } else {
+        BinaryEodFile::write_all(bin_path, symbol, exchange, price_scale, &mut records)?;
+    }
+
+    Ok(deleted_binary)
+}
+
+pub(super) fn batch_mutate_quotes_reporting(
+    folder: &Path,
+    request: &BatchQuoteMutationRequest,
+    access: &CanonicalAccess,
+    connect: impl FnOnce() -> AppResult<Connection>,
+) -> AppResult<BatchQuoteMutationOutcome> {
+    let exchange = normalize_exchange(&request.exchange)?;
+    let symbol = normalize_symbol(&request.symbol)?;
+
+    let mut upserts: BTreeMap<String, NormalizedQuoteInput> = BTreeMap::new();
+    for row in &request.upserts {
+        let normalized = normalize_quote_input(&QuoteInputPayload {
+            symbol: symbol.clone(),
+            exchange: exchange.clone(),
+            date: row.date.clone(),
+            open: row.open,
+            high: row.high,
+            low: row.low,
+            close: row.close,
+            volume: row.volume,
+            open_interest: row.open_interest,
+        })?;
+        upserts.insert(normalized.date.clone(), normalized);
+    }
+
+    let mut deletes: BTreeSet<String> = BTreeSet::new();
+    for raw_date in &request.deletes {
+        deletes.insert(normalize_trade_date(raw_date)?);
+    }
+
+    if upserts.is_empty() && deletes.is_empty() {
+        return Ok(BatchQuoteMutationOutcome {
+            result: BatchQuoteMutationResult {
+                upserted_count: 0,
+                deleted_count: 0,
+                adjusted_refreshed: false,
+                affected_min_date: None,
+                affected_max_date: None,
+            },
+            exchange,
+            symbol,
+            binary_failure: None,
+        });
+    }
+
+    let affected_min_date = upserts.keys().chain(deletes.iter()).min().cloned();
+    let affected_max_date = upserts.keys().chain(deletes.iter()).max().cloned();
+
+    let bin_path = eod_write_path(folder, &exchange, &symbol)?;
+    check_sibling(&bin_path.with_extension("tmp"))?;
+
+    let apply = access.begin_writer_apply(CanonicalWriterIntent::QuoteBatch {
+        exchange: exchange.clone(),
+        symbol: symbol.clone(),
+    })?;
+    let connection = connect()?;
+    let storage_mode = get_price_storage_mode(&connection)?;
+
+    let mut deleted_sqlite = 0_i64;
+    run_connection_transaction(&connection, |conn| {
+        if !upserts.is_empty() {
+            conn.execute(
+                "
+                  INSERT INTO instruments (symbol, exchange, name, updated_at)
+                  VALUES (?, ?, ?, datetime('now'))
+                  ON CONFLICT(symbol, exchange) DO UPDATE SET
+                    updated_at = excluded.updated_at
+                ",
+                params![symbol, exchange, symbol],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+
+        for date in &deletes {
+            deleted_sqlite += conn
+                .execute(
+                    "
+                      DELETE FROM eod_prices
+                      WHERE symbol = ?
+                        AND exchange = ?
+                        AND date = ?
+                    ",
+                    params![symbol, exchange, date],
+                )
+                .map_err(|error| error.to_string())? as i64;
+        }
+
+        for quote in upserts.values() {
+            conn.execute(
+                "
+                  INSERT INTO eod_prices (
+                    symbol,
+                    exchange,
+                    date,
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume,
+                    open_interest
+                  )
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(symbol, exchange, date) DO UPDATE SET
+                    open = excluded.open,
+                    high = excluded.high,
+                    low = excluded.low,
+                    close = excluded.close,
+                    volume = excluded.volume,
+                    open_interest = excluded.open_interest
+                ",
+                params![
+                    quote.symbol,
+                    quote.exchange,
+                    quote.date,
+                    quote.open,
+                    quote.high,
+                    quote.low,
+                    quote.close,
+                    quote.volume,
+                    quote.open_interest,
+                ],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+
+        recompute_prev_close_for_symbol(conn, &symbol, &exchange)?;
+        Ok(())
+    })?;
+
+    let mut deleted_count = deleted_sqlite as usize;
+    let mut binary_failure = None;
+
+    match apply_binary_batch(
+        &bin_path,
+        &connection,
+        storage_mode,
+        &exchange,
+        &symbol,
+        &upserts,
+        &deletes,
+    ) {
+        Ok(deleted_binary) => {
+            invalidate_binary_state_rows_after_mutation(
+                folder,
+                &exchange,
+                std::slice::from_ref(&symbol),
+            );
+            deleted_count = (deleted_sqlite as usize).max(deleted_binary);
+            if deleted_count > 0 {
+                for date in deletes.iter().filter(|date| !upserts.contains_key(*date)) {
+                    invalidate_download_log_for_deleted_quote_range(
+                        &connection,
+                        &exchange,
+                        date,
+                        date,
+                    )?;
+                }
+            }
+            apply.finish_known_consistent()?;
+        }
+        Err(error) => {
+            log_data_path_event(
+                "ERROR",
+                &format!("Binary EOD batch mutation failure for {exchange}:{symbol}: {error}"),
+            );
+            binary_failure = Some(quote_binary_failure_message(&exchange, &symbol, &error));
+        }
+    }
+
+    Ok(BatchQuoteMutationOutcome {
+        result: BatchQuoteMutationResult {
+            upserted_count: upserts.len(),
+            deleted_count,
+            adjusted_refreshed: false,
+            affected_min_date,
+            affected_max_date,
+        },
+        exchange,
+        symbol,
+        binary_failure,
+    })
 }
 
 pub(super) fn quote_editor_exchange_targets(
@@ -3665,5 +4258,372 @@ mod v16_localized_state_invalidation_tests {
         assert!(status.healthy);
         assert_eq!(status.indexed, 1);
         assert_eq!(status.verified, 1);
+    }
+
+    #[test]
+    fn phase1a_list_quotes_range_pages_beyond_500_and_includes_adjusted_diff() {
+        let conn = setup_test_db();
+        let dir = tempdir().unwrap();
+        let eod_dir = dir.path().join("eod_data").join("NSE");
+        let adj_dir = dir.path().join("eod_adjusted").join("NSE");
+        fs::create_dir_all(&eod_dir).unwrap();
+        fs::create_dir_all(&adj_dir).unwrap();
+
+        let mut raw_records = Vec::new();
+        let mut adj_records = Vec::new();
+        let mut date = chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let mut prev_raw = 0_i64;
+        let mut prev_adj = 0_i64;
+        for i in 0..600_i64 {
+            let date_u32 = date.format("%Y%m%d").to_string().parse::<u32>().unwrap();
+            let raw_close = (100 + i) * DEFAULT_SCALE as i64;
+            let adj_close = raw_close / 2;
+            raw_records.push(EodRecord {
+                date: date_u32,
+                flags: 0,
+                open: raw_close,
+                high: raw_close + DEFAULT_SCALE as i64,
+                low: raw_close - DEFAULT_SCALE as i64,
+                close: raw_close,
+                prev_close: prev_raw,
+                volume: (1000 + i) as u64,
+                oi: (50 + i) as u64,
+            });
+            adj_records.push(EodRecord {
+                date: date_u32,
+                flags: 0,
+                open: adj_close,
+                high: adj_close,
+                low: adj_close,
+                close: adj_close,
+                prev_close: prev_adj,
+                volume: (1000 + i) as u64,
+                oi: (50 + i) as u64,
+            });
+            prev_raw = raw_close;
+            prev_adj = adj_close;
+            date = date.succ_opt().unwrap();
+        }
+        BinaryEodFile::write_all(
+            eod_dir.join("LONG.eod"),
+            "LONG",
+            "NSE",
+            DEFAULT_SCALE,
+            &mut raw_records,
+        )
+        .unwrap();
+        BinaryEodFile::write_all(
+            adj_dir.join("LONG.eod"),
+            "LONG",
+            "NSE",
+            DEFAULT_SCALE,
+            &mut adj_records,
+        )
+        .unwrap();
+
+        let page = list_quotes_range_internal(
+            &conn,
+            &QuoteRangeListInput {
+                exchange: "NSE".into(),
+                symbol: "LONG".into(),
+                from_date: None,
+                to_date: None,
+                offset: Some(50),
+                limit: Some(520),
+                include_adjusted_diff: Some(true),
+            },
+            Some(dir.path()),
+        )
+        .unwrap();
+        assert_eq!(page.total_count, 600);
+        assert_eq!(page.rows.len(), 520);
+        assert_eq!(page.price_scale, DEFAULT_SCALE);
+        assert_eq!(page.rows[0].adj_factor, Some(0.5));
+        assert_eq!(page.rows[0].open_interest, 599);
+    }
+
+    #[test]
+    fn phase1a_batch_mutate_quotes_upserts_deletes_recomputes_prev_close_and_keeps_instrument() {
+        let dir = tempdir().unwrap();
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+
+        let seed = BatchQuoteMutationRequest {
+            exchange: "NSE".into(),
+            symbol: "BATCH".into(),
+            upserts: vec![
+                BatchQuoteUpsertRow {
+                    date: "2024-05-15".into(),
+                    open: 100.0,
+                    high: 105.0,
+                    low: 99.0,
+                    close: 102.0,
+                    volume: 1000.0,
+                    open_interest: Some(10.0),
+                },
+                BatchQuoteUpsertRow {
+                    date: "2024-05-16".into(),
+                    open: 102.0,
+                    high: 108.0,
+                    low: 101.0,
+                    close: 106.0,
+                    volume: 1200.0,
+                    open_interest: Some(12.0),
+                },
+                BatchQuoteUpsertRow {
+                    date: "2024-05-17".into(),
+                    open: 106.0,
+                    high: 112.0,
+                    low: 104.0,
+                    close: 110.0,
+                    volume: 1500.0,
+                    open_interest: Some(15.0),
+                },
+            ],
+            deletes: Vec::new(),
+            trigger_adjusted_sync: false,
+        };
+
+        let db_path = dir.path().join("market-data.sqlite3");
+        let file_conn = setup_test_db_on(Connection::open(&db_path).unwrap());
+        set_price_storage_mode(&file_conn, PriceStorageMode::Hybrid).unwrap();
+        drop(file_conn);
+        let outcome = batch_mutate_quotes_reporting(dir.path(), &seed, &access, || {
+            Connection::open(&db_path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(outcome.binary_failure.is_none());
+        assert_eq!(outcome.result.upserted_count, 3);
+        assert_eq!(outcome.result.deleted_count, 0);
+
+        let update = BatchQuoteMutationRequest {
+            exchange: "NSE".into(),
+            symbol: "BATCH".into(),
+            upserts: vec![BatchQuoteUpsertRow {
+                date: "2024-05-15".into(),
+                open: 101.0,
+                high: 106.0,
+                low: 100.0,
+                close: 104.0,
+                volume: 1100.0,
+                open_interest: Some(11.0),
+            }],
+            deletes: vec!["2024-05-16".into()],
+            trigger_adjusted_sync: false,
+        };
+        let updated = batch_mutate_quotes_reporting(dir.path(), &update, &access, || {
+            Connection::open(&db_path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(updated.binary_failure.is_none());
+        assert_eq!(updated.result.upserted_count, 1);
+        assert_eq!(updated.result.deleted_count, 1);
+        assert!(access.begin_read().is_ok());
+
+        let verify_conn = Connection::open(&db_path).unwrap();
+        let day17 = read_sqlite_quote(&verify_conn, "BATCH", "NSE", "2024-05-17")
+            .unwrap()
+            .unwrap();
+        assert_eq!(day17.prev_close, Some(104.0));
+
+        let delete_all = BatchQuoteMutationRequest {
+            exchange: "NSE".into(),
+            symbol: "BATCH".into(),
+            upserts: Vec::new(),
+            deletes: vec!["2024-05-15".into(), "2024-05-17".into()],
+            trigger_adjusted_sync: false,
+        };
+        let cleared = batch_mutate_quotes_reporting(dir.path(), &delete_all, &access, || {
+            Connection::open(&db_path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(cleared.result.deleted_count, 2);
+        let instrument_count: i64 = verify_conn
+            .query_row(
+                "SELECT COUNT(*) FROM instruments WHERE symbol = 'BATCH' AND exchange = 'NSE'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(instrument_count, 1);
+    }
+
+    #[test]
+    fn phase1a_batch_mutate_quotes_invalidates_download_log_and_binary_state() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("market-data.sqlite3");
+        let conn = setup_test_db_on(Connection::open(&db_path).unwrap());
+        conn.execute_batch(
+            "CREATE TABLE download_log (
+               trade_date TEXT NOT NULL,
+               exchange TEXT NOT NULL,
+               status TEXT NOT NULL,
+               note TEXT
+             );
+             INSERT INTO download_log (trade_date, exchange, status, note) VALUES
+               ('2024-05-15', 'NSE', 'ok', ''),
+               ('2024-05-16', 'NSE', 'ok', '');",
+        )
+        .unwrap();
+        drop(conn);
+        write_symbol(dir.path(), "TEST", &[20240515, 20240516]);
+        assert_eq!(rebuild_state(dir.path()), 1);
+
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+        let request = BatchQuoteMutationRequest {
+            exchange: "NSE".into(),
+            symbol: "TEST".into(),
+            upserts: Vec::new(),
+            deletes: vec!["2024-05-16".into()],
+            trigger_adjusted_sync: false,
+        };
+        let outcome = batch_mutate_quotes_reporting(dir.path(), &request, &access, || {
+            Connection::open(&db_path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(outcome.binary_failure.is_none());
+        assert_eq!(outcome.result.deleted_count, 1);
+        assert!(!verified_keys(dir.path()).contains(&BinaryStateKey::new("NSE", "TEST")));
+
+        let verify_conn = Connection::open(&db_path).unwrap();
+        let status_15: String = verify_conn
+            .query_row(
+                "SELECT status FROM download_log WHERE trade_date = '2024-05-15'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let status_16: String = verify_conn
+            .query_row(
+                "SELECT status FROM download_log WHERE trade_date = '2024-05-16'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(status_15, "ok");
+        assert_eq!(status_16, "invalidated");
+    }
+
+    #[test]
+    fn phase1a_batch_mutate_quotes_works_in_binary_mode_and_removes_empty_file() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("market-data.sqlite3");
+        let conn = setup_test_db_on(Connection::open(&db_path).unwrap());
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+        write_symbol(dir.path(), "SOLO", &[20240515]);
+        let bin_path = dir.path().join("eod_data").join("NSE").join("SOLO.eod");
+        assert!(bin_path.exists());
+
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+        let request = BatchQuoteMutationRequest {
+            exchange: "NSE".into(),
+            symbol: "SOLO".into(),
+            upserts: Vec::new(),
+            deletes: vec!["2024-05-15".into()],
+            trigger_adjusted_sync: false,
+        };
+        let outcome = batch_mutate_quotes_reporting(dir.path(), &request, &access, || {
+            Connection::open(&db_path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(outcome.binary_failure.is_none());
+        assert_eq!(outcome.result.deleted_count, 1);
+        assert!(!bin_path.exists());
+        assert!(access.begin_read().is_ok());
+    }
+
+    #[test]
+    fn batch_commit_keeps_stored_previous_closes_of_other_bars() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("market-data.sqlite3");
+        let conn = setup_test_db_on(Connection::open(&db_path).unwrap());
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        drop(conn);
+        let eod_dir = dir.path().join("eod_data").join("NSE");
+        fs::create_dir_all(&eod_dir).unwrap();
+        let path = eod_dir.join("KEEP.eod");
+        let bar = |date: u32, close: i64, prev_close: i64| EodRecord {
+            date,
+            flags: 0,
+            open: close,
+            high: close + 1_000_000,
+            low: close - 100_000,
+            close,
+            prev_close,
+            volume: 1_000,
+            oi: 0,
+        };
+        // 14 May holds the exchange's own value, 16 May none; 15 and 17 May follow the bar before.
+        let mut records = vec![
+            bar(20240513, 1_000_000, 0),
+            bar(20240514, 1_020_000, 1_005_000),
+            bar(20240515, 1_040_000, 1_020_000),
+            bar(20240516, 1_060_000, 0),
+            bar(20240517, 1_080_000, 1_060_000),
+        ];
+        BinaryEodFile::write_all(&path, "KEEP", "NSE", DEFAULT_SCALE, &mut records).unwrap();
+        let original = fs::read(&path).unwrap();
+
+        let access = CanonicalAccess::in_namespace(dir.path(), dir.path()).unwrap();
+        let commit = |upserts: &[(&str, f64)], deletes: &[&str]| {
+            let request = BatchQuoteMutationRequest {
+                exchange: "NSE".into(),
+                symbol: "KEEP".into(),
+                upserts: upserts
+                    .iter()
+                    .map(|&(date, close)| BatchQuoteUpsertRow {
+                        date: date.into(),
+                        open: close,
+                        high: close + 100.0,
+                        low: close - 10.0,
+                        close,
+                        volume: 1_000.0,
+                        open_interest: Some(0.0),
+                    })
+                    .collect(),
+                deletes: deletes.iter().map(|date| (*date).to_string()).collect(),
+                trigger_adjusted_sync: false,
+            };
+            let outcome = batch_mutate_quotes_reporting(dir.path(), &request, &access, || {
+                Connection::open(&db_path).map_err(|e| e.to_string())
+            })
+            .unwrap();
+            assert!(outcome.binary_failure.is_none());
+            BinaryEodFile::open(&path)
+                .unwrap()
+                .read_all()
+                .unwrap()
+                .iter()
+                .map(|record| (record.date, record.prev_close))
+                .collect::<Vec<_>>()
+        };
+
+        // The bar after the changed one follows its close. The others stay.
+        assert_eq!(
+            commit(&[("2024-05-14", 103.0)], &[]),
+            vec![
+                (20240513, 0),
+                (20240514, 1_005_000),
+                (20240515, 1_030_000),
+                (20240516, 0),
+                (20240517, 1_060_000),
+            ]
+        );
+        // Changed back, the file is what it was.
+        commit(&[("2024-05-14", 102.0)], &[]);
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        // A new bar takes the close before it, and the bar after it follows the new one.
+        // A bar whose predecessor was deleted follows the one before that.
+        assert_eq!(
+            commit(&[("2024-05-18", 109.0)], &["2024-05-16"]),
+            vec![
+                (20240513, 0),
+                (20240514, 1_005_000),
+                (20240515, 1_020_000),
+                (20240517, 1_040_000),
+                (20240518, 1_080_000),
+            ]
+        );
     }
 }

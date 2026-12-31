@@ -104,6 +104,8 @@ export function BacktesterWindow() {
   const [regimeExchange, setRegimeExchange] = useState('NSE_INDEX');
   const [regimeSymbol, setRegimeSymbol] = useState('NIFTY');
   const [regimeFormula, setRegimeFormula] = useState('close > sma(close, 200)');
+  const [secondaryExchange, setSecondaryExchange] = useState('');
+  const [secondarySymbol, setSecondarySymbol] = useState('');
   const [timeFrame, setTimeFrame] = useState('D');
   const [squareOffText, setSquareOffText] = useState('');
   /** What was asked when the engine refused, so that its reasons go once that is changed. */
@@ -241,8 +243,10 @@ export function BacktesterWindow() {
       regimeFormula,
       timeFrame,
       squareOffMinute,
+      secondaryExchange,
+      secondarySymbol,
     }),
-    [strategy, scope, dates, minAverageTurnover, minClosePrice, maxClosePrice, regimeEnabled, regimeExchange, regimeSymbol, regimeFormula, timeFrame, squareOffMinute],
+    [strategy, scope, dates, minAverageTurnover, minClosePrice, maxClosePrice, regimeEnabled, regimeExchange, regimeSymbol, regimeFormula, timeFrame, squareOffMinute, secondaryExchange, secondarySymbol],
   );
   const input = JSON.stringify(built.request);
   const refusals = built.request ? (refusedInput === input ? (error?.refusals ?? []).map(inPlainWords) : []) : built.refusals;
@@ -304,6 +308,8 @@ export function BacktesterWindow() {
           regimeFormula,
           timeFrame,
           squareOffMinute,
+          secondaryExchange,
+          secondarySymbol,
         });
         if (!freshBuilt.request) return;
         setRefusedInput(JSON.stringify(freshBuilt.request));
@@ -533,6 +539,8 @@ export function BacktesterWindow() {
       setRegimeExchange(run.request.filters.regime.benchmark.exchange);
       setRegimeSymbol(run.request.filters.regime.benchmark.symbol);
     }
+    setSecondaryExchange(run.request.secondarySymbol?.exchange ?? '');
+    setSecondarySymbol(run.request.secondarySymbol?.symbol ?? '');
     setTurnoverFieldVersion((value) => value + 1);
     setStrategyMessage({
       text: warnings.length > 0 ? warnings.join(' ') : 'Loaded strategy from saved run (not saved yet).',
@@ -592,6 +600,8 @@ export function BacktesterWindow() {
             regimeExchange={regimeExchange}
             regimeSymbol={regimeSymbol}
             regimeFormula={regimeFormula}
+            secondaryExchange={secondaryExchange}
+            secondarySymbol={secondarySymbol}
             turnoverFieldVersion={turnoverFieldVersion}
             timeFrame={timeFrame}
             squareOffText={squareOffText}
@@ -613,6 +623,8 @@ export function BacktesterWindow() {
             onRegimeExchange={setRegimeExchange}
             onRegimeSymbol={setRegimeSymbol}
             onRegimeFormula={setRegimeFormula}
+            onSecondaryExchange={setSecondaryExchange}
+            onSecondarySymbol={setSecondarySymbol}
             onTimeFrame={selectTimeFrame}
             onSquareOffText={setSquareOffText}
             onDates={(patch) => setDates((current) => ({ ...current, ...patch }))}
@@ -1151,6 +1163,8 @@ interface RunSectionProps {
   regimeExchange?: string;
   regimeSymbol?: string;
   regimeFormula?: string;
+  secondaryExchange?: string;
+  secondarySymbol?: string;
   turnoverFieldVersion?: number;
   timeFrame: string;
   squareOffText: string;
@@ -1172,6 +1186,8 @@ interface RunSectionProps {
   onRegimeExchange?: (exchange: string) => void;
   onRegimeSymbol?: (symbol: string) => void;
   onRegimeFormula?: (formula: string) => void;
+  onSecondaryExchange?: (exchange: string) => void;
+  onSecondarySymbol?: (symbol: string) => void;
   onTimeFrame: (tf: string) => void;
   onSquareOffText: (text: string) => void;
   onDates: (patch: Partial<{ fromDate: string; toDate: string }>) => void;
@@ -1180,200 +1196,231 @@ interface RunSectionProps {
 }
 
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
-const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute'];
+const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute', 'secondarySymbol'];
 
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
   minAverageTurnover, minClosePrice = null, maxClosePrice = null,
   regimeEnabled = false, regimeExchange = 'NSE_INDEX', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
+  secondaryExchange = '', secondarySymbol = '',
   turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
   onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover,
   onMinClosePrice, onMaxClosePrice, onRegimeEnabled, onRegimeExchange, onRegimeSymbol, onRegimeFormula,
+  onSecondaryExchange, onSecondarySymbol,
   onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
   const isIntraday = timeFrame !== 'D';
   return (
-    <section style={sectionStyle} aria-label="Run">
-      <h3 style={headingStyle}>Run</h3>
-      <div style={gridStyle}>
-        <Field label="Time frame">
-          <select
-            style={inputStyle}
-            aria-label="Time frame"
-            value={timeFrame}
-            onChange={(event) => onTimeFrame(event.target.value)}
-          >
-            <option value="D">Daily (D)</option>
-            {INTRADAY_TIMEFRAMES.map((tf) => <option key={tf} value={tf}>{tf}</option>)}
-          </select>
-          <Refusals field="timeFrame" refusals={refusals} />
-        </Field>
-        {isIntraday ? (
-          <Field label="Square off at (market clock)">
-            <input
+    <section style={runSectionStyle} aria-label="Run">
+      <div style={runFieldsStyle}>
+        <h3 style={headingStyle}>Run</h3>
+        <div style={gridStyle}>
+          <Field label="Time frame">
+            <select
               style={inputStyle}
-              aria-label="Square off at (market clock)"
-              value={squareOffText}
-              placeholder="15:15"
-              onChange={(event) => onSquareOffText(event.target.value)}
-            />
-            <Refusals field="squareOffMinute" refusals={refusals} />
-          </Field>
-        ) : null}
-      </div>
-      <Field label="Run on">
-        <select
-          style={inputStyle}
-          aria-label="Run on"
-          value={scope.kind}
-          onChange={(event) => onScopeKind(event.target.value as BacktestScope['kind'])}
-        >
-          <option value="chart">Active chart symbol</option>
-          <option value="watchlists">Watchlists</option>
-          <option value="exchange">Whole exchange</option>
-        </select>
-      </Field>
-      {scope.kind === 'chart' ? (
-        <div style={{ fontSize: 12 }}>
-          {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>{`, ${isIntraday ? `${timeFrame} bars` : 'daily bars'}`}</> : 'There is no symbol on the active chart.'}
-        </div>
-      ) : null}
-      {scope.kind === 'watchlists' ? (
-        <div style={watchlistBoxStyle}>
-          {watchlists.length === 0 ? (
-            <div style={hintStyle}>No watchlists in this database.</div>
-          ) : (
-            watchlists.map((list) => (
-              <label key={list.id} style={checkboxRowStyle}>
-                <input
-                  type="checkbox"
-                  checked={selectedWatchlistIds.includes(list.id)}
-                  onChange={() => onToggleWatchlist(list.id)}
-                />
-                <span>{`${list.name} (${countText(list.items.length)})`}</span>
-              </label>
-            ))
-          )}
-          <div style={hintStyle}>{`Unique symbols selected: ${countText(scope.targets.length)}`}</div>
-        </div>
-      ) : null}
-      {scope.kind === 'exchange' ? (
-        <>
-          <Field label="Exchange">
-            <select style={inputStyle} aria-label="Exchange" value={exchange} onChange={(event) => onExchange(event.target.value)}>
-              {exchanges.length === 0 ? <option value="">No exchanges available</option> : null}
-              {exchanges.map((name) => <option key={name} value={name}>{name}</option>)}
+              aria-label="Time frame"
+              value={timeFrame}
+              onChange={(event) => onTimeFrame(event.target.value)}
+            >
+              <option value="D">Daily (D)</option>
+              {INTRADAY_TIMEFRAMES.map((tf) => <option key={tf} value={tf}>{tf}</option>)}
             </select>
-            <Refusals field="universe" refusals={refusals} />
+            <Refusals field="timeFrame" refusals={refusals} />
           </Field>
-          <label style={checkboxRowStyle}>
-            <input type="checkbox" checked={allSeries} onChange={(event) => onAllSeries(event.target.checked)} />
-            <span>All series</span>
-          </label>
-          {!allSeries ? (
-            <Field label="Series (comma separated)">
-              <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder="EQ, BE, BZ, SM, ST, SZ" />
+          {isIntraday ? (
+            <Field label="Square off at (market clock)">
+              <input
+                style={inputStyle}
+                aria-label="Square off at (market clock)"
+                value={squareOffText}
+                placeholder="15:15"
+                onChange={(event) => onSquareOffText(event.target.value)}
+              />
+              <Refusals field="squareOffMinute" refusals={refusals} />
             </Field>
           ) : null}
-          <label style={checkboxRowStyle}>
-            <input type="checkbox" checked={includeInactive} onChange={(event) => onIncludeInactive(event.target.checked)} />
-            <span>Include stopped shares</span>
-          </label>
-        </>
-      ) : null}
-      <NumberField
-        key={`turnover-${turnoverFieldVersion}`}
-        label="Min 20-bar average turnover, ₹ (about)"
-        value={minAverageTurnover}
-        field="filters.minAverageTurnover"
-        refusals={refusals}
-        placeholder="No limit"
-        onChange={onMinAverageTurnover}
-      />
-      <div style={hintStyle}>About: demergers and rights change the adjusted price and not the volume.</div>
-      {(onMinClosePrice || onMaxClosePrice) ? (
-        <div style={gridStyle}>
-          <NumberField
-            key={`minclose-${turnoverFieldVersion}`}
-            label="Min close, ₹"
-            value={minClosePrice}
-            field="filters.minClosePrice"
-            refusals={refusals}
-            placeholder="No limit"
-            onChange={(value) => onMinClosePrice?.(value)}
-          />
-          <NumberField
-            key={`maxclose-${turnoverFieldVersion}`}
-            label="Max close, ₹"
-            value={maxClosePrice}
-            field="filters.maxClosePrice"
-            refusals={refusals}
-            placeholder="No limit"
-            onChange={(value) => onMaxClosePrice?.(value)}
-          />
         </div>
-      ) : null}
-      {onRegimeEnabled ? (
-        <fieldset style={fieldsetStyle}>
-          <label style={checkboxRowStyle}>
-            <input
-              type="checkbox"
-              checked={regimeEnabled}
-              onChange={(event) => onRegimeEnabled(event.target.checked)}
+        <Field label="Run on">
+          <select
+            style={inputStyle}
+            aria-label="Run on"
+            value={scope.kind}
+            onChange={(event) => onScopeKind(event.target.value as BacktestScope['kind'])}
+          >
+            <option value="chart">Active chart symbol</option>
+            <option value="watchlists">Watchlists</option>
+            <option value="exchange">Whole exchange</option>
+          </select>
+        </Field>
+        {scope.kind === 'chart' ? (
+          <div style={{ fontSize: 12 }}>
+            {target ? <>Symbol of the active chart: <strong>{`${target.exchange}:${target.symbol}`}</strong>{`, ${isIntraday ? `${timeFrame} bars` : 'daily bars'}`}</> : 'There is no symbol on the active chart.'}
+          </div>
+        ) : null}
+        {scope.kind === 'watchlists' ? (
+          <div style={watchlistBoxStyle}>
+            {watchlists.length === 0 ? (
+              <div style={hintStyle}>No watchlists in this database.</div>
+            ) : (
+              watchlists.map((list) => (
+                <label key={list.id} style={checkboxRowStyle}>
+                  <input
+                    type="checkbox"
+                    checked={selectedWatchlistIds.includes(list.id)}
+                    onChange={() => onToggleWatchlist(list.id)}
+                  />
+                  <span>{`${list.name} (${countText(list.items.length)})`}</span>
+                </label>
+              ))
+            )}
+            <div style={hintStyle}>{`Unique symbols selected: ${countText(scope.targets.length)}`}</div>
+          </div>
+        ) : null}
+        {scope.kind === 'exchange' ? (
+          <>
+            <Field label="Exchange">
+              <select style={inputStyle} aria-label="Exchange" value={exchange} onChange={(event) => onExchange(event.target.value)}>
+                {exchanges.length === 0 ? <option value="">No exchanges available</option> : null}
+                {exchanges.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+              <Refusals field="universe" refusals={refusals} />
+            </Field>
+            <label style={checkboxRowStyle}>
+              <input type="checkbox" checked={allSeries} onChange={(event) => onAllSeries(event.target.checked)} />
+              <span>All series</span>
+            </label>
+            {!allSeries ? (
+              <Field label="Series (comma separated)">
+                <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder="EQ, BE, BZ, SM, ST, SZ" />
+              </Field>
+            ) : null}
+            <label style={checkboxRowStyle}>
+              <input type="checkbox" checked={includeInactive} onChange={(event) => onIncludeInactive(event.target.checked)} />
+              <span>Include stopped shares</span>
+            </label>
+          </>
+        ) : null}
+        <NumberField
+          key={`turnover-${turnoverFieldVersion}`}
+          label="Min 20-bar average turnover, ₹ (about)"
+          value={minAverageTurnover}
+          field="filters.minAverageTurnover"
+          refusals={refusals}
+          placeholder="No limit"
+          onChange={onMinAverageTurnover}
+        />
+        <div style={hintStyle}>About: demergers and rights change the adjusted price and not the volume.</div>
+        {(onMinClosePrice || onMaxClosePrice) ? (
+          <div style={gridStyle}>
+            <NumberField
+              key={`minclose-${turnoverFieldVersion}`}
+              label="Min close, ₹"
+              value={minClosePrice}
+              field="filters.minClosePrice"
+              refusals={refusals}
+              placeholder="No limit"
+              onChange={(value) => onMinClosePrice?.(value)}
             />
-            <span>Market regime filter (entry only)</span>
-          </label>
-          {regimeEnabled ? (
-            <>
-              <div style={gridStyle}>
-                <Field label="Benchmark exchange">
+            <NumberField
+              key={`maxclose-${turnoverFieldVersion}`}
+              label="Max close, ₹"
+              value={maxClosePrice}
+              field="filters.maxClosePrice"
+              refusals={refusals}
+              placeholder="No limit"
+              onChange={(value) => onMaxClosePrice?.(value)}
+            />
+          </div>
+        ) : null}
+        {onRegimeEnabled ? (
+          <fieldset style={fieldsetStyle}>
+            <label style={checkboxRowStyle}>
+              <input
+                type="checkbox"
+                checked={regimeEnabled}
+                onChange={(event) => onRegimeEnabled(event.target.checked)}
+              />
+              <span>Market regime filter (entry only)</span>
+            </label>
+            {regimeEnabled ? (
+              <>
+                <div style={gridStyle}>
+                  <Field label="Benchmark exchange">
+                    <input
+                      style={inputStyle}
+                      aria-label="Benchmark exchange"
+                      value={regimeExchange}
+                      placeholder="NSE_INDEX"
+                      onChange={(event) => onRegimeExchange?.(event.target.value)}
+                    />
+                  </Field>
+                  <Field label="Benchmark symbol">
+                    <input
+                      style={inputStyle}
+                      aria-label="Benchmark symbol"
+                      value={regimeSymbol}
+                      placeholder="NIFTY"
+                      onChange={(event) => onRegimeSymbol?.(event.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Refusals field="filters.regime.benchmark" refusals={refusals} />
+                <Field label="Regime formula (true = allow entries)">
                   <input
-                    style={inputStyle}
-                    aria-label="Benchmark exchange"
-                    value={regimeExchange}
-                    placeholder="NSE_INDEX"
-                    onChange={(event) => onRegimeExchange?.(event.target.value)}
+                    style={formulaStyle}
+                    aria-label="Regime formula"
+                    value={regimeFormula}
+                    placeholder="close > sma(close, 200)"
+                    onChange={(event) => onRegimeFormula?.(event.target.value)}
                   />
                 </Field>
-                <Field label="Benchmark symbol">
-                  <input
-                    style={inputStyle}
-                    aria-label="Benchmark symbol"
-                    value={regimeSymbol}
-                    placeholder="NIFTY"
-                    onChange={(event) => onRegimeSymbol?.(event.target.value)}
-                  />
-                </Field>
-              </div>
-              <Refusals field="filters.regime.benchmark" refusals={refusals} />
-              <Field label="Regime formula (true = allow entries)">
+                <Refusals field="filters.regime.expression" refusals={refusals} />
+                <div style={hintStyle}>Entries are blocked on false or missing benchmark dates. Exits are never blocked.</div>
+              </>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {(onSecondaryExchange || onSecondarySymbol) ? (
+          <fieldset style={fieldsetStyle}>
+            <legend style={legendStyle}>Secondary peer symbol (optional)</legend>
+            <div style={gridStyle}>
+              <Field label="Secondary exchange">
                 <input
-                  style={formulaStyle}
-                  aria-label="Regime formula"
-                  value={regimeFormula}
-                  placeholder="close > sma(close, 200)"
-                  onChange={(event) => onRegimeFormula?.(event.target.value)}
+                  style={inputStyle}
+                  aria-label="Secondary exchange"
+                  value={secondaryExchange}
+                  placeholder="NSE"
+                  onChange={(event) => onSecondaryExchange?.(event.target.value)}
                 />
               </Field>
-              <Refusals field="filters.regime.expression" refusals={refusals} />
-              <div style={hintStyle}>Entries are blocked on false or missing benchmark dates. Exits are never blocked.</div>
-            </>
-          ) : null}
-        </fieldset>
-      ) : null}
-      <div style={gridStyle}>
-        <Field label="From (empty: the first bar)">
-          <input type="date" style={inputStyle} value={dates.fromDate} onChange={(event) => onDates({ fromDate: event.target.value })} />
-          <Refusals field="fromDate" refusals={refusals} />
-        </Field>
-        <Field label="To (empty: the last bar)">
-          <input type="date" style={inputStyle} value={dates.toDate} onChange={(event) => onDates({ toDate: event.target.value })} />
-          <Refusals field="toDate" refusals={refusals} />
-        </Field>
+              <Field label="Secondary symbol">
+                <input
+                  style={inputStyle}
+                  aria-label="Secondary symbol"
+                  value={secondarySymbol}
+                  placeholder="BANKNIFTY"
+                  onChange={(event) => onSecondarySymbol?.(event.target.value)}
+                />
+              </Field>
+            </div>
+            <Refusals field="secondarySymbol" refusals={refusals} />
+            <div style={hintStyle}>Optional peer for ict_smt_div (strict date/timestamp alignment, no forward-fill).</div>
+          </fieldset>
+        ) : null}
+        <div style={gridStyle}>
+          <Field label="From (empty: the first bar)">
+            <input type="date" style={inputStyle} value={dates.fromDate} onChange={(event) => onDates({ fromDate: event.target.value })} />
+            <Refusals field="fromDate" refusals={refusals} />
+          </Field>
+          <Field label="To (empty: the last bar)">
+            <input type="date" style={inputStyle} value={dates.toDate} onChange={(event) => onDates({ toDate: event.target.value })} />
+            <Refusals field="toDate" refusals={refusals} />
+          </Field>
+        </div>
+        {others.map(({ field, message }) => <div key={`${field}:${message}`} style={refusalStyle}>{message}</div>)}
       </div>
-      {others.map(({ field, message }) => <div key={`${field}:${message}`} style={refusalStyle}>{message}</div>)}
-      <div style={buttonRowStyle}>
+      <div style={runActionsStyle}>
         <button type="button" style={primaryButtonStyle} disabled={!canRun || running} onClick={onRun}>Run backtest</button>
         <button type="button" style={buttonStyle} disabled={!running || cancelling} onClick={onCancel}>{cancelling ? 'Cancelling...' : 'Cancel'}</button>
         {!canRun && !running ? <span style={hintStyle}>The reasons it cannot run stand beside the fields.</span> : null}
@@ -1437,8 +1484,11 @@ function NumberField({ label, value, field, refusals, placeholder, onChange }: {
 
 const shellStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(300px, 360px) minmax(0, 1fr)', flex: 1, minHeight: 0, color: 'var(--text)' };
 const formColumnStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border)', minHeight: 0 };
-// The Run section stays in view below the strategy.
-const formScrollStyle: React.CSSProperties = { flex: 1, overflowY: 'auto', minHeight: 0 };
+// The Run section stays in view below the strategy. It takes at most half of the column, so that its
+// fields never squeeze the strategy away; each part scrolls by itself and the buttons stay in place.
+const formScrollStyle: React.CSSProperties = { flex: '1 1 50%', overflowY: 'auto', minHeight: '50%' };
+const runSectionStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 0, borderTop: '1px solid var(--border)' };
+const runFieldsStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 12px 8px', flex: '0 1 auto', minHeight: 0, overflowY: 'auto' };
 const sectionStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderBottom: '1px solid var(--border)' };
 const headingStyle: React.CSSProperties = { margin: 0, fontSize: 14, fontWeight: 700 };
 const fieldsetStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, margin: 0, padding: 8, border: '1px solid var(--border)', borderRadius: 4, minWidth: 0 };
@@ -1451,6 +1501,7 @@ const refusalStyle: React.CSSProperties = { color: 'var(--red-text)', fontSize: 
 const inputStyle: React.CSSProperties = { height: 30, width: '100%', boxSizing: 'border-box', background: 'var(--bg3)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '0 8px', minWidth: 0 };
 const formulaStyle: React.CSSProperties = { ...inputStyle, height: 'auto', padding: 8, fontFamily: 'monospace', resize: 'vertical' };
 const buttonRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 };
+const runActionsStyle: React.CSSProperties = { ...buttonRowStyle, flex: 'none', padding: '8px 12px', borderTop: '1px solid var(--border)' };
 const watchlistBoxStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 110, overflowY: 'auto', padding: 6, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg1)' };
 const checkboxRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' };
 const buttonStyle: React.CSSProperties = { border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text)', borderRadius: 4, padding: '5px 10px', fontSize: 12, cursor: 'pointer' };

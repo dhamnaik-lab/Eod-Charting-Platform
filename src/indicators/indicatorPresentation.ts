@@ -375,13 +375,46 @@ export function presentIndicator(raw: Renderable, indicator: OverlayIndicator): 
     }
     if (overlay.markers) {
       const markerRows = rows.filter((row) => row.type === 'markers');
-      const rowOfColor = new Map(markerRows.map((row) => [row.colors[0].value, row]));
+      const entryOfColor = new Map<string, { row: IndicatorPlotRow; color: IndicatorPlotRowColor }>();
+      for (const row of markerRows) {
+        for (const color of row.colors) {
+          entryOfColor.set(color.value, { row, color });
+        }
+      }
       result.markers = overlay.markers.flatMap((marker) => {
-        const row = rowOfColor.get(marker.color);
-        if (row && !isPlotRowShown(indicator, row)) return [];
+        const entry = entryOfColor.get(marker.color);
+        if (entry && !isPlotRowShown(indicator, entry.row)) return [];
         const index = marker.index + shift;
-        return [{ ...marker, index, color: row ? plotColorOf(indicator, row) : marker.color }];
+        return [{ ...marker, index, color: entry ? plotColorOf(indicator, entry.row, entry.color) : marker.color }];
       });
+    }
+    if (overlay.zones) {
+      const zonesRow = rows.find((row) => row.type === 'zones');
+      if (zonesRow && !isPlotRowShown(indicator, zonesRow)) {
+        result.zones = [];
+      } else if (zonesRow) {
+        const colorByHex = new Map(
+          zonesRow.colors.map((color) => [parseColor(color.value).hex, color]),
+        );
+        const recolorZone = (rawColor: string | undefined): string | undefined => {
+          if (!rawColor) return rawColor;
+          const parsed = parseColor(rawColor);
+          const matched = colorByHex.get(parsed.hex);
+          if (!matched) return rawColor;
+          const chosen = plotColorOf(indicator, zonesRow, matched);
+          if (chosen === matched.value) return rawColor;
+          const next = parseColor(chosen);
+          return serializeColor(next.hex, parsed.alpha * next.alpha, parsed.isRgba ? 'rgba' : 'auto', parsed.isRgba);
+        };
+        result.zones = overlay.zones.map((zone) => ({
+          ...zone,
+          startIndex: zone.startIndex + shift,
+          endIndex: zone.endIndex + shift,
+          fillColor: recolorZone(zone.fillColor) ?? zone.fillColor,
+          borderColor: recolorZone(zone.borderColor),
+          midlineColor: recolorZone(zone.midlineColor),
+        }));
+      }
     }
     return result;
   }

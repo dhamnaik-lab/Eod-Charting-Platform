@@ -1,10 +1,11 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { formatBarDateForReadout } from '@/engine/IntradayTimeAxis';
 import { changeReferenceOf } from '@/engine/barChange';
-import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from '@/engine/chartTimeframeKind';
+import { canTakeFuturesVolume, shortFutureName } from '@/features/charts/indexFuturesVolume';
 import { intradayChangeTooltip } from '@/features/charts/intradayPreviousClose';
 import { createPortal } from "react-dom";
-import { buildRenderableIndicators } from "@/engine/Indicators";
+import { buildCompareSeriesMap, buildRenderableIndicators } from "@/engine/Indicators";
 import { formatVolume } from "@/engine/Crosshair";
 import { formatIndicatorValue, formatPrice, formatSignedValue } from "@/engine/Renderer";
 import type {
@@ -124,10 +125,13 @@ export function buildChartPriceLegendSnapshot({
     bars,
     valueIndex,
   );
-  const renderableOverlays = buildRenderableIndicators(bars, overlays, { timeframe }).overlays;
+  const renderableOverlays = buildRenderableIndicators(bars, overlays, {
+    timeframe,
+    compareSeriesMap: buildCompareSeriesMap(compareOverlays),
+  }).overlays;
   const legendItems = [
     ...buildIndicatorLegendItems(overlays, renderableOverlays, valueIndex, timeframe),
-    ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex),
+    ...buildCompareLegendItems(bars, compareOverlays, viewport, chartType, valueIndex, timeframe),
   ];
 
   return {
@@ -194,9 +198,13 @@ export function ChartPriceLegendOverlay({
       ),
     [bars, chartType, instrument, instrumentName, renkoSettings, timeframe, valueIndex],
   );
+  const compareSeriesMap = useMemo(
+    () => buildCompareSeriesMap(compareOverlays),
+    [compareOverlays],
+  );
   const indicatorBundle = useMemo(
-    () => buildRenderableIndicators(bars, overlays, { timeframe }),
-    [bars, overlays, timeframe],
+    () => buildRenderableIndicators(bars, overlays, { timeframe, chartType, compareSeriesMap }),
+    [bars, overlays, timeframe, chartType, compareSeriesMap],
   );
   const renderableOverlays = indicatorBundle.overlays;
   const indicatorDiagnostics = indicatorBundle.diagnostics ?? [];
@@ -209,6 +217,7 @@ export function ChartPriceLegendOverlay({
         viewport,
         chartType,
         valueIndex,
+        timeframe,
       ),
     ],
     [
@@ -682,13 +691,20 @@ function buildPriceSummary(
         color: closeColor,
         tooltip: settlementNote ?? undefined,
       },
-      { text: "Vol", color: "var(--legend-muted)", muted: true },
+      {
+        text: bar.volumeFrom ? `Vol (${shortFutureName(bar.volumeFrom)})` : "Vol",
+        color: "var(--legend-muted)",
+        muted: true,
+      },
       {
         text: Number.isFinite(bar.volume) && bar.volume >= 0 ? formatVolume(bar.volume, volumeScheme) : "—",
         color: "var(--legend-text)",
-        tooltip: Number.isFinite(bar.volume) && bar.volume >= 0
-          ? `Volume ${bar.volume.toLocaleString(numberLocale)}`
-          : "Volume unavailable",
+        tooltip: volumeTooltip(
+          bar,
+          numberLocale,
+          // Bricks made of every price take no volume of a future.
+          canTakeFuturesVolume(instrument, timeframe) && !(chartType === "renko" && isTradeBuiltChartTimeframe(timeframe)),
+        ),
       },
       {
         text: missingReference ? "Change unavailable"
@@ -699,6 +715,17 @@ function buildPriceSummary(
     ],
   };
 }
+
+/** An index has no volume of its own. Its chart says whose volume it shows, or how it can get one. */
+function volumeTooltip(bar: OHLCBar, numberLocale: string, isIndexWithFutures: boolean): string {
+  if (!Number.isFinite(bar.volume) || bar.volume < 0) return "Volume unavailable";
+  const volume = `Volume ${bar.volume.toLocaleString(numberLocale)}`;
+  if (bar.volumeFrom) return `${volume} of ${bar.volumeFrom}. The index itself is not traded.`;
+  return isIndexWithFutures && bar.volume === 0
+    ? "An index has no volume of its own. Add its nearest future to the live watchlist to see that volume here."
+    : volume;
+}
+
 function buildIndicatorLegendItems(
   overlays: OverlayIndicator[],
   renderableOverlays: ReturnType<typeof buildRenderableIndicators>["overlays"],
@@ -776,6 +803,7 @@ function buildCompareLegendItems(
   viewport: Viewport,
   chartType: ChartType,
   valueIndex: number,
+  timeframe: ChartTimeframe,
 ): CompareLegendItem[] {
   if (
     !bars.length ||
@@ -791,17 +819,28 @@ function buildCompareLegendItems(
     bars.length - 1,
     Math.max(visibleStartIndex, Math.ceil(viewport.endIndex) - 1),
   );
+  const useTimestamp = isIntradayChartTimeframe(timeframe);
   return compareOverlays.flatMap((overlay) => {
     if (!overlay.displayBars.length) {
       return [];
     }
-    const compareCloseByDate = new Map<string, number>();
+    const compareCloseByKey = new Map<string | number, number>();
     overlay.displayBars.forEach((bar) => {
-      compareCloseByDate.set(bar.date, bar.close);
+      if (useTimestamp) {
+        if (Number.isFinite(bar.timestamp)) {
+          compareCloseByKey.set(bar.timestamp, bar.close);
+        }
+      } else {
+        compareCloseByKey.set(bar.date, bar.close);
+      }
     });
+    const lookupClose = (bar: OHLCBar) =>
+      useTimestamp
+        ? (Number.isFinite(bar.timestamp) ? compareCloseByKey.get(bar.timestamp) : undefined)
+        : compareCloseByKey.get(bar.date);
     let referenceCompareClose: number | null = null;
     for (let index = visibleStartIndex; index <= visibleEndIndex; index += 1) {
-      const compareClose = compareCloseByDate.get(bars[index].date);
+      const compareClose = lookupClose(bars[index]);
       if (
         typeof compareClose === "number" &&
         Number.isFinite(compareClose) &&
@@ -811,7 +850,7 @@ function buildCompareLegendItems(
         break;
       }
     }
-    const activeCompareClose = compareCloseByDate.get(bars[valueIndex].date);
+    const activeCompareClose = lookupClose(bars[valueIndex]);
     if (
       referenceCompareClose === null ||
       typeof activeCompareClose !== "number" ||

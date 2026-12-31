@@ -478,9 +478,9 @@ function settingsTabsOf(indicator: OverlayIndicator): Array<{ id: IndicatorSetti
   ];
 }
 
-/** False for marks on candles, which have no line that could be moved or read. */
+/** False for marks and shaded zones, which have no line that could be moved or read. */
 function hasDrawnValues(indicator: OverlayIndicator): boolean {
-  return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers');
+  return indicatorPlotRowsWithSmoothing(indicator).some((row) => row.type !== 'markers' && row.type !== 'zones');
 }
 
 function defaultsMenuItems(kind: string, canReset: boolean): ActionMenuItem[] {
@@ -556,6 +556,22 @@ function InputsPanel({ fields, draft, setDraft, allIndicators, sourceBars, numer
                   }}>
                     {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
+                )}
+              </InputCell>
+            );
+          }
+          if (field.kind === 'text') {
+            return (
+              <InputCell key={field.id} label={field.label} wide fieldGrows>
+                {({ fieldId }) => (
+                  <input
+                    id={fieldId}
+                    type="text"
+                    value={String(value ?? '')}
+                    placeholder={field.placeholder}
+                    onChange={(event) => setDraft((state) => withIndicatorValue(state, key, event.target.value))}
+                    style={{ ...inputStyle, flex: '1 1 0', width: 0, minWidth: 0 }}
+                  />
                 )}
               </InputCell>
             );

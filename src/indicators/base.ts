@@ -1,5 +1,5 @@
 import { getCompactIndicatorDisplayLabel } from './catalog';
-import type { ChartIndicator, ChartTimeframe, DrawingLineStyle, IndicatorSource, OHLCBar, OverlayIndicator, PlotStyle } from '@/engine/types';
+import type { ChartCompareOverlay, ChartIndicator, ChartTimeframe, DrawingLineStyle, IndicatorSource, OHLCBar, OverlayIndicator, PlotStyle } from '@/engine/types';
 
 export interface RenderableLineSeries {
   key: string;
@@ -41,6 +41,22 @@ export interface RenderableMarker {
   title?: string;
 }
 
+export type RenderableZoneState = 'active' | 'mitigated' | 'inverted';
+
+export interface RenderableZone {
+  id: string;
+  startIndex: number;
+  endIndex: number;
+  top: number;
+  bottom: number;
+  fillColor: string;
+  borderColor?: string;
+  midlinePrice?: number;
+  midlineColor?: string;
+  label?: string;
+  state: RenderableZoneState;
+}
+
 /** What `indicatorPresentation.ts` adds to a calculated result. */
 export interface RenderableReadoutSettings {
   /** Fixed decimals for the values that are shown. Omitted means automatic. */
@@ -54,6 +70,7 @@ export interface RenderableOverlay extends RenderableReadoutSettings {
   title: string;
   lines: RenderableLineSeries[];
   markers?: RenderableMarker[];
+  zones?: RenderableZone[];
   band?: {
     upper: Array<number | null>;
     lower: Array<number | null>;
@@ -114,6 +131,25 @@ export interface IndicatorSources {
   lows: number[];
   closes: number[];
   volumes: number[];
+  compareSeriesMap?: Map<string, OHLCBar[]>;
+}
+
+/**
+ * Builds the optional compare-symbol bar map consumed by multi-symbol indicators
+ * (such as `ICT_SMT_DIVERGENCE`) from active chart compare overlays.
+ * Returns `undefined` when no overlay carries bars for the active timeframe.
+ */
+export function buildCompareSeriesMap(
+  compareOverlays: readonly ChartCompareOverlay[] | undefined,
+): Map<string, OHLCBar[]> | undefined {
+  if (!compareOverlays?.length) return undefined;
+  const map = new Map<string, OHLCBar[]>();
+  for (const overlay of compareOverlays) {
+    if (!overlay.displayBars.length) continue;
+    const key = `${overlay.instrument.exchange.toUpperCase()}:${overlay.instrument.symbol.toUpperCase()}`;
+    map.set(key, overlay.displayBars);
+  }
+  return map.size > 0 ? map : undefined;
 }
 
 /** One trading day of an intraday chart: the bars `start` to `end - 1` and their high, low and last close. */

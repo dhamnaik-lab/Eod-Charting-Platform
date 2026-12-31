@@ -115,6 +115,7 @@ import { chartTimeframeForShortcut } from '@/features/charts/chartTimeframeShort
 import { ChartDateBar } from './ChartDateBar';
 import { TypedTimeframeBox, useTypedTimeframe } from './TypedTimeframeBox';
 import { ChartContextMenu, type ChartContextMenuState } from './ChartContextMenu';
+import { chartTimeframeParts } from '@/engine/chartTimeframeKind';
 import { ChartSettingsWindow, chartSettingsWindowId } from './ChartSettingsWindow';
 import { ChartSettingsMenu, resolveChartSettingsMenuWidth } from './ChartSettingsMenu';
 import { ChartDrawingContextMenu, type DrawingContextMenuState } from './ChartDrawingContextMenu';
@@ -269,6 +270,7 @@ export function ChartCanvas({
     activeChartTabId,
   );
   const openDrawingPropertiesRequest = useUiStore((state) => state.openDrawingProperties);
+  const openQuoteEditor = useUiStore((state) => state.openQuoteEditor);
   const closeDrawingProperties = useUiStore((state) => state.closeDrawingProperties);
   const clearScannerChartOverlay = useUiStore((state) => state.clearScannerChartOverlay);
   const scannerPatternMap = useUiStore((state) => state.scannerPatternMap);
@@ -1969,12 +1971,18 @@ export function ChartCanvas({
           const picked = engineRef.current?.pickDrawingAt(localX, localY);
           const drawing = isBacktestMarkId(picked?.id) ? null : picked;
           if (!drawing) {
+            const pickedBar = engineRef.current?.pickBarAt(localX, localY) ?? null;
             setDrawingContextMenu(null);
             setChartSettingsOpen(false);
             runForChart(() => {
               setChartContextMenu({
                 x: Math.min(localX, Math.max(rect.width - CHART_CONTEXT_MENU_WIDTH, 8)),
                 y: Math.min(localY, Math.max(rect.height - CHART_CONTEXT_MENU_EXPANDED_HEIGHT, 8)),
+                barDate: pickedBar?.date ?? null,
+                barTimestampMs:
+                  typeof pickedBar?.timestamp === 'number' && Number.isFinite(pickedBar.timestamp)
+                    ? pickedBar.timestamp
+                    : null,
               });
             });
             return;
@@ -2267,6 +2275,39 @@ export function ChartCanvas({
             raiseOpenWindow(chartSettingsWindowId(tabId ?? 'main'));
             setChartSettingsDialogOpen(true);
           })}
+          onEditBarInQuoteEditor={
+            instrument
+              ? () => {
+                  const parts = chartTimeframeParts(timeframe);
+                  const store =
+                    parts?.unit === 't'
+                      ? 'ticks'
+                      : parts?.unit === 's'
+                        ? 'bars_1s'
+                        : parts?.unit === 'm' || parts?.unit === 'h' || parts?.unit === 'r'
+                          ? 'bars_1m'
+                          : adjustedMode
+                            ? 'daily_adj'
+                            : 'daily_raw';
+                  const isIntradayStore = store === 'bars_1m' || store === 'bars_1s' || store === 'ticks';
+                  openQuoteEditor({
+                    exchange: instrument.exchange,
+                    symbol: instrument.symbol,
+                    store,
+                    targetDate: chartContextMenu?.barDate ?? undefined,
+                    targetTimestampUs:
+                      isIntradayStore && chartContextMenu?.barTimestampMs != null
+                        ? Math.round(chartContextMenu.barTimestampMs * 1000)
+                        : undefined,
+                  });
+                }
+              : null
+          }
+          editBarLabel={
+            chartContextMenu?.barDate
+              ? `Edit Bar (${chartContextMenu.barDate}) in Quote Editor`
+              : 'Edit Bar in Quote Editor'
+          }
           onRemoveDrawing={(drawingId) =>
             runForChart(() => {
               selectDrawing(drawingId);

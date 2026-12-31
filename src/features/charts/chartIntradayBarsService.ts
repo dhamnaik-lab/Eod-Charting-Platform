@@ -19,10 +19,25 @@ import {
   renkoNeedsOlderBars,
 } from '@/features/charts/chartTypeTransformService';
 import {
+  applyCompareOverlayIntraday,
+  compareIntradayKey,
+  compareIntradayWindowFromBars,
+  type CompareIntradayWindow,
+} from '@/features/charts/compareOverlayService';
+import {
   drawingRemapOptionsForExchange,
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
+import {
+  asFutureOf,
+  canTakeFuturesVolume,
+  createIndexFuturesList,
+  keepFuturesVolume,
+  liveFutureOf,
+  withLiveFuturesVolume,
+  withStoredFuturesVolume,
+} from '@/features/charts/indexFuturesVolume';
 import {
   buildIntradayDailyCloses,
   withPreviousDayCloses,
@@ -247,7 +262,12 @@ export async function readIntradayChartPage(
   timeframe: string,
   before: string | null,
   view: IntradayChartView = DEFAULT_INTRADAY_CHART_VIEW,
-  { renko = null, feedRuns = false }: { renko?: IntradayRenkoInput | null; feedRuns?: boolean } = {},
+  {
+    renko = null,
+    feedRuns = false,
+    fromUs = RANGE_FROM_US,
+    toUs = RANGE_TO_US,
+  }: { renko?: IntradayRenkoInput | null; feedRuns?: boolean; fromUs?: number; toUs?: number } = {},
 ): Promise<IntradayChartPage> {
   const mark = createIntradayBarMarker(view);
   let cursor = before;
@@ -259,8 +279,8 @@ export async function readIntradayChartPage(
       symbol: instrument.symbol,
       exchange: instrument.exchange,
       timeFrame: timeframe,
-      fromUs: RANGE_FROM_US,
-      toUs: RANGE_TO_US,
+      fromUs,
+      toUs,
       limit: INTRADAY_CHART_PAGE_BARS,
       ...(cursor !== null ? { before: cursor } : {}),
       ...(renko ? { renko } : {}),
@@ -276,6 +296,60 @@ export async function readIntradayChartPage(
     finestTimeFrame: result?.finestTimeFrame ?? null,
     ...(notes ? { notes } : {}),
   };
+}
+
+/** Maximum pages read to align a compare overlay to the primary tab's loaded window. */
+export const MAX_COMPARE_INTRADAY_PAGES = Math.ceil(MAX_INTRADAY_CHART_BARS / INTRADAY_CHART_PAGE_BARS);
+
+/** Reads stored intraday bars within `[fromUs, toUs)` oldest-first, bounded to `MAX_INTRADAY_CHART_BARS`. */
+export async function readIntradayBarsInRange(
+  api: Pick<DesktopApi, 'getIntradayHistory'>,
+  instrument: InstrumentKey,
+  timeframe: string,
+  fromUs: number,
+  toUs: number,
+  view: IntradayChartView = DEFAULT_INTRADAY_CHART_VIEW,
+): Promise<OHLCBar[]> {
+  if (!Number.isSafeInteger(fromUs) || !Number.isSafeInteger(toUs) || toUs <= fromUs) return [];
+  const pages: OHLCBar[][] = [];
+  let cursor: string | null = null;
+  let totalBars = 0;
+  for (let read = 0; read < MAX_COMPARE_INTRADAY_PAGES; read += 1) {
+    const page = await readIntradayChartPage(api, instrument, timeframe, cursor, view, { fromUs, toUs });
+    if (page.bars.length > 0) {
+      pages.push(page.bars);
+      totalBars += page.bars.length;
+    }
+    cursor = page.nextBefore;
+    if (cursor === null || totalBars >= MAX_INTRADAY_CHART_BARS) break;
+  }
+  const bars = pages.reverse().flat();
+  return bars.length > MAX_INTRADAY_CHART_BARS ? bars.slice(bars.length - MAX_INTRADAY_CHART_BARS) : bars;
+}
+
+/** Primary tab's loaded UTC microsecond window eligible for time-based intraday compare sync. */
+export function compareIntradayWindowForTab(
+  tab: Pick<ChartTabState, 'instrument' | 'timeframe' | 'chartType' | 'renkoSettings' | 'renkoBrickSize' | 'intraday'>,
+): CompareIntradayWindow | null {
+  if (!tab.instrument || !tab.intraday || tab.intraday.status !== 'ready' || tab.intraday.key !== intradayKeyOfChart(tab)) {
+    return null;
+  }
+  return compareIntradayWindowFromBars(tab.timeframe, tab.chartType, tab.intraday.bars);
+}
+
+/** True when any compare overlay on a ready time-based intraday tab lacks bars for the current window. */
+export function needsCompareIntradayLoad(
+  tab: Pick<
+    ChartTabState,
+    'instrument' | 'timeframe' | 'chartType' | 'renkoSettings' | 'renkoBrickSize' | 'intraday' | 'compareOverlays'
+  >,
+): boolean {
+  if (!tab.compareOverlays?.length) return false;
+  const window = compareIntradayWindowForTab(tab);
+  if (!window) return false;
+  return tab.compareOverlays.some(
+    (overlay) => overlay.intraday?.key !== compareIntradayKey(overlay.instrument, tab.timeframe, window),
+  );
 }
 
 /** True when a chart is built from trades and the symbol has none. A chart in seconds can have 1-second bars instead. */
@@ -419,7 +493,7 @@ const MAX_REFRESH_PAGES = 8;
 function isSameBar(left: OHLCBar, right: OHLCBar): boolean {
   return left.timestamp === right.timestamp && left.date === right.date
     && left.open === right.open && left.high === right.high && left.low === right.low && left.close === right.close
-    && left.volume === right.volume && left.dayKey === right.dayKey && left.sessionKey === right.sessionKey
+    && left.volume === right.volume && left.volumeFrom === right.volumeFrom && left.dayKey === right.dayKey && left.sessionKey === right.sessionKey
     && left.unfinished === right.unfinished
     && left.renkoComplete === right.renkoComplete && left.renkoBrickOrdinal === right.renkoBrickOrdinal;
 }
@@ -532,7 +606,8 @@ function withNewestBars(
   const held = intraday.bars;
   const kept = meeting === null ? [] : held.slice(0, meeting);
   // A bar that did not change stays the same object, so a chart without news is not drawn again.
-  const read = page.bars.map((bar, index) => {
+  const newest = meeting === null ? page.bars : keepFuturesVolume(held, meeting, page.bars);
+  const read = newest.map((bar, index) => {
     const known = meeting === null ? undefined : held[meeting + index];
     return known && isSameBar(known, bar) ? known : bar;
   });
@@ -748,7 +823,7 @@ export function intradayChartNeedsImport(
 }
 
 interface IntradayControllerDeps {
-  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars' | 'getLiveDayBar'>>) | null;
+  getApi: () => (Pick<DesktopApi, 'getIntradayHistory'> & Partial<Pick<DesktopApi, 'getEodData' | 'getLiveChartBars' | 'getLiveDayBar' | 'getSymbolManager'>>) | null;
   getState: () => Pick<ChartStoreState, 'chartTabs'> & Partial<Pick<ChartStoreState, 'snapshot'>>;
   setState: (updater: (state: ChartStoreState) => Partial<ChartStoreState>) => void;
   /** How bars of this exchange name are shown: the chart clock and the Intraday settings. */
@@ -762,6 +837,8 @@ interface IntradayControllerDeps {
   onNoDataForTimeframe?: (tabId: string) => void;
   /** UX-26: the ids of the charts on screen. Every chart counts as on screen when absent. */
   getShownTabIds?: () => ReadonlySet<string>;
+  /** Whether the chart of an index shows the volume of its nearest future. It does not when this is absent. */
+  usesFuturesVolume?: () => boolean;
   /** Runs a change that only takes in live prices, so that it does not count as one of the workspace. */
   whileLive?: (apply: () => void) => void;
 }
@@ -800,8 +877,131 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     });
   };
   const findTab = (tabId: string) => deps.getState().chartTabs.find((tab) => tab.id === tabId) ?? null;
+  const indexFutures = createIndexFuturesList(deps.getApi, () => deps.getState().snapshot?.activeDatabasePath ?? null);
+  /** Bricks made of every price have times of their own, which no bar of a future shares. */
+  const takesFuturesVolume = (instrument: InstrumentKey, timeframe: string, renko: IntradayRenkoInput | null) =>
+    renko === null && canTakeFuturesVolume(instrument, timeframe) && deps.usesFuturesVolume?.() === true;
+
+  /** A page of stored bars, for an index with the volume of its futures. */
+  const readPage: typeof readIntradayChartPage = async (api, instrument, timeframe, before, view, options = {}) => {
+    const page = await readIntradayChartPage(api, instrument, timeframe, before, view, options);
+    if (page.bars.length === 0 || !takesFuturesVolume(instrument, timeframe, options.renko ?? null)) return page;
+    const bars = await withStoredFuturesVolume(api, await indexFutures.of(instrument), timeframe, page.bars);
+    // The switch can have been turned off meanwhile.
+    return takesFuturesVolume(instrument, timeframe, options.renko ?? null) ? { ...page, bars } : page;
+  };
+
   /** Counts reloads. A page read before a reload was shown another way, or is of older data, and is dropped. */
   let generation = 0;
+  let compareGeneration = 0;
+  const inFlightCompare = new Set<string>();
+
+  const clearTabCompareIntraday = (tab: ChartTabState, symbols?: ReadonlySet<string>): ChartTabState => {
+    if (!tab.compareOverlays?.length) return tab;
+    let changed = false;
+    const compareOverlays = tab.compareOverlays.map((overlay) => {
+      if (!overlay.intraday) return overlay;
+      if (symbols && !symbols.has(`${overlay.instrument.exchange}:${overlay.instrument.symbol}`.toUpperCase())) {
+        return overlay;
+      }
+      changed = true;
+      return applyCompareOverlayIntraday(
+        overlay,
+        null,
+        tab.timeframe,
+        tab.chartType,
+        tab.renkoBrickSize,
+        tab.renkoSettings,
+      );
+    });
+    return changed ? { ...tab, compareOverlays } : tab;
+  };
+
+  const syncCompareIntradayBars = async (tabId: string): Promise<void> => {
+    const api = deps.getApi();
+    const tab = findTab(tabId);
+    if (!api || !tab || !tab.compareOverlays?.length) return;
+    const window = compareIntradayWindowForTab(tab);
+    if (!window) return;
+    const databasePath = deps.getState().snapshot?.activeDatabasePath ?? null;
+    const startedIn = generation;
+    const startedCompareIn = compareGeneration;
+    const timeframe = tab.timeframe;
+
+    const tasks = tab.compareOverlays.map(async (overlay) => {
+      const key = compareIntradayKey(overlay.instrument, timeframe, window);
+      if (overlay.intraday?.key === key) return;
+      const flightKey = `${tabId}::${overlay.id}::${key}`;
+      if (inFlightCompare.has(flightKey)) return;
+      inFlightCompare.add(flightKey);
+      try {
+        if (deps.whenViewReady) {
+          await deps.whenViewReady();
+          if (startedIn !== generation || startedCompareIn !== compareGeneration) return;
+        }
+        const view = deps.getView?.(overlay.instrument.exchange);
+        const bars = await readIntradayBarsInRange(api, overlay.instrument, timeframe, window.fromUs, window.toUs, view);
+        if (
+          startedIn !== generation
+          || startedCompareIn !== compareGeneration
+          || (deps.getState().snapshot?.activeDatabasePath ?? null) !== databasePath
+        ) {
+          return;
+        }
+        updateTab(tabId, (current) => {
+          if (current.timeframe !== timeframe || !current.compareOverlays?.length) return current;
+          const curWindow = compareIntradayWindowForTab(current);
+          if (!curWindow || compareIntradayKey(overlay.instrument, current.timeframe, curWindow) !== key) return current;
+          let changed = false;
+          const compareOverlays = current.compareOverlays.map((item) => {
+            if (item.id !== overlay.id) return item;
+            changed = true;
+            return applyCompareOverlayIntraday(
+              item,
+              { key, timeframe, fromUs: window.fromUs, toUs: window.toUs, status: 'ready', bars },
+              current.timeframe,
+              current.chartType,
+              current.renkoBrickSize,
+              current.renkoSettings,
+            );
+          });
+          return changed ? { ...current, compareOverlays } : current;
+        });
+      } catch (error) {
+        if (
+          startedIn !== generation
+          || startedCompareIn !== compareGeneration
+          || (deps.getState().snapshot?.activeDatabasePath ?? null) !== databasePath
+        ) {
+          return;
+        }
+        const message = intradayReadErrorText(error);
+        updateTab(tabId, (current) => {
+          if (current.timeframe !== timeframe || !current.compareOverlays?.length) return current;
+          const curWindow = compareIntradayWindowForTab(current);
+          if (!curWindow || compareIntradayKey(overlay.instrument, current.timeframe, curWindow) !== key) return current;
+          let changed = false;
+          const compareOverlays = current.compareOverlays.map((item) => {
+            if (item.id !== overlay.id) return item;
+            changed = true;
+            return applyCompareOverlayIntraday(
+              item,
+              { key, timeframe, fromUs: window.fromUs, toUs: window.toUs, status: 'error', bars: [], message },
+              current.timeframe,
+              current.chartType,
+              current.renkoBrickSize,
+              current.renkoSettings,
+            );
+          });
+          return changed ? { ...current, compareOverlays } : current;
+        });
+      } finally {
+        inFlightCompare.delete(flightKey);
+      }
+    });
+
+    await Promise.all(tasks);
+  };
 
   const load = async (tabId: string, mode: 'first' | 'older'): Promise<void> => {
     const api = deps.getApi();
@@ -822,7 +1022,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
         if (startedIn !== generation) return;
       }
       const view = deps.getView?.(instrument.exchange);
-      const page = await readIntradayChartPage(api, instrument, timeframe, before, view, { renko, feedRuns });
+      const page = await readPage(api, instrument, timeframe, before, view, { renko, feedRuns });
       if (startedIn !== generation) return;
       updateTab(tabId, (current) => {
         // An older page only fits the bars it was read behind.
@@ -873,7 +1073,7 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const view = deps.getView?.(instrument.exchange);
     let page: IntradayChartPage = { bars: [], nextBefore: null, finestTimeFrame: null };
     for (let read = 0; read < MAX_REFRESH_PAGES; read += 1) {
-      const older = await readIntradayChartPage(api, instrument, timeframe, page.nextBefore, view, { renko, feedRuns });
+      const older = await readPage(api, instrument, timeframe, page.nextBefore, view, { renko, feedRuns });
       const current = findTab(tabId);
       if (startedIn !== generation || !current || !isCurrent(current, key) || current.intraday?.key !== key) return;
       const notes = joinIntradayChartNotes(page.notes, older.notes);
@@ -929,17 +1129,30 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     const renko = renkoFromEveryPrice(tab, timeframe);
     const key = intradayChartKey(instrument, timeframe, renko);
     const startedIn = generation;
+    const futures = takesFuturesVolume(instrument, timeframe, renko) ? indexFutures.known(instrument) : [];
+    const future = liveFutureOf(futures, tab.intraday?.bars ?? []);
     try {
-      const result = await api.getLiveChartBars({
-        databasePath, exchange: instrument.exchange, symbol: instrument.symbol, timeFrame: timeframe,
-        ...(renko ? { renko } : {}),
-      });
+      const [result, ofFuture] = await Promise.all([
+        api.getLiveChartBars({
+          databasePath, exchange: instrument.exchange, symbol: instrument.symbol, timeFrame: timeframe,
+          ...(renko ? { renko } : {}),
+        }),
+        // Without an answer the bars keep the volume that the chart has for them.
+        future
+          ? api.getLiveChartBars({ databasePath, exchange: future.exchange, symbol: future.symbol, timeFrame: timeframe }).catch(() => null)
+          : null,
+      ]);
       if (!result || startedIn !== generation || following.get(id) !== mine) return;
       const mark = createIntradayBarMarker(deps.getView?.(instrument.exchange) ?? DEFAULT_INTRADAY_CHART_VIEW);
       // The time of a replay is not that of the clock, and a counted bar has no time to be over.
-      const bars = toChartBars(result, mark, { feedRuns: true, untilNext: isReplay || COUNTED_TIMEFRAME.test(timeframe) });
-      liveBars.set(id, { key, bars, at: Date.now() });
+      const ownBars = toChartBars(result, mark, { feedRuns: true, untilNext: isReplay || COUNTED_TIMEFRAME.test(timeframe) });
       const current = findTab(id);
+      const held = current?.intraday?.key === key ? current.intraday.bars : [];
+      // The switch can have been turned off while the answer was out.
+      const bars = future && ofFuture && takesFuturesVolume(instrument, timeframe, renko)
+        ? withLiveFuturesVolume(ownBars, held, futures, future, ofFuture.bars)
+        : ownBars;
+      liveBars.set(id, { key, bars, at: Date.now() });
       if (!current || refreshing.has(id) || markedForRefresh.has(id)) return;
       const apply = () => updateTab(id, (now) => applyLiveBarsToTab(now, key, bars));
       if (deps.whileLive) deps.whileLive(apply);
@@ -1016,30 +1229,61 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
     ensureIntradayDailyCloses: ensureDailyCloses,
     ensureIntradayBars: (tabId: string) => load(tabId, 'first'),
     loadOlderIntradayBars: (tabId: string) => load(tabId, 'older'),
+    syncCompareIntradayBars,
     /** After an import or a change of settings: open intraday charts drop their bars and read again. */
     reloadIntradayCharts: (symbols?: ReadonlySet<string>) => {
+      // A future can be new in the database.
+      indexFutures.forget();
       if (symbols) {
-        // Only these charts. A read of another one that is under way goes on.
-        const isMeant = ({ instrument }: ChartTabState) =>
-          instrument !== null && symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase());
+        const named = [...symbols].map((name) => {
+          const [exchange, ...symbol] = name.split(':');
+          return { exchange, symbol: symbol.join(':') };
+        });
+        // Only these charts, and that of an index with the volume of one of them. A read of another one goes on.
+        const isMeant = ({ instrument }: ChartTabState) => instrument !== null
+          && (symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase())
+            || (deps.usesFuturesVolume?.() === true && named.some((one) => asFutureOf(instrument, one) !== null)));
+        const hasCompareMatch = deps.getState().chartTabs.some((tab) =>
+          (tab.compareOverlays ?? []).some((overlay) =>
+            symbols.has(`${overlay.instrument.exchange}:${overlay.instrument.symbol}`.toUpperCase()),
+          ),
+        );
+        if (hasCompareMatch) {
+          compareGeneration += 1;
+          inFlightCompare.clear();
+        }
+        /** Live bars of before the switch was turned off. On the chart, their volume would be kept from then on. */
+        const haveUnwantedVolume = (tabId: string) => deps.usesFuturesVolume?.() !== true
+          && liveBars.get(tabId)?.bars.some(({ volumeFrom }) => volumeFrom !== undefined) === true;
         // Live bricks of before have other numbers than those that are read now. Nor does an answer under way count.
         for (const tab of deps.getState().chartTabs) {
-          if (!isMeant(tab) || !renkoFromEveryPrice(tab, tab.timeframe)) continue;
+          if (!isMeant(tab) || !(renkoFromEveryPrice(tab, tab.timeframe) || haveUnwantedVolume(tab.id))) continue;
           liveBars.delete(tab.id);
           following.delete(tab.id);
         }
-        deps.setState((state) => (state.chartTabs.some((tab) => tab.intraday && isMeant(tab))
-          ? { chartTabs: state.chartTabs.map((tab) => (isMeant(tab) ? withoutIntradayBars(tab) : tab)) }
-          : {}));
+        deps.setState((state) => {
+          let changed = false;
+          const chartTabs = state.chartTabs.map((tab) => {
+            const withoutPrimary = isMeant(tab) ? withoutIntradayBars(tab) : tab;
+            const next = clearTabCompareIntraday(withoutPrimary, symbols);
+            if (next !== tab) changed = true;
+            return next;
+          });
+          return changed ? { chartTabs } : {};
+        });
         return;
       }
       generation += 1;
+      compareGeneration += 1;
+      inFlightCompare.clear();
       // Every chart reads from the start, so no chart has newest bars to take in.
       markedForRefresh.clear();
       deps.setState((state) => {
-        if (!state.chartTabs.some((tab) => tab.intraday)) return {};
+        if (!state.chartTabs.some((tab) => tab.intraday || (tab.compareOverlays ?? []).some((overlay) => overlay.intraday))) {
+          return {};
+        }
         return {
-          chartTabs: state.chartTabs.map(withoutIntradayBars),
+          chartTabs: state.chartTabs.map((tab) => clearTabCompareIntraday(withoutIntradayBars(tab))),
         };
       });
     },
