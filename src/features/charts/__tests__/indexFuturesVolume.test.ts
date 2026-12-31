@@ -76,6 +76,7 @@ function setup(
   return {
     store, controller, getIntradayHistory, getLiveChartBars, getSymbolManager, settle,
     tab: () => state.chartTabs[0]!,
+    setTab: (change: Partial<ChartTabState>) => { state = { ...state, chartTabs: [{ ...state.chartTabs[0]!, ...change }] }; },
     load: async () => { await controller.ensureIntradayBars('tab-1'); await settle(); },
     save: async () => { controller.refreshIntradayCharts(); await settle(); },
     price: async (live: Record<string, IntradayHistoryBar[] | null>) => {
@@ -218,6 +219,53 @@ describe('stored volume on the chart of an index', () => {
     chart.controller.reloadIntradayCharts(new Set(['NSE_INDEX:NIFTY']));
     await chart.load();
     expect(chart.volumes()).toEqual([5]);
+  });
+});
+
+describe('a change of the stored prices of a future', () => {
+  const stored = () => ({ NIFTY: minutes(WEDNESDAY, [0, 0]), [JAN]: minutes(WEDNESDAY, [400, 500]) });
+  /** What the Quotations Editor does after a commit, and the Symbol Manager after it deleted a symbol. */
+  const changed = (chart: ReturnType<typeof setup>, ...names: string[]) => chart.controller.reloadIntradayCharts(new Set(names));
+
+  it('has the chart of its index read again', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    chart.store.stored = { ...chart.store.stored, [JAN]: minutes(WEDNESDAY, [400, 750]) };
+    changed(chart, `NFO:${JAN}`);
+    await chart.load();
+    expect(chart.volumes()).toEqual([400, 750]);
+    // The future is deleted.
+    chart.store.contracts = [DEC, FEB];
+    changed(chart, `NFO:${JAN}`);
+    await chart.load();
+    expect(chart.volumes()).toEqual([0, 0]);
+    expect(chart.from()).toEqual([undefined, undefined]);
+  });
+
+  it('also when the chart shows days at that moment, and goes back to minutes later', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    chart.setTab({ timeframe: 'D' });
+    changed(chart, `NFO:${JAN}`);
+    expect(chart.tab().intraday).toBeNull();
+  });
+
+  it('leaves every other chart as it is', async () => {
+    const chart = setup(stored());
+    await chart.load();
+    const before = chart.tab();
+    changed(chart, 'NFO:BANKNIFTY-25JAN2027-FUT', `BFO:${JAN}`, 'NFO:NIFTY-25JAN2027-26000-CE', 'NSE:RELIANCE');
+    expect(chart.tab()).toBe(before);
+    const share = setup({ RELIANCE: minutes(WEDNESDAY, [5]) }, { instrument: { exchange: 'NSE', symbol: 'RELIANCE' } });
+    await share.load();
+    const shown = share.tab();
+    changed(share, `NFO:${JAN}`, 'NFO:RELIANCE-25JAN2027-FUT');
+    expect(share.tab()).toBe(shown);
+    const off = setup(stored(), { on: false });
+    await off.load();
+    const without = off.tab();
+    changed(off, `NFO:${JAN}`);
+    expect(off.tab()).toBe(without);
   });
 });
 

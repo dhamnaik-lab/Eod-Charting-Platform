@@ -1,8 +1,8 @@
 ## Volume of an index from its nearest future — 31 December 2026 IST
 
-- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and two faults of live charts were corrected: the switch turned off during a feed, and a newest bar that fell to 0 after a save. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
+- **Completed on the branch `claude/index-futures-volume`, draft pull request, not merged, not built:** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. On 1 January 2027 `main @ de8a6fa1` was merged in, and three faults were corrected: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
 - **Running:** nothing.
-- **Next:** the owner builds the branch and tries the seven points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
+- **Next:** the owner builds the branch and tries the eight points of the record on a trading day. Then, only on the owner's word: the volume for Renko from every price, and for the Scanner.
 
 ## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
 

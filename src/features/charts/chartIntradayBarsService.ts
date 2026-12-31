@@ -30,6 +30,7 @@ import {
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
+  asFutureOf,
   canTakeFuturesVolume,
   createIndexFuturesList,
   keepFuturesVolume,
@@ -1234,9 +1235,14 @@ export function createChartIntradayController(deps: IntradayControllerDeps) {
       // A future can be new in the database.
       indexFutures.forget();
       if (symbols) {
-        // Only these charts. A read of another one that is under way goes on.
-        const isMeant = ({ instrument }: ChartTabState) =>
-          instrument !== null && symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase());
+        const named = [...symbols].map((name) => {
+          const [exchange, ...symbol] = name.split(':');
+          return { exchange, symbol: symbol.join(':') };
+        });
+        // Only these charts, and that of an index with the volume of one of them. A read of another one goes on.
+        const isMeant = ({ instrument }: ChartTabState) => instrument !== null
+          && (symbols.has(`${instrument.exchange}:${instrument.symbol}`.toUpperCase())
+            || (deps.usesFuturesVolume?.() === true && named.some((one) => asFutureOf(instrument, one) !== null)));
         const hasCompareMatch = deps.getState().chartTabs.some((tab) =>
           (tab.compareOverlays ?? []).some((overlay) =>
             symbols.has(`${overlay.instrument.exchange}:${overlay.instrument.symbol}`.toUpperCase()),

@@ -63,18 +63,20 @@ A market whose profile has no `indexFutures` is not touched, and nothing more is
 - Tests: new `src/features/charts/__tests__/indexFuturesVolume.test.ts`; changed `ChartPriceLegendOverlay.test.tsx`, `pastPrices.test.ts`, `uiPreferences.test.ts`, and `BarCompressionCandleBatch.test.ts`, because both switches for all charts are kept in one write now (`saveForAllCharts`): of two at the same time, one could be lost.
 - No Rust file, no plugin of a broker, and nothing in a database.
 
-## Two corrections of 1 January 2027
+## Three corrections of 1 January 2027
 
-A review of the draft found two faults of a chart that follows a running feed. Both were reproduced in a test first. The owner: "Fix findings 2 and 3 with tests, merge main, push the draft".
+A review of the draft found two faults of a chart that follows a running feed, and one after an edit. Each was reproduced in a test first. The owner: "Fix findings 2 and 3 with tests, merge main, push the draft", and then "Fix finding 4".
 
 1. **The switch turned off while a feed ran.** The newest bars kept the volume and the name of the future, also after later prices and saves. The chart read its bars again without it, but the last live answer, up to 1.5 seconds old, was put on top with it, and rule 7 kept it from then on. Now such an answer is dropped when the charts read again, and an answer of the feed or a read of the future that is still out when the switch is turned off brings no volume.
 2. **The newest bar fell to 0 after a save.** When the saved bars had the newest minute of the index and not yet that of the future, the 0 took the place of the volume on the chart until the next price. Now a 0 of the same future does not replace a volume that the chart has for that bar. A saved volume above 0 still counts, also a smaller one.
 
-Not corrected, seen in the code only: a commit in the Quotations Editor (#483) on a future reads only the charts of that future again. An open chart of its index keeps the volume of before until it reads its bars again.
+3. **An edit of the future did not reach the chart of its index.** After a commit in the Quotations Editor (#483) on a future, or its deletion in the Symbol Manager, only the charts of the future read their bars again. An open chart of its index does so now too, and goes to its newest bars, as the chart of the future itself does. With the switch off, and for a share or another index, nothing is read.
 
-Tests: four new ones in `indexFuturesVolume.test.ts`. All four fail without the corrections.
+Tests: seven new ones in `indexFuturesVolume.test.ts`. Six of them fail without the corrections; the seventh guards that the other charts are left alone.
 
-Checks on the owner's PC, with `main @ de8a6fa1` merged in: PASS: the type check; all renderer tests, 7,914 of 7,915 passed at once (1 skipped), and the last one, in `renkoLive.test.ts`, ran over its 5 seconds under load and passed when run again without the load (25 of 25). Not run here: the renderer build (the check on GitHub does it), Rust (no Rust file is changed by this branch), and anything in the application.
+Checks after the third correction: PASS: the type check and all renderer tests, 7,918 passed, 1 skipped (`renkoLive.test.ts` was run by itself, because it runs over its 5 seconds under load).
+
+Checks after the first two, on the owner's PC, with `main @ de8a6fa1` merged in: PASS: the type check; all renderer tests, 7,914 of 7,915 passed at once (1 skipped), and the last one, in `renkoLive.test.ts`, ran over its 5 seconds under load and passed when run again without the load (25 of 25). Not run here: the renderer build (the check on GitHub does it), Rust (no Rust file is changed by this branch), and anything in the application.
 
 ## Checks (cloud, 31 December, before the corrections)
 
@@ -94,5 +96,6 @@ The owner's portable build from this branch, and then on a trading day, with `NI
 5. `BANKNIFTY` and `SENSEX`.
 6. Eight charts of an index at once: still smooth.
 7. The switch off with OK while prices come in: every bar loses the volume, the newest ones too, and it does not come back with the next save.
+8. With the feed ended, change the volume of one minute of the future in the Quotations Editor while a chart of its index is open: the chart shows the new number after the commit. Put the old number back afterwards.
 
-**Recovery:** turn the switch off, or revert the commit. Nothing in a database has to be put back. **Backup:** none for the first part, the backup script runs on Windows only; the branch holds the code of before. For the corrections: `backups/pre_opencode_changes_20270101_011312_pr476_live_fixes`.
+**Recovery:** turn the switch off, or revert the commit. Nothing in a database has to be put back. **Backup:** none for the first part, the backup script runs on Windows only; the branch holds the code of before. For the corrections: `backups/pre_opencode_changes_20270101_011312_pr476_live_fixes` and `backups/pre_opencode_changes_20270101_012120_pr476_future_edit_reload`.
