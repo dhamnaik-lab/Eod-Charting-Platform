@@ -5,7 +5,7 @@
 - **To know:** an alert that was made on a log chart before also counts the line that is seen, as soon as its chart has been shown. Its points and whether it is on stay.
 - **Affected:** `eodAlerts.ts`, `drawingAlertLinks.ts`, `drawingChangeEvents.ts`, `nativeScannerRun.ts`, `nativeScanContract.ts`, `chartStore.ts`, `ChartCanvas.tsx`, `bar_alerts.rs`, the parity fixture; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** PASS: all renderer tests (8,282 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. A second read found six faults, corrected with tests. The Rust tests run on GitHub, see the change record. NOT RUN: the application.
+- **Checks:** PASS: all renderer tests (8,282 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. A second read found six faults, corrected with tests. The full Rust tests pass on GitHub, started by hand on `fa026e1e`. NOT RUN: the application.
 - **Remaining:** the 6 things to look at in the application, in the change record.
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
