@@ -248,6 +248,7 @@ export function ChartCanvas({
   const addIndicatorCatalog = useChartStore((state) => state.addIndicatorCatalog);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
+  const magnetStrength = useUiStore((state) => state.magnetStrength);
   const currentTheme = useUiStore((state) => state.currentTheme);
   const customChartColors = useUiStore((state) => state.customChartColors);
   const chartScreenshotRequest = useUiStore((state) => state.chartScreenshotRequest);
@@ -1580,6 +1581,7 @@ export function ChartCanvas({
     showLeftAxis,
     futureMarginMode,
     magnetEnabled,
+    magnetStrength,
     barCompression,
   });
 

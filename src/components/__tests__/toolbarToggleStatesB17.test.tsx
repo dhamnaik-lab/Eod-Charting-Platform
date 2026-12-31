@@ -31,6 +31,7 @@ const fixtures = vi.hoisted(() => ({
     favoriteDrawingTools: [] as string[],
     favoriteToolbarVisible: false,
     magnetEnabled: false,
+    magnetStrength: 'weak',
     activeDrawingTool: undefined as string | undefined,
     customFormulaDialogOpen: false,
     compareDialogOpen: false,
@@ -82,7 +83,7 @@ beforeEach(() => {
   Object.assign(fixtures.ui, {
     signalRules: [], signalSettingsDialogOpen: false, scannerChartOverlay: null,
     scannerPatternMap: null, autoDrawPreview: null, favoriteDrawingTools: [],
-    magnetEnabled: false, favoriteToolbarVisible: false,
+    magnetEnabled: false, magnetStrength: 'weak', favoriteToolbarVisible: false,
     activeDrawingTool: undefined,
     compareDialogOpen: false, customFormulaDialogOpen: false,
   });
@@ -171,7 +172,10 @@ describe('B17: accurate toolbar and drawing-dock toggle semantics', () => {
     fixtures.ui.magnetEnabled = true;
     fixtures.ui.favoriteToolbarVisible = true;
     const enabled = dock();
-    expect(buttonForLabel(enabled, 'Magnet: ON - snaps drawing points to candle high/low'))
+    expect(buttonForLabel(enabled, 'Magnet: ON - a point goes to a nearby open, high, low or close'))
+      .toContain('aria-pressed="true"');
+    fixtures.ui.magnetStrength = 'strong';
+    expect(buttonForLabel(dock(), 'Magnet: ON - a point goes to the nearest open, high, low or close'))
       .toContain('aria-pressed="true"');
     expect(buttonForLabel(enabled, 'Hide Favorites Toolbar')).toContain('aria-pressed="true"');
   });

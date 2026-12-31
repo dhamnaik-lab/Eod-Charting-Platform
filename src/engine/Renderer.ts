@@ -256,7 +256,7 @@ const FIB_FAN_LINES = [
   { label: '1.000', factor: 1 },
 ] as const;
 const GANN_FAN_FACTORS = [0.125, 0.25, 1 / 3, 0.5, 1, 2, 3, 4, 8] as const;
-const GANN_FAN_LINES = [
+export const GANN_FAN_LINES = [
   { label: '1x8', factor: 0.125 },
   { label: '1x4', factor: 0.25 },
   { label: '1x3', factor: 1 / 3 },
@@ -2194,6 +2194,20 @@ function resolveF1BLevelPresentation(
   // coefficient slot preserves their default colors/opacity for normalized F1A
   // levels, while a saved stable-ID override still wins above.
   return resolveDrawingLinePresentationForSlot(drawing, legacySlot);
+}
+
+/** Whether a line of a drawing is drawn. */
+export function isDrawingLineShown(drawing: ChartDrawing, slotId: string): boolean {
+  const line = resolveDrawingLinePresentationForSlot(drawing, slotId);
+  return line.visible && line.opacity > 0;
+}
+
+/** Whether the line of a Fibonacci level is drawn. A level that is hidden takes no click either. */
+export function isFibonacciLevelShown(drawing: ChartDrawing, level: RuntimeFibonacciLevel): boolean {
+  const line = drawing.kind === 'fibCircles' ? resolveF1CCircleLevelPresentation(drawing, level)
+    : drawing.kind === 'fibArcs' ? resolveF1CArcLevelPresentation(drawing, level)
+      : resolveF1BLevelPresentation(drawing, level);
+  return line.visible && line.opacity > 0;
 }
 
 function buildF1BLabelText(
@@ -4184,6 +4198,44 @@ function drawExtendedLine(
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
 }
 
+interface LineLabel { text: string; x: number; y: number }
+export interface LabelBox { left: number; top: number; width: number; height: number }
+
+/** The text in the middle of an Info Line or a Trend Angle, or null when it has none in the picture. */
+function getLineLabel(
+  drawing: Extract<ChartDrawing, { kind: 'infoLine' | 'trendAngle' }>,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  width: number,
+  bars: readonly OHLCBar[],
+): LineLabel | null {
+  const start = { x: scaleX.toPixel(drawing.startIndex), y: scaleY.toPixel(drawing.startPrice) };
+  const end = { x: scaleX.toPixel(drawing.endIndex), y: scaleY.toPixel(drawing.endPrice) };
+  const segment = extendSegmentHorizontally(start, end, width, drawing.extendLeft === true, drawing.extendRight === true);
+  if (!isDrawingLabelVisible(drawing) || Math.max(segment.start.x, segment.end.x) < 0 || Math.min(segment.start.x, segment.end.x) > width) return null;
+  const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 18 };
+  if (drawing.kind === 'trendAngle') {
+    const slope = calculateSlopePerBar(drawing.startIndex, drawing.startPrice, drawing.endIndex, drawing.endPrice);
+    const slopeText = slope == null ? 'vertical' : `${slope >= 0 ? '+' : ''}${formatPrice(slope)}/bar`;
+    return { ...middle, text: `Slope ${slopeText} · ${calculateVisualAngleDegrees(start, end).toFixed(1)}° visual` };
+  }
+  const metrics = calculateDrawingRangeMetrics(
+    drawing.startIndex,
+    drawing.startPrice,
+    drawing.endIndex,
+    drawing.endPrice,
+    bars,
+    { start: drawing.startTimestamp, end: drawing.endTimestamp },
+  );
+  const sign = metrics.priceChange > 0 ? '+' : '';
+  const percentText = metrics.percentChange == null
+    ? 'n/a'
+    : `${metrics.percentChange > 0 ? '+' : ''}${metrics.percentChange.toFixed(2)}%`;
+  const dayText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
+  const text = `${formatPrice(metrics.startPrice)} → ${formatPrice(metrics.endPrice)} · ${sign}${formatPrice(metrics.priceChange)} (${percentText}) · ${metrics.barSpan} bars${dayText}`;
+  return { ...middle, text };
+}
+
 function drawInfoLine(
   ctx: CanvasRenderingContext2D,
   drawing: Extract<ChartDrawing, { kind: 'infoLine' }>,
@@ -4206,23 +4258,8 @@ function drawInfoLine(
   ctx.lineTo(segment.end.x, segment.end.y);
   ctx.stroke();
 
-  if (isDrawingLabelVisible(drawing) && Math.max(segment.start.x, segment.end.x) >= 0 && Math.min(segment.start.x, segment.end.x) <= width) {
-    const metrics = calculateDrawingRangeMetrics(
-      drawing.startIndex,
-      drawing.startPrice,
-      drawing.endIndex,
-      drawing.endPrice,
-      bars,
-      { start: drawing.startTimestamp, end: drawing.endTimestamp },
-    );
-    const sign = metrics.priceChange > 0 ? '+' : '';
-    const percentText = metrics.percentChange == null
-      ? 'n/a'
-      : `${metrics.percentChange > 0 ? '+' : ''}${metrics.percentChange.toFixed(2)}%`;
-    const dayText = metrics.calendarDays == null ? '' : ` · ${formatRangeElapsed(metrics)}`;
-    const label = `${formatPrice(metrics.startPrice)} → ${formatPrice(metrics.endPrice)} · ${sign}${formatPrice(metrics.priceChange)} (${percentText}) · ${metrics.barSpan} bars${dayText}`;
-    drawDrawingInfoLabel(ctx, label, (start.x + end.x) / 2, (start.y + end.y) / 2 - 18, drawing.color, width);
-  }
+  const label = getLineLabel(drawing, scaleX, scaleY, width, bars);
+  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing.color, width);
 
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
@@ -4250,19 +4287,8 @@ function drawTrendAngle(
   ctx.lineTo(segment.end.x, segment.end.y);
   ctx.stroke();
 
-  if (isDrawingLabelVisible(drawing) && Math.max(segment.start.x, segment.end.x) >= 0 && Math.min(segment.start.x, segment.end.x) <= width) {
-    const slope = calculateSlopePerBar(drawing.startIndex, drawing.startPrice, drawing.endIndex, drawing.endPrice);
-    const angle = calculateVisualAngleDegrees(start, end);
-    const slopeText = slope == null ? 'vertical' : `${slope >= 0 ? '+' : ''}${formatPrice(slope)}/bar`;
-    drawDrawingInfoLabel(
-      ctx,
-      `Slope ${slopeText} · ${angle.toFixed(1)}° visual`,
-      (start.x + end.x) / 2,
-      (start.y + end.y) / 2 - 18,
-      drawing.color,
-      width,
-    );
-  }
+  const label = getLineLabel(drawing, scaleX, scaleY, width, []);
+  if (label) drawDrawingInfoLabel(ctx, label.text, label.x, label.y, drawing.color, width);
 
   drawAnchorHandle(ctx, start.x, start.y, drawing.color, selected);
   drawAnchorHandle(ctx, end.x, end.y, drawing.color, selected);
@@ -4382,6 +4408,32 @@ function drawDateRange(
   void width;
 }
 
+/** Where the box of a label stands. It sets the font of the canvas. */
+function measureInfoLabelBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, boundsWidth?: number): LabelBox {
+  ctx.font = '11px "Segoe UI", sans-serif';
+  const width = ctx.measureText(text).width + 12;
+  const safeX = boundsWidth == null ? x : Math.max(4 + width / 2, Math.min(boundsWidth - 4 - width / 2, x));
+  return { left: safeX - width / 2, top: y - 9.5, width, height: 19 };
+}
+
+/** The box of the label of an Info Line, a Trend Angle or a Measure, for a click on it. */
+export function getDrawingLabelBox(
+  ctx: CanvasRenderingContext2D,
+  drawing: ChartDrawing,
+  scaleX: ScaleX,
+  scaleY: ScaleY,
+  width: number,
+  bars: readonly OHLCBar[],
+): LabelBox | null {
+  if (drawing.kind !== 'infoLine' && drawing.kind !== 'trendAngle' && drawing.kind !== 'measure') return null;
+  const label = drawing.kind === 'measure' ? getMeasureLabel(drawing, scaleX, scaleY) : getLineLabel(drawing, scaleX, scaleY, width, bars);
+  if (!label) return null;
+  ctx.save();
+  const box = drawing.kind === 'measure' ? measureMeasureLabelBox(ctx, label) : measureInfoLabelBox(ctx, label.text, label.x, label.y, width);
+  ctx.restore();
+  return box;
+}
+
 function drawDrawingInfoLabel(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -4391,17 +4443,7 @@ function drawDrawingInfoLabel(
   boundsWidth?: number,
 ): void {
   ctx.save();
-  ctx.font = '11px "Segoe UI", sans-serif';
-  const metrics = ctx.measureText(text);
-  const paddingX = 6;
-  const paddingY = 4;
-  const boxWidth = metrics.width + paddingX * 2;
-  const boxHeight = 19;
-  const safeX = boundsWidth == null
-    ? x
-    : Math.max(4 + boxWidth / 2, Math.min(boundsWidth - 4 - boxWidth / 2, x));
-  const left = safeX - boxWidth / 2;
-  const top = y - boxHeight / 2;
+  const { left, top, width: boxWidth, height: boxHeight } = measureInfoLabelBox(ctx, text, x, y, boundsWidth);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(18, 24, 33, 0.88)';
   ctx.beginPath();
@@ -4414,7 +4456,7 @@ function drawDrawingInfoLabel(
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, safeX, y + paddingY * 0.1);
+  ctx.fillText(text, left + boxWidth / 2, y + 0.4);
   ctx.restore();
 }
 
@@ -4658,7 +4700,12 @@ function drawGannFan(
  */
 export function showsAnchorGuide(drawing: ChartDrawing, selected: boolean): boolean {
   return selected || drawing.id.startsWith('preview-')
-    || (isFibonacciToolKind(drawing.kind) && !resolveFibonacciLevels(drawing, [1]).some((level) => level.enabled));
+    || (isFibonacciToolKind(drawing.kind) && allLevelsAreOff(drawing));
+}
+
+function allLevelsAreOff(drawing: ChartDrawing): boolean {
+  const levels = resolveFibonacciLevels(drawing, []);
+  return levels.length > 0 && !levels.some((level) => level.enabled && isFibonacciLevelShown(drawing, level));
 }
 
 /** The line from anchor to anchor. It helps to place the tool, and is in the way of the levels afterwards. */
@@ -5124,6 +5171,30 @@ function getFormatter(minimumFractionDigits: number, maximumFractionDigits: numb
   return formatter;
 }
 
+type MeasureDrawing = AnchoredDrawingBase & { kind: 'measure' };
+
+/** The result of a Measure, beyond the end of its box. */
+function getMeasureLabel(drawing: MeasureDrawing, scaleX: ScaleX, scaleY: ScaleY): LineLabel | null {
+  if (!isDrawingLabelVisible(drawing)) return null;
+  const [startY, endY] = [scaleY.toPixel(drawing.startPrice), scaleY.toPixel(drawing.endPrice)];
+  const priceDiff = drawing.endPrice - drawing.startPrice;
+  const pricePct = Math.abs(drawing.startPrice) < 1e-9 ? null : (priceDiff / drawing.startPrice) * 100;
+  const barsDiff = drawing.endIndex - drawing.startIndex;
+  const percentText = pricePct == null ? 'n/a' : `${pricePct > 0 ? '+' : ''}${pricePct.toFixed(2)}%`;
+  return {
+    text: `${priceDiff > 0 ? '+' : ''}${priceDiff.toFixed(2)} (${percentText}) • ${barsDiff > 0 ? '+' : ''}${barsDiff} bars`,
+    x: (scaleX.toPixel(drawing.startIndex) + scaleX.toPixel(drawing.endIndex)) / 2,
+    y: endY + (endY > startY ? 20 : -20),
+  };
+}
+
+/** Where the box of that result stands. It sets the font of the canvas. */
+function measureMeasureLabelBox(ctx: CanvasRenderingContext2D, label: LineLabel): LabelBox {
+  ctx.font = '12px "Segoe UI", sans-serif';
+  const width = ctx.measureText(label.text).width + 12;
+  return { left: label.x - width / 2, top: label.y - 16, width, height: 32 };
+}
+
 export function drawMeasure(
   ctx: CanvasRenderingContext2D,
   drawing: AnchoredDrawingBase & { kind: 'measure' },
@@ -5150,23 +5221,13 @@ export function drawMeasure(
   ctx.rect(startX, startY, endX - startX, endY - startY);
   ctx.stroke();
   
-  if (isDrawingLabelVisible(drawing)) {
-    const textX = startX + (endX - startX) / 2;
-    const textY = endY + (endY > startY ? 20 : -20);
-    const priceDiff = drawing.endPrice - drawing.startPrice;
-    const pricePct = Math.abs(drawing.startPrice) < 1e-9 ? null : (priceDiff / drawing.startPrice) * 100;
-    const barsDiff = drawing.endIndex - drawing.startIndex;
-    const percentText = pricePct == null ? 'n/a' : `${pricePct > 0 ? '+' : ''}${pricePct.toFixed(2)}%`;
-    const text = `${priceDiff > 0 ? '+' : ''}${priceDiff.toFixed(2)} (${percentText}) • ${barsDiff > 0 ? '+' : ''}${barsDiff} bars`;
-
-    ctx.font = '12px "Segoe UI", sans-serif';
-    const metrics = ctx.measureText(text);
-    const pad = 6;
-
+  const label = getMeasureLabel(drawing, scaleX, scaleY);
+  if (label) {
+    const box = measureMeasureLabelBox(ctx, label);
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(26, 25, 24, 0.85)';
     ctx.beginPath();
-    ctx.roundRect(textX - metrics.width / 2 - pad, textY - 10 - pad, metrics.width + pad * 2, 20 + pad * 2, 4);
+    ctx.roundRect(box.left, box.top, box.width, box.height, 4);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.stroke();
@@ -5174,7 +5235,7 @@ export function drawMeasure(
     ctx.fillStyle = drawing.color || '#4fa7ff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, textX, textY);
+    ctx.fillText(label.text, label.x, label.y);
   }
   
   ctx.restore();

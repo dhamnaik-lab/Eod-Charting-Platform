@@ -151,7 +151,7 @@ type InternalEngine = PublicChartEngine & {
   timeframe: ChartTimeframe;
   scannerLabelBoxes: Map<string, { left: number; top: number; width: number; height: number } | null>;
   getPointerState(offsetX: number, offsetY: number, width?: number, height?: number): any;
-  hitTestDrawing(pointerState: any): { drawing: ChartDrawing; mode: string; anchorOrdinal?: number } | null;
+  hitTestDrawing(pointerState: any): { drawing: ChartDrawing; mode: string; anchorOrdinal?: number; inside?: boolean } | null;
   getHitTestDrawingCandidates(pointerState: any): readonly ChartDrawing[];
   getDrawingPaneId(drawing: ChartDrawing): ChartPaneId;
   resolveDrawingForCurrentChart(drawing: ChartDrawing): ChartDrawing;
@@ -168,7 +168,7 @@ function runLegacyLinearHitTest(
   targetEngine: InternalEngine,
   pointerState: any,
 ): {
-  hit: { drawing: ChartDrawing; mode: string; anchorOrdinal?: number } | null;
+  hit: { drawing: ChartDrawing; mode: string; anchorOrdinal?: number; inside?: boolean } | null;
   inspectedCount: number;
   geometryEvaluatedCount: number;
 } {
@@ -179,7 +179,7 @@ function runLegacyLinearHitTest(
   const singleCandidate: ChartDrawing[] = [null as unknown as ChartDrawing];
   targetEngine.getHitTestDrawingCandidates = () => singleCandidate;
 
-  let hitResult: { drawing: ChartDrawing; mode: string; anchorOrdinal?: number } | null = null;
+  let hitResult: { drawing: ChartDrawing; mode: string; anchorOrdinal?: number; inside?: boolean } | null = null;
   try {
     for (let index = targetEngine.drawings.length - 1; index >= 0; index -= 1) {
       inspectedCount += 1;
@@ -198,7 +198,10 @@ function runLegacyLinearHitTest(
       geometryEvaluatedCount += 1;
       singleCandidate[0] = drawing;
       const candidateHit = targetEngine.hitTestDrawing(pointerState);
-      if (candidateHit) {
+      if (candidateHit?.inside) {
+        // The inside of a shape is taken only where no line of another drawing is.
+        hitResult ??= candidateHit;
+      } else if (candidateHit) {
         hitResult = candidateHit;
         break;
       }
@@ -1185,7 +1188,7 @@ describe('PERF-01: ChartEngine drawing hit-test candidate pre-index', () => {
               const legacy = runLegacyLinearHitTest(legacyEngine, ps);
               const candidates = engine.getHitTestDrawingCandidates(ps);
               const indexedHit = engine.hitTestDrawing(ps);
-              const actualPreIndexedInspected = indexedHit
+              const actualPreIndexedInspected = indexedHit && !indexedHit.inside
                 ? candidates.indexOf(indexedHit.drawing) + 1
                 : candidates.length;
 

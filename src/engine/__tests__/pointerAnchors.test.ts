@@ -291,14 +291,15 @@ describe('where a point is put', () => {
   });
 
   it('does not snap a point after the last candle to the prices of that candle', () => {
-    const { engine, at, click, finished } = mount();
-    engine.setMagnetEnabled(true);
+    const bars = dailyBars();
+    const { engine, at, click, finished } = mount({ bars });
+    engine.setMagnet(true, 'strong');
     engine.setDrawingTool('horizontalRay');
     click(at(LAST, 0.5));
-    click(at(LAST + 4, 0.5));
+    click(at(LAST + 4, 0.55));
     const [onCandle, after] = finished() as Array<Extract<ChartDrawing, { kind: 'horizontalRay' }>>;
-    expect([70, 130]).toContain(onCandle.price);
-    expect([70, 130]).not.toContain(after.price);
+    expect([bars[LAST].open, bars[LAST].high, bars[LAST].low, bars[LAST].close]).toContain(onCandle.price);
+    expect([bars[LAST].open, bars[LAST].high, bars[LAST].low, bars[LAST].close]).not.toContain(after.price);
   });
 
   describe('a drawing that is dragged', () => {

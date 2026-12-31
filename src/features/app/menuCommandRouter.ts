@@ -140,6 +140,7 @@ export function dispatchMenuCommand(
     if (payload !== 'cursor') cs.selectDrawing(null);
     ui.setDrawingTool(payload as DrawingTool);
   } else if (command === 'menu:toggleMagnet') ui.toggleMagnet();
+  else if (command === 'menu:setMagnetStrength') ui.setMagnetStrength(payload === 'strong' ? 'strong' : 'weak');
   else if (command === 'menu:openDrawingProperties') {
     ui.openDrawingProperties(cs.getActiveSelectedDrawingId(), cs.activeChartTabId);
   } else if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();

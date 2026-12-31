@@ -87,6 +87,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
       ohlcvBarVisible: uiState.uiFlags.ohlcvBarVisible,
       statusBarVisible: uiState.uiFlags.statusBarVisible,
       magnetEnabled: uiState.magnetEnabled,
+      magnetStrength: uiState.magnetStrength,
       showSplitEvents: visibility.SPLIT !== false,
       showBonusEvents: visibility.BONUS !== false,
       showDividendEvents: visibility.DIVIDEND !== false,

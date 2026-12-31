@@ -62,6 +62,8 @@ export interface AppMenuBarState {
   ohlcvBarVisible: boolean;
   statusBarVisible: boolean;
   magnetEnabled: boolean;
+  /** Omitted means 'weak'. */
+  magnetStrength?: string;
   /** UX-13: the tool that is picked now, ticked in the Draw menu. */
   activeDrawingTool?: string;
   showSplitEvents: boolean;
@@ -346,6 +348,8 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'draw-gann', label: 'Gann Fan', command: 'menu:setDrawingTool', payload: 'gann' },
     { kind: 'separator', id: 'sep-draw-magnet' },
     { kind: 'command', id: 'draw-magnet', label: 'Magnet', command: 'menu:toggleMagnet', checked: state.magnetEnabled },
+    { kind: 'command', id: 'draw-magnet-weak', label: 'Weak Magnet', command: 'menu:setMagnetStrength', payload: 'weak', checked: state.magnetEnabled && state.magnetStrength !== 'strong' },
+    { kind: 'command', id: 'draw-magnet-strong', label: 'Strong Magnet', command: 'menu:setMagnetStrength', payload: 'strong', checked: state.magnetEnabled && state.magnetStrength === 'strong' },
     { kind: 'separator', id: 'sep-draw-actions' },
     { kind: 'command', id: 'draw-props', label: 'Properties', command: 'menu:openDrawingProperties' },
     { kind: 'command', id: 'draw-lock', label: 'Lock / Unlock Drawing', command: 'menu:toggleDrawingLock' },

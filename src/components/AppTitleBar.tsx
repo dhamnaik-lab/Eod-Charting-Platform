@@ -36,6 +36,7 @@ export function AppTitleBar() {
   const ohlcvBarVisible = useUiStore((state) => state.uiFlags.ohlcvBarVisible);
   const statusBarVisible = useUiStore((state) => state.uiFlags.statusBarVisible);
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
+  const magnetStrength = useUiStore((state) => state.magnetStrength);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
 
   const [pluginRevision, setPluginRevision] = useState(0);
@@ -121,6 +122,7 @@ export function AppTitleBar() {
           ohlcvBarVisible,
           statusBarVisible,
           magnetEnabled,
+          magnetStrength,
           activeDrawingTool,
           showSplitEvents: chartEventVisibility.SPLIT !== false,
           showBonusEvents: chartEventVisibility.BONUS !== false,
@@ -145,6 +147,7 @@ export function AppTitleBar() {
       ohlcvBarVisible,
       statusBarVisible,
       magnetEnabled,
+      magnetStrength,
       activeDrawingTool,
       chartEventVisibility,
       isFullscreen,
