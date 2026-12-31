@@ -196,7 +196,7 @@ export function FAQDialog() {
         <Section title="ICT Indicators & Backtester">
           <Item
             question="What are the ICT indicators and where do I find them?"
-            answer="The Smart Money & Patterns indicator category includes 30 causal ICT_* overlays covering Market Structure, Liquidity, Premium/Discount & IPDA, Fair Value Gaps (FVG with 50% CE midline, IFVG, BPR, Volume Imbalance, Liquidity Void), Order/Breaker/Mitigation/Rejection Blocks, 7 flagship execution models (2022 Model, Turtle Soup, Power of Three, OTE, Unicorn, MMBM, MMSM), and SMT Divergence. Legacy ORDER_BLOCKS and FVG indicators remain separate and unchanged."
+            answer="There are 30 causal ICT_* overlays in two indicator groups. Smart Money, Levels & Patterns has 23 of them: Market Structure, Liquidity, Premium/Discount & IPDA, Fair Value Gaps (FVG with 50% CE midline, IFVG, BPR, Volume Imbalance, Liquidity Void), Order/Breaker/Mitigation/Rejection Blocks, and SMT Divergence. Strategies, also a menu in the toolbar, has the 7 flagship execution models (2022 Model, Turtle Soup, Power of Three, OTE, Unicorn, MMBM, MMSM). Legacy ORDER_BLOCKS and FVG indicators remain separate and unchanged."
           />
           <Item
             question="Do ICT indicators repaint past bars?"
@@ -208,7 +208,7 @@ export function FAQDialog() {
           />
           <Item
             question="How does ICT SMT Divergence work, and what about shorting rules?"
-            answer="Attach a compare symbol on daily/HTF (D/W/M/Q/Y) or time-based intraday (1s-4h) charts to compute ICT SMT Divergence (leave Compare Symbol blank to use the first attached compare overlay, or enter a specific ticker such as BANKNIFTY) with strict date/timestamp alignment and zero forward-fill. Intraday compare overlays reflect stored/saved intraday history (live tick streaming is not subscribed for compare symbols); tick (100t), range (10r), and Renko charts remain excluded and show an unavailable status because bar timestamps cannot align across symbols. In the Backtester, supply secondarySymbol with strict date/timestamp alignment and zero forward-fill. Short-only strategies such as ICT Market Maker Sell Model (MMSM) keep the daily NSE/BSE cash-shorting guardrail off by default unless you run intraday or explicitly acknowledge theoretical / F&O proxy shorting."
+            answer="Attach a compare symbol on daily/HTF (D/W/M/Q/Y) or time-based intraday (1s-4h) charts to compute ICT SMT Divergence (leave Compare Symbol blank to use the first attached compare overlay, or enter a specific ticker such as BANKNIFTY) with strict date/timestamp alignment and zero forward-fill. Intraday compare overlays reflect stored/saved intraday history (live tick streaming is not subscribed for compare symbols); tick (100t), range (10r), and Renko charts remain excluded and show an unavailable status because bar timestamps cannot align across symbols. In the Backtester, supply secondarySymbol with strict date/timestamp alignment and zero forward-fill. Daily shorting of NSE/BSE cash shares is blocked by default, so a short-only strategy such as ICT Market Maker Sell Model (MMSM) runs there only on an intraday time frame, or after you tick Allow daily cash short (theoretical / F&O proxy)."
           />
         </Section>
 

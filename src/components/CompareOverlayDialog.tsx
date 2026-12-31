@@ -134,6 +134,9 @@ export function CompareOverlayDialog({
             ) : (
               <div style={emptyInlineStateStyle}>No compare overlays on this chart.</div>
             )}
+            {compareNote ? (
+              <div style={compareNoteStyle} role="note">{compareNote}</div>
+            ) : null}
           </div>
 
           <div style={dialogSearchShellStyle}>
@@ -211,9 +214,6 @@ export function CompareOverlayDialog({
                   <div style={detailHintStyle}>
                     Uses local database EOD history on D/W/M/Q/Y charts and stored/saved intraday history on time-based intraday charts (1s-4h) with strict timestamp alignment and no forward-fill. Live tick streaming is not subscribed for compare symbols.
                   </div>
-                  {compareNote ? (
-                    <div style={detailHintStyle} role="note">{compareNote}</div>
-                  ) : null}
                 </>
               ) : (
                 <div style={emptyStateStyle}>Select a result to review it before adding the overlay.</div>
@@ -376,6 +376,12 @@ const emptyInlineStateStyle: React.CSSProperties = {
   lineHeight: 1.55,
 };
 
+const compareNoteStyle: React.CSSProperties = {
+  color: 'var(--text-dim)',
+  fontSize: 11.5,
+  lineHeight: 1.45,
+};
+
 const dialogSearchShellStyle: React.CSSProperties = {
   display: 'flex',
 };
@@ -411,6 +417,7 @@ const listPaneStyle: React.CSSProperties = {
 
 const detailPaneStyle: React.CSSProperties = {
   minHeight: 0,
+  overflowY: 'auto',
   display: 'flex',
   flexDirection: 'column',
   gap: 16,
@@ -542,6 +549,7 @@ const dialogFooterStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'flex-end',
   gap: 10,
+  flex: 'none',
   padding: '14px 20px 18px',
   borderTop: '1px solid var(--border)',
 };
