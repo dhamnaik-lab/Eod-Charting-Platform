@@ -1,8 +1,8 @@
 ## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
 
-- **Completed, on the branch `claude/quote-editor-qa-fixes`:** D1 to D7 of the test of PR #483 (wrong symbol's rows, typing in intraday cells, Follow Chart, 1-Min and 1-Sec export and scan, the jump from a chart bar, paging, previous close). See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged as [PR #486](https://github.com/dhamnaik-lab/TickAnvil/pull/486) (`main @ 6e4d3aee`), built by the owner (`20270101.002729`) and tested in the application by Claude (all seven steps pass):** D1 to D7 of the test of PR #483 (wrong symbol's rows, typing in intraday cells, Follow Chart, 1-Min and 1-Sec export and scan, the jump from a chart bar, paging, previous close). See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** merge, the owner's portable build, then the seven steps in [HANDOFF.md](HANDOFF.md) in the application. The export preview (D8) and the polish items (D9) wait for the owner's word.
+- **Next:** nothing for this change. The export preview (D8), the polish items (D9) and the two points seen in the code (staged edits lost by Edit Bar; a database change with the editor open) wait for the owner's word.
 
 ## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
 
