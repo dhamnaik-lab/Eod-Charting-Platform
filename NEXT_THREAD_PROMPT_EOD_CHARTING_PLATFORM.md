@@ -1,8 +1,8 @@
 ## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
 
-- **Completed, in a pull request, not merged:** the ICT acceptance test (12 of 12 areas pass, `10r` not tested) and the corrections of its four faults (D1 to D4) and two FAQ sentences, on the branch `claude/tickanvil-pr481-acceptance-61f51e`. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged as [PR #484](https://github.com/dhamnaik-lab/TickAnvil/pull/484) (`main @ e498c5f5`), built by the owner (`20261231.220957`) and tested in the application by Claude (all pass):** the ICT acceptance test (12 of 12 areas pass, `10r` not tested) and the corrections of its four faults (D1 to D4) and two FAQ sentences. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** merge on the owner's word, the owner's portable build, then a look at D1 to D4 in the application.
+- **Next:** nothing for this change. SMT and Compare on `10r` can be tested once a symbol has a price step.
 
 ## Universal Quotations Editor, Streaming Export, Anomaly QA & Chart Sync — 31 December 2026 IST
 
@@ -13,8 +13,8 @@
 ## ICT Indicators & Backtester Strategies — Integrated on `feat/ict-integration` — 31 December 2026 IST
 
 - **Completed:** Combined all 7 ICT branches + `feat/ict-0a-starter-templates @ c61046a4` (`36d6e53c`) + Secondary Symbol UI (`28058705`) + `Strategies` indicator group / `ToolbarStrategiesMenu` (`20ba2ffb`), reconciled with `main @ d1165b31` (`693f7a88`, PR #455–#478), implemented **Option 1 (Time-based Intraday Compare Overlays for `ICT_SMT_DIVERGENCE`, Sequence B)** (`0a418a2b`), pushed and opened **PR #481**, and resolved all 4 Renderer CI failures (null-safe `compareOverlays` guards, 33 `ICT_*` plot defaults aligned to plain `'solid'` lines per PR #466 G6 rule, updated `intradayChartToolRulesIEOD01I7.test.ts`). Backups: `backups/pre_opencode_changes_20261231_173757_ict-intraday-compare-overlays`, `backups/pre_opencode_changes_20261231_174017_ict-intraday-compare-pw3-test`, `backups/pre_opencode_changes_20261231_180008_ict-pr481-ci-fixes`. See the top of [HANDOFF.md](HANDOFF.md).
-- **Running:** PR #481 CI will re-run on push (do not claim passed until GitHub reports pass). Local PR #481 CI-fix serial checks all PASS: `npx --no-install tsc --noEmit` (exit 0); Vitest `8/8` files (`856/856` tests, `8.20s`, incl. `reviewFixesItems1to6` 12/12, `linesAndGuides` 25/25, `auditHoverIsolation` 1/1, `intradayChartToolRulesIEOD01I7` 26/26, `indicatorPlotRows` 447/447, `indicatorPresentation` 37/37, `prefixStability` 300/300, `compareOverlayIntraday` 8/8); `npm run build:renderer` (`9.48s`). Prior `693f7a88` checks: Batch 1 `12/12` (`1,612`), Batch 2 `14/14` (`169`), `rustfmt` (`13` `.rs` files), combined Cargo (`169 passed; 0 failed; 2 ignored`).
-- **Next:** Verify PR #481 CI turns green, merge on owner's word, then run manual Windows portable rebuild and runtime acceptance on daily NSE EQ & 5m/15m NIFTY vs BANKNIFTY intraday charts (time-based intraday Compare Overlays + `ICT_SMT_DIVERGENCE`, `Strategies` group & Toolbar dropdown, Backtester `Secondary peer symbol` UI, 11 ICT starter templates, and FAQ ICT section).
+- **Running:** nothing.
+- **Next:** nothing. Merged as [PR #481](https://github.com/dhamnaik-lab/TickAnvil/pull/481) (`main @ 148ba460`) and tested in the application on 31 December; see the section above on the corrections after that test.
 
 ## The missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 

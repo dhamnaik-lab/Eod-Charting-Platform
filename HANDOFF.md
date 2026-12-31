@@ -1,6 +1,6 @@
 ## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
 
-- **Resume point:** finished on the branch `claude/tickanvil-pr481-acceptance-61f51e`, from `main @ b842c9d1`, in a pull request, not merged. Needs a portable build by the owner and a look in the application.
+- **Resume point:** none, this is finished. Merged as [PR #484](https://github.com/dhamnaik-lab/TickAnvil/pull/484) (`main @ e498c5f5`) on 31 December, 22:08 IST, after its check passed. Built by the owner (`20261231.220957`) and tested in the application by Claude.
 - **The test:** all 12 areas of the ICT test passed in build `20261231.200725` on the owner's databases (`10r` not tested, no price step set). Report: `tmp/ict-acceptance-test-20261231/report.md` in the worktree `backtester-remaining-steps-227c2f`. It found four faults and two wrong FAQ sentences, corrected here.
 - **D1, Backtester form:** the Run section, longer since the peer symbol was added, squeezed the strategy to a strip of about 25 px. Run now takes at most half of the column, its fields scroll, and Run backtest and Cancel stay in place below them.
 - **D2, Compare:** the note on intraday, tick, range and Renko charts stands above the search box, also before a symbol is chosen. The box with the details scrolls and no longer runs over Cancel.
@@ -11,7 +11,8 @@
 - **Backup:** `backups/pre_opencode_changes_20261231_215811_ict-acceptance-fixes`, in the worktree. It lacks `indicatorInputFields.ts` (one label changed; git has the old text).
 - **Checks:** type check PASS. Renderer tests of `src/components`, `src/indicators`, `src/features/backtester`, `charts` and `app`: 3,489 of 3,490 passed; `renkoLive.test.ts` ran over its 5 seconds under load and passed when run again alone (25 of 25). The three windows were measured in a real browser at 1536x824, the Backtester also at its smallest size and maximized.
 - **To know:** a reason beside a Run field can be below the visible part of the Run fields; scroll there to read it.
-- **Remaining:** the owner's build, then D1 to D4 in the application.
+- **Seen in the application:** PASS, 31 December, 22:25 to 22:28 IST, build `20261231.220957`: D1 at its default size and maximized, with a run on 5m; D2 on 5m and Renko; D3 on 100t and Renko, with the markers back on 5m candles; D4; both FAQ sentences.
+- **Remaining:** SMT and Compare on `10r` are not tested, because BANKNIFTY has no price step.
 
 ## START HERE: Universal Quotations Editor, Phases 1–4 (Foundation, Intraday, Export, Anomaly QA, Bulk Transforms & Chart Sync) — 31 December 2026 IST
 
@@ -49,7 +50,7 @@
   - **PR #456 reconciliation:** Added `text` input support (`indicatorInputFields.ts`, `IndicatorSettingsDialog.tsx`), `'zones'` plot-row type + multi-color marker/zone presentation (`indicatorPlotRows.ts`, `indicatorPresentation.ts`), `compareSeriesMap` inside `BuildRenderableIndicatorsOptions` (`registry.ts`, `ChartEngine.ts`, `ChartPriceLegendOverlay.tsx`), and `indicatorPlotRows.test.ts` (447/447 PASS). `axisWidthChange` deferral, `renderBars` conflation vs raw-bar `drawOverlayZones`, and Rust code untouched relative to ICT-4.
 - **Backups (`backups/`):** `pre_opencode_changes_20261231_173757_ict-intraday-compare-overlays`, `pre_opencode_changes_20261231_174017_ict-intraday-compare-pw3-test`, `pre_opencode_changes_20261231_180008_ict-pr481-ci-fixes` (plus prior ICT backups `pre_opencode_changes_20261230_172539_ict-secondary-symbol-ui`, `pre_opencode_changes_20261230_235528_ict-strategies-group-toolbar`).
 - **Checks (PR #481 CI fixes, all PASS, serial):** `npx --no-install tsc --noEmit` (exit 0); Vitest targeted run (`8/8` files, `856/856` tests, `8.20s` — `reviewFixesItems1to6` 12/12, `linesAndGuides` 25/25, `auditHoverIsolation` 1/1, `intradayChartToolRulesIEOD01I7` 26/26, `indicatorPlotRows` 447/447, `indicatorPresentation` 37/37, `prefixStability` 300/300 with zero `CHANGES_PAST_VALUES` additions, `compareOverlayIntraday` 8/8); `npm run build:renderer` (`9.48s`, exit 0). Rust not re-run (zero Rust files changed). Prior Option 1 `0a418a2b` checks: `8/8` files (`381/381`), Vite `8.29s`. Prior `693f7a88` checks: Batch 1 `12/12` (`1,612`), Batch 2 `14/14` (`169`), `rustfmt` (`13` `.rs` files), `cargo test --lib -j 1` (`169 passed; 0 failed; 2 ignored`).
-- **Remaining:** optional commit/push/PR to `main` on owner's word; manual Windows portable rebuild and runtime acceptance on daily NSE EQ & 5m/15m NIFTY vs BANKNIFTY intraday charts (including time-based intraday Compare Overlays + `ICT_SMT_DIVERGENCE`, `Strategies` group & Toolbar dropdown, Backtester `Secondary peer symbol` UI, 11 ICT starter templates, and FAQ ICT section).
+- **Remaining:** nothing but `10r`. Merged as [PR #481](https://github.com/dhamnaik-lab/TickAnvil/pull/481) (`main @ 148ba460`), built and tested in the application on 31 December; see "Layout and wording corrections after the PR #481 acceptance test" at the top.
 
 ## START HERE: the missing drawing settings, and three older faults of the chart — 31 December 2026 IST
 
