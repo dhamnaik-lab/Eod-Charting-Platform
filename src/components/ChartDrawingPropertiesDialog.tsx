@@ -831,11 +831,14 @@ export function ChartDrawingPropertiesDialog({
           </div>
         )}
         <SettingsTabs tabs={settingsTabs} active={activeTab} onChange={setActiveTab} label="Drawing properties" />
-        <div style={{ ...compactPanelStyle, ...compactScrollStyle }}>
-          {activeTab === 'inputs' ? renderInputsTab() : null}
-          {activeTab === 'style' ? renderStyleTab() : null}
-          {activeTab === 'coordinates' ? renderCoordinatesTab() : null}
-          {activeTab === 'visibility' ? renderVisibilityTab() : null}
+        {/* The lines stand in a column inside the part that scrolls: as its own children they would be pressed together first. */}
+        <div style={compactScrollStyle}>
+          <div style={compactPanelStyle}>
+            {activeTab === 'inputs' ? renderInputsTab() : null}
+            {activeTab === 'style' ? renderStyleTab() : null}
+            {activeTab === 'coordinates' ? renderCoordinatesTab() : null}
+            {activeTab === 'visibility' ? renderVisibilityTab() : null}
+          </div>
         </div>
         {isSavingTemplate ? (
           <form

@@ -36,11 +36,21 @@ export function barDatesOf(bars: readonly OHLCBar[], calendar: BarCalendar = {})
   const length = !isIntraday ? 10 : withSeconds ? 19 : 16;
   /** From the clock of the chart to the time of the bars. */
   const clock = isIntraday ? Date.parse(`${bars[0].date.slice(0, 19).replace(' ', 'T')}Z`) - bars[0].timestamp : 0;
+  const dateOf = (index: number) =>
+    (dateLikeBars(bars, timeOfBarIndex(bars, index, calendar)) ?? '').slice(0, length).replace(' ', 'T');
+  /**
+   * A time before the first bar of its day belongs to that bar, not to the last one of the day before:
+   * 09:15 where the bars carry the time they end, and the first of a day is that of 09:20.
+   */
+  const onTypedDay = (index: number, date: string) => {
+    const day = date.slice(0, 10);
+    return isIntraday && dateOf(index).slice(0, 10) < day && dateOf(index + 1).slice(0, 10) === day ? index + 1 : index;
+  };
 
   return {
     type: isIntraday ? 'datetime-local' : 'date',
     withSeconds,
-    dateOf: (index) => (dateLikeBars(bars, timeOfBarIndex(bars, index, calendar)) ?? '').slice(0, length).replace(' ', 'T'),
+    dateOf,
     barOf: (date) => {
       const written = Date.parse(isIntraday ? `${date.length === 16 ? `${date}:00` : date}Z` : date);
       if (!Number.isFinite(written)) return null;
@@ -51,7 +61,9 @@ export function barDatesOf(bars: readonly OHLCBar[], calendar: BarCalendar = {})
         // The week or the month of the first bar can hold an earlier day, and that of the last one a later day.
         if (barHoldsEarlierDay(bars, 0, day, calendar)) return 0;
         const place = isIntraday ? placeOfMoment(bars, time, calendar) : placeOfDay(bars, day, calendar);
-        return place.known && place.index >= 0 && place.index <= last + MAX_BARS_AHEAD ? Math.round(place.index) : null;
+        if (!place.known) return null;
+        const index = onTypedDay(Math.round(place.index), date);
+        return index >= 0 && index <= last + MAX_BARS_AHEAD ? index : null;
       }
       let [low, high] = [0, last];
       while (low < high) {
@@ -59,7 +71,9 @@ export function barDatesOf(bars: readonly OHLCBar[], calendar: BarCalendar = {})
         if (bars[middle].timestamp <= time) low = middle;
         else high = middle - 1;
       }
-      return low < last && bars[low].timestamp < time && barHoldsEarlierDay(bars, low + 1, pcDayNumber(time), calendar) ? low + 1 : low;
+      return low < last && bars[low].timestamp < time && barHoldsEarlierDay(bars, low + 1, pcDayNumber(time), calendar)
+        ? low + 1
+        : onTypedDay(low, date);
     },
   };
 }

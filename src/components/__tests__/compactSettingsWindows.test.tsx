@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ChartDrawingPropertiesDialog } from '@/components/ChartDrawingPropertiesDialog';
 import { ChartPaneControlsOverlay } from '@/components/ChartPaneControlsOverlay';
 import { placeColorPopover } from '@/components/common/ColorToolbox';
 import { ActionMenu, COMPACT_SETTINGS_WIDTH, LineWidthSelect, TypedNumberInput } from '@/components/common/CompactSettings';
@@ -259,6 +260,34 @@ describe('what the test in the application found', () => {
     expect(code).toMatch(/const subtitleStyle[^}]*flex: 'none',\n  maxWidth: '70%'/);
     expect(code).toContain('title={subtitle ? `${title}, ${subtitle}` : undefined}');
     expect(source('src/components/IndicatorSettingsWindow.tsx')).toContain('shownTitle={name}');
+  });
+
+  it('keeps every line of a long tab at its own height, so that none lies over the next', () => {
+    // The test in the application of 31 December 2026: the Style tab of a Text is higher than the part
+    // that scrolls. That part was the column of the lines too, so it pressed them together before it
+    // scrolled, and the Font line lay over the words. The lines now have a column of their own inside it.
+    const text = {
+      id: 't', kind: 'text', color: '#3b82f6', lineWidth: 1, lineStyle: 'solid', locked: false,
+      barIndex: 1, price: 100, text: 'First\nSecond\nThird', fontSize: 13,
+    } as ChartDrawing;
+    const html = renderToStaticMarkup(
+      <ChartDrawingPropertiesDialog
+        embedded
+        drawingProperties={createDrawingPropertiesState(text)}
+        selectedDrawing={text}
+        setDrawingProperties={() => undefined}
+        onClose={() => undefined}
+        onDelete={() => undefined}
+        onSave={() => undefined}
+      />,
+    );
+    const scrolling = [...html.matchAll(/<div style="([^"]*overflow-y:auto[^"]*)"><div style="([^"]*)"/g)];
+    expect(scrolling).toHaveLength(1);
+    const [, outer, inner] = scrolling[0];
+    expect(outer).not.toContain('flex-direction');
+    expect(inner).toContain('flex-direction:column');
+    expect(inner).not.toMatch(/height|overflow/);
+    expect(html).toContain('<textarea');
   });
 });
 

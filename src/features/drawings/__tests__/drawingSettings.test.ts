@@ -307,10 +307,36 @@ describe('the date of a point', () => {
   it('goes to the bar that holds it, and to none before the first bar', () => {
     expect(daily.dateOf(daily.barOf('2026-01-18')!)).toBe('2026-01-16');
     expect(minutes.dateOf(minutes.barOf('2026-01-19T10:03')!)).toBe('2026-01-19T10:00');
-    expect(minutes.dateOf(minutes.barOf('2026-01-20T03:00')!)).toBe('2026-01-19T15:25');
+    expect(minutes.dateOf(minutes.barOf('2026-01-20T16:00')!)).toBe('2026-01-20T15:25');
     expect(daily.barOf('1999-01-01')).toBeNull();
     expect(minutes.barOf('2026-01-18T10:00')).toBeNull();
     expect(daily.barOf('')).toBeNull();
+  });
+
+  it('stays on the typed day when its time is before the first bar of that day', () => {
+    // The test in the application of 31 December 2026: the broker's 5 minute bars carry the time they
+    // end, the first one 09:20, and 09:15 two weeks ahead was saved as 15:40 of the day before.
+    const shifted = (bar: OHLCBar): OHLCBar => {
+      const timestamp = bar.timestamp + 5 * 60_000;
+      return { ...bar, timestamp, date: new Date(timestamp + 5.5 * 3_600_000).toISOString().slice(0, 19) };
+    };
+    const byEnd = barDatesOf(intraday.map(shifted), barCalendarForExchange('NSE', '5m'))!;
+    const placeOf = (date: string) => byEnd.dateOf(byEnd.barOf(date)!);
+    // Two weeks ahead, the next day, a day that is loaded, and the first day of the chart.
+    for (const day of ['2026-02-03', '2026-01-21', '2026-01-20', '2026-01-19']) {
+      expect(placeOf(`${day}T09:15`), day).toBe(`${day}T09:20`);
+      expect(placeOf(`${day}T03:00`), day).toBe(`${day}T09:20`);
+      expect(placeOf(`${day}T09:20`), day).toBe(`${day}T09:20`);
+      expect(placeOf(`${day}T18:00`), day).toBe(`${day}T15:30`);
+    }
+    // A Saturday has no bar of its own: it goes to the last one before it, ahead of the chart too.
+    expect(placeOf('2026-01-24T09:15')).toBe('2026-01-23T15:30');
+    expect(byEnd.barOf('2026-01-18T09:15')).toBeNull();
+    // With bars that carry the time they begin, 09:15 is the first bar itself.
+    expect(minutes.dateOf(minutes.barOf('2026-01-20T03:00')!)).toBe('2026-01-20T09:15');
+    // A day of which older bars are not loaded: what lies before them is not known to be its first bar.
+    const cut = barDatesOf(intraday.slice(30).map((bar, index) => (index === 0 ? { ...bar, olderBarsNotLoaded: true } : bar)), barCalendarForExchange('NSE', '5m'))!;
+    expect(cut.barOf('2026-01-19T09:15')).toBeNull();
   });
 
   it('is not taken when it is too far ahead to be kept', () => {

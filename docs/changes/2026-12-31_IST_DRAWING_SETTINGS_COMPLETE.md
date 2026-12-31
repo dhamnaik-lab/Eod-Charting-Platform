@@ -2,7 +2,7 @@
 
 On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batch 4 of the drawing tools audit, the settings of the drawings (H-13, H-14, H-15, M-06, M-07, M-08, M-09, M-10, M-13, L-05, L-09), and three faults that the test of pull request 470 showed and that are older than it. Branch `claude/drawing-batch4-settings`, from `main @ 08b55abb`, joined with `main @ 8e999de0` (pull request 474).
 
-**State on 31 December, 15:20 IST: written and tested in the cloud, pushed with a pull request on the owner's word "Push and open it". Not merged, not built, not seen in the Windows application.**
+**State on 31 December, 16:35 IST: pushed as [PR #475](https://github.com/dhamnaik-lab/TickAnvil/pull/475), built (build 20261231.154420, from `d4936cf0`) and tested in the Windows application by Claude. The test found two faults, both corrected on the branch after that build (see "What the test in the application found"). The corrections are not in a build yet. Not merged.**
 
 ## The three faults
 
@@ -21,7 +21,7 @@ On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batc
 | A click ignored the log levels (L-05) | It takes the level where it is painted |
 | 25 tools had only colour, line type and width (M-07) | Opacity for each line. Shapes and ranges have Border and Fill with their own colour and opacity. Cross Line has a row for each of its two lines, Projection one for each part and one for its fill |
 | Controls that did nothing (M-08) | They are gone, or they work: the label size now works for Regression Trend, Fib Fan, Info Line, Trend Angle, the ranges, Measure, Forecast and Projection |
-| A point was typed as a bar number (M-09) | It is typed as a date, and as date and time on an intraday chart. A date without a bar goes to the bar that holds it. A date the chart has no place for gets a red border and is not taken. Long and Short Position have From and To. Renko, tick and range charts keep the bar number, because there several bars can have one time |
+| A point was typed as a bar number (M-09) | It is typed as a date, and as date and time on an intraday chart. A date without a bar goes to the bar that holds it, and a time before the first bar of its day goes to that first bar, so the typed day stays. A date the chart has no place for gets a red border and is not taken. Long and Short Position have From and To. Renko, tick and range charts keep the bar number, because there several bars can have one time |
 | Tick, second, minute, hour and range charts all followed the choice for D (M-10) | Each group has its own choice. One that was never set still follows D |
 | A Text was one line, cut at its box (M-13) | It takes several lines: Shift+Enter in the field on the chart, Enter in the window. The box grows with the words. It can have a background and a border |
 | "(Custom / None)" did nothing and a default could not be taken back (L-09) | See the Templates menu above. A template is deleted only after a second press, as since pull request 456 |
@@ -58,11 +58,25 @@ On 31 December at 14:27 the owner wrote: "Fix them, start Batch 4". This is batc
 | For each of the 56 kinds: painted by the code of `main` and by this branch, in several styles. Only the lines of the Projection and the preview of filled shapes differ | PASS |
 | In a real browser: the windows of all 56 kinds on every tab, dark and light, down to the least width of 340 pixels, with nothing cut; levels, defaults, reset, dates on D, 5m and 30s, a Text of three lines, the menu at the bottom edge, a drag of the chart. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application | Not tested |
+| All renderer tests with the two corrections: 7,487 pass, 1 skipped as before; type check | PASS |
+| In the application | Build 20261231.154420: 18 of 19 tests pass. The two corrections: not tested in the application |
 
 **A second read** by a fresh pair of eyes found 5 points, all corrected, each with a test that fails without the correction: "Reset to default" was partly undone when a candle came while the window was open; older templates did not colour a Cross Line or a Projection; a date far ahead was saved as another date; a Date Range without a border could not be taken by its dots; a line of 0 percent took clicks.
 
 Older tests changed with the rules: `DrawingF1ACoordinatesContracts`, `DrawingF1B5PlotStyle`, `DrawingS21Contracts`, `DrawingS22Contracts`, `DrawingS23Contracts`, `DrawingStyleSchema`, `ScannerOverlayGeometry`, `compactSettingsWindows`, `patternDrawingProperties`, `patternDrawingPlaces`, `drawingPropertiesForm`, `drawingTemplates`. The test of the clicked places has 20 seconds for a tool instead of 5, because a Fib Spiral has thousands of short lines.
+
+## What the test in the application found
+
+Claude tested build 20261231.154420 with computer use on 31 December, 15:57 to 16:21 IST, on the owner's two databases, with the feed not connected. 18 of 19 tests passed; one part of the test of the dates failed. "Chart Load Failure" did not come up, but no past prices were being saved, so that case is not tested.
+
+| Found | Cause | Now |
+| --- | --- | --- |
+| A Vertical Line typed at 14-01-2027 09:15 on 5m was saved at 13-01-2027 15:40 | The broker's bars carry the time they end, so the first one of a day is 09:20. A time before it was given to the last bar of the day before. The same held for a day that is already on the chart | A typed time before the first bar of its day goes to that first bar: 14-01-2027 09:20. Only typed dates are changed, in `barDates.ts`; how a drawing finds its place on another time frame is as before |
+| In Drawing Properties of a Text, the Font line lay over the lower part of the text field | The part of the window that scrolls was the column of the lines too. When the window reached the bottom of the screen it pressed the lines together before it scrolled, and the text field is the only one higher than its line | The lines have a column of their own inside the part that scrolls, as in Indicator Settings |
+
+Each has a test that fails without its correction. In a real browser, the Style tab of all 56 kinds and of a Text of 1, 3 and 8 lines, at full height and limited to 260 and 200 pixels: before, the text field lay 12 to 77 pixels over the next lines at 260; now nothing overlaps.
+
+Also seen, and not changed: after Cancel in Properties the Delete key did nothing until the chart was clicked (once); the line of a colored Fib Fan level stays in the color of the grid inside the grid; with Bar compression off, one very large minute makes the other volume bars almost flat.
 
 ## To look at in the application
 
