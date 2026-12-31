@@ -78,6 +78,9 @@ pub(super) enum BarAlertCondition {
         end_date: Option<String>,
         #[serde(default, rename = "endPrice")]
         end_price: Option<f64>,
+        /// The line is straight on a log scale: equal steps in percent, not in price.
+        #[serde(default, rename = "logScale")]
+        log_scale: bool,
     },
 }
 
@@ -404,6 +407,7 @@ pub(super) fn evaluate_target(
             end_index,
             end_date,
             end_price,
+            log_scale,
         } = &rule.condition
         else {
             continue;
@@ -417,6 +421,7 @@ pub(super) fn evaluate_target(
             *end_index,
             end_date.as_deref(),
             *end_price,
+            *log_scale,
             alert_bars,
             latest_index,
         ) else {
@@ -431,6 +436,7 @@ pub(super) fn evaluate_target(
             *end_index,
             end_date.as_deref(),
             *end_price,
+            *log_scale,
             alert_bars,
             previous_index,
         ) else {
@@ -525,6 +531,7 @@ fn drawing_line_value(
     end_index: Option<i64>,
     end_date: Option<&str>,
     end_price: Option<f64>,
+    log_scale: bool,
     bars: &[NativeBar],
     bar_index: usize,
 ) -> Option<f64> {
@@ -538,8 +545,14 @@ fn drawing_line_value(
             if si == ei {
                 return None;
             }
-            let slope = (ep - sp) / ((ei - si) as f64);
-            let value = sp + slope * ((bar_index as i64 - si) as f64);
+            let length = (ei - si) as f64;
+            let part = (bar_index as i64 - si) as f64;
+            // As `linePriceAt` in eodAlerts.ts: a price of zero or below has no logarithm.
+            let value = if log_scale && sp > 0.0 && ep > 0.0 {
+                (sp.ln() + (ep.ln() - sp.ln()) / length * part).exp()
+            } else {
+                sp + (ep - sp) / length * part
+            };
             value.is_finite().then_some(value)
         }
     }

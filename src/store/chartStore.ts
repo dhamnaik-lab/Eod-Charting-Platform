@@ -1059,10 +1059,15 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     set((state) => ({
       ...updateActiveTab(state, (tab) => fitAllTabPanes(tab)),
     })),
-  setLogScale: (enabled) =>
+  setLogScale: (enabled) => {
+    const old = getActiveChartTab(get().chartTabs, get().activeChartTabId);
     set((state) => ({
       ...updateActiveTab(state, (tab) => setTabLogScale(tab, enabled)),
-    })),
+    }));
+    const { chartTabs } = get();
+    const now = chartTabs.find((tab) => tab.id === old?.id);
+    if (old && now && old.logScale !== now.logScale) notifyDrawingsChanged({ before: old, after: now, chartTabs, byHistory: false });
+  },
   setShowVolume: (show) =>
     set((state) => ({
       ...updateActiveTab(state, (tab) => setTabShowVolume(tab, show)),

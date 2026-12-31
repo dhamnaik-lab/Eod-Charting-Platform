@@ -9,6 +9,8 @@ import {
 } from '@/features/alerts/eodAlerts';
 import { onDrawingsChanged, type DrawingsChange } from '@/features/charts/drawingChangeEvents';
 import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
+import { isIntradayChartTimeframe } from '@/engine/chartTimeframeKind';
+import { isInPricePane } from '@/features/charts/drawingPriceBasis';
 import { drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
 import { setDrawingsWithAlert } from '@/features/drawings/symbolDrawings';
 import type { EodBar } from '@/features/scanner/types';
@@ -21,6 +23,8 @@ import type { EodBar } from '@/features/scanner/types';
  * - A drawing that Undo or Redo brings back: its alert is linked again, and switched on if its
  *   removal had switched it off.
  * - A drawing that moved: its alert gets the new line.
+ * - The chart goes to a log scale or back: a sloped line then crosses the bars between its points at
+ *   other prices, and its alert goes with the line that is seen.
  */
 
 /** A drag changes the drawing many times a second; the alert follows once it has been still this long. */
@@ -30,6 +34,8 @@ const MOVE_SAVE_DELAY_MS = 250;
 interface MovedDrawing {
   drawing: ChartDrawing;
   tab: ChartTabState;
+  /** Only the scale of the chart changed. */
+  onlyScale: boolean;
 }
 
 const moved = new Map<string, MovedDrawing>();
@@ -43,7 +49,9 @@ export function toAlertBars(symbol: string, bars: readonly OHLCBar[]): EodBar[] 
 }
 
 /** The line an alert is checked against, or null when the drawing gives none: the alert then keeps the line it had. */
-function linePatch({ drawing, tab }: MovedDrawing): Partial<EodAlertRule> | null {
+function linePatch({ drawing, tab, onlyScale }: MovedDrawing): Partial<EodAlertRule> | null {
+  const isLogScale = isOnLogScale(drawing, tab);
+  if (onlyScale && !isIntradayChartTimeframe(tab.timeframe) && tab.timeframe !== 'D') return { drawingLogScale: isLogScale ? true : undefined };
   // IEOD-01 I7: alerts are checked on daily bars. A line moved on an intraday chart is placed on
   // the daily bars first; when that gives no line (both ends on one day), there is no patch.
   const source = drawingAlertGeometrySource(
@@ -53,7 +61,12 @@ function linePatch({ drawing, tab }: MovedDrawing): Partial<EodAlertRule> | null
     tab.rawBars,
     drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe, 'D'),
   );
-  return source && buildDrawingAlertGeometryPatch(source.drawing, toAlertBars(tab.instrument?.symbol ?? '', source.bars));
+  return source && buildDrawingAlertGeometryPatch(source.drawing, toAlertBars(tab.instrument?.symbol ?? '', source.bars), isLogScale);
+}
+
+/** Only the pane of the prices has a log scale. */
+export function isOnLogScale(drawing: ChartDrawing, { logScale }: Pick<ChartTabState, 'logScale'>): boolean {
+  return logScale === true && isInPricePane(drawing);
 }
 
 /** Changes the alerts of these drawings. Settings are written only when an alert really changed. */
@@ -148,11 +161,14 @@ function followDrawings({ before, after, chartTabs, byHistory }: DrawingsChange)
   }
   if (back.length > 0) linkAgain(new Set(back.map((drawing) => drawing.id)));
 
+  const hasNewScale = before.logScale !== after.logScale;
   let hasMoved = false;
   for (const drawing of after.drawings) {
     const old = earlier.get(drawing.id);
-    if (!old || !isSupportedDrawingAlertDrawing(drawing) || isSameLine(old, drawing)) continue;
-    moved.set(drawing.id, { drawing, tab: after });
+    if (!old || !isSupportedDrawingAlertDrawing(drawing)) continue;
+    const isMoved = !isSameLine(old, drawing);
+    if (!isMoved && !(hasNewScale && drawing.kind !== 'hline')) continue;
+    moved.set(drawing.id, { drawing, tab: after, onlyScale: !isMoved && moved.get(drawing.id)?.onlyScale !== false });
     hasMoved = true;
   }
   if (!hasMoved) return;

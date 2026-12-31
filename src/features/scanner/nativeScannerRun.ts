@@ -471,6 +471,7 @@ export function compileNativeBarAlertRule(rule: EodAlertRule): NativeBarAlertRul
           endIndex,
           endDate,
           endPrice: rule.drawingEndPrice,
+          ...(rule.drawingLogScale === true ? { logScale: true } : {}),
         };
       }
     }

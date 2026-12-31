@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
-import { createDrawingAlertRule, normalizeEodAlertRules, type EodAlertRule } from '@/features/alerts/eodAlerts';
+import { buildScaleY } from '@/engine/ScaleManager';
+import { createDrawingAlertRule, getDrawingAlertLineValue, normalizeEodAlertRules, type EodAlertRule } from '@/features/alerts/eodAlerts';
 import { startDrawingAlertLinks, toAlertBars } from '@/features/alerts/drawingAlertLinks';
 import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
@@ -238,6 +239,66 @@ describe('alerts on drawings', () => {
     await waitForMove();
     expect(platform.reads).toBe(0);
     expect(rules()).toEqual(before);
+  });
+
+  describe('on a log chart', () => {
+    const alertBars = () => toAlertBars('AAA', BARS);
+    const steep = (id: string, start: number, end: number) => ({ ...trend(id, Math.min(start, 59), Math.min(end, 59)), startIndex: start, endIndex: end, startPrice: 5, endPrice: 80 }) as ChartDrawing;
+    const linePrices = (id: string) => [12, 30, 59].map((index) => getDrawingAlertLineValue(alertOf(id), alertBars(), index)!);
+    /** What the chart shows: a line that is straight on the screen, read at the place of each bar. */
+    const seen = (start: number, end: number, isLog: boolean) => {
+      const scale = buildScaleY(BARS, 0, 59, 500, 0.05, 0.05, [], { min: 2, max: 200 }, isLog);
+      const [from, to] = [scale.toPixel(5), scale.toPixel(80)];
+      return [12, 30, 59].map((index) => scale.toPrice(from + ((to - from) * (index - start)) / (end - start)));
+    };
+    const same = (left: number[], right: number[]) => left.forEach((value, index) => expect(value).toBeCloseTo(right[index]!, 6));
+
+    it.each([[10, 40], [10, 75], [70, 20]])('counts the line that is seen, from bar %i to bar %i', (start, end) => {
+      const drawing = steep('a', start, end);
+      for (const isLog of [true, false]) {
+        const rule = normalizeEodAlertRules([createDrawingAlertRule(INSTRUMENT, drawing, alertBars(), isLog)])[0]!;
+        expect(rule.drawingLogScale).toBe(isLog ? true : undefined);
+        same([12, 30, 59].map((index) => getDrawingAlertLineValue(rule, alertBars(), index)!), seen(start, end, isLog));
+      }
+    });
+
+    it('goes with the scale of the chart, and with a move on it', async () => {
+      drawWithAlerts(steep('a', 10, 75), level('b'));
+      same(linePrices('a'), seen(10, 75, false));
+      store().setLogScale(true);
+      await waitForMove();
+      same(linePrices('a'), seen(10, 75, true));
+      expect(alertOf('b')).not.toHaveProperty('drawingLogScale');
+      expect(platform.writes).toBe(1);
+      store().updateDrawing({ ...tab().drawings[0], color: '#f00' } as ChartDrawing);
+      await waitForMove();
+      expect(platform.writes).toBe(1);
+      store().updateDrawing({ ...steep('a', 10, 40) });
+      await waitForMove();
+      same(linePrices('a'), seen(10, 40, true));
+      store().setLogScale(false);
+      await waitForMove();
+      same(linePrices('a'), seen(10, 40, false));
+      expect(alertOf('a').drawingLogScale).toBeUndefined();
+    });
+
+    it('keeps its dates on a weekly chart that goes to a log scale', async () => {
+      drawWithAlerts(trend('a', 5, 20));
+      const before = structuredClone(alertOf('a'));
+      const weeks = BARS.filter((_, index) => index % 7 === 0);
+      useChartStore.setState({
+        chartTabs: [{ ...tab(), timeframe: 'W', displayBars: weeks, drawings: [{ ...trend('a', 5, 20), startIndex: 0, endIndex: 2 } as ChartDrawing] }],
+        activeChartTabId: tab().id,
+      });
+      store().setLogScale(true);
+      await waitForMove();
+      expect(withoutTimes(alertOf('a'))).toEqual({ ...withoutTimes(before), drawingLogScale: true });
+    });
+
+    it('counts a line from zero or below on a regular scale, as the chart does', () => {
+      const rule = createDrawingAlertRule(INSTRUMENT, { ...steep('a', 10, 40), startPrice: 0 } as ChartDrawing, alertBars(), true)!;
+      expect(getDrawingAlertLineValue(rule, alertBars(), 25)).toBe(40);
+    });
   });
 
   it('writes nothing when no alert changes, and does not read for drawings that cannot have one', async () => {

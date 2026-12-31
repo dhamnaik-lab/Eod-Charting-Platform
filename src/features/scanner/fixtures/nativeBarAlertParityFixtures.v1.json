@@ -2175,6 +2175,238 @@
           "triggerValue": 121
         }
       ]
+    },
+    {
+      "id": "drawing_log_scale_lines",
+      "exchange": "NSE",
+      "symbol": "DRAWLOG",
+      "lookbackBars": null,
+      "bars": [
+        {
+          "date": "2025-01-02",
+          "open": 99.5,
+          "high": 101.2,
+          "low": 98.306,
+          "close": 100,
+          "volume": 100000
+        },
+        {
+          "date": "2025-01-03",
+          "open": 100.1,
+          "high": 103.224,
+          "low": 98.8988,
+          "close": 102,
+          "volume": 102500
+        },
+        {
+          "date": "2025-01-06",
+          "open": 102.102,
+          "high": 105.248,
+          "low": 100.8768,
+          "close": 104,
+          "volume": 105000
+        },
+        {
+          "date": "2025-01-07",
+          "open": 104.104,
+          "high": 107.272,
+          "low": 102.8548,
+          "close": 106,
+          "volume": 107500
+        },
+        {
+          "date": "2025-01-08",
+          "open": 106.106,
+          "high": 109.296,
+          "low": 104.8327,
+          "close": 108,
+          "volume": 110000
+        },
+        {
+          "date": "2025-01-09",
+          "open": 108.108,
+          "high": 111.32,
+          "low": 106.8107,
+          "close": 110,
+          "volume": 112500
+        },
+        {
+          "date": "2025-01-10",
+          "open": 110.11,
+          "high": 113.344,
+          "low": 108.7887,
+          "close": 112,
+          "volume": 115000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 112.112,
+          "high": 115.368,
+          "low": 110.7667,
+          "close": 114,
+          "volume": 117500
+        },
+        {
+          "date": "2025-01-14",
+          "open": 114.114,
+          "high": 116.38,
+          "low": 112.7446,
+          "close": 115,
+          "volume": 120000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 115.115,
+          "high": 122.452,
+          "low": 113.7336,
+          "close": 121,
+          "volume": 122500
+        }
+      ],
+      "rules": [
+        {
+          "id": "log-falling-line-crosses-above",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 2,
+            "startDate": "2025-01-06",
+            "startPrice": 220,
+            "endIndex": 6,
+            "endDate": "2025-01-10",
+            "endPrice": 146,
+            "logScale": true
+          }
+        },
+        {
+          "id": "same-line-on-a-regular-scale-is-too-low",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses",
+            "price": null,
+            "startIndex": 2,
+            "startDate": "2025-01-06",
+            "startPrice": 220,
+            "endIndex": 6,
+            "endDate": "2025-01-10",
+            "endPrice": 146
+          }
+        },
+        {
+          "id": "log-rising-ray-crosses-below",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "ray",
+            "operator": "crosses_below",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-02",
+            "startPrice": 60,
+            "endIndex": 4,
+            "endDate": "2025-01-08",
+            "endPrice": 82,
+            "logScale": true
+          }
+        },
+        {
+          "id": "same-ray-on-a-regular-scale-stays-below",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "ray",
+            "operator": "crosses_below",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-02",
+            "startPrice": 60,
+            "endIndex": 4,
+            "endDate": "2025-01-08",
+            "endPrice": 82
+          }
+        },
+        {
+          "id": "log-line-from-zero-counts-on-a-regular-scale",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_below",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-02",
+            "startPrice": 0,
+            "endIndex": 7,
+            "endDate": "2025-01-13",
+            "endPrice": 98,
+            "logScale": true
+          }
+        },
+        {
+          "id": "log-line-without-dates",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 2,
+            "startDate": null,
+            "startPrice": 220,
+            "endIndex": 6,
+            "endDate": null,
+            "endPrice": 146,
+            "logScale": true
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "log-falling-line-crosses-above",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "log-rising-ray-crosses-below",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "log-line-from-zero-counts-on-a-regular-scale",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        },
+        {
+          "ruleId": "log-line-without-dates",
+          "exchange": "NSE",
+          "symbol": "DRAWLOG",
+          "date": "2025-01-15",
+          "triggerValue": 121
+        }
+      ]
     }
   ]
 }

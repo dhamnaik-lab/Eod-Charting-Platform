@@ -1,3 +1,9 @@
+## Alerts on a sloped line of a log chart — 1 January 2027 IST
+
+- **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** on the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **Running:** nothing.
+- **Next:** after the merge of batch 8: the pull request, a build by the owner and the 6 things to look at in the application, then the merge on the owner's word. With it the drawing tools audit is done.
+
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
 - **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** batch 8 of the drawing tools audit, on the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).

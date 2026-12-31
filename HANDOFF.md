@@ -1,4 +1,14 @@
-## START HERE: drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
+## START HERE: alerts on a sloped line of a log chart — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. What batch 5 of the drawing tools audit left open, written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 8 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **What it does:** an alert on a trend line or ray of a log chart counts the line that is seen, in the renderer and in the native scanner, and goes with the scale of the chart. Alerts on drawings are offered in the price pane only.
+- **To know:** an alert that was made on a log chart before goes on as it was until its line is moved, the scale is switched, or it is made anew.
+- **Affected:** `eodAlerts.ts`, `drawingAlertLinks.ts`, `drawingChangeEvents.ts`, `nativeScannerRun.ts`, `nativeScanContract.ts`, `chartStore.ts`, `ChartCanvas.tsx`, `bar_alerts.rs`, the parity fixture; tests.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,274 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. The Rust tests run on GitHub, see the change record. NOT RUN: the application.
+- **Remaining:** the 6 things to look at in the application, in the change record.
+
+## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
 - **Resume point:** the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. Batch 8 of the drawing tools audit (H-20, H-21), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 7 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
 - **What it does:** a drawing stays on its candles with Adjusted on or off, on an intraday chart and after a new split; the drawings of a closed chart are on the next chart of the symbol, also after a restart; a switch shows the same drawings on all charts of a symbol (Draw > All Drawings, off at first).

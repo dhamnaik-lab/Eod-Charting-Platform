@@ -810,6 +810,8 @@ export type NativeBarAlertConditionV1 =
       endIndex: number | null;
       endDate: string | null;
       endPrice: number | null;
+      /** The line is straight on a log scale. Left out for a regular one. */
+      logScale?: boolean;
     };
 
 export interface NativeBarAlertRuleV1 {

@@ -99,8 +99,9 @@ import {
   writeAppSettings,
   type AppSettings,
 } from '@/features/app/appSettingsService';
-import { createDrawingAlertRule, createIndicatorAlertRule } from '@/features/alerts/eodAlerts';
-import { toAlertBars } from '@/features/alerts/drawingAlertLinks';
+import { createDrawingAlertRule, createIndicatorAlertRule, isSupportedDrawingAlertDrawing } from '@/features/alerts/eodAlerts';
+import { isOnLogScale, toAlertBars } from '@/features/alerts/drawingAlertLinks';
+import { isInPricePane } from '@/features/charts/drawingPriceBasis';
 import { getDefaultIndicatorAlertPresetForIndicator, getIndicatorAlertSourceUnsupportedReason } from '@/features/alerts/indicatorAlertContracts';
 import { getCompactIndicatorDisplayLabel, type IndicatorCatalogId } from '@/indicators/catalog';
 import {
@@ -1024,7 +1025,7 @@ export function ChartCanvas({
     }
     const drawing = drawings.find((candidate) => candidate.id === drawingId);
     if (!drawing || !isDrawingAlertSupported(drawing)) {
-      addToast('Drawing alerts are available for horizontal lines, trendlines, and rays.', 'error', 'Alerts');
+      addToast('Drawing alerts are available for horizontal lines, trendlines, and rays in the price pane.', 'error', 'Alerts');
       return;
     }
     // IEOD-01 I7: a sloped line is read against daily bars when alerts are
@@ -1035,7 +1036,7 @@ export function ChartCanvas({
       return;
     }
 
-    const nextRule = createDrawingAlertRule(instrument, drawing, toAlertBars(instrument.symbol, bars));
+    const nextRule = createDrawingAlertRule(instrument, drawing, toAlertBars(instrument.symbol, bars), isOnLogScale(drawing, { logScale }));
     if (!nextRule) {
       addToast('Drawing alert could not be created for this drawing.', 'error', 'Alerts');
       return;
@@ -1059,11 +1060,7 @@ export function ChartCanvas({
         ...settings,
         eodAlertRules: [...settings.eodAlertRules, nextRule],
       });
-      if (logScale && drawing.kind !== 'hline') {
-        addToast('Drawing alert created. It counts the line as on a regular scale, so on this log chart it can ring away from the line you see.', 'warning', 'Alerts');
-      } else {
-        addToast('Drawing alert created.', 'success', 'Alerts');
-      }
+      addToast('Drawing alert created.', 'success', 'Alerts');
     } catch (error) {
       addToast(error instanceof Error ? error.message : 'Failed to create drawing alert.', 'error', 'Alerts');
     }
@@ -3580,8 +3577,9 @@ function buildScannerOverlayDrawings(
   return drawings;
 }
 
+/** An alert compares the closing price with the drawing, so it has to be in the pane of the prices. */
 function isDrawingAlertSupported(drawing: ChartDrawing): boolean {
-  return drawing.kind === 'hline' || drawing.kind === 'trendline' || drawing.kind === 'ray';
+  return isInPricePane(drawing) && isSupportedDrawingAlertDrawing(drawing);
 }
 
 function findBarIndexOnOrAfter(bars: OHLCBar[], date: string): number {
