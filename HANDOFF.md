@@ -1,3 +1,22 @@
+## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
+
+- **Resume point:** on the branch `claude/quote-editor-qa-fixes` (from `main @ c380c3e9`), not merged. **Remaining:** the owner's portable build, then the test in the application (steps below).
+- **Why:** the test of PR #483 in build `20261231.220957` on the owner's databases (9 of 17 checks passed, 4 in part, 4 failed) found nine groups of faults. Report: `tmp/quote-editor-qa-20261231/report.md`. The owner chose D1 to D7; D8 (export preview) and D9 (polish) are left out.
+- **D1, wrong symbol's rows:** Daily Raw reads its rows again when another tab chose another symbol, and clears the old ones first. Commit refuses rows that were not read for the symbol in the header.
+- **D2, typing in an intraday cell:** the text is selected when the cell opens, no longer after every character, which kept only the last one.
+- **D3, Follow Chart:** the editor changes its symbol when the chart changes, not when a symbol is chosen in the editor. Ticking the box goes to the chart's symbol at once.
+- **D4, store names:** the export and the anomaly scan accept `bars_1m` and `bars_1s`, the names the app sends.
+- **D5, "Edit Bar in Quote Editor":** goes to the bar and marks it, in Daily Raw, Daily Adjusted and the intraday tabs, on whichever page it is. An intraday bar goes to its first minute (a 5m bar shown as 13:05 to 13:00). The days loaded are those around the bar, no longer around today. The other tabs do not reuse the jump.
+- **D6, paging:** Prev, Next, Refresh and the time zone ask for the rows on screen again. The date and partition boxes show what is loaded.
+- **D7, previous close:** a Daily Raw commit keeps the stored previous close of the other bars. Only a new bar, and a bar that held the close of a changed or deleted neighbour, get another one.
+- **Not changed:** a commit still leaves its row in `eod_prices` in a `binary` database, as the save before PR #483 did.
+- **Seen in the code, not corrected:** (1) "Edit Bar" while edits are staged drops them without asking. (2) Changing the database while the editor is open may leave the old rows on screen when both charts show the same symbol.
+- **Affected:** `QuoteEditorDialog.tsx`, `IntradayQuoteWorkbench.tsx`, new `quoteEditorNavigation.ts` and its test; `quotes.rs`, `quote_export.rs`, `quote_anomalies.rs` (each with a new test).
+- **Backup:** `backups/pre_opencode_changes_20261231_232855_quote_editor_qa_fixes`, in the worktree `backtester-remaining-steps-227c2f`.
+- **Checks:** PASS: Rustfmt on the three Rust files; type check; renderer tests of `src/components`, `src/features/quoteEditor`, `platform` and `store` (991 passed, 1 skipped); Rust tests of `quotes`, `quote_export` and `quote_anomalies` (51 passed). The Rust tests ran without the two India plugins (`--no-default-features --features custom-protocol`), because the full test build ran out of memory twice on this PC (3.9 GB free); The library and the program themselves compiled with all features. The editor itself was run in a browser on made-up data for D1, D2, D3, D5 and D6: right in each.
+- **To test in the application:** (1) MOTILALOFS in Daily Raw, HDFCBANK in Daily Adjusted, back to Daily Raw: rows of HDFCBANK. (2) Feed off, type 125 as a 1-minute volume, Discard. (3) With Follow Chart on, choose a symbol in the list. (4) Export 1-Min as it is and as 15m; scan 1-Min for anomalies. (5) Edit Bar on a raw, an adjusted and a 5m chart. (6) 1-Sec, two days, Load, Next: the total stays. (7) One commit and back on BSE:OILIETF.
+- **Data, not the editor:** 2,878 NSE files with bars in April and June 2025 have none in May 2025 (BSE: 125 of 5,498).
+
 ## Layout and wording corrections after the PR #481 acceptance test — 31 December 2026 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #484](https://github.com/dhamnaik-lab/TickAnvil/pull/484) (`main @ e498c5f5`) on 31 December, 22:08 IST, after its check passed. Built by the owner (`20261231.220957`) and tested in the application by Claude.

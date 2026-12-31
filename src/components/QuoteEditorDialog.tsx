@@ -54,6 +54,11 @@ import {
   type EditableEodField,
 } from '@/features/quoteEditor/quoteEditorGridModel';
 import {
+  followedChartKey,
+  isoDatePart,
+  sameQuoteTarget,
+} from '@/features/quoteEditor/quoteEditorNavigation';
+import {
   buildBatchMutationRequest,
   createQuoteBatchState,
   discardBatchChanges,
@@ -202,6 +207,12 @@ export function QuoteEditorDialog({
 
   // Daily Raw workbench state
   const [loadedTarget, setLoadedTarget] = useState<{ symbol: string; exchange: string } | null>(null);
+  // The symbol the Daily Raw rows were read for. The other tabs change `loadedTarget` alone.
+  const [dailyRowsTarget, setDailyRowsTarget] = useState<{ symbol: string; exchange: string } | null>(null);
+  // Only the newest Daily Raw load may fill the grid; a jump waits until that load has.
+  const dailyLoadSeqRef = useRef(0);
+  const [dailyLoadedSeq, setDailyLoadedSeq] = useState(0);
+  const followedChartKeyRef = useRef<string | null>(null);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [activePreset, setActivePreset] = useState<DateRangePreset>('ALL');
@@ -449,6 +460,7 @@ export function QuoteEditorDialog({
       setAvailableExchanges([]);
       setWatchlists([]);
       setLoadedTarget(null);
+      setDailyRowsTarget(null);
       setBatchState(createQuoteBatchState([]));
       setTotalCount(0);
       setPageOffset(0);
@@ -646,6 +658,7 @@ export function QuoteEditorDialog({
       const nextFrom = opts?.from !== undefined ? opts.from : fromDate;
       const nextTo = opts?.to !== undefined ? opts.to : toDate;
       const nextOffset = opts?.offset ?? 0;
+      const loadSeq = ++dailyLoadSeqRef.current;
 
       setBusy(true);
       setQuoteDeleteProgress(null);
@@ -664,7 +677,10 @@ export function QuoteEditorDialog({
           limit: DEFAULT_PAGE_LIMIT,
           includeAdjustedDiff: false,
         });
+        if (loadSeq !== dailyLoadSeqRef.current) return;
         setLoadedTarget({ symbol: normalizedSymbol, exchange: normalizedExchange });
+        setDailyRowsTarget({ symbol: normalizedSymbol, exchange: normalizedExchange });
+        setDailyLoadedSeq(loadSeq);
         setManualSymbol(normalizedSymbol);
         setManualExchange(normalizedExchange);
         setAnomalyResult((prev) =>
@@ -693,9 +709,12 @@ export function QuoteEditorDialog({
             : `Loaded ${page.rows.length} of ${page.totalCount.toLocaleString()} row(s) for ${quoteEditorExchangeLabel(normalizedExchange)}:${normalizedSymbol}.`,
         );
       } catch (error) {
+        if (loadSeq !== dailyLoadSeqRef.current) return;
+        pendingDailyJumpDateRef.current = null;
+        pendingDailyJumpFallbackRef.current = null;
         setStatus(error instanceof Error ? error.message : 'Could not load quotes.');
       } finally {
-        setBusy(false);
+        if (loadSeq === dailyLoadSeqRef.current) setBusy(false);
       }
     },
     [api, batchSummary.totalDirty, confirmation, fromDate, hasDatabase, toDate],
@@ -725,6 +744,9 @@ export function QuoteEditorDialog({
         normalizeQuoteEditorExchangeScope(activeInstrument.exchange) !== ex)
     ) {
       setFollowChart(false);
+    } else {
+      // This load shows the chart's symbol already; following it too would undo the jump.
+      followedChartKeyRef.current = followedChartKey(openRequestCount, { symbol: sym, exchange: ex });
     }
 
     const nextMode: QuoteEditorMode =
@@ -745,7 +767,7 @@ export function QuoteEditorDialog({
     } else {
       setLoadedTarget({ symbol: sym, exchange: ex });
       setIntradayNavTarget({
-        date: navigationTarget.targetDate,
+        date: isoDatePart(navigationTarget.targetDate),
         timestampUs: navigationTarget.targetTimestampUs,
         requestId: openRequestCount,
       });
@@ -759,6 +781,9 @@ export function QuoteEditorDialog({
     onConsumeNavigationTarget,
     openRequestCount,
   ]);
+
+  // Used once: the other intraday tabs must not open at the bar of an earlier jump.
+  const clearIntradayNavTarget = useCallback(() => setIntradayNavTarget(null), []);
 
   const scrollDailyDateIntoView = useCallback(
     (targetDate: string) => {
@@ -790,6 +815,10 @@ export function QuoteEditorDialog({
     if (!targetDate || busy || mode !== 'dailyRaw' || !loadedTarget) {
       return;
     }
+    // The rows on screen are still the old ones until the load that was started has finished.
+    if (dailyLoadedSeq !== dailyLoadSeqRef.current) {
+      return;
+    }
     if (scrollDailyDateIntoView(targetDate)) {
       pendingDailyJumpDateRef.current = null;
       pendingDailyJumpFallbackRef.current = null;
@@ -812,7 +841,7 @@ export function QuoteEditorDialog({
       to: toWin,
       offset: 0,
     });
-  }, [busy, loadDailyRange, loadedTarget, mergedRows, mode, scrollDailyDateIntoView]);
+  }, [busy, dailyLoadedSeq, loadDailyRange, loadedTarget, mergedRows, mode, scrollDailyDateIntoView]);
 
   const handleScanDailyAnomalies = useCallback(
     async (options: { spikeThresholdPct: number; maxCalendarGapDays: number }) => {
@@ -971,7 +1000,8 @@ export function QuoteEditorDialog({
     [dailyTransformTargetDates, decimalCount],
   );
 
-  // Follow active chart instrument when enabled and clean
+  // Follow the active chart when it shows another symbol, if enabled and clean. A symbol chosen
+  // in the editor stays until then.
   useEffect(() => {
     if (!hasDatabase || mode === 'allSymbolsSingleDate' || !followChart || !activeInstrument) {
       return;
@@ -985,6 +1015,11 @@ export function QuoteEditorDialog({
     if (!nextExchange || nextExchange === 'ALL' || !nextSymbol) {
       return;
     }
+    const chartKey = followedChartKey(openRequestCount, { symbol: nextSymbol, exchange: nextExchange });
+    if (followedChartKeyRef.current === chartKey) {
+      return;
+    }
+    followedChartKeyRef.current = chartKey;
     if (
       loadedTarget &&
       loadedTarget.exchange === nextExchange &&
@@ -1010,7 +1045,13 @@ export function QuoteEditorDialog({
     loadDailyRange,
     loadedTarget,
     mode,
+    openRequestCount,
   ]);
+
+  const handleToggleFollowChart = (next: boolean) => {
+    if (next) followedChartKeyRef.current = null;
+    setFollowChart(next);
+  };
 
   const applyRangePreset = (preset: DateRangePreset) => {
     setActivePreset(preset);
@@ -1040,6 +1081,7 @@ export function QuoteEditorDialog({
     }
     if (!loadedTarget) {
       setLoadedTarget(baseTarget);
+      setDailyRowsTarget(baseTarget);
     }
 
     const activeDates = new Set(mergedRows.map((row) => row.date));
@@ -1091,6 +1133,12 @@ export function QuoteEditorDialog({
 
   const handleCommitBatch = async () => {
     if (!api || !loadedTarget || !batchSummary.canCommit) {
+      return;
+    }
+    if (!sameQuoteTarget(dailyRowsTarget, loadedTarget)) {
+      setStatus(
+        `The rows shown were not loaded for ${quoteEditorExchangeLabel(loadedTarget.exchange)}:${loadedTarget.symbol}. Nothing was written. Press Load and edit again.`,
+      );
       return;
     }
     setEditingCell(null);
@@ -1433,6 +1481,20 @@ export function QuoteEditorDialog({
         setManualSymbol(seedSymbol);
         setManualExchange(seedExchange);
       }
+    }
+
+    // Another tab may have chosen another symbol: its name must not stand above the old rows.
+    if (nextMode === 'dailyRaw' && loadedTarget && !sameQuoteTarget(dailyRowsTarget, loadedTarget)) {
+      setDailyRowsTarget(null);
+      setBatchState(createQuoteBatchState([]));
+      setTotalCount(0);
+      setPageOffset(0);
+      setSelectedDates(new Set());
+      setSelectionAnchorDate(null);
+      setFocusedCell(null);
+      setAnomalyResult(null);
+      setAnomalyError(null);
+      void loadDailyRange(loadedTarget.exchange, loadedTarget.symbol, { offset: 0 });
     }
   };
 
@@ -2181,7 +2243,7 @@ export function QuoteEditorDialog({
                       <input
                         type="checkbox"
                         checked={followChart}
-                        onChange={(event) => setFollowChart(event.target.checked)}
+                        onChange={(event) => handleToggleFollowChart(event.target.checked)}
                       />
                       <span>Follow Chart</span>
                     </label>
@@ -2548,7 +2610,8 @@ export function QuoteEditorDialog({
                 busy={busy}
                 followChart={followChart}
                 navigationTarget={intradayNavTarget}
-                onToggleFollowChart={setFollowChart}
+                onNavigationConsumed={clearIntradayNavTarget}
+                onToggleFollowChart={handleToggleFollowChart}
                 onBusyChange={setBusy}
                 onStatusChange={setStatus}
                 onBatchMetaChange={handleIntradayMetaChange}
