@@ -71,6 +71,8 @@ export interface AppMenuBarState {
   /** The tool stays picked after a drawing. */
   keepDrawing?: boolean;
   drawingsHidden?: boolean;
+  /** All charts of a symbol show the same drawings. */
+  sharedDrawings?: boolean;
   /** The small bar with the actions of the selected drawing. Omitted means on. */
   drawingBarVisible?: boolean;
   showSplitEvents: boolean;
@@ -372,6 +374,8 @@ export function buildAppMenuBar(
         { kind: 'separator', id: 'sep-draw-all-lock' },
         { kind: 'command', id: 'draw-lock-all', label: 'Lock All Drawings', command: 'menu:lockAllDrawings', payload: true },
         { kind: 'command', id: 'draw-unlock-all', label: 'Unlock All Drawings', command: 'menu:lockAllDrawings', payload: false },
+        { kind: 'separator', id: 'sep-draw-all-shared' },
+        { kind: 'command', id: 'draw-shared', label: 'Same on All Charts of a Symbol', command: 'menu:toggleSharedDrawings', checked: state.sharedDrawings === true },
       ],
     },
     {

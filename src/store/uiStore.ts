@@ -26,6 +26,7 @@ const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v
 /** Of the window with the drawings of the active chart. */
 export const DRAWING_LIST_WINDOW_ID = 'drawing-list';
 const KEEP_DRAWING_KEY = 'eod-chart.keep-drawing.v1';
+const SHARED_DRAWINGS_KEY = 'eod-chart.shared-drawings.v1';
 const DRAWING_BAR_KEY = 'eod-chart.drawing-bar.visible.v1';
 const FAVORITE_TOOLS_KEY = 'eod-chart.favorite-tools.v1';
 const FAVORITE_TOOLBAR_VISIBLE_KEY = 'eod-chart.favorite-toolbar.visible.v1';
@@ -332,6 +333,9 @@ interface UiStoreState {
   /** The tool stays picked after a drawing, for the next one. */
   keepDrawing: boolean;
   toggleKeepDrawing: () => void;
+  /** All charts of a symbol show the same drawings. Change it with toggleSharedDrawings of the chart store. */
+  sharedDrawings: boolean;
+  setSharedDrawings: (isOn: boolean) => void;
   /**
    * The drawings of all charts are out of sight for now. Nothing in the drawings changes, and it is not
    * kept: after a start of the app they are there again.
@@ -841,6 +845,11 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     const keepDrawing = !get().keepDrawing;
     writeStoredSwitch(KEEP_DRAWING_KEY, keepDrawing);
     set({ keepDrawing });
+  },
+  sharedDrawings: readStoredSwitch(SHARED_DRAWINGS_KEY, false),
+  setSharedDrawings: (sharedDrawings) => {
+    writeStoredSwitch(SHARED_DRAWINGS_KEY, sharedDrawings);
+    set({ sharedDrawings });
   },
   drawingsHidden: false,
   setDrawingsHidden: (drawingsHidden) => set({ drawingsHidden }),

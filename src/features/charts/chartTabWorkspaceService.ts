@@ -6,6 +6,7 @@ import {
 } from '@/features/charts/chartTypeTransformService';
 import { DEFAULT_CHART_VALUE_LABEL_SETTINGS } from '@/engine/valueLabelSettings';
 import { DEFAULT_CHART_VISUAL_SETTINGS } from '@/engine/types';
+import { areDrawingsShared, belongsToSymbol } from '@/features/drawings/symbolDrawings';
 
 export interface ChartWorkspaceState {
   chartTabs: ChartTabState[];
@@ -93,6 +94,8 @@ type DrawingsHolder = Partial<Pick<ChartTabState, 'drawings' | 'drawingScopes' |
  * the alert of the original.
  */
 function renewDrawingIds<T extends DrawingsHolder>(holder: T, newIds: Map<string, string>): T {
+  // H-21: while all charts of a symbol show the same drawings, those of the copy are the same ones.
+  const areShared = areDrawingsShared();
   const newIdOf = (id: string): string => {
     const known = newIds.get(id);
     if (known) return known;
@@ -100,8 +103,8 @@ function renewDrawingIds<T extends DrawingsHolder>(holder: T, newIds: Map<string
     newIds.set(id, created);
     return created;
   };
-  const renew = <D extends { id: string }>(drawings: readonly D[]): D[] =>
-    drawings.map((drawing) => ({ ...drawing, id: newIdOf(drawing.id) }));
+  const renew = <D extends { id: string; paneId?: string }>(drawings: readonly D[]): D[] =>
+    drawings.map((drawing) => (areShared && belongsToSymbol(drawing) ? drawing : { ...drawing, id: newIdOf(drawing.id) }));
   return {
     ...holder,
     ...(holder.drawings ? { drawings: renew(holder.drawings) } : {}),

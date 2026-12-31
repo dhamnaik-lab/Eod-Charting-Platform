@@ -38,6 +38,7 @@ import {
   activateInstrumentDrawingScope,
   bindLoadedInstrumentDrawingScope,
 } from '@/features/charts/drawingScopeService';
+import { drawingsForChart } from '@/features/drawings/symbolDrawings';
 
 export interface HydratedChartTabPayload {
   result: ScaledEodResult;
@@ -350,6 +351,7 @@ export function applyEodResultToTab(
     requestedInstrument,
     resolvedInstrument,
     displayBars,
+    drawingsForChart,
   );
 
   return withDrawingsOnPrices({
@@ -473,6 +475,7 @@ export function buildInstrumentLoadStartTab(
           timeframe: tab.timeframe,
         },
         instrument,
+        drawingsForChart,
       );
   // A new instrument replaces tab.instrument before the asynchronous data result arrives.
   // Clear its old manually adjusted price range now; indicator-pane ranges remain intact.

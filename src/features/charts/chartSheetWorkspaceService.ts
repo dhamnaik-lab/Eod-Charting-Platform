@@ -29,6 +29,7 @@ import {
   normalizeChartValueLabelSettings,
 } from '@/engine/valueLabelSettings';
 import { getScopedDrawings } from '@/features/charts/drawingScopeService';
+import { withSharedDrawings } from '@/features/drawings/symbolDrawings';
 
 export interface ChartTabStateFromPersistedOptions {
   id?: string;
@@ -286,7 +287,7 @@ export function buildSaveCurrentAsSheetState(
 
   return {
     chartTabs: chartTabs.map((tab, index) =>
-      index === tabIndex ? applyPlainCandleSheetToTab(committedTab, sheet) : tab,
+      index === tabIndex ? withSharedDrawings(applyPlainCandleSheetToTab(committedTab, sheet)) : tab,
     ),
     activeChartTabId: tabId,
   };
@@ -384,7 +385,7 @@ function showSheetOnChart(
   }
 
   return {
-    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(nextTab) : tab)),
+    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(withSharedDrawings(nextTab)) : tab)),
     activeChartTabId: tabId,
     shouldHydrate: !isDataCompatible && Boolean(nextTab.instrument),
   };

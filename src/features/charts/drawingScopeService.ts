@@ -61,14 +61,21 @@ export function snapshotCurrentDrawingScope(state: DrawingScopeState): ChartDraw
   return setScopedDrawings(state.drawingScopes, state.instrument, stampedDrawings);
 }
 
+/** The drawings a chart shows for a symbol; `own` are those it has, undefined when it never had the symbol. */
+export type DrawingsForChart = (key: string, own: readonly ChartDrawing[] | undefined) => ChartDrawing[];
+
+const ownDrawings: DrawingsForChart = (_key, own) => [...(own ?? [])];
+
 export function activateInstrumentDrawingScope(
   state: DrawingScopeState,
   targetInstrument: DrawingScopeInstrument,
+  drawingsForChart: DrawingsForChart = ownDrawings,
 ): { drawings: ChartDrawing[]; drawingScopes: ChartDrawingScopes } {
   const drawingScopes = snapshotCurrentDrawingScope(state);
+  const key = getDrawingScopeKey(targetInstrument);
   return {
     drawingScopes,
-    drawings: getScopedDrawings(drawingScopes, targetInstrument),
+    drawings: key ? drawingsForChart(key, drawingScopes[key]) : [],
   };
 }
 
@@ -81,14 +88,19 @@ export function bindLoadedInstrumentDrawingScope(
   requestedInstrument: DrawingScopeInstrument,
   resolvedInstrument: DrawingScopeInstrument,
   targetBars: readonly OHLCBar[],
+  drawingsForChart: DrawingsForChart = ownDrawings,
 ): { drawings: ChartDrawing[]; drawingScopes: ChartDrawingScopes } {
   const requestedKey = getDrawingScopeKey(requestedInstrument);
   const resolvedKey = getDrawingScopeKey(resolvedInstrument);
   let drawingScopes: ChartDrawingScopes = { ...(state.drawingScopes ?? {}) };
 
   let candidate = state.drawings;
-  if (resolvedKey && resolvedKey !== requestedKey && drawingScopes[resolvedKey]) {
-    candidate = drawingScopes[resolvedKey];
+  if (resolvedKey && resolvedKey !== requestedKey) {
+    // The symbol was asked for by another name of it.
+    const own = drawingScopes[resolvedKey];
+    const known = drawingsForChart(resolvedKey, own);
+    if (own) candidate = known;
+    else if (known.length > 0) candidate = [...known, ...state.drawings.filter(({ id }) => known.every((drawing) => drawing.id !== id))];
   }
 
   const drawings = targetBars.length

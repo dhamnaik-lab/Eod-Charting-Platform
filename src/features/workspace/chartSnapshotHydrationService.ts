@@ -28,6 +28,7 @@ import {
   readPersistedWorkspace,
   stringifyWorkspaceState,
 } from '@/features/workspace/workspacePersistence';
+import { readSymbolDrawingsSetting } from '@/features/workspace/workspaceService';
 import type {
   AppSnapshot,
   DesktopApi,
@@ -68,6 +69,11 @@ interface ChartSnapshotHydrationControllerDeps {
    * Read from the same settings as the grid, so it is ready when the grid is.
    */
   getLinksBefore?: () => ChartGroupLinks;
+  /**
+   * H-21: takes the saved drawings of the symbols, null when they could not be read, and returns the
+   * charts of the layout with their drawings.
+   */
+  openDrawingsOfSymbols?: (saved: { text: string | null } | null, layout: Pick<ChartStoreState, 'chartTabs' | 'activeChartTabId'>) => ChartTabState[];
 }
 
 interface HydrateChartTabDataOptions {
@@ -297,9 +303,10 @@ export function createChartSnapshotHydrationController(
         // charts were on screen together, so it is waited for. When it cannot be read, the
         // automatic grid is used.
         let tilePresetRead = true;
-        const [persistedWorkspace, defaultPriceMode] = await Promise.all([
+        const [persistedWorkspace, defaultPriceMode, savedDrawings] = await Promise.all([
           readPersistedWorkspace(),
           readDatabaseDefaultPriceMode(),
+          readSymbolDrawingsSetting().then((text) => ({ text }), () => null),
           (deps.whenTilePresetReady?.() ?? Promise.resolve()).catch(() => {
             tilePresetRead = false;
           }),
@@ -313,7 +320,8 @@ export function createChartSnapshotHydrationController(
         if (recoveryNotice) {
           deps.getState().addToast(recoveryNotice, 'warning', 'Saved layout');
         }
-        const workspace = restoreWorkspaceState(persistedWorkspace);
+        const restored = restoreWorkspaceState(persistedWorkspace);
+        const workspace = { ...restored, chartTabs: deps.openDrawingsOfSymbols?.(savedDrawings, restored) ?? restored.chartTabs };
         const chartGroups = chartGroupsOfPersistedWorkspace(
           persistedWorkspace, tilePreset, tilePresetRead ? deps.getLinksBefore?.() : undefined,
         );

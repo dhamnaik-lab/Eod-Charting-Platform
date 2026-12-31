@@ -376,6 +376,8 @@ export interface ChartStoreState {
   /** Switches one drawing on or off, or every drawing of the chart when no id is given. */
   showDrawings: (isShown: boolean, drawingId?: string, tabId?: string | null) => void;
   lockDrawings: (isLocked: boolean, tabId?: string | null) => void;
+  /** H-21: whether all charts of a symbol show the same drawings, or each chart its own. */
+  toggleSharedDrawings: () => void;
   orderDrawing: (drawingId: string, place: 'front' | 'back', tabId?: string | null) => void;
   /** Takes back the last change to a drawing or an indicator on the active chart. */
   undoChartChange: () => void;

@@ -1,6 +1,6 @@
 import { getDesktopApi, requireDesktopApi } from '@/platform';
 import { storedWorkspaceHasChartGroups } from '@/features/workspace/chartGroups';
-import { WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from '@/platform/workspaceSettingKey';
+import { SYMBOL_DRAWINGS_SETTING_KEY, WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from '@/platform/workspaceSettingKey';
 
 // Preserve the existing workspaceService export for its callers.
 export { WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from '@/platform/workspaceSettingKey';
@@ -31,6 +31,15 @@ export async function writeWorkspaceLayoutSetting(value: string, expectedDatabas
     value,
     expectedDatabasePath,
   });
+}
+
+export async function readSymbolDrawingsSetting(): Promise<string | null> {
+  return (await getDesktopApi()?.getSetting(SYMBOL_DRAWINGS_SETTING_KEY)) ?? null;
+}
+
+/** As with the layout, the backend refuses the write when another database is open. */
+export async function writeSymbolDrawingsSetting(value: string, expectedDatabasePath: string): Promise<void> {
+  await requireDesktopApi().setSetting({ key: SYMBOL_DRAWINGS_SETTING_KEY, value, expectedDatabasePath });
 }
 
 /**

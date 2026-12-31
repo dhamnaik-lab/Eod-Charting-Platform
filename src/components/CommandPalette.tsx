@@ -90,6 +90,7 @@ function buildExpandedPaletteItems(legacyNames: readonly string[]): PaletteActio
       magnetStrength: uiState.magnetStrength,
       keepDrawing: uiState.keepDrawing,
       drawingsHidden: uiState.drawingsHidden,
+      sharedDrawings: uiState.sharedDrawings,
       drawingBarVisible: uiState.drawingBarVisible,
       showSplitEvents: visibility.SPLIT !== false,
       showBonusEvents: visibility.BONUS !== false,
