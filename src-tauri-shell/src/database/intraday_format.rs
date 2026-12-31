@@ -95,8 +95,11 @@ pub const BAR_FLAG_BUILT_FROM_TICKS: u32 = 1 << 0;
 pub const BAR_FLAG_IMPORTED: u32 = 1 << 1;
 /// Bit 2 is reserved and must be zero: trading hours are a view setting.
 pub const BAR_FLAG_SPIKE_FILTERED: u32 = 1 << 3;
+/// Bar created or edited manually in the Quote Editor. Preserved across automatic
+/// tick-to-1m rebuilds unless explicitly overwritten.
+pub const BAR_FLAG_MANUAL: u32 = 1 << 4;
 const BAR_KNOWN_FLAGS: u32 =
-    BAR_FLAG_BUILT_FROM_TICKS | BAR_FLAG_IMPORTED | BAR_FLAG_SPIKE_FILTERED;
+    BAR_FLAG_BUILT_FROM_TICKS | BAR_FLAG_IMPORTED | BAR_FLAG_SPIKE_FILTERED | BAR_FLAG_MANUAL;
 
 /// Dates outside these day numbers (about 10,000 years either side of 1970) are refused,
 /// so no calendar arithmetic can overflow.
@@ -500,17 +503,26 @@ fn validate_bars(
         }
         let built = record.flags & BAR_FLAG_BUILT_FROM_TICKS != 0;
         let imported = record.flags & BAR_FLAG_IMPORTED != 0;
-        if built == imported {
+        let manual = record.flags & BAR_FLAG_MANUAL != 0;
+        if (built && imported) || (!manual && !built && !imported) {
             return Err(format!(
                 "Bar {index} must be either built from ticks or imported."
             ));
         }
-        if imported && (record.trade_count != 0 || record.flags & BAR_FLAG_SPIKE_FILTERED != 0) {
+        if !manual
+            && imported
+            && (record.trade_count != 0 || record.flags & BAR_FLAG_SPIKE_FILTERED != 0)
+        {
             return Err(format!(
                 "Imported bar {index} carries a trade count or a spike-filter flag."
             ));
         }
-        if built && record.trade_count == 0 {
+        if manual && !built && (record.flags & BAR_FLAG_SPIKE_FILTERED != 0) {
+            return Err(format!(
+                "Manual bar {index} without built-from-ticks carries a spike-filter flag."
+            ));
+        }
+        if !manual && built && record.trade_count == 0 {
             return Err(format!("Bar {index} built from ticks has no trade."));
         }
         previous_start = Some(record.start_us);
@@ -1544,5 +1556,105 @@ mod tests {
         let mut eod = vec![0u8; INTRADAY_HEADER_SIZE + 64];
         eod[0..4].copy_from_slice(b"EOD1");
         assert_refused(decode_intraday_header(&eod), "Invalid intraday magic");
+    }
+
+    #[test]
+    fn manual_bar_flags_round_trip_and_reject_reserved_bit_2() {
+        let spec_1m = bar_spec();
+        let bars_1m = vec![
+            BarRecord {
+                start_us: DAY_START,
+                open: 100,
+                high: 110,
+                low: 95,
+                close: 105,
+                volume: 50,
+                open_interest: 10,
+                trade_count: 0,
+                flags: BAR_FLAG_MANUAL,
+            },
+            BarRecord {
+                start_us: DAY_START + MICROS_PER_MINUTE,
+                open: 105,
+                high: 112,
+                low: 102,
+                close: 108,
+                volume: 75,
+                open_interest: 12,
+                trade_count: 3,
+                flags: BAR_FLAG_MANUAL,
+            },
+            BarRecord {
+                start_us: DAY_START + 2 * MICROS_PER_MINUTE,
+                open: 108,
+                high: 115,
+                low: 106,
+                close: 110,
+                volume: 80,
+                open_interest: 15,
+                trade_count: 0,
+                flags: BAR_FLAG_MANUAL | BAR_FLAG_IMPORTED,
+            },
+            BarRecord {
+                start_us: DAY_START + 3 * MICROS_PER_MINUTE,
+                open: 110,
+                high: 118,
+                low: 109,
+                close: 114,
+                volume: 90,
+                open_interest: 20,
+                trade_count: 4,
+                flags: BAR_FLAG_MANUAL | BAR_FLAG_BUILT_FROM_TICKS,
+            },
+        ];
+        let encoded_1m = encode_bar_partition(&spec_1m, &bars_1m).unwrap();
+        let (_, decoded_1m) = decode_bar_partition(&encoded_1m).unwrap();
+        assert_eq!(decoded_1m, bars_1m);
+
+        let spec_1s = IntradayPartitionSpec {
+            partition_end_us: DAY_END,
+            ..tick_spec()
+        };
+        let bars_1s = vec![
+            BarRecord {
+                start_us: DAY_START,
+                flags: BAR_FLAG_MANUAL,
+                trade_count: 0,
+                ..bars_1m[0]
+            },
+            BarRecord {
+                start_us: DAY_START + MICROS_PER_SECOND,
+                flags: BAR_FLAG_MANUAL | BAR_FLAG_IMPORTED,
+                trade_count: 0,
+                ..bars_1m[2]
+            },
+            BarRecord {
+                start_us: DAY_START + 2 * MICROS_PER_SECOND,
+                flags: BAR_FLAG_MANUAL | BAR_FLAG_BUILT_FROM_TICKS,
+                trade_count: 2,
+                ..bars_1m[3]
+            },
+        ];
+        let encoded_1s = encode_second_partition(&spec_1s, &bars_1s).unwrap();
+        let (_, decoded_1s) = decode_second_partition(&encoded_1s).unwrap();
+        assert_eq!(decoded_1s, bars_1s);
+
+        // Bit 2 must stay reserved zero even with BAR_FLAG_MANUAL.
+        let mut bad_bit2 = bars_1m[..1].to_vec();
+        bad_bit2[0].flags = BAR_FLAG_MANUAL | (1 << 2);
+        assert_refused(encode_bar_partition(&spec_1m, &bad_bit2), "invalid flags");
+
+        // Built and imported together remain invalid with BAR_FLAG_MANUAL.
+        let mut bad_both = bars_1m[..1].to_vec();
+        bad_both[0].flags = BAR_FLAG_MANUAL | BAR_FLAG_BUILT_FROM_TICKS | BAR_FLAG_IMPORTED;
+        assert_refused(encode_bar_partition(&spec_1m, &bad_both), "either built");
+
+        // Manual bar without built-from-ticks cannot carry SPIKE_FILTERED.
+        let mut bad_spike = bars_1m[..1].to_vec();
+        bad_spike[0].flags = BAR_FLAG_MANUAL | BAR_FLAG_SPIKE_FILTERED;
+        assert_refused(
+            encode_bar_partition(&spec_1m, &bad_spike),
+            "spike-filter flag",
+        );
     }
 }

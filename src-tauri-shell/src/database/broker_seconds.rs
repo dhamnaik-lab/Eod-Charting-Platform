@@ -26,7 +26,9 @@ use rusqlite::Connection;
 use super::broker_daily::{note_asked, BrokerBars, DaysOwner};
 use super::broker_minutes::SIZE_SCALE;
 use super::intraday_bar_refresh::{with_refresh_lock, BarStore};
-use super::intraday_bar_store::{child_names, find_other_size_scale, BAR_FILE_EXTENSION};
+use super::intraday_bar_store::{
+    child_names, delete_partition_state, find_other_size_scale, BAR_FILE_EXTENSION,
+};
 use super::intraday_format::{
     days_from_civil, decode_intraday_header, decode_second_partition, encode_second_partition,
     BarRecord, IntradayHeader, IntradayPartitionSpec, MICROS_PER_DAY, MICROS_PER_MINUTE,
@@ -228,6 +230,80 @@ pub(super) fn delete_second_files(
         let _ = fs::remove_dir(folder);
     }
     Ok(removed)
+}
+
+/// Atomically writes or removes one `bars_1s` UTC day partition and updates
+/// `intraday_partition_state`. Returns `true` when the file was removed (empty)
+/// and `false` when it was written.
+///
+/// The caller must hold the refresh lock (`with_refresh_lock`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn write_second_partition_locked(
+    store: &BarStore<'_>,
+    connection: &Connection,
+    database_folder: &Path,
+    exchange: &str,
+    symbol: &str,
+    day_number: i64,
+    price_scale: u32,
+    size_scale: u32,
+    records: &[BarRecord],
+) -> Result<bool, String> {
+    let path = second_partition_path(database_folder, exchange, symbol, day_number)?;
+    let (_, partition) = tick_partition_names(day_number)?;
+    if records.is_empty() {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Cannot delete {}: {error}", path.display())),
+        }
+        delete_partition_state(
+            connection,
+            exchange,
+            symbol,
+            PARTITION_STORE_SECONDS,
+            &partition,
+        )?;
+        let directory = second_symbol_directory(database_folder, exchange, symbol)?;
+        for folder in directory.ancestors().take(3) {
+            let _ = fs::remove_dir(folder);
+        }
+        return Ok(true);
+    }
+    let spec = IntradayPartitionSpec {
+        symbol: symbol.to_string(),
+        exchange: exchange.to_string(),
+        price_scale,
+        size_scale,
+        partition_start_us: day_number * MICROS_PER_DAY,
+        partition_end_us: (day_number + 1) * MICROS_PER_DAY,
+    };
+    let bytes = encode_second_partition(&spec, records)?;
+    let (_, _) = decode_second_partition(&bytes)?;
+    let header = decode_intraday_header(&bytes)?;
+    let staged_file = store.staged_file(BAR_FILE_EXTENSION)?;
+    write_synced_file(&staged_file, &bytes)?;
+    if let Some(directory) = path.parent() {
+        fs::create_dir_all(directory)
+            .map_err(|error| format!("Cannot create {}: {error}", directory.display()))?;
+    }
+    replace_file(&staged_file, &path)?;
+    upsert_partition_state(
+        connection,
+        &PartitionState {
+            exchange: spec.exchange,
+            symbol: spec.symbol,
+            store: PARTITION_STORE_SECONDS.to_string(),
+            partition,
+            record_count: header.record_count,
+            first_time_us: records[0].start_us,
+            last_time_us: records[records.len() - 1].start_us,
+            crc32: header.records_crc32,
+            price_scale: spec.price_scale,
+            size_scale: spec.size_scale,
+        },
+    )?;
+    Ok(false)
 }
 
 #[cfg(test)]

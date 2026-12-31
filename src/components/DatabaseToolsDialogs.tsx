@@ -33,9 +33,12 @@ export function DatabaseToolsDialogs() {
   const activeChartTabId = useChartStore((state) => state.activeChartTabId);
   const refreshSnapshot = useChartStore((state) => state.refreshSnapshot);
   const loadInstrument = useChartStore((state) => state.loadInstrument);
+  const reloadInstrumentTabs = useChartStore((state) => state.reloadInstrumentTabs);
 
   const quoteEditorOpen = useUiStore((state) => state.quoteEditorOpen);
   const quoteEditorOpenRequestCount = useUiStore((state) => state.quoteEditorOpenRequestCount);
+  const quoteEditorTarget = useUiStore((state) => state.quoteEditorTarget);
+  const clearQuoteEditorTarget = useUiStore((state) => state.clearQuoteEditorTarget);
   const closeQuoteEditor = useUiStore((state) => state.closeQuoteEditor);
 
   const mergeSymbolsOpen = useUiStore((state) => state.mergeSymbolsOpen);
@@ -58,10 +61,10 @@ export function DatabaseToolsDialogs() {
           onClose={closeQuoteEditor}
           onRefresh={refreshSnapshot}
           openRequestCount={quoteEditorOpenRequestCount}
+          navigationTarget={quoteEditorTarget}
+          onConsumeNavigationTarget={clearQuoteEditorTarget}
           onReloadInstrument={async (symbol, exchange, options) => {
-            if (activeTabMatchesInstrument(activeTab, symbol, exchange)) {
-              await loadInstrument({ symbol, exchange }, null, options);
-            }
+            await reloadInstrumentTabs({ symbol, exchange }, options);
           }}
         />
       ) : null}

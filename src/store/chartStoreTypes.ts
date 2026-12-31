@@ -277,6 +277,10 @@ export interface ChartStoreState {
     meta?: InstrumentSummary | null,
     options?: { forceReload?: boolean; preserveViewport?: boolean },
   ) => Promise<void>;
+  reloadInstrumentTabs: (
+    key: InstrumentKey,
+    options?: { forceReload?: boolean; preserveViewport?: boolean },
+  ) => Promise<void>;
   navigateSymbol: (direction: 'next' | 'prev') => void;
   /**
    * Sets the time frame of the selected chart without asking. For the app's own steps. UX-27: of

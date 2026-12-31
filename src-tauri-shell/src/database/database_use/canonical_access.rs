@@ -241,6 +241,24 @@ impl CanonicalAccess {
             .map(BulkQuoteDeletionLease)
     }
 
+    pub(in crate::database) fn begin_writer_apply(
+        &self,
+        intent: CanonicalWriterIntent,
+    ) -> AppResult<CanonicalWriterApply> {
+        let lock = self.acquire(true)?;
+        self.require_pending_recovery_clear(&lock)?;
+        self.require_other_migrations_complete(&lock)?;
+        let mut pending = self.load_pending()?;
+        pending.bind_to_sqlite(&lock)?;
+        pending.require_completed_migration()?;
+        let lease = CanonicalWriterLease(MutationLease {
+            _lock: lock,
+            marker: self.marker.clone(),
+            pending,
+        });
+        lease.begin_apply(intent)
+    }
+
     fn writer_access(folder: &Path) -> AppResult<Self> {
         #[cfg(test)]
         return Self::in_namespace(folder, folder);
@@ -666,6 +684,10 @@ pub(crate) enum CanonicalWriterIntent {
         source_exchange: String,
         target_symbol: String,
         target_exchange: String,
+    },
+    QuoteBatch {
+        exchange: String,
+        symbol: String,
     },
 }
 

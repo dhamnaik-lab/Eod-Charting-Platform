@@ -9,7 +9,7 @@ import type {
   ToolbarChartPatternTargetDisplay,
 } from '@/features/chartPatterns/toolbarPreferences';
 import type { ChartPatternGeometry, ChartPatternLifecycleStage } from '@/features/chartPatterns/types';
-import type { InstrumentKey } from '@/platform';
+import type { InstrumentKey, QuoteEditorTarget } from '@/platform';
 import type { ScannerPatternMapEntry } from '@/features/scanner/scannerPatternMap';
 import type { ScannerChartPriceBasis } from '@/features/scanner/scannerChartPriceBasis';
 import type { ScannerWorkspaceSection } from '@/features/scanner/scannerWorkspace';
@@ -258,6 +258,7 @@ interface UiStoreState {
   drawingPropertiesOpenCount: number;
   quoteEditorOpen: boolean;
   quoteEditorOpenRequestCount: number;
+  quoteEditorTarget: QuoteEditorTarget | null;
   mergeSymbolsOpen: boolean;
   mergeSymbolsOpenRequestCount: number;
   scannerWindowOpen: boolean;
@@ -345,7 +346,8 @@ interface UiStoreState {
   closeIntradaySettingsDialog: () => void;
   openLiveWindow: () => void;
   closeLiveWindow: () => void;
-  openQuoteEditor: () => void;
+  openQuoteEditor: (target?: QuoteEditorTarget | null) => void;
+  clearQuoteEditorTarget: () => void;
   closeQuoteEditor: () => void;
   openMergeSymbols: () => void;
   closeMergeSymbols: () => void;
@@ -475,6 +477,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   drawingPropertiesOpenCount: 0,
   quoteEditorOpen: false,
   quoteEditorOpenRequestCount: 0,
+  quoteEditorTarget: null,
   mergeSymbolsOpen: false,
   mergeSymbolsOpenRequestCount: 0,
   scannerWindowOpen: false,
@@ -636,8 +639,14 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   openLiveWindow: () =>
     set((state) => ({ liveWindow: { open: true, openRequestCount: state.liveWindow.openRequestCount + 1 } })),
   closeLiveWindow: () => set((state) => ({ liveWindow: { ...state.liveWindow, open: false } })),
-  openQuoteEditor: () => set((state) => ({ quoteEditorOpen: true, quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1 })),
-  closeQuoteEditor: () => set({ quoteEditorOpen: false }),
+  openQuoteEditor: (target) =>
+    set((state) => ({
+      quoteEditorOpen: true,
+      quoteEditorOpenRequestCount: state.quoteEditorOpenRequestCount + 1,
+      quoteEditorTarget: target ?? null,
+    })),
+  clearQuoteEditorTarget: () => set({ quoteEditorTarget: null }),
+  closeQuoteEditor: () => set({ quoteEditorOpen: false, quoteEditorTarget: null }),
   openMergeSymbols: () => set((state) => ({ mergeSymbolsOpen: true, mergeSymbolsOpenRequestCount: state.mergeSymbolsOpenRequestCount + 1 })),
   closeMergeSymbols: () => set({ mergeSymbolsOpen: false }),
   openScannerWindow: (section) =>

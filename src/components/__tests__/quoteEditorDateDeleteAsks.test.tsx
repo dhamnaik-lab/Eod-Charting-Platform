@@ -138,10 +138,22 @@ describe('Quote Editor: a delete by date asks first', () => {
     expect(state.deleteQuoteDate).not.toHaveBeenCalled();
   });
 
-  it('leaves the single-symbol mode as it was', async () => {
-    state.mode = 'currentSymbolAllQuotes';
-    await pressDelete('NSE', '2026-08-20', '2026-08-20');
+  it('uses staged dailyRaw mode without an immediate All-Symbols Delete button', () => {
+    state.mode = 'dailyRaw';
+    state.dates = ['2026-08-20', '2026-08-20'];
+    renderToStaticMarkup(
+      createElement(QuoteEditorDialog, {
+        activeInstrument: { symbol: 'TCS', exchange: 'NSE' },
+        hasDatabase: true,
+        onClose: vi.fn(),
+        onRefresh: vi.fn(async () => {}),
+        openRequestCount: 0,
+        onReloadInstrument: vi.fn(async () => {}),
+      }),
+    );
+    expect(findDeleteButton(state.tree as ReactNode)).toBeNull();
     expect(state.confirm).not.toHaveBeenCalled();
-    expect(state.deleteQuote).toHaveBeenCalledTimes(1);
+    expect(state.deleteQuoteDate).not.toHaveBeenCalled();
+    expect(state.deleteQuote).not.toHaveBeenCalled();
   });
 });
