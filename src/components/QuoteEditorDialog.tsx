@@ -91,6 +91,10 @@ const SYMBOL_ROW_HEIGHT = 40;
 const DEFAULT_PAGE_LIMIT = 2000;
 const QUOTE_EDITOR_WINDOW_ID = 'quote-editor';
 
+function initialQuoteEditorMode(): QuoteEditorMode {
+  return 'dailyRaw';
+}
+
 const EDITABLE_NUMERIC_COLUMNS: readonly Exclude<EditableEodField, 'date'>[] = [
   'open',
   'high',
@@ -174,7 +178,7 @@ export function QuoteEditorDialog({
   const focusWindow = useWindowStore((state) => state.focusWindow);
   const closeWindow = useWindowStore((state) => state.closeWindow);
 
-  const [mode, setMode] = useState<QuoteEditorMode>('dailyRaw');
+  const [mode, setMode] = useState<QuoteEditorMode>(initialQuoteEditorMode);
   const [followChart, setFollowChart] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -210,8 +214,8 @@ export function QuoteEditorDialog({
   const [focusedCell, setFocusedCell] = useState<CellRef | null>(null);
   const [editingCell, setEditingCell] = useState<InlineEditState | null>(null);
   const [rangeDeleteOpen, setRangeDeleteOpen] = useState(false);
-  const [rangeDeleteFrom, setRangeDeleteFrom] = useState(todayIso());
-  const [rangeDeleteTo, setRangeDeleteTo] = useState(todayIso());
+  const [rangeDeleteFrom, setRangeDeleteFrom] = useState(() => todayIso());
+  const [rangeDeleteTo, setRangeDeleteTo] = useState(() => todayIso());
   const [pasteBoxOpen, setPasteBoxOpen] = useState(false);
   const [pasteBoxText, setPasteBoxText] = useState('');
   const [exportContext, setExportContext] = useState<IntradayExportTriggerContext | null>(null);
@@ -230,7 +234,9 @@ export function QuoteEditorDialog({
   const consumedNavKeyRef = useRef<string | null>(null);
 
   // All Symbols / Date Tools state (preserved existing workflow)
-  const [dateModeExchange, setDateModeExchange] = useState('ALL');
+  const [dateModeExchange, setDateModeExchange] = useState<string>(
+    () => normalizeQuoteEditorExchangeScope(activeInstrument?.exchange ?? '') ?? 'ALL',
+  );
   const [dateModeQuotes, setDateModeQuotes] = useState<QuoteRow[]>([]);
   const [dateModeSymbol, setDateModeSymbol] = useState('');
   const [selectedQuoteKey, setSelectedQuoteKey] = useState<string | null>(null);
