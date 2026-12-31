@@ -7,7 +7,7 @@ import { createBlankChartTab } from '@/features/charts/chartTabWorkspaceService'
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { onIndicatorsStepped, type IndicatorsStepped } from '@/features/charts/indicatorStepEvents';
 import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
-import { stringifyWorkspaceState } from '@/features/workspace/workspacePersistence';
+import { parsePersistedWorkspace, stringifyWorkspaceState } from '@/features/workspace/workspacePersistence';
 import { getActiveChartTab, useChartStore } from '@/store/chartStore';
 import type { ChartStoreState } from '@/store/chartStoreTypes';
 import { getUiStoreState } from '@/store/uiStore';
@@ -100,11 +100,32 @@ describe('undo and redo in the chart store', () => {
 
   it('has a test above for every action of the store that changes indicators', () => {
     // How tall a pane is and whether it is collapsed are views, not steps.
-    const views = ['resetIndicatorPaneHeights', 'setIndicatorPaneCollapsed', 'setIndicatorPaneHeight'];
+    const views = ['resetIndicatorPaneHeights', 'setIndicatorPaneCollapsed', 'setIndicatorPaneHeight', 'setIndicatorPaneHeights'];
     const actions = Object.entries(store())
       .filter(([name, value]) => typeof value === 'function' && name.includes('Indicator'))
       .map(([name]) => name);
     expect(actions.sort()).toEqual([...Object.keys(indicatorChanges), ...views].sort());
+  });
+
+  it('keeps the free heights of a drag on its own chart, without a step, and in the saved workspace', () => {
+    store().addIndicatorCatalog('rsi');
+    store().addIndicatorCatalog('macd');
+    const [chartId, rsi, macd] = [store().activeChartTabId!, studyId('RSI'), studyId('MACD')];
+    store().createChartTab();
+    store().setIndicatorPaneHeights({ [rsi]: 640, [macd]: 45, gone: 300 }, chartId);
+    expect(tab().indicatorPaneHeights).toEqual({});
+    store().activateChartTab(chartId);
+    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 45 });
+    expect(tab().history?.done).toHaveLength(2);
+
+    const saved = parsePersistedWorkspace(stringifyWorkspaceState(store()));
+    expect(saved?.chartTabs.find((item) => item.id === chartId)?.indicatorPaneHeights).toEqual({ [rsi]: 640, [macd]: 45 });
+
+    // A double-click on the line resets one pane, the button of the dock resets all.
+    store().setIndicatorPaneHeight(tab().indicatorPaneHeight, rsi);
+    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 104, [macd]: 45 });
+    store().resetIndicatorPaneHeights();
+    expect(tab().indicatorPaneHeights).toEqual({ [rsi]: 104, [macd]: 104 });
   });
 
   it('records a change of a chart that is not the active one on that chart', () => {

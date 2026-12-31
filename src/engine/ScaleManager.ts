@@ -294,7 +294,9 @@ export interface NiceTicks {
 }
 
 export function niceYTicks(min: number, max: number, paneHeight = 300): NiceTicks {
-  const targetCount = Math.max(5, Math.floor(paneHeight / 50));
+  // Five labels need 60 pixels. A lower pane has fewer, so that they do not lie on each other.
+  const leastCount = Math.min(5, Math.max(2, Math.floor(paneHeight / 12)));
+  const targetCount = Math.max(leastCount, Math.floor(paneHeight / 50));
   // The floor follows the data so low-priced symbols and small oscillator ranges still get several labels.
   const range = Math.max(max - min, Math.abs((min + max) / 2) * 1e-4, 1e-6);
   const roughStep = range / Math.max(targetCount, 1);

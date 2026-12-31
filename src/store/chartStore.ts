@@ -74,6 +74,7 @@ import {
   setTabFutureMarginMode,
   setTabIndicatorPaneCollapsed,
   setTabIndicatorPaneHeight,
+  setTabIndicatorPaneHeights,
   setTabInvertPriceScale,
   setTabLogScale,
   setTabPaneScaleOverride,
@@ -905,6 +906,10 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   setIndicatorPaneHeight: (height, paneId, tabId) =>
     set((state) => ({
       ...updateActiveTab(state, (tab) => setTabIndicatorPaneHeight(tab, height, paneId), tabId),
+    })),
+  setIndicatorPaneHeights: (heights, tabId) =>
+    set((state) => ({
+      ...updateActiveTab(state, (tab) => setTabIndicatorPaneHeights(tab, heights), tabId),
     })),
   resetIndicatorPaneHeights: () =>
     set((state) => ({

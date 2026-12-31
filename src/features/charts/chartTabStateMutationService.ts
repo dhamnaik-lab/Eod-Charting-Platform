@@ -479,6 +479,18 @@ export function setTabIndicatorPaneHeight(
   };
 }
 
+/** The heights of several panes at once, as a drag of the line between two panes gives them. */
+export function setTabIndicatorPaneHeights(tab: ChartTabState, heights: IndicatorPaneHeights): ChartTabState {
+  return {
+    ...tab,
+    indicatorPaneHeights: ensureIndicatorPaneHeights(
+      tab.indicators,
+      { ...tab.indicatorPaneHeights, ...heights },
+      tab.indicatorPaneHeight,
+    ),
+  };
+}
+
 export function resetTabIndicatorPaneHeights(tab: ChartTabState): ChartTabState {
   return {
     ...tab,
