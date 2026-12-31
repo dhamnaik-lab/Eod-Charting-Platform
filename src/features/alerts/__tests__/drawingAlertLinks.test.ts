@@ -242,6 +242,12 @@ describe('alerts on drawings', () => {
   });
 
   describe('on a log chart', () => {
+    /** As at a start of the application: the saved alerts are read. */
+    const startAgain = async () => {
+      stop();
+      stop = startDrawingAlertLinks();
+      await settle();
+    };
     const alertBars = () => toAlertBars('AAA', BARS);
     const steep = (id: string, start: number, end: number) => ({ ...trend(id, Math.min(start, 59), Math.min(end, 59)), startIndex: start, endIndex: end, startPrice: 5, endPrice: 80 }) as ChartDrawing;
     const linePrices = (id: string) => [12, 30, 59].map((index) => getDrawingAlertLineValue(alertOf(id), alertBars(), index)!);
@@ -293,6 +299,102 @@ describe('alerts on drawings', () => {
       store().setLogScale(true);
       await waitForMove();
       expect(withoutTimes(alertOf('a'))).toEqual({ ...withoutTimes(before), drawingLogScale: true });
+    });
+
+    it('is exactly at the price of its ends, so that a close on an end is on the line', () => {
+      for (let paise = 5005; paise < 60000; paise += 37) {
+        const price = paise / 100;
+        const at = (startPrice: number, endPrice: number, index: number) =>
+          getDrawingAlertLineValue(createDrawingAlertRule(INSTRUMENT, { ...steep('a', 10, 40), startPrice, endPrice } as ChartDrawing, alertBars(), true)!, alertBars(), index);
+        expect([at(price, 80, 10), at(80, price, 40), at(price, price, 25)]).toEqual([price, price, price]);
+      }
+    });
+
+    it('keeps the prices of the alert when the chart shows others at the switch', async () => {
+      const line = { ...trend('a', 5, 50), startPrice: 200, endPrice: 210 } as ChartDrawing;
+      drawWithAlerts(line);
+      const before = structuredClone(alertOf('a'));
+      // Adjusted off: the same line, on the prices before a split.
+      useChartStore.setState({ chartTabs: [{ ...tab(), drawings: [{ ...line, startPrice: 1000 } as ChartDrawing] }], activeChartTabId: tab().id });
+      store().setLogScale(true);
+      await waitForMove();
+      expect(withoutTimes(alertOf('a'))).toEqual({ ...withoutTimes(before), drawingLogScale: true });
+    });
+
+    it('gives an end after the last bar the price of the new scale, also on a weekly chart', async () => {
+      const weeks = BARS.filter((_, index) => index % 7 === 0);
+      const line = { ...trend('a', 0, 56), startIndex: 0, endIndex: weeks.length + 9, startPrice: 50, endPrice: 400 } as ChartDrawing;
+      useChartStore.setState({ chartTabs: [{ ...tab(), timeframe: 'W', displayBars: weeks }], activeChartTabId: tab().id });
+      drawWithAlerts(line);
+      const before = structuredClone(alertOf('a'));
+      const last = () => getDrawingAlertLineValue(alertOf('a'), toAlertBars('AAA', weeks), weeks.length - 1)!;
+      const part = (weeks.length - 1) / (weeks.length + 9);
+      expect(last()).toBeCloseTo(50 + 350 * part, 6);
+      store().setLogScale(true);
+      await waitForMove();
+      expect(last()).toBeCloseTo(50 * 8 ** part, 6);
+      store().setLogScale(false);
+      await waitForMove();
+      const { drawingEndPrice, ...rest } = withoutTimes(alertOf('a'));
+      const { drawingEndPrice: oldEnd, ...oldRest } = withoutTimes(before);
+      expect(drawingEndPrice).toBeCloseTo(oldEnd!, 6);
+      expect(normalizeEodAlertRules([{ ...rest, drawingEndPrice: 1 } as EodAlertRule])).toEqual(normalizeEodAlertRules([{ ...oldRest, drawingEndPrice: 1 } as EodAlertRule]));
+    });
+
+    it('keeps the points of a line on bricks, of which several can have one date', async () => {
+      drawWithAlerts(trend('a', 5, 50));
+      const before = structuredClone(alertOf('a'));
+      const bricks = [BARS[0], BARS[4], BARS[4]].map((bar) => ({ ...bar }));
+      const drawing = { ...trend('a', 5, 50), startIndex: 1, endIndex: 2 } as ChartDrawing;
+      useChartStore.setState({ chartTabs: [{ ...tab(), chartType: 'renko', displayBars: bricks, drawings: [drawing] }], activeChartTabId: tab().id });
+      store().setLogScale(true);
+      await waitForMove();
+      expect(withoutTimes(alertOf('a'))).toEqual({ ...withoutTimes(before), drawingLogScale: true });
+    });
+
+    it('takes the scale of the chart when its line comes back on one with another', async () => {
+      drawWithAlerts(steep('a', 10, 75));
+      await startAgain();
+      const withLine = tab();
+      // Another symbol is shown while the scale changes.
+      useChartStore.setState({ chartTabs: [{ ...withLine, drawings: [] }] });
+      store().setLogScale(true);
+      await waitForMove();
+      expect(alertOf('a').drawingLogScale).toBeUndefined();
+      useChartStore.setState({ chartTabs: [{ ...tab(), drawings: withLine.drawings }] });
+      await waitForMove();
+      same(linePrices('a'), seen(10, 75, true));
+      expect(platform.writes).toBe(1);
+    });
+
+    it('takes the scale of the chart when Undo brings its line back', async () => {
+      store().setLogScale(true);
+      drawWithAlerts(steep('a', 10, 75));
+      await waitForMove();
+      store().selectDrawing('a');
+      store().deleteSelectedDrawing();
+      await waitForMove();
+      useChartStore.setState({ chartTabs: [{ ...tab(), logScale: false }] });
+      await waitForMove();
+      store().undoChartChange();
+      await waitForMove();
+      await waitForMove();
+      expect(state('a')).toEqual(ON);
+      expect(alertOf('a').drawingLogScale === true).toBe(tab().logScale);
+      same(linePrices('a'), seen(10, 75, tab().logScale));
+    });
+
+    it('stays as it is while one chart still shows the line on its scale', async () => {
+      drawWithAlerts(steep('a', 10, 75));
+      await startAgain();
+      const first = tab();
+      useChartStore.setState({ chartTabs: [{ ...first, id: 'other', logScale: true }, first], activeChartTabId: 'other' });
+      await waitForMove();
+      expect(alertOf('a').drawingLogScale).toBeUndefined();
+      expect(platform.writes).toBe(0);
+      useChartStore.setState({ chartTabs: [{ ...first, id: 'other', logScale: true }] });
+      await waitForMove();
+      same(linePrices('a'), seen(10, 75, true));
     });
 
     it('counts a line from zero or below on a regular scale, as the chart does', () => {

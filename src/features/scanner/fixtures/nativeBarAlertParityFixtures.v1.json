@@ -2407,6 +2407,129 @@
           "triggerValue": 121
         }
       ]
+    },
+    {
+      "id": "drawing_log_line_that_ends_on_a_close",
+      "exchange": "NSE",
+      "symbol": "DRAWEND",
+      "lookbackBars": null,
+      "bars": [
+        {
+          "date": "2025-01-10",
+          "open": 80,
+          "high": 81.6,
+          "low": 78.4,
+          "close": 80,
+          "volume": 1000
+        },
+        {
+          "date": "2025-01-13",
+          "open": 86,
+          "high": 87.72,
+          "low": 84.28,
+          "close": 86,
+          "volume": 1000
+        },
+        {
+          "date": "2025-01-14",
+          "open": 93,
+          "high": 94.86,
+          "low": 91.14,
+          "close": 93,
+          "volume": 1000
+        },
+        {
+          "date": "2025-01-15",
+          "open": 100.35,
+          "high": 102.36,
+          "low": 98.34,
+          "close": 100.35,
+          "volume": 1000
+        },
+        {
+          "date": "2025-01-16",
+          "open": 112,
+          "high": 114.24,
+          "low": 109.76,
+          "close": 112,
+          "volume": 1000
+        }
+      ],
+      "rules": [
+        {
+          "id": "log-line-touched-at-its-end-is-crossed-the-next-day",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWEND",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses_above",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-10",
+            "startPrice": 80,
+            "endIndex": 3,
+            "endDate": "2025-01-15",
+            "endPrice": 100.35,
+            "logScale": true
+          }
+        },
+        {
+          "id": "log-line-that-is-level",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWEND",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-10",
+            "startPrice": 100.35,
+            "endIndex": 2,
+            "endDate": "2025-01-14",
+            "endPrice": 100.35,
+            "logScale": true
+          }
+        },
+        {
+          "id": "log-line-only-touched-by-the-newest-close",
+          "scope": "current-chart",
+          "exchange": "NSE",
+          "symbol": "DRAWEND",
+          "condition": {
+            "kind": "drawing",
+            "drawingKind": "trendline",
+            "operator": "crosses",
+            "price": null,
+            "startIndex": 0,
+            "startDate": "2025-01-10",
+            "startPrice": 90,
+            "endIndex": 4,
+            "endDate": "2025-01-16",
+            "endPrice": 112,
+            "logScale": true
+          }
+        }
+      ],
+      "expectedHits": [
+        {
+          "ruleId": "log-line-touched-at-its-end-is-crossed-the-next-day",
+          "exchange": "NSE",
+          "symbol": "DRAWEND",
+          "date": "2025-01-16",
+          "triggerValue": 112
+        },
+        {
+          "ruleId": "log-line-that-is-level",
+          "exchange": "NSE",
+          "symbol": "DRAWEND",
+          "date": "2025-01-16",
+          "triggerValue": 112
+        }
+      ]
     }
   ]
 }

@@ -2,10 +2,10 @@
 
 - **Resume point:** the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. What batch 5 of the drawing tools audit left open, written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 8 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
 - **What it does:** an alert on a trend line or ray of a log chart counts the line that is seen, in the renderer and in the native scanner, and goes with the scale of the chart. Alerts on drawings are offered in the price pane only.
-- **To know:** an alert that was made on a log chart before goes on as it was until its line is moved, the scale is switched, or it is made anew.
+- **To know:** an alert that was made on a log chart before also counts the line that is seen, as soon as its chart has been shown. Its points and whether it is on stay.
 - **Affected:** `eodAlerts.ts`, `drawingAlertLinks.ts`, `drawingChangeEvents.ts`, `nativeScannerRun.ts`, `nativeScanContract.ts`, `chartStore.ts`, `ChartCanvas.tsx`, `bar_alerts.rs`, the parity fixture; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** PASS: all renderer tests (8,274 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. The Rust tests run on GitHub, see the change record. NOT RUN: the application.
+- **Checks:** PASS: all renderer tests (8,282 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. A second read found six faults, corrected with tests. The Rust tests run on GitHub, see the change record. NOT RUN: the application.
 - **Remaining:** the 6 things to look at in the application, in the change record.
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST

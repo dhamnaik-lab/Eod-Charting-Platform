@@ -549,7 +549,14 @@ fn drawing_line_value(
             let part = (bar_index as i64 - si) as f64;
             // As `linePriceAt` in eodAlerts.ts: a price of zero or below has no logarithm.
             let value = if log_scale && sp > 0.0 && ep > 0.0 {
-                (sp.ln() + (ep.ln() - sp.ln()) / length * part).exp()
+                // Exactly the price of the point, often a close: the logarithm can miss it by a hair.
+                if part == 0.0 || sp == ep {
+                    sp
+                } else if part == length {
+                    ep
+                } else {
+                    (sp.ln() + (ep.ln() - sp.ln()) / length * part).exp()
+                }
             } else {
                 sp + (ep - sp) / length * part
             };
