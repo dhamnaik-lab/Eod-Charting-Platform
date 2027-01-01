@@ -61,10 +61,11 @@ export function createAutoDrawPreview(input: {
   instrumentKey: string;
   bars: readonly AutoDrawBar[];
   viewport: AutoDrawRange;
+  logScale?: boolean;
   idSeed: string;
   formatPrice?: (price: number) => string;
 }): AutoDrawPreviewOutcome {
-  const outcome = analyzeAutoDraw(input.bars, input.viewport);
+  const outcome = analyzeAutoDraw(input.bars, input.viewport, input.logScale);
   if (!outcome.ok) {
     return {
       ok: false,

@@ -31,8 +31,9 @@ const DRAWING_KIND_TITLES: Record<PersistedDrawingKind, string> = {
   rotatedRect: 'Rotated Rectangle',
   arc: 'Arc',
   andrewsPitchfork: "Andrews' Pitchfork",
-  schiffPitchfork: 'Schiff Pitchfork',
-  modifiedSchiffPitchfork: 'Modified Schiff Pitchfork',
+  // These two ids had each other's name: see pitchforkPivot.
+  schiffPitchfork: 'Modified Schiff Pitchfork',
+  modifiedSchiffPitchfork: 'Schiff Pitchfork',
   insidePitchfork: 'Inside Pitchfork',
   trendFibExtension: 'Trend-Based Fib Extension',
   fibChannel: 'Fibonacci Channel',

@@ -1,3 +1,4 @@
+import type { PositionSizing } from './DrawingD3CGeometry';
 /**
  * Persisted contracts shared by the TradingView-fidelity Fibonacci drawing family.
  *
@@ -135,6 +136,8 @@ export type FibonacciToolSettings =
 
 export interface DrawingToolSettings {
   fibonacci?: FibonacciToolSettings;
+  /** Of a Long or Short Position. */
+  position?: PositionSizing;
 }
 
 export function isFibonacciToolKind(value: string): value is FibonacciToolKind {

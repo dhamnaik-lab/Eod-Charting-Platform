@@ -179,3 +179,23 @@ describe('AD1: real NSE daily bars, 2026 view', () => {
     expect(support!.price).toBeCloseTo(981.4, 1);
   });
 });
+
+describe('a channel on a log scale', () => {
+  /** A price that swings between two lines that both rise by the same percent a bar. */
+  const steps = Array.from({ length: 11 }, (_, at): [number, number] => [at * 12, 300 * 2 ** (at / 10) * (at % 2 ? 1.2 : 1)]);
+  const bars = waypointBars(steps);
+
+  it('is found with lines that are straight there, and touches its swings', () => {
+    const outcome = analyzeAutoDraw(bars, { startIndex: 0, endIndex: bars.length - 1 }, true);
+    if (!outcome.ok || !outcome.analysis.channel) throw new Error('no channel');
+    const { base, offset, oppositeTouches } = outcome.analysis.channel;
+    expect([base.touches, oppositeTouches].every((touches) => touches >= 4)).toBe(true);
+    // The chart keeps the lines the same percent apart, as the offset is at the first point.
+    const upper = (index: number) => base.startPrice * (base.endPrice / base.startPrice) ** ((index - base.startIndex) / (base.endIndex - base.startIndex)) * (1 + offset / base.startPrice);
+    for (const [index, close] of steps.filter(([, ], at) => at % 2 === 1 && at > 1)) expect(Math.abs(upper(index) / (close + 0.6) - 1)).toBeLessThan(0.01);
+  });
+
+  it('is what it was before on a regular scale', () => {
+    expect(analyzeAutoDraw(bars, { startIndex: 0, endIndex: bars.length - 1 }, false)).toEqual(analyzeAutoDraw(bars, { startIndex: 0, endIndex: bars.length - 1 }));
+  });
+});

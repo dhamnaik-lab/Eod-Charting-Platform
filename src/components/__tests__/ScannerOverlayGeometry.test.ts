@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadSourceFunctions } from './scannerDrawingTestHarness';
 import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/features/chartPatterns';
+import { rayToPaneEdge } from '@/engine/DrawingGeometry';
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
 import { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine } from '@/engine/DrawingStyleSchema';
 import {
@@ -177,29 +178,42 @@ describe('scanner geometry conversion', () => {
     expect(paths).toEqual([[2, 360], [26, 324], [8, 270]]);
   });
 
-  it.each([false, true])('keeps boundary rays tied to data prices across pan/zoom (log=%s)', (logScale) => {
+  it.each([false, true])('keeps boundary rays on their two touches across pan/zoom (log=%s)', (logScale) => {
     const fixture = overlay({ family:'triangle', trendLines:[
       { id:'u', role:'upper', start:point(1,120), end:point(13,108), extendRight:true },
       { id:'l', role:'lower', start:point(4,90), end:point(17,103), extendRight:true },
     ] });
     const boundaries = canvas.buildScannerOverlayDrawings(fixture, instrument, bars).filter((d: { kind:string }) => d.kind === 'ray');
-    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'normalizeIndexDelta', 'drawAnchorHandle', ...OWN_STYLE], styles);
-    for (const [startIndex, endIndex, width, projectedPrices] of [
-      [0,25,800,[96,111]], [5,20,1000,[101,106]],
-    ] as const) {
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'drawAnchorHandle', ...OWN_STYLE], { ...styles, rayToPaneEdge });
+    for (const [startIndex, endIndex, width] of [[0, 25, 800], [5, 20, 1000]] as const) {
       const viewport = { startIndex, endIndex };
       const x = buildScaleX(viewport, width);
       const y = buildScaleY(bars.map((bar, i) => ({ ...bar, timestamp:Date.UTC(2028,5,i+1) })), 0, 24, 400, 0, 0, [], { min:80, max:130 }, logScale);
-      boundaries.forEach((drawing: any, index: number) => {
+      boundaries.forEach((drawing: any) => {
         const path: number[][] = [];
         const ctx = { save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {},
           moveTo(px:number, py:number) { path.push([px,py]); }, lineTo(px:number, py:number) { path.push([px,py]); } };
-        renderer.drawRay(ctx, drawing, viewport, x, y, width, 400, false);
-        expect(path).toEqual([
-          [x.toPixel(drawing.startIndex), y.toPixel(drawing.startPrice)],
-          [x.toPixel(endIndex), y.toPixel(projectedPrices[index])],
-        ]);
+        renderer.drawRay(ctx, drawing, x, y, width, false);
+        const [[startX, startY], [edgeX, edgeY]] = path;
+        expect([startX, startY, edgeX]).toEqual([x.toPixel(drawing.startIndex), y.toPixel(drawing.startPrice), width]);
+        const part = (x.toPixel(drawing.endIndex) - startX) / (edgeX - startX);
+        expect(startY + (edgeY - startY) * part).toBeCloseTo(y.toPixel(drawing.endPrice), 6);
       });
+    }
+  });
+
+  it('keeps the target and the stop of a pattern on the newest bar level, where both points of the ray are one', () => {
+    const last = { ...overlay({ family: 'triangle', targetProjection: { targetPrice: 115, stopLossPrice: 95 } }), date: bars[24].date };
+    const rays = canvas.buildScannerOverlayDrawings(last, instrument, bars).filter((d: { id: string }) => /(target|stop)-price$/.test(d.id));
+    expect(rays.map((ray: { startIndex: number; endIndex: number }) => [ray.startIndex, ray.endIndex])).toEqual([[24, 24], [24, 24]]);
+    const renderer = loadSourceFunctions('src/engine/Renderer.ts', ['drawRay', 'drawAnchorHandle', ...OWN_STYLE], { ...styles, rayToPaneEdge });
+    const x = buildScaleX({ startIndex: 0, endIndex: 30 }, 800);
+    const y = buildScaleY([], 0, 24, 400, 0, 0, [], { min: 80, max: 130 });
+    for (const ray of rays) {
+      const path: number[][] = [];
+      const point = (px: number, py: number) => { path.push([px, py]); };
+      renderer.drawRay({ save() {}, restore() {}, beginPath() {}, stroke() {}, setLineDash() {}, arc() {}, fill() {}, moveTo: point, lineTo: point }, ray, x, y, 800, false);
+      expect(path).toEqual([[x.toPixel(24), y.toPixel(ray.startPrice)], [800, y.toPixel(ray.startPrice)]]);
     }
   });
 

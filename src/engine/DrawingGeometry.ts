@@ -1,6 +1,7 @@
 import { dateLikeBars } from './barTimes';
 import { isRenkoBarSeries } from './drawingAnchorBars';
 import type { OHLCBar } from './types';
+import { roundToScreen } from './priceDecimals';
 
 export interface DrawingPoint {
   x: number;
@@ -252,4 +253,94 @@ export function extendSegmentHorizontally(
     : rightAnchor;
 
   return { start: left, end: right };
+}
+
+type PixelScale = { toPixel: (value: number) => number };
+type PriceScale = PixelScale & { toPrice: (px: number) => number; decimals?: number };
+
+/**
+ * A line from its first point through another one to the edge of the pane, as a Ray has it. It is worked out
+ * on the screen, so it meets that point on a log scale too. Null when it begins beyond that edge.
+ *
+ * `factor` is for the lines of a Gann Fan: 1x1 goes through both points, and 1x2 rises half as fast on the
+ * screen. So on a log scale these lines divide the percent and not the price.
+ */
+export function rayToPaneEdge(start: DrawingPoint, through: DrawingPoint, scaleX: PixelScale, width: number, factor = 1): DrawingSegment | null {
+  const apart = through.x - start.x;
+  // Two points on one bar, as after a change to a longer time frame: the second counts as one bar further.
+  const dx = Math.abs(apart) < EPSILON ? scaleX.toPixel(1) - scaleX.toPixel(0) : apart;
+  const edge = dx > 0 ? width : 0;
+  if ((edge - start.x) * dx <= 0) return null;
+  return { start, end: { x: edge, y: start.y + (edge - start.x) * (((through.y - start.y) * factor) / dx) } };
+}
+
+/** A Parallel Channel: a base line, and how far the other line is from it in price, at the first point. */
+interface ChannelPlace {
+  startIndex: number;
+  startPrice: number;
+  endIndex: number;
+  endPrice: number;
+  offset: number;
+}
+
+export interface ChannelLines {
+  base: DrawingSegment;
+  offset: DrawingSegment;
+  center: DrawingSegment;
+  /** The middle of the other line, where its distance can be dragged. */
+  widthHandle: DrawingPoint;
+}
+
+/** The lines of a Parallel Channel. The distance is the same height on the screen everywhere, so they stay parallel on a log scale. */
+export function buildChannelLines(
+  channel: ChannelPlace & { extendLeft?: boolean; extendRight?: boolean },
+  scaleX: PixelScale,
+  scaleY: PixelScale,
+  width: number,
+): ChannelLines {
+  const start = { x: scaleX.toPixel(channel.startIndex), y: scaleY.toPixel(channel.startPrice) };
+  const end = { x: scaleX.toPixel(channel.endIndex), y: scaleY.toPixel(channel.endPrice) };
+  const gap = scaleY.toPixel(channel.startPrice + channel.offset) - start.y;
+  const line = (down: number) => extendSegmentHorizontally(
+    { x: start.x, y: start.y + down },
+    { x: end.x, y: end.y + down },
+    width,
+    channel.extendLeft === true,
+    channel.extendRight === true,
+  );
+  return {
+    base: line(0),
+    offset: line(gap),
+    center: line(gap / 2),
+    widthHandle: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 + gap },
+  };
+}
+
+/** The offset that puts the other line of a Parallel Channel through a place on the screen. */
+export function channelOffsetThrough(
+  base: Omit<ChannelPlace, 'offset'>,
+  place: DrawingPoint,
+  scaleX: PixelScale,
+  scaleY: PriceScale,
+): number {
+  const start = { x: scaleX.toPixel(base.startIndex), y: scaleY.toPixel(base.startPrice) };
+  const end = { x: scaleX.toPixel(base.endIndex), y: scaleY.toPixel(base.endPrice) };
+  const dx = end.x - start.x;
+  const slope = Math.abs(dx) < EPSILON ? 0 : (end.y - start.y) / dx;
+  const baseY = start.y + (place.x - start.x) * slope;
+  return offsetTo(scaleY.toPrice(start.y + place.y - baseY), base.startPrice, scaleY);
+}
+
+/** The offset that keeps the two lines as far apart on the screen when the first point gets another price. */
+export function channelOffsetAtPrice(channel: ChannelPlace, startPrice: number, scaleY: PriceScale): number {
+  const gap = scaleY.toPixel(channel.startPrice + channel.offset) - scaleY.toPixel(channel.startPrice);
+  const price = scaleY.toPrice(scaleY.toPixel(startPrice) + gap);
+  // On a regular scale it is the same offset, but for a remainder far behind the point.
+  const isSame = Math.abs(price - startPrice - channel.offset) <= 1e-9 * Math.max(1, Math.abs(startPrice), Math.abs(channel.offset));
+  return isSame ? channel.offset : offsetTo(price, startPrice, scaleY);
+}
+
+/** From one price to another, both as they are typed. */
+function offsetTo(price: number, startPrice: number, scaleY: PriceScale): number {
+  return Number((roundToScreen(price, scaleY) - startPrice).toPrecision(12));
 }

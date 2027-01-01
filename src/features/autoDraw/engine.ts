@@ -269,9 +269,11 @@ export function clusterSwings(swings: readonly AutoDrawSwing[], tolerance: numbe
   return clusters;
 }
 
-function linePriceAt(line: { startIndex: number; startPrice: number; endIndex: number; endPrice: number }, index: number) {
-  const slope = (line.endPrice - line.startPrice) / (line.endIndex - line.startIndex);
-  return line.startPrice + slope * (index - line.startIndex);
+/** The price of a line at a bar, as it is seen: straight in price, and on a log scale straight in percent. */
+function linePriceAt(line: { startIndex: number; startPrice: number; endIndex: number; endPrice: number }, index: number, log: boolean) {
+  const part = (index - line.startIndex) / (line.endIndex - line.startIndex);
+  if (log && line.startPrice > 0 && line.endPrice > 0) return line.startPrice * (line.endPrice / line.startPrice) ** part;
+  return line.startPrice + (line.endPrice - line.startPrice) * part;
 }
 
 /**
@@ -286,6 +288,7 @@ export function findTrendlines(
   range: AutoDrawRange,
   swings: readonly AutoDrawSwing[],
   atr: number,
+  log = false,
 ): AutoDrawLine[] {
   const span = Math.max(1, range.endIndex - range.startIndex);
   const lines: AutoDrawLine[] = [];
@@ -303,15 +306,15 @@ export function findTrendlines(
         const line = { startIndex: first.index, startPrice: first.price, endIndex: second.index, endPrice: second.price };
         let respected = true;
         for (let i = first.index + 1; i <= range.endIndex && respected; i += 1) {
-          const value = linePriceAt(line, i);
+          const value = linePriceAt(line, i, log);
           const close = bars[i]!.close;
           respected = side === 'support'
             ? close >= value - LINE_CLOSE_TOLERANCE_ATR * atr
             : close <= value + LINE_CLOSE_TOLERANCE_ATR * atr;
         }
-        if (!respected || !(linePriceAt(line, range.endIndex) > 0)) continue;
+        if (!respected || !(linePriceAt(line, range.endIndex, log) > 0)) continue;
         const touches = points.filter(
-          (point) => point.index >= first.index && Math.abs(point.price - linePriceAt(line, point.index)) <= LINE_TOUCH_ATR * atr,
+          (point) => point.index >= first.index && Math.abs(point.price - linePriceAt(line, point.index, log)) <= LINE_TOUCH_ATR * atr,
         ).length;
         const score = touches * 10
           + ((second.index - range.startIndex) / span) * 5
@@ -327,21 +330,26 @@ export function findTrendlines(
 /**
  * Parallel channel from the best trendline: the opposite line goes through the farthest
  * opposite swing after the line starts, and needs at least 2 opposite swings within 0.5 x ATR.
+ * The offset is the distance in price at the first point. On a log scale the lines are the same percent apart.
  */
 export function findChannel(
   swings: readonly AutoDrawSwing[],
   trendlines: readonly AutoDrawLine[],
   atr: number,
+  log = false,
 ): AutoDrawChannel | null {
   const ranked = [...trendlines].sort((a, b) => b.score - a.score);
   for (const base of ranked) {
     const oppositeKind = base.side === 'support' ? 'high' : 'low';
     const opposite = swings.filter((swing) => swing.kind === oppositeKind && swing.index >= base.startIndex);
     if (opposite.length < 2) continue;
-    const distances = opposite.map((swing) => swing.price - linePriceAt(base, swing.index));
+    /** How much a price at the first point grows up to this bar. */
+    const growth = (index: number) => (log ? linePriceAt(base, index, log) / base.startPrice : 1);
+    const distances = opposite.map((swing) => (swing.price - linePriceAt(base, swing.index, log)) / growth(swing.index));
     const offset = base.side === 'support' ? Math.max(...distances) : Math.min(...distances);
     if (base.side === 'support' ? !(offset > 0) : !(offset < 0)) continue;
-    const oppositeTouches = distances.filter((distance) => Math.abs(distance - offset) <= CHANNEL_TOUCH_ATR * atr).length;
+    const oppositeTouches = distances.filter((distance, at) =>
+      Math.abs(distance - offset) * growth(opposite[at]!.index) <= CHANNEL_TOUCH_ATR * atr).length;
     if (oppositeTouches >= 2) return { base, offset, oppositeTouches };
   }
   return null;
@@ -454,7 +462,8 @@ function structureOf(swings: readonly AutoDrawSwing[]): AutoDrawAnalysis['struct
 }
 
 /** Full Auto Draw analysis of the visible bars. */
-export function analyzeAutoDraw(bars: readonly AutoDrawBar[], viewport: AutoDrawRange): AutoDrawOutcome {
+/** `log` when the chart has a log scale: its lines are straight there. */
+export function analyzeAutoDraw(bars: readonly AutoDrawBar[], viewport: AutoDrawRange, log = false): AutoDrawOutcome {
   // RF3: every bar on screen, not only the right-most 800.
   const range = resolveAutoDrawRange(bars.length, viewport, AUTO_DRAW_ANALYSIS_MAX_BARS);
   if (!range) return { ok: false, reason: 'too-few-bars' };
@@ -470,8 +479,8 @@ export function analyzeAutoDraw(bars: readonly AutoDrawBar[], viewport: AutoDraw
     .slice(0, MAX_ZONES);
   const zones = findZones(clusters, range, atr);
   const levels = findLevels(clusters, lastClose, zoneClusters);
-  const allLines = findTrendlines(bars, range, swings, atr);
-  const channel = findChannel(swings, allLines, atr);
+  const allLines = findTrendlines(bars, range, swings, atr, log);
+  const channel = findChannel(swings, allLines, atr, log);
   const trendlines = channel ? allLines.filter((line) => line !== channel.base) : allLines;
   const shownPrices = [...levels.map((level) => level.price), ...zoneClusters.map((cluster) => cluster.price)];
   const keyLevels = findKeyLevels(bars, range, swings, shownPrices, atr);

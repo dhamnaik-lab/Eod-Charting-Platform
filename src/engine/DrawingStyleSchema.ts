@@ -6,7 +6,6 @@ import {
   PITCHFAN_LEVELS,
   TREND_FIB_EXTENSION_LEVELS,
 } from './DrawingD3BGeometry';
-import { calculateProjectionMetrics } from './DrawingD3CGeometry';
 import type { FibonacciLevelDefinition } from './DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings } from './DrawingFibonacciMigration';
 import { calendarTimeframeFor, timeframeGroup } from './chartTimeframeKind';
@@ -657,7 +656,8 @@ export type ResolvedDrawingFillPresentation = Required<
 /** The target of a Projection is green above its start and red below it, until it gets a color of its own. */
 export function directionColor(drawing: ChartDrawing, slotId: string): string | undefined {
   if (drawing.kind !== 'projection' || (slotId !== 'projection' && slotId !== 'zone')) return undefined;
-  return calculateProjectionMetrics(drawing.anchors)?.isUp === false ? '#ef5350' : '#26a69a';
+  const [start, end] = drawing.anchors;
+  return start && end && end.price < start.price ? '#ef5350' : '#26a69a';
 }
 
 export function getDrawingLinePresentationDefaults(

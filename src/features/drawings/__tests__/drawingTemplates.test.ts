@@ -55,6 +55,7 @@ function createMockDrawingProps(): DrawingPropertiesState {
     positionEntry: '100',
     positionTarget: '120',
     positionStop: '90',
+    positionSizing: { account: '', risk: '', riskUnit: 'percent', lot: '', quantity: '' },
     fibLevels: [],
     fibCoefficientFormat: 'coefficient',
     fibReverse: false,

@@ -13,12 +13,23 @@ function midpoint(a: DrawingPoint, b: DrawingPoint): DrawingPoint {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+/**
+ * Where the median starts, as TradingView and NinjaTrader have it: a Schiff Pitchfork half way between the
+ * first two points in price only, a Modified Schiff and an Inside Pitchfork half way in time too. The two
+ * Schiff kinds had each other's name until Batch 5. A saved one keeps its look, so the ids stay as they were.
+ */
 function pitchforkPivot(kind: PitchforkKind, p0: DrawingPoint, p1: DrawingPoint): DrawingPoint {
-  if (kind === 'schiffPitchfork') return midpoint(p0, p1);
+  if (kind === 'schiffPitchfork' || kind === 'insidePitchfork') return midpoint(p0, p1);
   if (kind === 'modifiedSchiffPitchfork') return { x: p0.x, y: (p0.y + p1.y) / 2 };
   return p0;
 }
 
+/** The two points that the outer lines go through, and the point that the median goes to. */
+function pitchforkTargets(kind: PitchforkKind, [p0, p1, p2]: readonly DrawingPoint[]): { sides: [DrawingPoint, DrawingPoint]; aim: DrawingPoint } {
+  return kind === 'insidePitchfork' ? { sides: [p0, p1], aim: p2 } : { sides: [p1, p2], aim: midpoint(p1, p2) };
+}
+
+/** The median of a pitchfork, and the two lines beside it, which run the same way. */
 export function buildPitchforkSegments(
   kind: PitchforkKind,
   anchors: readonly DrawingPoint[],
@@ -27,25 +38,23 @@ export function buildPitchforkSegments(
   extendRight = true,
 ): DrawingSegment[] {
   if (anchors.length < 3) return [];
-  const [p0, p1, p2] = anchors;
-  const pivot = pitchforkPivot(kind, p0, p1);
-  const mid = midpoint(p1, p2);
-  const dx = mid.x - pivot.x;
-  const dy = mid.y - pivot.y;
+  const pivot = pitchforkPivot(kind, anchors[0], anchors[1]);
+  const { sides, aim } = pitchforkTargets(kind, anchors);
+  const dx = aim.x - pivot.x;
+  const dy = aim.y - pivot.y;
   if (Math.hypot(dx, dy) < 1e-9) return [];
-  const convergence = { x: pivot.x + dx * 3, y: pivot.y + dy * 3 };
-  const raw: DrawingSegment[] = kind === 'insidePitchfork'
-    ? [
-        { start: pivot, end: convergence },
-        { start: p1, end: convergence },
-        { start: p2, end: convergence },
-      ]
-    : [
-        { start: pivot, end: convergence },
-        { start: p1, end: { x: p1.x + dx * 3, y: p1.y + dy * 3 } },
-        { start: p2, end: { x: p2.x + dx * 3, y: p2.y + dy * 3 } },
-      ];
-  return raw.map((segment) => extendSegmentHorizontally(segment.start, segment.end, width, extendLeft, extendRight));
+  return [pivot, ...sides].map((start) =>
+    extendSegmentHorizontally(start, { x: start.x + dx * 3, y: start.y + dy * 3 }, width, extendLeft, extendRight));
+}
+
+/** The names of the two outer lines, which have a style each: the one that is higher on the screen is the upper one. */
+export function pitchforkSideSlots(kind: PitchforkKind, anchors: readonly DrawingPoint[]): ['upper', 'lower'] | ['lower', 'upper'] {
+  if (anchors.length < 3) return ['upper', 'lower'];
+  const { sides: [first, second], aim } = pitchforkTargets(kind, anchors);
+  const pivot = pitchforkPivot(kind, anchors[0], anchors[1]);
+  // The points of an Inside Pitchfork can lie far apart, so they are compared along its lines.
+  const slope = kind !== 'insidePitchfork' || Math.abs(aim.x - pivot.x) < 1e-9 ? 0 : (aim.y - pivot.y) / (aim.x - pivot.x);
+  return first.y - first.x * slope <= second.y - second.x * slope ? ['upper', 'lower'] : ['lower', 'upper'];
 }
 
 export function buildTrendFibExtensionSegments(

@@ -120,8 +120,9 @@ describe('the pointer and the drawings', () => {
     chart.press(at);
     chart.move(plus(at, 0, -60));
     const [start, end] = pointsOf(updates().at(-1)!).map((point) => chart.at(...point));
-    expect(start.y).toBeCloseTo(from.y - 60, 6);
-    expect(end.y).toBeCloseTo(to.y - 60, 6);
+    // A price is kept as it would be typed, which is less than a quarter of a pixel away.
+    expect(Math.abs(start.y - (from.y - 60))).toBeLessThan(0.26);
+    expect(Math.abs(end.y - (to.y - 60))).toBeLessThan(0.26);
   });
 
   describe('Esc during a drag', () => {
@@ -192,14 +193,14 @@ describe('the pointer and the drawings', () => {
       const [, end] = pointsOf(draw(tool, [40, 100], plus(start, barWidth * 20, -barWidth * 14)));
       const place = chart.at(...end);
       expect(end[0]).toBe(57);
-      expect(start.y - place.y).toBeCloseTo(place.x - start.x, 6);
+      expect(Math.abs(start.y - place.y - (place.x - start.x))).toBeLessThan(0.26);
     });
 
     it.each(['rect', 'ellipse', 'gannBox', 'fibCircles'] as const)('%s: is as wide as it is high', (tool) => {
       const start = chart.at(40, 100);
       const [, end] = pointsOf(draw(tool, [40, 100], plus(start, barWidth * 20, 60)));
       const place = chart.at(...end);
-      expect(place.y - start.y).toBeCloseTo(place.x - start.x, 6);
+      expect(Math.abs(place.y - start.y - (place.x - start.x))).toBeLessThan(0.26);
     });
 
     it('keeps the base of a Parallel Channel level, and its third point free', () => {

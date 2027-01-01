@@ -55,8 +55,8 @@ export const DRAWING_TOOL_GROUPS: readonly DrawingToolGroupDefinition[] = [
     defaultToolId: 'andrewsPitchfork',
     toolIds: [
       'andrewsPitchfork',
-      'schiffPitchfork',
       'modifiedSchiffPitchfork',
+      'schiffPitchfork',
       'insidePitchfork',
       'pitchfan',
     ],

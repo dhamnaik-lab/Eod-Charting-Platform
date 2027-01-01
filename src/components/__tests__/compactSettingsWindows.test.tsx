@@ -155,7 +155,7 @@ describe('a drag while Drawing Properties shows other values', () => {
   });
 
   it('is used for every move that the chart reports', () => {
-    expect(source('src/components/ChartCanvas.tsx')).toContain('withoutPreviewEdits(preview.stored, preview.shown, dragged) : dragged;');
+    expect(source('src/components/ChartCanvas.tsx')).toContain('savedAfterDrag(preview.stored, preview.shown, dragged) : dragged;');
   });
 });
 

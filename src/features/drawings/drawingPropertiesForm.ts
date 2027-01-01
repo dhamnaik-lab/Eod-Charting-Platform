@@ -7,7 +7,7 @@ import {
   getDrawingLabelPosition,
   getEffectiveDrawingExtendRight,
 } from '@/engine/DrawingCapabilities';
-import { normalizePositionAnchors } from '@/engine/DrawingD3CGeometry';
+import { calculatePositionMetrics, hasLevelsOnTheirSides, normalizePositionAnchors, type PositionDrawingKind, type PositionSizing } from '@/engine/DrawingD3CGeometry';
 import { resolveFibonacciOptions } from '@/engine/DrawingF1BRuntime';
 import type { FibonacciLevelDefinition, FibonacciToolSettings } from '@/engine/DrawingFibonacciContracts';
 import { getNormalizedFibonacciSettings, normalizeFibonacciDrawing } from '@/engine/DrawingFibonacciMigration';
@@ -52,6 +52,35 @@ function levelRowsOf(settings: FibonacciToolSettings | null): FibonacciLevelRow[
   if (settings?.kind === 'fibFan') return [...rows(settings.priceLevels, 'price'), ...rows(settings.timeLevels, 'time')];
   return settings && settings.kind !== 'fibExtension' && 'levels' in settings ? rows(settings.levels, 'level') : [];
 }
+
+/** How many to trade, as it is typed in the window. */
+export interface PositionSizingFields {
+  account: string;
+  risk: string;
+  riskUnit: 'percent' | 'amount';
+  lot: string;
+  quantity: string;
+}
+
+const sizingFieldsOf = (sizing: PositionSizing = {}): PositionSizingFields => ({
+  account: String(sizing.accountSize ?? ''),
+  risk: String(sizing.risk ?? ''),
+  riskUnit: sizing.riskUnit ?? 'percent',
+  lot: String(sizing.lotSize ?? ''),
+  quantity: String(sizing.quantity ?? ''),
+});
+
+/** The typed size of a position. An empty field has no value. Null when one of them is no number above 0. */
+export function readPositionSizing({ account, risk, riskUnit, lot, quantity }: PositionSizingFields): PositionSizing | null {
+  const read = (value: string) => (value.trim() === '' ? undefined : Number(value));
+  const typed = { accountSize: read(account), risk: read(risk), lotSize: read(lot), quantity: read(quantity) };
+  if (Object.values(typed).some((value) => value !== undefined && !(value > 0 && Number.isFinite(value)))) return null;
+  return Object.fromEntries(
+    Object.entries({ ...typed, riskUnit: typed.risk === undefined ? undefined : riskUnit }).filter(([, value]) => value !== undefined),
+  );
+}
+
+export const isPositionKind = (kind: ChartDrawing['kind']): kind is PositionDrawingKind => kind === 'longPosition' || kind === 'shortPosition';
 
 /** What Drawing Properties shows for this drawing. */
 export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingPropertiesState {
@@ -102,6 +131,7 @@ export function createDrawingPropertiesState(drawing: ChartDrawing): DrawingProp
     positionEntry: normalizedPositionAnchors ? String(normalizedPositionAnchors[0]?.price ?? '') : '',
     positionTarget: normalizedPositionAnchors ? String(normalizedPositionAnchors[1]?.price ?? '') : '',
     positionStop: normalizedPositionAnchors ? String(normalizedPositionAnchors[2]?.price ?? '') : '',
+    positionSizing: sizingFieldsOf(normalizedDrawing.toolSettings?.position),
     fibLevels: levelRowsOf(normalizedFibonacciSettings),
     fibCoefficientFormat: fibonacciOptions.coefficientFormat,
     fibReverse: fibonacciOptions.reverse,
@@ -179,6 +209,16 @@ export function withoutPreviewEdits<T>(stored: T, previewed: T, moved: T): T {
   return !isSame(stored, previewed) && isSame(moved, previewed) ? stored : moved;
 }
 
+/**
+ * A dragged drawing as it is saved while the window is open. A level of a position that was dragged against an
+ * entry that is only typed yet can lie on the wrong side of the saved one: then all three are saved as they are seen.
+ */
+export function savedAfterDrag(stored: ChartDrawing, previewed: ChartDrawing, moved: ChartDrawing): ChartDrawing {
+  const saved = withoutPreviewEdits(stored, previewed, moved);
+  const isWrong = isPositionKind(saved.kind) && 'anchors' in saved && !hasLevelsOnTheirSides(saved.kind, saved.anchors);
+  return isWrong && 'anchors' in moved ? ({ ...saved, anchors: moved.anchors } as ChartDrawing) : saved;
+}
+
 /** The fields of the window that say where the drawing is. */
 const PLACE_FIELDS = [
   'price', 'barIndex', 'startIndex', 'endIndex', 'startPrice', 'endPrice', 'anchorCoordinates', 'offset',
@@ -190,7 +230,7 @@ const placeFieldsOf = (state: DrawingPropertiesState): Partial<DrawingProperties
 
 /**
  * What the chart draws while the window is open: the stored drawing with the open edits. While a
- * typed coordinate is no number yet, the other edits stay in view. The lock is the stored one: it
+ * typed coordinate or size is no number yet, the other edits stay in view. The lock is the stored one: it
  * holds the drawing, and taking it off counts with OK.
  */
 export function previewDrawingProperties(
@@ -200,8 +240,9 @@ export function previewDrawingProperties(
   bars: readonly OHLCBar[],
   calendar?: BarCalendar,
 ): ChartDrawing | null {
-  let result = applyDrawingPropertiesToDrawing(stored, opened, edited, bars, calendar);
-  if ('error' in result) result = applyDrawingPropertiesToDrawing(stored, opened, { ...edited, ...placeFieldsOf(opened) }, bars, calendar);
+  const shown = readPositionSizing(edited.positionSizing) ? edited : { ...edited, positionSizing: opened.positionSizing };
+  let result = applyDrawingPropertiesToDrawing(stored, opened, shown, bars, calendar);
+  if ('error' in result) result = applyDrawingPropertiesToDrawing(stored, opened, { ...shown, ...placeFieldsOf(opened) }, bars, calendar);
   return 'error' in result ? null : { ...result.drawing, locked: stored.locked };
 }
 
@@ -336,8 +377,19 @@ function nextFibonacciSettings(
   }
 }
 
-/** The tool settings after the edits: of a Fibonacci tool its levels and how they are drawn. */
+function omitPosition(toolSettings: ChartDrawing['toolSettings']): ChartDrawing['toolSettings'] {
+  if (!toolSettings?.position) return toolSettings;
+  const { position: _position, ...rest } = toolSettings;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+/** The tool settings after the edits: of a Fibonacci tool its levels and how they are drawn, of a position its size. */
 function editedToolSettings(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): ChartDrawing['toolSettings'] {
+  if (isPositionKind(drawing.kind)) {
+    const position = readPositionSizing(drawingProperties.positionSizing);
+    // Left without a size, a position has no settings of its own, as before.
+    return position && Object.keys(position).length ? { ...drawing.toolSettings, position } : omitPosition(drawing.toolSettings);
+  }
   const settings = getNormalizedFibonacciSettings(drawing);
   return settings
     ? { ...drawing.toolSettings, fibonacci: nextFibonacciSettings(settings, drawingProperties) }
@@ -363,8 +415,10 @@ export function withTemplateStyle(
   drawingProperties: DrawingPropertiesState,
   style: Partial<DrawingPropertiesState>,
 ): DrawingPropertiesState {
-  const { presentation } = drawingProperties;
-  const styled = { ...drawingProperties, ...style, presentation };
+  const { presentation, positionSizing: own } = drawingProperties;
+  // The account and the risk of a template are for a position that has none yet. They are no style.
+  const hasSize = Object.values({ ...own, riskUnit: '' }).some((value) => value !== '');
+  const styled = { ...drawingProperties, ...style, presentation, positionSizing: hasSize ? own : style.positionSizing ?? own };
   if (!style.presentation) return styled;
   if (!isAdvancedDrawingStyleKind(drawing.kind)) return { ...styled, presentation: style.presentation };
   // Older templates of a Cross Line and a Projection have one style for all lines, that of the tool.
@@ -383,7 +437,7 @@ const PLACE_OF_A_DRAWING = new Set([
 export function withTickAnvilStyle(drawing: ChartDrawing, drawingProperties: DrawingPropertiesState): DrawingPropertiesState {
   const place = Object.fromEntries(Object.entries(drawing).filter(([name]) => PLACE_OF_A_DRAWING.has(name)));
   const fresh = createDrawingPropertiesState({ ...place, ...newDrawingStyle(drawing.kind) } as ChartDrawing);
-  return { ...drawingProperties, ...extractTemplateStyle(fresh) };
+  return { ...drawingProperties, ...extractTemplateStyle(fresh), positionSizing: drawingProperties.positionSizing };
 }
 
 /** A drawing the user just made, or its preview, in the default style they keep for its kind. */
@@ -466,6 +520,10 @@ export function applyDrawingPropertiesToDrawing(
     return { error: 'The line width must be more than 0. Nothing was saved.' };
   }
 
+  if (isPositionKind(drawing.kind) && !readPositionSizing(drawingProperties.positionSizing)) {
+    return { error: 'Account, risk, lot size and quantity must be more than 0, or empty. Nothing was saved.' };
+  }
+
   const sharedProperties = {
     color: drawingProperties.color,
     lineWidth: nextLineWidth,
@@ -534,6 +592,13 @@ export function applyDrawingPropertiesToDrawing(
       return { error: 'Target and Stop must differ from Entry. Nothing was saved.' };
     }
     const prices = [entry, target, stop];
+    if (!calculatePositionMetrics(drawing.kind, prices.map((price) => ({ price })))?.validOrientation) {
+      return {
+        error: drawing.kind === 'longPosition'
+          ? 'On a Long Position the target is above the entry and the stop below it. Nothing was saved.'
+          : 'On a Short Position the target is below the entry and the stop above it. Nothing was saved.',
+      };
+    }
     const anchors = applyAnchorCoordinates(
       drawing.anchors,
       drawing.anchors.map((anchor, index) => ({ barIndex: index === 0 ? from : to, price: prices[index] ?? anchor.price })),
@@ -542,7 +607,7 @@ export function applyDrawingPropertiesToDrawing(
     );
     const moved = anchors.filter((anchor, index) => anchor.barIndex !== drawing.anchors[index].barIndex).length;
     return save({
-      anchors: withStopOnTargetBar(normalizePositionAnchors(drawing.kind, anchors)),
+      anchors: withStopOnTargetBar(anchors),
       ...(moved > 0 ? anchorMarks(drawing, bars, moved === anchors.length) : {}),
     });
   }

@@ -77,11 +77,11 @@ describe('D3C position/projection geometry', () => {
       { barIndex: 2, price: 100 },
       { barIndex: 6, price: 120 },
       { barIndex: 10, price: 110 },
-    ]);
-    expect(metrics?.targetPrice).toBeCloseTo(130);
+    ], 130);
+    expect(metrics?.targetPrice).toBe(130);
     expect(metrics?.barSpan).toBe(4);
     expect(metrics?.targetBarIndex).toBe(14);
-    expect(metrics?.movePercent).toBeCloseTo(20);
+    expect(metrics?.movePercent).toBeCloseTo((20 / 110) * 100);
 
     const geometry = buildProjectionPixelGeometry([
       { x: 20, y: 80 },

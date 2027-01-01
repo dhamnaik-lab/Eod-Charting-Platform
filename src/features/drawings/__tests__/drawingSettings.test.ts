@@ -15,6 +15,8 @@ import {
   createDrawingPropertiesState,
   fibonacciLevelName,
   mergeDrawingPropertiesEdits,
+  previewDrawingProperties,
+  savedAfterDrag,
   withMyDefaultStyle,
   withTemplateStyle,
   withTickAnvilStyle,
@@ -375,6 +377,80 @@ describe('the date of a point', () => {
     expect(moved.anchors[0].timestamp).toBe(bars[20].timestamp);
     expect(moved.anchors[2].timestamp).toBe(moved.anchors[1].timestamp);
     expect(edit(position, at(60, 60))).toEqual({ error: 'A position must end after the bar it begins on. Nothing was saved.' });
+  });
+});
+
+describe('the size of a position', () => {
+  const position = { ...drawingOf('longPosition'), anchors: [{ barIndex: 40, price: 100 }, { barIndex: 60, price: 115 }, { barIndex: 60, price: 95 }] } as ChartDrawing;
+  const size = (patch: object) => (state: DrawingPropertiesState) => ({ positionSizing: { ...state.positionSizing, ...patch } });
+  const wordsOf = (drawing: ChartDrawing) => painted(drawing).filter((entry) => entry.startsWith('text')).join();
+
+  it.each([
+    // 1% of 1,00,000 is 1,000, and one share loses 5.
+    [{ account: '100000', risk: '1' }, 'Qty 200', '+₹3,000', '-₹1,000'],
+    [{ risk: '999', riskUnit: 'amount' }, 'Qty 199', '+₹2,985', '-₹995.00'],
+    [{ account: '100000', risk: '1', lot: '75' }, 'Qty 150', '+₹2,250', '-₹750.00'],
+    [{ account: '100000', risk: '1', lot: '75', quantity: '40' }, 'Qty 40', '+₹600.00', '-₹200.00'],
+    [{ risk: '100', riskUnit: 'amount', lot: '75' }, 'Qty 0', '+₹0.00', '-₹0.00'],
+  ])('%j gives %s', (patch, quantity, profit, loss) => {
+    const words = wordsOf(edited(position, size(patch)));
+    for (const word of [quantity, profit, loss]) expect(words).toContain(word);
+  });
+
+  it('is left out until there is enough to work it out, and is taken out again', () => {
+    expect(edited(position, size({})).toolSettings).toBeUndefined();
+    expect(wordsOf(edited(position, size({ account: '100000' })))).not.toContain('Qty');
+    const sized = edited(position, size({ account: '100000', risk: '1' }));
+    expect(edited(sized, size({ account: '', risk: '' })).toolSettings).toBeUndefined();
+  });
+
+  it('is refused with a reason when it is no number above 0, and the chart goes on showing the other edits', () => {
+    for (const patch of [{ account: '-5' }, { risk: '0' }, { lot: 'x' }, { quantity: '-1' }]) {
+      expect(edit(position, size(patch))).toEqual({ error: expect.stringContaining('must be more than 0, or empty') });
+    }
+    const opened = createDrawingPropertiesState(position);
+    const shown = previewDrawingProperties(position, opened, { ...opened, color: '#ff0000', positionStop: '90', ...size({ risk: '0' })(opened) }, bars);
+    expect(shown).toMatchObject({ color: '#ff0000' });
+    expect(shown && 'anchors' in shown && shown.anchors[2].price).toBe(90);
+  });
+
+  it('is kept as the default for new ones, and by a locked one', () => {
+    const sized = edited(position, size({ account: '100000', risk: '1' }));
+    saveMyDefaultDrawingStyle('longPosition', createDrawingPropertiesState(sized));
+    expect(withMyDefaultStyle(position).toolSettings).toEqual(sized.toolSettings);
+    removeMyDefaultDrawingStyle('longPosition');
+    expect(edited({ ...position, locked: true } as ChartDrawing, size({ quantity: '5' })).toolSettings).toEqual({ position: { quantity: 5 } });
+  });
+
+  it('stays when a template or "Reset to default" changes the colours, and a template carries no quantity', () => {
+    const sized = edited(position, size({ account: '100000', risk: '1' }));
+    const opened = createDrawingPropertiesState(sized);
+    const blue = extractTemplateStyle({ ...createDrawingPropertiesState(position), color: '#0000ff' });
+    expect(withTemplateStyle(sized, opened, blue)).toMatchObject({ color: '#0000ff', positionSizing: opened.positionSizing });
+    expect(withTickAnvilStyle(sized, opened).positionSizing).toEqual(opened.positionSizing);
+    const other = extractTemplateStyle(createDrawingPropertiesState(edited(sized, size({ account: '500000', quantity: '40' }))));
+    expect(withTemplateStyle(sized, opened, other).positionSizing).toEqual(opened.positionSizing);
+    // One without a size of its own takes the account and the risk, and not the quantity of another trade.
+    expect(withTemplateStyle(position, createDrawingPropertiesState(position), other).positionSizing)
+      .toEqual({ account: '500000', risk: '1', riskUnit: 'percent', lot: '', quantity: '' });
+  });
+
+  it('a level dragged against an entry that is only typed yet is saved with that entry', () => {
+    const typed = edited(position, () => ({ positionEntry: '105' })) as Extract<ChartDrawing, { kind: 'longPosition' }>;
+    const pricesOf = (drawing: ChartDrawing) => ('anchors' in drawing ? drawing.anchors.map(({ price }) => price) : []);
+    const stopAt = (price: number) => ({ ...typed, anchors: typed.anchors.map((anchor, index) => (index === 2 ? { ...anchor, price } : anchor)) });
+    expect(pricesOf(savedAfterDrag(position, typed, stopAt(103)))).toEqual([105, 115, 103]);
+    // Where it fits the saved entry, that one stays, and what is typed waits for OK.
+    expect(pricesOf(savedAfterDrag(position, typed, stopAt(97)))).toEqual([100, 115, 97]);
+  });
+
+  it.each([
+    ['longPosition', { positionTarget: '90' }, 'the target is above the entry'],
+    ['longPosition', { positionStop: '100' }, 'the target is above the entry'],
+    ['longPosition', { positionEntry: '120' }, 'the target is above the entry'],
+    ['shortPosition', { positionTarget: '110' }, 'the target is below the entry'],
+  ] as const)('%s with %j says why it is refused', (kind, patch, reason) => {
+    expect(edit(drawingOf(kind), () => patch)).toEqual({ error: expect.stringContaining(reason) });
   });
 });
 

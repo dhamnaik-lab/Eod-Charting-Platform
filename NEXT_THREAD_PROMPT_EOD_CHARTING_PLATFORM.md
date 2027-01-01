@@ -1,3 +1,9 @@
+## Drawings that measure right on every price scale — 31 December 2026 IST
+
+- **Completed in the cloud and pushed with a pull request, not built and not seen in the application:** batch 5 of the drawing tools audit, on the branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWINGS_THAT_MEASURE_RIGHT.md).
+- **Running:** nothing.
+- **Next:** a build by the owner and the 15 things to look at in the application, then the merge on the owner's word. Alerts on a sloped line of a log chart, and batches 6 to 8 of the audit, wait for the owner's word.
+
 ## Volume of an index from its nearest future — 31 December 2026 IST
 
 - **Completed, merged as [PR #476](https://github.com/dhamnaik-lab/TickAnvil/pull/476) (`main @ a6b21336`), built (`20270101.012939`) and tested: seven of the eight points in the application with made-up prices, and the eighth with Definedge (`NFO` counts units, live and past):** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. Three faults were corrected on 1 January 2027, before the merge: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
