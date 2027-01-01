@@ -82,6 +82,7 @@ Not done:
 | Part 3, at `54fcfb4d`: the full Rust tests on GitHub (2,303 passed, 43 ignored as before), the compile of the build without the India plugins, all renderer tests (8,288 passed, 1 skipped as before), the type check and the renderer build. One line of the Backtester window was changed after that | PASS |
 | Part 4, at `813145d7`: the full Rust tests on GitHub (2,303 passed, 43 ignored as before), the compile of the build without the India plugins, all renderer tests (8,290 passed, 1 skipped as before), the type check and the renderer build. The line of part 3 came in after that | PASS |
 | First check of the pull request of part 4: one Renko test, which this work does not touch, needed 5.2 seconds on a slow machine of GitHub and has 5. It needs 2 to 3.5 elsewhere. It now compares its half a million bricks in a cheaper way, as strictly as before | CORRECTED |
+| First check of the pull request of part 2: one test of the broker host, which this work does not touch, failed on the Intel Mac of GitHub. The host counts the prices that it leaves out just before it hands on the trades, and the test waited for the count only. It now waits for both. The host itself is unchanged | CORRECTED |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
