@@ -1,0 +1,69 @@
+# The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
+
+The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The core assumed things of every market that are true for India only. The India Corporate Actions plugin, which knows the identity of NSE and BSE, says them now. Each part stands on top of the one before, and the first one on `claude/decouple-3b-core-daily-writer`.
+
+**State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
+
+| | What | Branch |
+| --- | --- | --- |
+| Part 1 | Import, symbol lists and market snapshots ask the plugin of a market | `claude/decouple-4a-market-rules` |
+| Part 2 | So do the scanner's named targets and the rule on short positions of the backtester | `claude/decouple-4b-scan-backtest-rules` |
+
+## How a plugin says it
+
+`MarketRulesV1` of the plugin SDK, one for each exchange, read once when the plugin is registered. An exchange that no plugin knows has no rule, and the core then assumes nothing. A plugin that stops working in a session keeps its rules, so a list does not change then. The India rules stand in `crates/eod-plugin-india-ca/src/market_rules.rs`.
+
+## Part 1: import, symbol lists, snapshots
+
+| The core assumed | Now |
+| --- | --- |
+| A share that an import of NSE prices adds has the series EQ | The plugin gives the series. Another exchange gets none, as before |
+| The filters `nseEquity`, `nseEq`, `nseEqTradeForTrade` and `nseSme` of a symbol list | The plugin gives the names and their series. A name that no plugin gives is refused with a message |
+| A market snapshot of NSE or of all exchanges hides bonds and the like | The plugin names the filter |
+| The names of NSE indices, for the Bhavcopy code only | The function stands with the Bhavcopy code |
+
+**A fault that went with it:** the undo of an import removes the empty symbols that the import had added. It looked for the series EQ on every exchange, but only an import of NSE gives one. So the symbols of a BSE import, or of another market, stayed behind without prices. They are removed now. A symbol that got a series, an ISIN or a name from elsewhere stays, as before.
+
+## Part 2: scanner and backtester
+
+| The core assumed | Now |
+| --- | --- |
+| The scan targets `activeNseEq` and `activeBse` | The plugin gives the names. They are read as a filter on an exchange, which the scanner had already. Saved scans keep their targets |
+| A "#" at the end of a BSE symbol means settlement prices | The plugin gives the mark |
+| No share of NSE or BSE is sold short in a daily backtest before the user confirms it | The plugin gives the refusal and its text. A market without that rule has none |
+
+## To know
+
+- A build without the Corporate Actions plugin has none of these rules, so it also gives no series to an NSE import. The app of the owner has the plugin.
+
+## What is still of one market
+
+On purpose: the texts of `browser_collector.rs` (F-13), the names of the recovery journal on disk (F-14), the rule for a "#" at the end of a BSE symbol in `eod_data.rs`, and the contract names `nseEquity`, `activeNseEq` and `activeBse` in `desktop.ts` and `nativeScanContract.ts`, because saved scans hold them.
+
+Not done:
+
+- **Tables and SQL:** the column `instruments.bse_security_code` and its copy into the external ids, `download_log`, and the ISIN rules. This needs a migration of every database.
+- **Windows:** NSE as the first choice, the decimals of a price, and the rupee sign in the Backtester and in position drawings.
+- **Windows, small:** the grouping of digits is Indian on every price scale and for counts of symbols, the two ready-made cost models of the Backtester are those of NSE, the examples in some empty fields and in the preview of a quote export name NSE, and the DNN forecast is trained for NSE and BSE.
+- **Holidays:** `marketHolidaysService.ts` names the exchanges that share the days of NSE and BSE. It reads the calendar of the Bhavcopy plugin, so it goes with that code.
+- **The plugin code itself:** the Bhavcopy code (about 16,000 lines) and the Corporate Actions and identity code (about 68,000 lines) still compile inside the app crate.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| `rustfmt --check` on every changed Rust file | PASS |
+| Part 1: the full Rust tests on GitHub at `dd883815` (2,302 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Part 2: the full Rust tests on GitHub at `fe7a4b10` (2,303 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
+| A Windows build, and the application on copies of the databases | NOT RUN |
+
+## To look at in the application
+
+On copies of both databases and of the profile.
+
+1. Import a small CSV of NSE prices with a new symbol: the symbol has the series EQ. Undo it: the symbol is gone.
+2. The same for BSE: no series, and the undo removes the symbol too.
+3. Market snapshot and the symbol list of NSE show as many symbols as the app of before, without bonds.
+4. A saved scan, and a scan of the whole of NSE and of BSE: the same number of symbols and the same results as the app of before.
+5. A daily backtest with a short side on an NSE share is refused with the same text until the box is ticked.
