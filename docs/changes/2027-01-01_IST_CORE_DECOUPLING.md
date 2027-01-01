@@ -8,6 +8,7 @@ The owner asked on 1 January 2027 for the "remaining de-coupling work". This is 
 | --- | --- | --- |
 | Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` |
 | Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` |
+| Step 3, part 1 | The writer for a batch of daily bars moves into the core | `claude/decouple-3a-bar-batch-move` |
 
 Nothing that a user sees changes, apart from the points under "To know". No `.eod` file, no journal and no table gets another format.
 
@@ -37,11 +38,16 @@ New: `plugin_host/database_hooks.rs`. The plugin SDK hands out no database conne
 
 New: `core_boundary_tests.rs`. It reads the source and fails when a core file names an India module.
 
+## Step 3: the daily price writer
+
+**Part 1, a pure move.** The code that prepares the recovery journal and writes a batch of daily bars left `bhavcopy/ingestion.rs` for `database/bar_batch_ingestion.rs`, about 1,640 lines. The names lost their "Bhavcopy". The Bhavcopy import decides as before which rows may be written and hands that over as a mask.
+
 ## To know
 
 - When the Bhavcopy plugin has failed, an official watchlist says "India Bhavcopy & Exchange Feeds provider unavailable. Watchlists were not synced." It said "India Bhavcopy provider unavailable." before.
 - When the Corporate Actions plugin has failed, mapped dates are not used and the check for conflicts still blocks such a price file.
 - A build without the India plugins knows no holidays when it opens an Indian database, so the quote check can report a holiday as a gap.
+- The daily download and the recovery run through the moved code.
 
 ## Checks
 
@@ -49,7 +55,8 @@ New: `core_boundary_tests.rs`. It reads the source and fails when a core file na
 | --- | --- |
 | `rustfmt --check` on every changed Rust file | PASS |
 | Step 1: the full Rust tests on GitHub at `07c38763` (2,286 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
-| Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. One test was added after that | PASS |
+| Step 3, part 1: the full Rust tests on GitHub at `9c810a3d` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. Two imports were corrected and a test was added after that | PASS |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -63,3 +70,7 @@ On copies of both databases and of the profile.
 4. Charts of a share with a split, a bonus and a renamed symbol look as before, adjusted and not.
 5. Corporate Actions: approve one action, and take the approval back. The adjusted chart follows.
 6. Update an official NSE or BSE watchlist. Change an official source address in the review window.
+7. Daily download of one date that is there: nothing changes, and the price files keep their bytes.
+8. Daily download of a missing date for NSE, BSE and the indices. Compare the new price files and the table `eod_prices` with a second copy that the app of before has filled for the same date: they are the same.
+9. Kill the app during such a download. At the next download it recovers, and the result is the same as in point 8.
+10. A repair of an old date that exists.
