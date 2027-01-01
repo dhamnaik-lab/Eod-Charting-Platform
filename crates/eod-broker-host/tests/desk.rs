@@ -167,7 +167,10 @@ fn what_was_typed_is_in_no_answer_no_error_and_no_file() {
     assert_eq!(answer.notes, ["started with 0 arguments, got ***"]);
 
     let page = setup.desk.overview().unwrap();
-    assert!(!serde_json::to_string(&page).unwrap().contains("4711"));
+    // Without the fingerprint of the files: its digits can be the same by chance.
+    let shown = serde_json::to_string(&page).unwrap();
+    let shown = shown.replace(&page.brokers[0].broker.fingerprint, "");
+    assert!(!shown.contains("4711"), "{shown}");
     let kept = if cfg!(windows) {
         BrokerLoginKept::Saved
     } else {

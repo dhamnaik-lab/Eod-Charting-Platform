@@ -1,0 +1,17 @@
+{
+  "id": "upstox",
+  "name": "Upstox",
+  "version": "0.1.0",
+  "publisher": "dhamnaik-lab",
+  "contractVersion": 1,
+  "program": {
+    "windows": "eod-broker-upstox.exe",
+    "linux": "eod-broker-upstox",
+    "macos": "eod-broker-upstox"
+  },
+  "offers": [
+    "symbols",
+    "livePrices",
+    "history"
+  ]
+}

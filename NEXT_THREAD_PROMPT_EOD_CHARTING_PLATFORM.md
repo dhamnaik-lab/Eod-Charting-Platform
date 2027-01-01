@@ -1,3 +1,9 @@
+## The broker plugin for Upstox — 1 January 2027 IST
+
+- **Running:** the branch `claude/upstox-plugin`, a draft pull request. The plugin is written and passes its 45 tests with a simulated Upstox. The first real login failed and was corrected, not tried again yet. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_UPSTOX_PLUGIN.md).
+- **Next:** the checking tool with the owner's own token again, and the live test on a trading day with the owner's own token. Merge on the owner's word.
+- **After that:** phase 2 of the design for several brokers, many symbols saved as 1-minute bars.
+
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
 - **Completed:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame and of a compare symbol without its line, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505); not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
