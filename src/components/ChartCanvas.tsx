@@ -113,7 +113,7 @@ import {
 import { drawScreenshotPriceLegend } from '@/features/charts/chartScreenshotLegendRenderer';
 import { DEFAULT_CHART_VALUE_LABEL_SETTINGS } from '@/engine/valueLabelSettings';
 import { useChartDisplaySync } from '@/features/charts/useChartDisplaySync';
-import { shouldHandleChartViewportShortcut } from '@/features/charts/chartKeyboardFocusService';
+import { chartTakesKeysBack, shouldHandleChartViewportShortcut } from '@/features/charts/chartKeyboardFocusService';
 import { chartTimeframeForShortcut } from '@/features/charts/chartTimeframeShortcutService';
 import { ChartDateBar } from './ChartDateBar';
 import { TypedTimeframeBox, useTypedTimeframe } from './TypedTimeframeBox';
@@ -214,6 +214,7 @@ export function ChartCanvas({
   // replaced; a ref alone left a new engine without the saved Log setting.
   const [displayEngine, setDisplayEngine] = useState<ChartEngine | null>(null);
   const chartViewportRef = useRef<HTMLDivElement | null>(null);
+  const scaleSettingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const scrollbarTrackRef = useRef<HTMLDivElement | null>(null);
   const scrollbarDragRef = useRef<{
     pointerId: number;
@@ -1001,12 +1002,13 @@ export function ChartCanvas({
     if (selectedIsUnseen) selectDrawing(null, tabId ?? undefined);
   }, [selectedIsUnseen, selectDrawing, tabId]);
 
-  // The keys belong to the chart again when the text field or Drawing Properties closes. A window that was
-  // opened from a menu cannot give them back itself: the menu is gone.
-  const takesKeys = drawingProperties !== null || inlineTextEditor !== null;
+  // The keys belong to the chart again when the text field, Drawing Properties or the scale settings close. A window
+  // that was opened from a menu cannot give them back itself: the menu is gone. The button of the scale settings keeps
+  // the focus after its click, and Delete would do nothing there.
+  const takesKeys = drawingProperties !== null || inlineTextEditor !== null || chartSettingsOpen;
   const tookKeys = useRef(false);
   useEffect(() => {
-    if (tookKeys.current && !takesKeys && document.activeElement === document.body) {
+    if (tookKeys.current && !takesKeys && chartTakesKeysBack(document.activeElement, document.body, scaleSettingsButtonRef.current)) {
       chartViewportRef.current?.focus({ preventScroll: true });
     }
     tookKeys.current = takesKeys;
@@ -2273,6 +2275,7 @@ export function ChartCanvas({
           />
         ) : null}
         <button
+          ref={scaleSettingsButtonRef}
           type="button"
           style={axisScaleButtonStyle(
             chartSettingsOpen && settingsSide === 'right' && axisSettingsDirection === 'up',
@@ -2390,6 +2393,10 @@ export function ChartCanvas({
           onRemoveIndicator={(indicatorId) => runForChart(() => removeIndicator(indicatorId))}
           onCreateIndicatorAlert={(indicatorId) => void createAlertForIndicator(indicatorId)}
           onClose={() => setChartContextMenu(null)}
+          onEscape={() => {
+            setChartContextMenu(null);
+            chartViewportRef.current?.focus({ preventScroll: true });
+          }}
         />
         {chartSettingsDialogOpen ? (
           // PW2: a full app window, one per chart.
