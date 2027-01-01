@@ -227,7 +227,7 @@ export function BacktesterWindow() {
   }, [scopeKind, target, watchlists, selectedWatchlistIds, exchange, allSeries, seriesText, includeInactive]);
 
   const { exchange: regimeExchange, symbol: regimeSymbol } = ownBenchmark
-    ?? resolveExchangeProfile(scopeExchanges(scope)[0]).benchmark ?? { exchange: '', symbol: '' };
+    ?? resolveExchangeProfile(scopeExchanges(scope)[0] ?? exchange).benchmark ?? { exchange: '', symbol: '' };
   const money = moneyOfScope(scope, exchange);
   const rules = useMemo(
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
