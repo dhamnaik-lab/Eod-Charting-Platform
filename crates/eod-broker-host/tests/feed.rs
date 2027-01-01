@@ -650,8 +650,9 @@ fn hours_of_the_user_come_first_and_a_special_session_can_be_saved() {
             price(0, NOON + 5 * MINUTE, "12", Some(120)),
         ],
     );
-    wait_for("the second price left out", || {
-        setup.handle.status().prices_outside_hours == 2
+    // The host counts what it leaves out just before it hands on the trades.
+    wait_for("the second price left out, and the first trade", || {
+        setup.handle.status().prices_outside_hours == 2 && !run.trades().is_empty()
     });
     assert_eq!(run.trades(), [tick(0, NOON + 4 * MINUTE, 1_100, 10)]);
     // Without them, those of the broker count again.
@@ -670,7 +671,7 @@ fn hours_of_the_user_come_first_and_a_special_session_can_be_saved() {
         ],
     );
     wait_for("the third price left out", || {
-        setup.handle.status().prices_outside_hours == 3
+        setup.handle.status().prices_outside_hours == 3 && run.trades().len() > 1
     });
     assert_eq!(
         run.trades().last(),
