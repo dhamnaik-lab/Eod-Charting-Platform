@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is batch 7 of the drawing tools audit (H-18, M-16, M-17, L-02, L-03). Branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`.
 
-**State: written and tested in the cloud, and pushed. No pull request is open yet: it is opened when batch 6 is merged, or it would show the changes of the batches before it. The merge waits for the owner's word. Not seen in the Windows application.**
+**State: merged as [PR #490](https://github.com/dhamnaik-lab/TickAnvil/pull/490) (`main @ 8d1e2b5e`) on 1 January 2027, built and tested in the application.**
 
 ## What is different
 
@@ -51,7 +51,7 @@ On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Ea
 | `drawingClickAreas.test.ts`, stricter: a point that is not painted no longer counts as a place where something is seen | PASS |
 | In a real browser, dark and light: drag, let go, Esc, Undo, a level and a vertical line with their tags. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application | NOT RUN |
+| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | PASS for what was tested. A line held for 13 seconds on a live 5s chart did not jump (15:12 IST). Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a second screen, and many drawings compared with the build before |
 
 **A second read** by a fresh pair of eyes, with about 4,000 random shapes for each tool, found no drawing that was wrongly left out. It found 5 small faults, all corrected: the price label of the crosshair covered the tag of the dragged line; a few points were clickable where nothing was seen; a Rotated Rectangle took a click at its unseen third point; a drawing was on neither canvas after a change of the tool during a drag; Extended Line, Forecast and the frame of a position were not sharp yet. A release that never came no longer loses the move.
 

@@ -1,14 +1,17 @@
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import type { InstrumentKey } from '@/platform';
+import { useChartStore } from '@/store/chartStore';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 import { readAppSettings, subscribeAppSettingsChanges, updateAppSettings, type AppSettings } from '@/features/app/appSettingsService';
 import {
   buildDrawingAlertGeometryPatch,
+  buildDrawingAlertScalePatch,
   isSupportedDrawingAlertDrawing,
   type EodAlertRule,
 } from '@/features/alerts/eodAlerts';
 import { onDrawingsChanged, type DrawingsChange } from '@/features/charts/drawingChangeEvents';
 import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
+import { isInPricePane } from '@/features/charts/drawingPriceBasis';
 import { drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
 import { setDrawingsWithAlert } from '@/features/drawings/symbolDrawings';
 import type { EodBar } from '@/features/scanner/types';
@@ -21,6 +24,9 @@ import type { EodBar } from '@/features/scanner/types';
  * - A drawing that Undo or Redo brings back: its alert is linked again, and switched on if its
  *   removal had switched it off.
  * - A drawing that moved: its alert gets the new line.
+ * - The chart goes to a log scale or back: a sloped line then crosses the bars between its points at
+ *   other prices, and its alert goes with the line that is seen. Also when the line is only on a chart
+ *   with the other scale now: another chart, sheet or layout, or a line that Undo brought back.
  */
 
 /** A drag changes the drawing many times a second; the alert follows once it has been still this long. */
@@ -30,6 +36,8 @@ const MOVE_SAVE_DELAY_MS = 250;
 interface MovedDrawing {
   drawing: ChartDrawing;
   tab: ChartTabState;
+  /** Only the scale of the chart changed. */
+  onlyScale: boolean;
 }
 
 const moved = new Map<string, MovedDrawing>();
@@ -43,7 +51,8 @@ export function toAlertBars(symbol: string, bars: readonly OHLCBar[]): EodBar[] 
 }
 
 /** The line an alert is checked against, or null when the drawing gives none: the alert then keeps the line it had. */
-function linePatch({ drawing, tab }: MovedDrawing): Partial<EodAlertRule> | null {
+function linePatch({ drawing, tab, onlyScale }: MovedDrawing, rule: EodAlertRule): Partial<EodAlertRule> | null {
+  const isLogScale = isOnLogScale(drawing, tab);
   // IEOD-01 I7: alerts are checked on daily bars. A line moved on an intraday chart is placed on
   // the daily bars first; when that gives no line (both ends on one day), there is no patch.
   const source = drawingAlertGeometrySource(
@@ -53,7 +62,17 @@ function linePatch({ drawing, tab }: MovedDrawing): Partial<EodAlertRule> | null
     tab.rawBars,
     drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe, 'D'),
   );
-  return source && buildDrawingAlertGeometryPatch(source.drawing, toAlertBars(tab.instrument?.symbol ?? '', source.bars));
+  if (onlyScale) {
+    // Several bricks can have one date, so the points of a line on them are not looked for.
+    const isPlaced = source && tab.chartType !== 'renko' && 'startIndex' in source.drawing;
+    return buildDrawingAlertScalePatch(rule, isPlaced ? (source.drawing as { startIndex: number; endIndex: number }) : null, source?.bars ?? [], isLogScale);
+  }
+  return source && buildDrawingAlertGeometryPatch(source.drawing, toAlertBars(tab.instrument?.symbol ?? '', source.bars), isLogScale);
+}
+
+/** Only the pane of the prices has a log scale. */
+export function isOnLogScale(drawing: ChartDrawing, { logScale }: Pick<ChartTabState, 'logScale'>): boolean {
+  return logScale === true && isInPricePane(drawing);
 }
 
 /** Changes the alerts of these drawings. Settings are written only when an alert really changed. */
@@ -84,7 +103,7 @@ function saveMoves(): void {
   if (moved.size === 0) return;
   const moves = new Map(moved);
   moved.clear();
-  changeAlerts(new Set(moves.keys()), (_rule, drawingId) => linePatch(moves.get(drawingId)!));
+  changeAlerts(new Set(moves.keys()), (rule, drawingId) => linePatch(moves.get(drawingId)!, rule));
 }
 
 /**
@@ -148,28 +167,73 @@ function followDrawings({ before, after, chartTabs, byHistory }: DrawingsChange)
   }
   if (back.length > 0) linkAgain(new Set(back.map((drawing) => drawing.id)));
 
+  const hasNewScale = before.logScale !== after.logScale;
   let hasMoved = false;
   for (const drawing of after.drawings) {
     const old = earlier.get(drawing.id);
-    if (!old || !isSupportedDrawingAlertDrawing(drawing) || isSameLine(old, drawing)) continue;
-    moved.set(drawing.id, { drawing, tab: after });
+    if (!old || !isSupportedDrawingAlertDrawing(drawing)) continue;
+    const isMoved = !isSameLine(old, drawing);
+    if (!isMoved && !(hasNewScale && drawing.kind !== 'hline')) continue;
+    moved.set(drawing.id, { drawing, tab: after, onlyScale: !isMoved && moved.get(drawing.id)?.onlyScale !== false });
     hasMoved = true;
   }
-  if (!hasMoved) return;
+  if (hasMoved) saveMovesSoon();
+}
+
+function saveMovesSoon(): void {
   if (moveTimer !== null) clearTimeout(moveTimer);
   moveTimer = setTimeout(saveMoves, MOVE_SAVE_DELAY_MS);
+}
+
+/** Whether the alert of a sloped line counts on a log scale, by the id of the drawing. */
+let scaleOfAlerts: ReadonlyMap<string, boolean> = new Map();
+
+/** Alerts whose line is on no chart with their scale any more take the scale of the chart it is on. */
+function followScaleOfCharts(): void {
+  if (scaleOfAlerts.size === 0) return;
+  const { chartTabs, activeChartTabId } = useChartStore.getState();
+  const shown = new Map<string, MovedDrawing>();
+  const settled = new Set<string>();
+  for (const tab of chartTabs) {
+    if (tab.displayBars.length === 0) continue;
+    for (const drawing of tab.drawings) {
+      const isLogScale = scaleOfAlerts.get(drawing.id);
+      if (isLogScale === undefined || settled.has(drawing.id)) continue;
+      if (isOnLogScale(drawing, tab) === isLogScale) settled.add(drawing.id);
+      else if (!shown.has(drawing.id) || tab.id === activeChartTabId) shown.set(drawing.id, { drawing, tab, onlyScale: true });
+    }
+  }
+  const unsettled = [...shown].filter(([id]) => !settled.has(id) && !moved.has(id));
+  if (unsettled.length === 0) return;
+  unsettled.forEach(([id, change]) => moved.set(id, change));
+  saveMovesSoon();
 }
 
 /** Starts following the drawings of all charts. The returned function stops it. */
 export function startDrawingAlertLinks(): () => void {
   const stop = onDrawingsChanged(followDrawings);
-  const rememberLinked = ({ eodAlertRules }: AppSettings) =>
-    setDrawingsWithAlert(eodAlertRules.flatMap(({ conditionType, drawingId }) => (conditionType === 'drawing' && drawingId ? [drawingId] : [])));
+  const rememberLinked = ({ eodAlertRules }: AppSettings) => {
+    const linked = eodAlertRules.filter(({ conditionType, drawingId }) => conditionType === 'drawing' && drawingId);
+    setDrawingsWithAlert(linked.map(({ drawingId }) => drawingId!));
+    scaleOfAlerts = new Map(linked
+      .filter(({ drawingKind, drawingStatus }) => drawingKind !== 'hline' && drawingStatus !== 'missing')
+      .map(({ drawingId, drawingLogScale }) => [drawingId!, drawingLogScale === true]));
+    followScaleOfCharts();
+  };
   void readAppSettings().then(rememberLinked).catch(() => undefined);
   const stopSettings = subscribeAppSettingsChanges(rememberLinked);
+  const stopCharts = useChartStore.subscribe(({ chartTabs }, { chartTabs: before }) => {
+    if (chartTabs === before || scaleOfAlerts.size === 0) return;
+    const hasOtherLines = chartTabs.length !== before.length || chartTabs.some((tab, index) => {
+      const old = before[index]!;
+      return tab.drawings !== old.drawings || tab.logScale !== old.logScale || (tab.displayBars.length > 0) !== (old.displayBars.length > 0);
+    });
+    if (hasOtherLines) followScaleOfCharts();
+  });
   return () => {
     stop();
     stopSettings();
+    stopCharts();
     saveMoves();
   };
 }

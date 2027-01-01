@@ -9,6 +9,7 @@ import {
 } from '@/features/alerts/eodAlerts';
 import type { IndicatorAlertSeriesKey } from '@/features/alerts/indicatorAlertContracts';
 import type { NativeBarAlertConditionV1 } from '@/features/scanner/nativeScanContract';
+import { compileNativeBarAlertRule } from '@/features/scanner/nativeScannerRun';
 import type { EodBar } from '@/plugins/scanner/types';
 
 type FixtureCase = typeof fixture.cases[number];
@@ -58,9 +59,16 @@ function toEodAlertRule(rule: FixtureRule): EodAlertRule {
     drawingEndIndex: condition.endIndex,
     drawingEndDate: condition.endDate,
     drawingEndPrice: condition.endPrice,
+    ...(condition.logScale ? { drawingLogScale: true as const } : {}),
     drawingStatus: 'linked',
   };
 }
+
+it('sends the scale of a sloped line to the engine, and nothing new for a regular one', () => {
+  const { rules } = fixture.cases.find(({ id }) => id === 'drawing_log_scale_lines')!;
+  expect(rules.some((rule) => 'logScale' in rule.condition)).toBe(true);
+  expect(rules.map((rule) => compileNativeBarAlertRule(toEodAlertRule(rule))?.condition)).toEqual(rules.map((rule) => rule.condition));
+});
 
 describe('WP-05 Phase 5B TypeScript bar-alert parity fixture', () => {
   it.each(fixture.cases)('matches authoritative TypeScript evaluators for $id', (testCase) => {

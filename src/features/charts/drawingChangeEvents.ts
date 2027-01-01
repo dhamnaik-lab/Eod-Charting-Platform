@@ -1,4 +1,5 @@
-// "The drawings of a chart were changed by the user, or by Undo or Redo."
+// "The drawings of a chart were changed by the user, or by Undo or Redo." Also: the chart went to a log
+// scale or back, which gives its sloped lines other prices between their points.
 //
 // The chart store says so here, and the alerts on drawings listen. The store does not import the
 // alerts: it is loaded before them when the app starts.

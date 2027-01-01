@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is batch 6 of the drawing tools audit (H-12, H-19, H-22, L-01, L-11, L-15) with two small faults of batch 4. Branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths` (PR #482).
 
-**State: written and tested in the cloud, and pushed. No pull request is open yet: it is opened when batch 5 is merged, or it would show the changes of both. The merge waits for the owner's word. Not seen in the Windows application.**
+**State: merged as [PR #489](https://github.com/dhamnaik-lab/TickAnvil/pull/489) (`main @ 34eae184`) on 1 January 2027, built and tested in the application.**
 
 ## What is different
 
@@ -49,7 +49,7 @@ Every change of a drawing is one step of Undo, "Hide", "Lock all" and the order 
 | The clone of all kinds, on a regular and on a log scale: it lies as far away on the screen | PASS |
 | In a real browser, dark and light, at 1366, 420 and 340 pixels: list, bar, menus, keep drawing, hide all, keys after a window closes. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application | NOT RUN |
+| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | PASS. Not seen: the tip of the Undo button |
 
 **A second read** by a fresh pair of eyes found 10 points, all corrected: an unseen drawing could be selected by Undo and then deleted; Auto Draw and kept patterns stayed invisible while all was hidden; two color choices could become one step; the tags of a Cross Line had the wrong color; Ctrl+Z did nothing in the list; dates in the list left out the holidays of the exchange; "Line type" for arrows; "Show hidden drawings" while all was hidden; front and back of a Vertical Line; the bar in a chart narrower than itself.
 

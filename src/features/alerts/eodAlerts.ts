@@ -67,6 +67,8 @@ export interface EodAlertRule {
   drawingEndIndex?: number | null;
   drawingEndDate?: string | null;
   drawingEndPrice?: number | null;
+  /** The sloped line was drawn on a log chart, where it goes by equal percentages and not by equal prices. */
+  drawingLogScale?: true;
   drawingStatus?: EodAlertDrawingStatus | null;
   drawingMissingAt?: string | null;
   message?: string | null;
@@ -302,11 +304,12 @@ export function createDrawingAlertRule(
   instrument: InstrumentKey,
   drawing: ChartDrawing,
   bars: EodBar[],
+  isLogScale = false,
 ): EodAlertRule | null {
   if (!isSupportedDrawingAlertDrawing(drawing)) {
     return null;
   }
-  const geometryPatch = buildDrawingAlertGeometryPatch(drawing, bars);
+  const geometryPatch = buildDrawingAlertGeometryPatch(drawing, bars, isLogScale);
   if (!geometryPatch) {
     return null;
   }
@@ -350,6 +353,7 @@ export function createDrawingAlertRule(
 export function buildDrawingAlertGeometryPatch(
   drawing: ChartDrawing,
   bars: EodBar[],
+  isLogScale = false,
 ): Partial<EodAlertRule> | null {
   if (!isSupportedDrawingAlertDrawing(drawing)) {
     return null;
@@ -363,7 +367,7 @@ export function buildDrawingAlertGeometryPatch(
       drawingMissingAt: null,
     };
   }
-  const [start, end] = placeLineEndsOnBars(drawing, bars);
+  const [start, end] = placeLineEndsOnBars(drawing, bars, isLogScale);
   return {
     drawingKind: drawing.kind,
     drawingLabel: formatDrawingAlertLabel(drawing),
@@ -373,8 +377,67 @@ export function buildDrawingAlertGeometryPatch(
     drawingEndIndex: end.index,
     drawingEndDate: bars[end.index]?.date ?? null,
     drawingEndPrice: end.price,
+    // Left out for a regular scale, as in the rules from before there was a choice.
+    drawingLogScale: isLogScale ? true : undefined,
     drawingStatus: 'linked',
     drawingMissingAt: null,
+  };
+}
+
+interface LinePoint {
+  index: number;
+  price: number;
+}
+
+/**
+ * The price of a straight line at a bar. On a log chart the logarithm of the price goes evenly. A price of
+ * zero or below has none, and is counted on a regular scale. `bar_alerts.rs` counts the same.
+ */
+function linePriceAt(start: LinePoint, end: LinePoint, index: number, isLogScale: boolean): number {
+  const part = index - start.index;
+  const length = end.index - start.index;
+  if (isLogScale && start.price > 0 && end.price > 0) {
+    // Exactly the price of the point, often a close: the way there and back through the logarithm can miss it by a hair.
+    if (part === 0 || start.price === end.price) return start.price;
+    if (part === length) return end.price;
+    const from = Math.log(start.price);
+    return Math.exp(from + ((Math.log(end.price) - from) / length) * part);
+  }
+  return start.price + ((end.price - start.price) / length) * part;
+}
+
+/**
+ * The rule of a line whose chart went to a log scale, or back. The points keep the dates and prices the alert
+ * has; its bars and prices can be others than those of the chart now. Only a point that stands in for an end
+ * outside of its bars gets the price that the same line has there on the new scale. Null when nothing changes.
+ */
+export function buildDrawingAlertScalePatch(
+  rule: EodAlertRule,
+  drawing: { startIndex: number; endIndex: number } | null,
+  bars: ReadonlyArray<{ date: string }>,
+  isLogScale: boolean,
+): Partial<EodAlertRule> | null {
+  const wasLogScale = rule.drawingLogScale === true;
+  if (wasLogScale === isLogScale) return null;
+  const scale = { drawingLogScale: isLogScale ? (true as const) : undefined };
+  const startPrice = normalizeOptionalNumber(rule.drawingStartPrice);
+  const endPrice = normalizeOptionalNumber(rule.drawingEndPrice);
+  if (!drawing || drawing.startIndex === drawing.endIndex || startPrice === null || endPrice === null) return scale;
+
+  const placeOf = (index: number, date: string | null | undefined): number => {
+    if (!date || bars[index]?.date === date) return index;
+    const after = bars.findIndex((bar) => bar.date > date);
+    return after < 0 ? bars.length - 1 : after > 0 ? after - 1 : index;
+  };
+  const from = { index: placeOf(drawing.startIndex, rule.drawingStartDate), price: startPrice };
+  const to = { index: placeOf(drawing.endIndex, rule.drawingEndDate), price: endPrice };
+  if (from.index === to.index || (from.index === drawing.startIndex && to.index === drawing.endIndex)) return scale;
+  const end = (index: number) => ({ index, price: linePriceAt(from, to, index, wasLogScale) });
+  const [start, last] = [end(drawing.startIndex), end(drawing.endIndex)];
+  return {
+    ...scale,
+    drawingStartPrice: linePriceAt(start, last, from.index, isLogScale),
+    drawingEndPrice: linePriceAt(start, last, to.index, isLogScale),
   };
 }
 
@@ -386,13 +449,13 @@ export function buildDrawingAlertGeometryPatch(
 function placeLineEndsOnBars(
   drawing: { startIndex: number; startPrice: number; endIndex: number; endPrice: number },
   bars: EodBar[],
-): [start: { index: number; price: number }, end: { index: number; price: number }] {
+  isLogScale: boolean,
+): [start: LinePoint, end: LinePoint] {
   const start = { index: drawing.startIndex, price: drawing.startPrice };
   const end = { index: drawing.endIndex, price: drawing.endPrice };
   const lastIndex = bars.length - 1;
   if (start.index === end.index) return [start, end];
-  const slope = (end.price - start.price) / (end.index - start.index);
-  const onLastBar = { index: lastIndex, price: start.price + slope * (lastIndex - start.index) };
+  const onLastBar = { index: lastIndex, price: linePriceAt(start, end, lastIndex, isLogScale) };
   if (end.index > lastIndex && start.index < lastIndex) return [start, onLastBar];
   if (start.index > lastIndex && end.index < lastIndex) return [onLastBar, end];
   const isOnBars = (index: number) => index >= 0 && index <= lastIndex;
@@ -849,6 +912,7 @@ function normalizeEodAlertRule(value: unknown): EodAlertRule | null {
     drawingEndIndex: normalizeOptionalNumber(record.drawingEndIndex),
     drawingEndDate: normalizeOptionalText(record.drawingEndDate),
     drawingEndPrice: normalizeOptionalNumber(record.drawingEndPrice),
+    ...(record.drawingLogScale === true ? { drawingLogScale: true as const } : {}),
     drawingStatus: isDrawingStatus(record.drawingStatus) ? record.drawingStatus : null,
     drawingMissingAt: normalizeOptionalText(record.drawingMissingAt),
     message: normalizeOptionalText(record.message),
@@ -1045,9 +1109,12 @@ export function getDrawingAlertLineValue(
     return null;
   }
 
-  const { startIndex, endIndex } = anchors;
-  const slope = (endPrice - startPrice) / (endIndex - startIndex);
-  return startPrice + slope * (barIndex - startIndex);
+  return linePriceAt(
+    { index: anchors.startIndex, price: startPrice },
+    { index: anchors.endIndex, price: endPrice },
+    barIndex,
+    rule.drawingLogScale === true,
+  );
 }
 
 function isPriceRuleForContext(rule: EodAlertRule, context: EodAlertEvaluationContext): boolean {
