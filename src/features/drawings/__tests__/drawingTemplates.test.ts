@@ -23,6 +23,7 @@ function createMockDrawingProps(): DrawingPropertiesState {
     extendRight: true,
     showLabel: true,
     labelPosition: 'left',
+    scaleTag: false,
     price: '100',
     barIndex: '10',
     startIndex: '5',

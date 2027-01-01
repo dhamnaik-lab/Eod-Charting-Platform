@@ -64,6 +64,7 @@ export function extractTemplateStyle(props: DrawingPropertiesState): Partial<Dra
     extendRight: props.extendRight,
     showLabel: props.showLabel,
     labelPosition: props.labelPosition,
+    scaleTag: props.scaleTag,
     fontSize: props.fontSize,
     fontFamily: props.fontFamily,
     bold: props.bold,

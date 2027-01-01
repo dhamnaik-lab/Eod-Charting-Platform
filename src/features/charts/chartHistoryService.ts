@@ -73,6 +73,8 @@ interface DrawingsStep {
   /** Updates with the same key become one step: one drag, or one new text. */
   mergeKey?: string;
   changes: readonly DrawingChange[];
+  /** The ids of the drawings from back to front, when the step changed which one lies in front. */
+  order?: { before: readonly string[]; after: readonly string[] };
 }
 
 /** What the user set on indicator panes. It is not part of the indicator, and goes when the pane goes. */
@@ -227,7 +229,31 @@ function describeChanges(changes: readonly DrawingChange[], options: DrawingStep
   if (wasLocked !== isLocked && sameValue({ ...before.drawing, locked: isLocked }, { ...after.drawing, locked: isLocked })) {
     return `${isLocked ? 'lock' : 'unlock'} ${name}`;
   }
+  const isShown = after.drawing.visibility?.visible !== false;
+  const switchedAs = ({ drawing }: { drawing: ChartDrawing }) => ({ ...drawing, visibility: { ...drawing.visibility, visible: isShown } });
+  if ((before.drawing.visibility?.visible !== false) !== isShown && sameValue(switchedAs(before), switchedAs(after))) {
+    return `${isShown ? 'show' : 'hide'} ${name}`;
+  }
   return `${options.verb ?? 'edit'} ${name}`;
+}
+
+/** The order of the drawings before and after, when those that stay lie in another order now. */
+function changedOrder(before: ChartTabState, after: ChartTabState): DrawingsStep['order'] {
+  const later = new Set(after.drawings.map((drawing) => drawing.id));
+  const earlier = new Set(before.drawings.map((drawing) => drawing.id));
+  const old = before.drawings.map((drawing) => drawing.id).filter((id) => later.has(id));
+  const now = after.drawings.map((drawing) => drawing.id).filter((id) => earlier.has(id));
+  return old.some((id, index) => id !== now[index]) ? { before: old, after: now } : undefined;
+}
+
+/** The drawings in that order. One that is not in it keeps its place in the list. */
+function inOrder(drawings: ChartDrawing[], ids: readonly string[]): ChartDrawing[] {
+  const place = new Map(ids.map((id, index) => [id, index]));
+  const ordered = drawings
+    .filter((drawing) => place.has(drawing.id))
+    .sort((left, right) => place.get(left.id)! - place.get(right.id)!);
+  let next = 0;
+  return drawings.map((drawing) => (place.has(drawing.id) ? ordered[next++] : drawing));
 }
 
 const symbolScope = (tab: ChartTabState) => getDrawingScopeKey(tab.instrument) ?? '';
@@ -256,7 +282,8 @@ export function recordDrawingStep(
 ): ChartTabState {
   if (after.drawings === before.drawings) return after;
   const changes = listChanges(before, after);
-  if (changes.length === 0) return after;
+  const order = changedOrder(before, after);
+  if (changes.length === 0 && !order) return after;
 
   const history = before.history ?? EMPTY_HISTORY;
   const scope = symbolScope(after);
@@ -265,13 +292,14 @@ export function recordDrawingStep(
     && last.mergeKey === options.mergeKey && last.scope === scope ? last : null;
   const kept = joined ? joinChanges(joined.changes, changes) : changes;
   const earlier = joined ? history.done.slice(0, -1) : history.done;
-  return withDone(after, kept.length === 0 ? earlier : [
+  return withDone(after, kept.length === 0 && !order ? earlier : [
     ...earlier,
     {
       scope,
-      label: describeChanges(kept, options),
+      label: options.label ?? (kept.length === 0 ? 'change the order of drawings' : describeChanges(kept, options)),
       ...(options.mergeKey !== undefined ? { mergeKey: options.mergeKey } : {}),
       changes: kept,
+      ...(order ? { order } : {}),
     },
   ], history);
 }
@@ -367,14 +395,17 @@ function applyDrawings(tab: ChartTabState, step: DrawingsStep, side: 'before' | 
     .filter((change) => !present.has(change.id) && targets.get(change.id))
     .sort((left, right) => left.index - right.index)
     .forEach((change) => drawings.splice(Math.min(change.index, drawings.length), 0, targets.get(change.id)!));
+  const placed = step.order ? inOrder(drawings, step.order[side]) : drawings;
 
   // One drawing that comes back or changes is selected. A group is not, so that Delete cannot hit one of it.
   const only = step.changes.length === 1 ? step.changes[0] : null;
   return {
     ...tab,
-    drawings,
-    drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
-    selectedDrawingId: only?.[side] ? only.id : null,
+    drawings: placed,
+    drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, placed),
+    selectedDrawingId: step.order && step.changes.length === 0
+      ? tab.selectedDrawingId
+      : only?.[side] && only[side].drawing.visibility?.visible !== false ? only.id : null,
   };
 }
 

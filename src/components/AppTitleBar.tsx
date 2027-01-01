@@ -38,6 +38,9 @@ export function AppTitleBar() {
   const magnetEnabled = useUiStore((state) => state.magnetEnabled);
   const magnetStrength = useUiStore((state) => state.magnetStrength);
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
+  const keepDrawing = useUiStore((state) => state.keepDrawing);
+  const drawingsHidden = useUiStore((state) => state.drawingsHidden);
+  const drawingBarVisible = useUiStore((state) => state.drawingBarVisible);
 
   const [pluginRevision, setPluginRevision] = useState(0);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -124,6 +127,9 @@ export function AppTitleBar() {
           magnetEnabled,
           magnetStrength,
           activeDrawingTool,
+          keepDrawing,
+          drawingsHidden,
+          drawingBarVisible,
           showSplitEvents: chartEventVisibility.SPLIT !== false,
           showBonusEvents: chartEventVisibility.BONUS !== false,
           showDividendEvents: chartEventVisibility.DIVIDEND !== false,
@@ -149,6 +155,9 @@ export function AppTitleBar() {
       magnetEnabled,
       magnetStrength,
       activeDrawingTool,
+      keepDrawing,
+      drawingsHidden,
+      drawingBarVisible,
       chartEventVisibility,
       isFullscreen,
       pluginMenus,

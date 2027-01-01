@@ -45,8 +45,8 @@ const DRAWING_KIND_TITLES: Record<PersistedDrawingKind, string> = {
   projection: 'Projection',
   ray: 'Ray',
   arrow: 'Arrow',
-  rect: 'Rectangle / Box',
-  text: 'Text Label',
+  rect: 'Rectangle',
+  text: 'Text',
   channel: 'Parallel Channel',
   fib: 'Fibonacci Retracement',
   fibExtension: 'Fib Projection (Legacy)',
@@ -58,10 +58,11 @@ const DRAWING_KIND_TITLES: Record<PersistedDrawingKind, string> = {
   headAndShouldersPattern: 'Head and Shoulders',
   doubleTopBottomPattern: 'Double Top / Bottom',
   tripleTopBottomPattern: 'Triple Top / Bottom',
-  elliottImpulse: 'Elliott Impulse Wave (1-2-3-4-5)',
-  elliottCorrection: 'Elliott Correction Wave (A-B-C)',
+  elliottImpulse: 'Elliott Impulse',
+  elliottCorrection: 'Elliott Correction',
 };
 
 export function getDrawingKindTitle(kind: PersistedDrawingKind): string {
-  return DRAWING_KIND_TITLES[kind];
+  // A drawing of a newer version of the app has a kind that is not in the table.
+  return DRAWING_KIND_TITLES[kind] ?? 'Drawing';
 }

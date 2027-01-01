@@ -23,6 +23,10 @@ const MAGNET_STRENGTH_KEY = 'eod-chart.magnet.strength.v1';
 // CP-1: v2 so the auto-recognize setting saved by the old click-to-enable button starts off;
 // it is now turned on only from the Chart Patterns settings checkbox.
 const AUTO_CHART_PATTERNS_ENABLED_KEY = 'eod-chart.auto-chart-patterns.enabled.v2';
+/** Of the window with the drawings of the active chart. */
+export const DRAWING_LIST_WINDOW_ID = 'drawing-list';
+const KEEP_DRAWING_KEY = 'eod-chart.keep-drawing.v1';
+const DRAWING_BAR_KEY = 'eod-chart.drawing-bar.visible.v1';
 const FAVORITE_TOOLS_KEY = 'eod-chart.favorite-tools.v1';
 const FAVORITE_TOOLBAR_VISIBLE_KEY = 'eod-chart.favorite-toolbar.visible.v1';
 const FAVORITE_TOOLBAR_ORIENTATION_KEY = 'eod-chart.favorite-toolbar.orientation.v1';
@@ -36,6 +40,15 @@ export const DEFAULT_FAVORITE_TOOLS: DrawingTool[] = [
   'arrow',
   'measure',
 ];
+
+function readStoredSwitch(key: string, initial: boolean): boolean {
+  const stored = typeof window === 'undefined' ? null : window.localStorage.getItem(key);
+  return stored === null ? initial : stored === '1';
+}
+
+function writeStoredSwitch(key: string, isOn: boolean): void {
+  if (typeof window !== 'undefined') window.localStorage.setItem(key, isOn ? '1' : '0');
+}
 
 function readStoredMagnetEnabled(): boolean {
   if (typeof window === 'undefined') {
@@ -316,6 +329,21 @@ interface UiStoreState {
   pointerTool: 'cursor' | 'crosshair';
   magnetEnabled: boolean;
   magnetStrength: MagnetStrength;
+  /** The tool stays picked after a drawing, for the next one. */
+  keepDrawing: boolean;
+  toggleKeepDrawing: () => void;
+  /**
+   * The drawings of all charts are out of sight for now. Nothing in the drawings changes, and it is not
+   * kept: after a start of the app they are there again.
+   */
+  drawingsHidden: boolean;
+  setDrawingsHidden: (hidden: boolean) => void;
+  /** The small bar over the chart with the actions of the selected drawing. */
+  drawingBarVisible: boolean;
+  toggleDrawingBar: () => void;
+  drawingListOpen: boolean;
+  openDrawingList: () => void;
+  closeDrawingList: () => void;
   favoriteDrawingTools: DrawingTool[];
   favoriteToolbarVisible: boolean;
   favoriteToolbarOrientation: 'horizontal' | 'vertical';
@@ -808,6 +836,26 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     get().setMagnetEnabled(true);
     set({ magnetStrength: strength });
   },
+  keepDrawing: readStoredSwitch(KEEP_DRAWING_KEY, false),
+  toggleKeepDrawing: () => {
+    const keepDrawing = !get().keepDrawing;
+    writeStoredSwitch(KEEP_DRAWING_KEY, keepDrawing);
+    set({ keepDrawing });
+  },
+  drawingsHidden: false,
+  setDrawingsHidden: (drawingsHidden) => set({ drawingsHidden }),
+  drawingBarVisible: readStoredSwitch(DRAWING_BAR_KEY, true),
+  toggleDrawingBar: () => {
+    const drawingBarVisible = !get().drawingBarVisible;
+    writeStoredSwitch(DRAWING_BAR_KEY, drawingBarVisible);
+    set({ drawingBarVisible });
+  },
+  drawingListOpen: false,
+  openDrawingList: () => {
+    raiseOpenWindow(DRAWING_LIST_WINDOW_ID);
+    set({ drawingListOpen: true });
+  },
+  closeDrawingList: () => set({ drawingListOpen: false }),
   favoriteDrawingTools: readStoredFavoriteTools(),
   favoriteToolbarVisible: readStoredFavoriteToolbarVisible(),
   favoriteToolbarOrientation: readStoredFavoriteToolbarOrientation(),

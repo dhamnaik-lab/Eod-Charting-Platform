@@ -368,6 +368,12 @@ export interface ChartStoreState {
   toggleDrawingLock: (drawingId?: string | null) => void;
   deleteSelectedDrawing: (step?: DrawingStepOptions) => void;
   clearDrawings: () => void;
+  /** Deletes one drawing, selected or not. A locked one stays. */
+  removeDrawing: (drawingId: string, tabId?: string | null) => void;
+  /** Switches one drawing on or off, or every drawing of the chart when no id is given. */
+  showDrawings: (isShown: boolean, drawingId?: string, tabId?: string | null) => void;
+  lockDrawings: (isLocked: boolean, tabId?: string | null) => void;
+  orderDrawing: (drawingId: string, place: 'front' | 'back', tabId?: string | null) => void;
   /** Takes back the last change to a drawing or an indicator on the active chart. */
   undoChartChange: () => void;
   /** Brings back the change that was taken back last on the active chart. */

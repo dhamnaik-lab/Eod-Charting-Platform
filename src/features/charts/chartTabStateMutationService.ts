@@ -22,6 +22,7 @@ import {
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
+import { isDrawingSwitchedOff } from '@/features/drawings/drawingList';
 import {
   buildChartDisplayBars,
   DEFAULT_RENKO_SETTINGS,
@@ -829,6 +830,49 @@ export function deleteSelectedTabDrawing(tab: ChartTabState): ChartTabState {
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
     selectedDrawingId: null,
   };
+}
+
+/** The tab with another list of drawings. A drawing that is gone or hidden is no longer selected. */
+function withDrawings(tab: ChartTabState, drawings: ChartDrawing[]): ChartTabState {
+  const selected = drawings.find((drawing) => drawing.id === tab.selectedDrawingId);
+  return {
+    ...tab,
+    drawings,
+    drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),
+    selectedDrawingId: selected && !isDrawingSwitchedOff(selected) ? selected.id : null,
+  };
+}
+
+/** Deletes one drawing, selected or not. A locked one stays. */
+export function deleteTabDrawing(tab: ChartTabState, drawingId: string): ChartTabState {
+  const drawings = tab.drawings.filter((drawing) => drawing.id !== drawingId || drawing.locked);
+  return drawings.length === tab.drawings.length ? tab : withDrawings(tab, drawings);
+}
+
+function switchDrawing(drawing: ChartDrawing, isShown: boolean): ChartDrawing {
+  return isDrawingSwitchedOff(drawing) !== isShown ? drawing : { ...drawing, visibility: { ...drawing.visibility, visible: isShown } };
+}
+
+/** Shows or hides one drawing, or every drawing of the chart when no id is given. */
+export function setTabDrawingsVisible(tab: ChartTabState, isShown: boolean, drawingId?: string): ChartTabState {
+  const drawings = tab.drawings.map((drawing) =>
+    drawingId === undefined || drawing.id === drawingId ? switchDrawing(drawing, isShown) : drawing);
+  return drawings.every((drawing, index) => drawing === tab.drawings[index]) ? tab : withDrawings(tab, drawings);
+}
+
+export function setTabDrawingsLocked(tab: ChartTabState, isLocked: boolean): ChartTabState {
+  if (tab.drawings.every((drawing) => Boolean(drawing.locked) === isLocked)) return tab;
+  return withDrawings(tab, tab.drawings.map((drawing) =>
+    Boolean(drawing.locked) === isLocked ? drawing : { ...drawing, locked: isLocked }));
+}
+
+/** The drawings are painted in the order of the list, so the last one lies in front. */
+export function orderTabDrawing(tab: ChartTabState, drawingId: string, place: 'front' | 'back'): ChartTabState {
+  const drawing = tab.drawings.find((item) => item.id === drawingId);
+  const at = place === 'front' ? tab.drawings.length - 1 : 0;
+  if (!drawing || tab.drawings[at] === drawing) return tab;
+  const others = tab.drawings.filter((item) => item !== drawing);
+  return withDrawings(tab, place === 'front' ? [...others, drawing] : [drawing, ...others]);
 }
 
 export function clearTabDrawings(tab: ChartTabState): ChartTabState {

@@ -1,3 +1,4 @@
+import { DRAWING_TOOL_GROUPS } from '@/components/DrawingToolGroups';
 import { getUiStoreState, type SettingsDialogSection } from '@/store/uiStore';
 import type { DesktopShellApi } from '@/platform/types';
 import type { ChartIndicator, ChartMarkerEventType, ChartTimeframe, ChartType, DrawingTool } from '@/engine/types';
@@ -36,6 +37,10 @@ export interface MenuRouterChartHandle {
   toggleDrawingLock(): void;
   deleteSelectedDrawing(): void;
   clearDrawings(): void;
+  /** Optional for minimal test handles. */
+  showDrawings?(isShown: boolean, drawingId?: string): void;
+  lockDrawings?(isLocked: boolean): void;
+  orderDrawing?(drawingId: string, place: 'front' | 'back'): void;
   undoChartChange(): void;
   redoChartChange(): void;
   setTimeframe(tf: ChartTimeframe): void;
@@ -50,6 +55,11 @@ export interface MenuRouterChartHandle {
   clearIndicators(): void;
   addToast(message: string, type?: 'info' | 'success' | 'warning' | 'error', title?: string): void;
   getActiveSelectedDrawingId(): string | null;
+}
+
+function isDrawingToolPayload(payload: unknown): payload is DrawingTool {
+  return payload === 'cursor' || payload === 'crosshair'
+    || DRAWING_TOOL_GROUPS.some((group) => (group.toolIds as readonly unknown[]).includes(payload));
 }
 
 function isSettingsDialogSection(payload: unknown): payload is SettingsDialogSection {
@@ -121,27 +131,25 @@ export function dispatchMenuCommand(
     )
   ) {
     cs.toggleChartEventVisibility(payload as ChartMarkerEventType);
-  } else if (
-    command === 'menu:setDrawingTool' &&
-    (
-      payload === 'cursor' ||
-      payload === 'hline' ||
-      payload === 'vline' ||
-      payload === 'trendline' ||
-      payload === 'ray' ||
-      payload === 'arrow' ||
-      payload === 'rect' ||
-      payload === 'text' ||
-      payload === 'channel' ||
-      payload === 'fib' ||
-      payload === 'gann'
-    )
-  ) {
+  } else if (command === 'menu:setDrawingTool' && isDrawingToolPayload(payload)) {
     if (payload !== 'cursor') cs.selectDrawing(null);
-    ui.setDrawingTool(payload as DrawingTool);
+    ui.setDrawingTool(payload);
   } else if (command === 'menu:toggleMagnet') ui.toggleMagnet();
   else if (command === 'menu:setMagnetStrength') ui.setMagnetStrength(payload === 'strong' ? 'strong' : 'weak');
-  else if (command === 'menu:openDrawingProperties') {
+  else if (command === 'menu:toggleKeepDrawing') ui.toggleKeepDrawing();
+  else if (command === 'menu:toggleDrawingBar') ui.toggleDrawingBar();
+  else if (command === 'menu:openDrawingList') ui.openDrawingList();
+  else if (command === 'menu:toggleDrawingsHidden') ui.setDrawingsHidden(!ui.drawingsHidden);
+  else if (command === 'menu:showHiddenDrawings') {
+    // Those that were hidden one by one stay so while the others come back.
+    if (ui.drawingsHidden) ui.setDrawingsHidden(false);
+    else cs.showDrawings?.(true);
+  } else if (command === 'menu:lockAllDrawings') cs.lockDrawings?.(payload !== false);
+  else if (command === 'menu:orderDrawing' || command === 'menu:hideSelectedDrawing') {
+    const selectedId = cs.getActiveSelectedDrawingId();
+    if (selectedId && command === 'menu:hideSelectedDrawing') cs.showDrawings?.(false, selectedId);
+    else if (selectedId) cs.orderDrawing?.(selectedId, payload === 'back' ? 'back' : 'front');
+  } else if (command === 'menu:openDrawingProperties') {
     ui.openDrawingProperties(cs.getActiveSelectedDrawingId(), cs.activeChartTabId);
   } else if (command === 'menu:toggleDrawingLock') cs.toggleDrawingLock();
   else if (command === 'menu:deleteSelectedDrawing') cs.deleteSelectedDrawing();

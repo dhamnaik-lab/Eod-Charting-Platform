@@ -1,5 +1,7 @@
 import type { PluginMenuContribution, PluginMenuParent } from '@/plugins/types';
-import type { ChartTimeframe } from '@/engine/types';
+import type { ChartTimeframe, DrawingTool } from '@/engine/types';
+import { DRAWING_TOOL_GROUPS } from '@/components/DrawingToolGroups';
+import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { CHART_ARRANGEMENTS } from '@/features/charts/chartArrangement';
 import {
   chartTimeframeGroupId,
@@ -66,6 +68,11 @@ export interface AppMenuBarState {
   magnetStrength?: string;
   /** UX-13: the tool that is picked now, ticked in the Draw menu. */
   activeDrawingTool?: string;
+  /** The tool stays picked after a drawing. */
+  keepDrawing?: boolean;
+  drawingsHidden?: boolean;
+  /** The small bar with the actions of the selected drawing. Omitted means on. */
+  drawingBarVisible?: boolean;
   showSplitEvents: boolean;
   showBonusEvents: boolean;
   showDividendEvents: boolean;
@@ -334,36 +341,59 @@ export function buildAppMenuBar(
     { kind: 'command', id: 'clear-indicators', label: 'Clear Indicators', command: 'menu:clearIndicators' },
   ];
 
+  const drawToolItem = (tool: DrawingTool): AppMenuItem => ({
+    kind: 'command',
+    id: `draw-${tool}`,
+    label: getDrawingToolLabel(tool),
+    command: 'menu:setDrawingTool',
+    payload: tool,
+    ...(state.activeDrawingTool === undefined ? {} : { checked: tool === state.activeDrawingTool }),
+  });
   const drawItems: AppMenuItem[] = [
-    { kind: 'command', id: 'draw-cursor', label: 'Cursor', command: 'menu:setDrawingTool', payload: 'cursor' },
-    { kind: 'command', id: 'draw-hline', label: 'Horizontal Line', command: 'menu:setDrawingTool', payload: 'hline' },
-    { kind: 'command', id: 'draw-vline', label: 'Vertical Line', command: 'menu:setDrawingTool', payload: 'vline' },
-    { kind: 'command', id: 'draw-trendline', label: 'Trendline', command: 'menu:setDrawingTool', payload: 'trendline' },
-    { kind: 'command', id: 'draw-ray', label: 'Ray', command: 'menu:setDrawingTool', payload: 'ray' },
-    { kind: 'command', id: 'draw-arrow', label: 'Arrow', command: 'menu:setDrawingTool', payload: 'arrow' },
-    { kind: 'command', id: 'draw-rect', label: 'Rectangle', command: 'menu:setDrawingTool', payload: 'rect' },
-    { kind: 'command', id: 'draw-text', label: 'Text', command: 'menu:setDrawingTool', payload: 'text' },
-    { kind: 'command', id: 'draw-channel', label: 'Parallel Channel', command: 'menu:setDrawingTool', payload: 'channel' },
-    { kind: 'command', id: 'draw-fib', label: 'Fibonacci Retracement', command: 'menu:setDrawingTool', payload: 'fib' },
-    { kind: 'command', id: 'draw-gann', label: 'Gann Fan', command: 'menu:setDrawingTool', payload: 'gann' },
+    drawToolItem('cursor'),
+    // The same groups as in the tool dock, so that no tool can be missing here.
+    ...DRAWING_TOOL_GROUPS.map((group): AppMenuItem => (group.toolIds.length === 1
+      ? drawToolItem(group.toolIds[0])
+      : { kind: 'submenu', id: `draw-group-${group.id}`, label: group.title, items: group.toolIds.map(drawToolItem) })),
     { kind: 'separator', id: 'sep-draw-magnet' },
     { kind: 'command', id: 'draw-magnet', label: 'Magnet', command: 'menu:toggleMagnet', checked: state.magnetEnabled },
     { kind: 'command', id: 'draw-magnet-weak', label: 'Weak Magnet', command: 'menu:setMagnetStrength', payload: 'weak', checked: state.magnetEnabled && state.magnetStrength !== 'strong' },
     { kind: 'command', id: 'draw-magnet-strong', label: 'Strong Magnet', command: 'menu:setMagnetStrength', payload: 'strong', checked: state.magnetEnabled && state.magnetStrength === 'strong' },
-    { kind: 'separator', id: 'sep-draw-actions' },
-    { kind: 'command', id: 'draw-props', label: 'Properties', command: 'menu:openDrawingProperties' },
-    { kind: 'command', id: 'draw-lock', label: 'Lock / Unlock Drawing', command: 'menu:toggleDrawingLock' },
-    { kind: 'command', id: 'draw-delete', label: 'Delete Selected Drawing', command: 'menu:deleteSelectedDrawing' },
+    { kind: 'command', id: 'draw-keep', label: 'Keep Drawing', command: 'menu:toggleKeepDrawing', checked: state.keepDrawing === true },
+    { kind: 'separator', id: 'sep-draw-list' },
+    { kind: 'command', id: 'draw-list', label: 'List of Drawings...', command: 'menu:openDrawingList' },
+    {
+      kind: 'submenu',
+      id: 'draw-all',
+      label: 'All Drawings',
+      items: [
+        { kind: 'command', id: 'draw-hide-all', label: 'Hide All Drawings', command: 'menu:toggleDrawingsHidden', checked: state.drawingsHidden === true },
+        { kind: 'command', id: 'draw-show-hidden', label: 'Show Hidden Drawings', command: 'menu:showHiddenDrawings' },
+        { kind: 'separator', id: 'sep-draw-all-lock' },
+        { kind: 'command', id: 'draw-lock-all', label: 'Lock All Drawings', command: 'menu:lockAllDrawings', payload: true },
+        { kind: 'command', id: 'draw-unlock-all', label: 'Unlock All Drawings', command: 'menu:lockAllDrawings', payload: false },
+      ],
+    },
+    {
+      kind: 'submenu',
+      id: 'draw-selected',
+      label: 'Selected Drawing',
+      items: [
+        { kind: 'command', id: 'draw-props', label: 'Properties', command: 'menu:openDrawingProperties' },
+        { kind: 'command', id: 'draw-front', label: 'Bring to Front', command: 'menu:orderDrawing', payload: 'front' },
+        { kind: 'command', id: 'draw-back', label: 'Send to Back', command: 'menu:orderDrawing', payload: 'back' },
+        { kind: 'command', id: 'draw-lock', label: 'Lock / Unlock Drawing', command: 'menu:toggleDrawingLock' },
+        { kind: 'command', id: 'draw-hide', label: 'Hide Selected Drawing', command: 'menu:hideSelectedDrawing' },
+        { kind: 'command', id: 'draw-delete', label: 'Delete Selected Drawing', command: 'menu:deleteSelectedDrawing' },
+        { kind: 'separator', id: 'sep-draw-bar' },
+        { kind: 'command', id: 'draw-bar', label: 'Show Its Bar on the Chart', command: 'menu:toggleDrawingBar', checked: state.drawingBarVisible !== false },
+      ],
+    },
+    { kind: 'separator', id: 'sep-draw-undo' },
     { kind: 'command', id: 'draw-undo', label: 'Undo', command: 'menu:undoDrawing' },
     { kind: 'command', id: 'draw-redo', label: 'Redo', command: 'menu:redoDrawing' },
     { kind: 'command', id: 'draw-clear', label: 'Clear Drawings', command: 'menu:clearDrawings' },
   ];
-
-  for (const item of drawItems) {
-    if (item.kind === 'command' && item.command === 'menu:setDrawingTool' && state.activeDrawingTool !== undefined) {
-      item.checked = item.payload === state.activeDrawingTool;
-    }
-  }
 
   const viewItems: AppMenuItem[] = [
     { kind: 'command', id: 'view-sidebar', label: 'Sidebar', command: 'menu:toggleSidebar', checked: state.sidebarVisible },

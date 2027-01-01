@@ -63,15 +63,19 @@ import {
   clearTabDrawings,
   clearTabIndicators,
   deleteSelectedTabDrawing,
+  deleteTabDrawing,
   fitAllTabPanes,
   moveTabIndicatorPane,
   nudgeTabViewport,
+  orderTabDrawing,
   removeTabIndicator,
   resetTabIndicatorPaneHeights,
   resetTabViewport,
   scrollTabViewportToStart,
   selectTabDrawing,
   setTabChartType,
+  setTabDrawingsLocked,
+  setTabDrawingsVisible,
   setTabFutureMarginMode,
   setTabIndicatorPaneCollapsed,
   setTabIndicatorPaneHeight,
@@ -106,6 +110,7 @@ import {
   type DrawingStepOptions,
 } from '@/features/charts/chartHistoryService';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
+import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
 import { clearClosedChartTabs } from '@/features/charts/closedChartTabs';
 import { notifyIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
@@ -1084,6 +1089,28 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     } else if (locked > 0) {
       get().addToast('Every drawing on this chart is locked, so none was cleared.', 'info');
     }
+  },
+  removeDrawing: (drawingId, tabId) => {
+    changeDrawings((tab) => deleteTabDrawing(tab, drawingId), tabId);
+    closePropertiesOfGoneDrawing();
+  },
+  showDrawings: (isShown, drawingId, tabId) =>
+    changeDrawings(
+      (tab) => setTabDrawingsVisible(tab, isShown, drawingId),
+      tabId,
+      drawingId === undefined ? { label: `${isShown ? 'show' : 'hide'} all drawings` } : undefined,
+    ),
+  lockDrawings: (isLocked, tabId) =>
+    changeDrawings((tab) => setTabDrawingsLocked(tab, isLocked), tabId, { label: `${isLocked ? 'lock' : 'unlock'} all drawings` }),
+  orderDrawing: (drawingId, place, tabId) => {
+    const tab = getActiveChartTab(get().chartTabs, tabId ?? get().activeChartTabId);
+    const drawing = tab?.drawings.find((item) => item.id === drawingId);
+    if (!drawing) return;
+    changeDrawings(
+      (current) => orderTabDrawing(current, drawingId, place),
+      tabId,
+      { label: `${place === 'front' ? 'bring' : 'send'} ${getDrawingToolLabel(drawing.kind)} to the ${place}` },
+    );
   },
   undoChartChange: () => stepHistory(undoChartStep),
   redoChartChange: () => stepHistory(redoChartStep),
