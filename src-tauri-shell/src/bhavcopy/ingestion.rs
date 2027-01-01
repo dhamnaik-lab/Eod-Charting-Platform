@@ -37,9 +37,9 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::Instant;
 #[cfg(test)]
 use std::{sync::Arc, thread};
-use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
 use crate::bhavcopy::calendar::failed_download_result;
