@@ -1,6 +1,6 @@
-import { ATR } from 'technicalindicators';
 import { buildLineSeries, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastAtr } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildATR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ATR' }>> = (
@@ -17,7 +17,7 @@ export const buildATR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ATR' }>
       buildLineSeries(
         'atr',
         title,
-        ATR.calculate({ high: highs, low: lows, close: closes, period: indicator.period }),
+        fastAtr(highs, lows, closes, indicator.period),
         bars.length,
         indicator.color,
         1.8,

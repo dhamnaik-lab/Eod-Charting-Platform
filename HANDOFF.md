@@ -1,3 +1,13 @@
+## Six indicators worked out faster on live charts — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/faster-live-indicators`, from `main @ 4e78bf3a`, waits for a build, a test in the application and the owner's word to merge. Details: [change record](docs/changes/2027-01-01_IST_FASTER_LIVE_INDICATORS.md).
+- **What it does:** SMA, EMA, RSI, MACD, ATR and Bollinger Bands are plain loops in place of calls to `technicalindicators`. The values are the same to the last digit. Eight made-up charts of 22,500 1s bars: about 820 ms before and 136 ms now for one update, calculation only, on a Linux cloud computer.
+- **To know:** unusual inputs still go to the library, and so do all other indicators that use it.
+- **Affected:** new `fastFormulas.ts` and `fastFormulas.test.ts`; `sma.ts`, `ema.ts`, `rsi.ts`, `macd.ts`, `atr.ts`, `bollinger.ts`; `FILE_INVENTORY.md`, `ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md`, this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No Rust file.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,557 passed, 1 skipped as before, with `--testTimeout 30000`), the type check and the renderer build; 7.8 million values of the old and the new code are the same. NOT RUN: Rust (no Rust file is changed), the application.
+- **Remaining:** the two points to look at in the application, in the change record.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`) on 1 January 2027, on the owner's word "Merge when it passes", after its check passed. It was the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, written on the owner's word "Fix both". Both faults were seen in the test of #482 and #489 to #492.
