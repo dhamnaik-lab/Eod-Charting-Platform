@@ -7,6 +7,7 @@ The owner asked on 1 January 2027 for the "remaining de-coupling work". This is 
 | | What | Branch |
 | --- | --- | --- |
 | Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` |
+| Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` |
 
 Nothing that a user sees changes, apart from the points under "To know". No `.eod` file, no journal and no table gets another format.
 
@@ -20,9 +21,27 @@ Nothing that a user sees changes, apart from the points under "To know". No `.eo
 - A database that has the index keeps it, under the same name and with the same rule.
 - The column `bse_security_code` stays in the core table. To take it out needs a migration of every database.
 
+## Step 2: the links from the core into India code
+
+| The core needed | Before | Now |
+| --- | --- | --- |
+| Holidays, for the gaps in the quote check | It called the Bhavcopy calendar | A plugin registers its calendar, for a database that has its tables |
+| The one-time repairs of the Corporate Actions tables, at each open | They stood in `bootstrap.rs` | They stand with the Corporate Actions code and run from a hook, at the same moment and in the same order |
+| The write of an official price adjustment | It stood in `instrument_mutations.rs` | It stands with the Corporate Actions import |
+| To take back an approval | The ledger called the Corporate Actions code | The caller hands the ledger the step to run, in the same transaction |
+| Dates that were mapped to another symbol, for each price read | It used a type of the Corporate Actions plugin | It uses an interface of the plugin SDK |
+| The setting of the official source addresses, which needs a review | The core knew its key | The plugin that owns the key refuses |
+| Official watchlists of NSE and BSE | The core named the Bhavcopy plugin | The core asks which plugin answers for the exchange |
+
+New: `plugin_host/database_hooks.rs`. The plugin SDK hands out no database connection, so work that still needs one is registered there, under the id of its plugin. It can go when the code has moved into the crate of the plugin.
+
+New: `core_boundary_tests.rs`. It reads the source and fails when a core file names an India module.
+
 ## To know
 
-- A build without the Corporate Actions plugin does not make the index in a new database. It does not write the code either.
+- When the Bhavcopy plugin has failed, an official watchlist says "India Bhavcopy & Exchange Feeds provider unavailable. Watchlists were not synced." It said "India Bhavcopy provider unavailable." before.
+- When the Corporate Actions plugin has failed, mapped dates are not used and the check for conflicts still blocks such a price file.
+- A build without the India plugins knows no holidays when it opens an Indian database, so the quote check can report a holiday as a gap.
 
 ## Checks
 
@@ -30,6 +49,7 @@ Nothing that a user sees changes, apart from the points under "To know". No `.eo
 | --- | --- |
 | `rustfmt --check` on every changed Rust file | PASS |
 | Step 1: the full Rust tests on GitHub at `07c38763` (2,286 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -39,3 +59,7 @@ On copies of both databases and of the profile.
 
 1. Both databases open, without a message, twice in a row. The number of shares and of saved prices is the one of before.
 2. `idx_instruments_bse_security_code` is there once in an Indian database that existed, and in a new one.
+3. Quote check of an NSE share over some months: holidays are not reported as gaps.
+4. Charts of a share with a split, a bonus and a renamed symbol look as before, adjusted and not.
+5. Corporate Actions: approve one action, and take the approval back. The adjusted chart follows.
+6. Update an official NSE or BSE watchlist. Change an official source address in the review window.
