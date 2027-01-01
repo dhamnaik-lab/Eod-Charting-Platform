@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is batch 8 of the drawing tools audit (H-20, H-21; L-10 is left, see below). Branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`.
 
-**State: written and tested in the cloud, and pushed. Pull request 491 is open. The merge waits for the owner's word. Not seen in the Windows application.**
+**State: merged as [PR #491](https://github.com/dhamnaik-lab/TickAnvil/pull/491) (`main @ 792740ec`) on 1 January 2027, built and tested in the application.**
 
 ## What is different
 
@@ -54,7 +54,7 @@ On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Ea
 | The same test in any order: 480 runs of 150 random steps (18 kinds, among them restart, Adjusted and the switch). No drawing lost, no wrong price, no id on two charts. 10 shorter runs are part of the tests | PASS |
 | In a real browser: an adjusted and a plain chart of one symbol beside each other, with drawing, moving, deleting and Undo on one of them. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application | NOT RUN |
+| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | PASS for what was tested, over the bonus of BSE Limited too. Not tested: the switch "Same on All Charts of a Symbol" (it needs the owner's yes), plain minute prices from before a split (none in the database), and a watchlist of 30 symbols (the owner's has 5) |
 
 **A second read** by a fresh pair of eyes found 11 faults, all corrected. The four that mattered: a line in an RSI pane was converted like a price; the first drawing on an adjusted chart was kept without its scale; after a failed save an older list could replace newer drawings; a symbol with a new name brought deleted drawings back.
 

@@ -1,32 +1,32 @@
 ## Alerts on a sloped line of a log chart — 1 January 2027 IST
 
-- **Completed in the cloud and pushed (pull request 492 is open), not built and not seen in the application:** on the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **Completed, [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492) is open, built, and tested in the application in part:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. In part. PASS: the message, the alert in the list, it stays on after a change of the scale, no alert in an RSI pane, the message on 5m. Not tested: that it rings, because each scan also checks two alerts of the owner that are on for every scanned symbol. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
 - **Running:** nothing.
-- **Next:** after the merge of batch 8: the pull request, a build by the owner and the 6 things to look at in the application, then the merge on the owner's word. With it the drawing tools audit is done.
+- **Next:** the scan that shows that the alert rings, then the merge on the owner's word.
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
-- **Completed in the cloud and pushed (pull request 491 is open), not built and not seen in the application:** batch 8 of the drawing tools audit, on the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
+- **Completed, merged as [PR #491](https://github.com/dhamnaik-lab/TickAnvil/pull/491) (`main @ 792740ec`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS for what was tested, over the bonus of BSE Limited too. Not tested: the switch "Same on All Charts of a Symbol" (it needs the owner's yes), plain minute prices from before a split (none in the database), and a watchlist of 30 symbols (the owner's has 5). See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
 - **Running:** nothing.
-- **Next:** after the merge of batch 7: the pull request, a build by the owner and the 12 things to look at in the application, then the merge on the owner's word.
+- **Next:** nothing has to be done. What was not tested is named above.
 
 ## Drawings: a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
 
-- **Completed in the cloud and pushed (pull request 490 is open), not built and not seen in the application:** batch 7 of the drawing tools audit, on the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
+- **Completed, merged as [PR #490](https://github.com/dhamnaik-lab/TickAnvil/pull/490) (`main @ 8d1e2b5e`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS for what was tested. Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a drag with live prices (the feed was off), a second screen, and many drawings compared with the build before. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
 - **Running:** nothing.
-- **Next:** after the merge of batch 6: the pull request, a build by the owner and the 10 things to look at in the application, then the merge on the owner's word.
+- **Next:** nothing has to be done. What was not tested is named above.
 
 ## Managing drawings: list, small bar, clone, order, hide, lock, scale tags — 1 January 2027 IST
 
-- **Completed in the cloud and pushed (pull request 489 is open), not built and not seen in the application:** batch 6 of the drawing tools audit, on the branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).
+- **Completed, merged as [PR #489](https://github.com/dhamnaik-lab/TickAnvil/pull/489) (`main @ 34eae184`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS. Not seen: the tip of the Undo button. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).
 - **Running:** nothing.
-- **Next:** after the merge of batch 5: the pull request, a build by the owner and the 10 things to look at in the application, then the merge on the owner's word.
+- **Next:** nothing has to be done. What was not tested is named above.
 
 ## Drawings that measure right on every price scale — 31 December 2026 IST
 
-- **Completed in the cloud and pushed with a pull request, not built and not seen in the application:** batch 5 of the drawing tools audit, on the branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWINGS_THAT_MEASURE_RIGHT.md).
+- **Completed, merged as [PR #482](https://github.com/dhamnaik-lab/TickAnvil/pull/482) (`main @ 0b505c6d`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS. Not tested: the levels of a Scanner pattern on the newest candle (the Scanner had no results). See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2026-12-31_IST_DRAWINGS_THAT_MEASURE_RIGHT.md).
 - **Running:** nothing.
-- **Next:** a build by the owner and the 15 things to look at in the application, then the merge on the owner's word. Alerts on a sloped line of a log chart, and batches 6 to 8 of the audit, wait for the owner's word.
+- **Next:** nothing has to be done. What was not tested is named above.
 
 ## Volume of an index from its nearest future — 31 December 2026 IST
 

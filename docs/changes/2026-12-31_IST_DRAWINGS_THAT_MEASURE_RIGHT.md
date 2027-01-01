@@ -2,7 +2,7 @@
 
 On 31 December at 16:55 the owner wrote: "Start Batch 5". This is batch 5 of the drawing tools audit, the drawings that measure (H-10, M-02, M-03, M-04, M-05, M-22, L-07, L-13, L-14). Branch `claude/drawing-batch5-maths`, from `main @ 87aef1f2`, joined with `main @ a6b21336`.
 
-**State: written and tested in the cloud, and pushed with a pull request at 17:49 on the word "Push and open it". The merge waits for the owner's word. Not seen in the Windows application.**
+**State: merged as [PR #482](https://github.com/dhamnaik-lab/TickAnvil/pull/482) (`main @ 0b505c6d`) on 1 January 2027, built and tested in the application.**
 
 ## What is different
 
@@ -60,7 +60,7 @@ On 31 December at 16:55 the owner wrote: "Start Batch 5". This is batch 5 of the
 | Every one of the 56 kinds on a regular scale, painted by the code of `main` and by this branch. Only the Inside Pitchfork, the percent of the Projection, the decimals of the Regression Trend, the end of Ray and Gann Fan (now at the edge, before half a bar short of or past it) and the new point of the channel differ | PASS |
 | In a real browser, dark and light: the tools drawn with the mouse on both scales, the windows of all 56 kinds, and the window of a position at 340 pixels. No error on the page | PASS |
 | Rust | Not run, no Rust file is changed |
-| In the application | NOT RUN |
+| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | PASS. Not tested: the levels of a Scanner pattern on the newest candle (the Scanner had no results) |
 
 **A second read** by a fresh pair of eyes found 8 points. Corrected, each with a test: the target and stop lines of the Scanner stood upright on the newest bar; labels had three or four decimals on Renko and on adjusted prices; the channel of Auto Draw missed its swings on a log chart; a colour template took the quantity and the account away; some levels ended in stray digits; the 2σ above; a level dragged against an entry that was only typed was saved on the wrong side. Not corrected: the alert on a log chart, see above.
 
