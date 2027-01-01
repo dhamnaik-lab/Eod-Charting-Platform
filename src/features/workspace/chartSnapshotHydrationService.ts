@@ -195,7 +195,10 @@ export function createChartSnapshotHydrationController(
           const hydrated = applyEodResultToTab(
             {
               ...candidate,
-              compareOverlays: hydratedCompareOverlays,
+              // A sheet can have given the chart other compare symbols since the read began: those of the chart count.
+              compareOverlays: candidate.compareOverlays.map(
+                (overlay) => hydratedCompareOverlays.find(({ id }) => id === overlay.id) ?? overlay,
+              ),
             },
             targetInstrument,
             result,

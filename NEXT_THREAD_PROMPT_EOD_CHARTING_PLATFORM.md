@@ -1,8 +1,8 @@
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
-- **Completed:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. Pull request opened; not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
+- **Completed:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame and of a compare symbol without its line, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505); not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
 - **Running:** nothing.
-- **Next:** merge on the owner's word; a build by the owner; the seven steps of the change record in the application.
+- **Next:** merge on the owner's word; a build by the owner; the eight steps of the change record in the application.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 

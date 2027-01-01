@@ -427,7 +427,8 @@ function showSheetOnChart(
   return {
     chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(withSharedDrawings(shownTab)) : tab)),
     activeChartTabId: tabId,
-    shouldHydrate: !isDataCompatible && Boolean(nextTab.instrument),
+    // A sheet is saved with its compare symbols, but without their bars.
+    shouldHydrate: Boolean(nextTab.instrument) && (!isDataCompatible || nextTab.compareOverlays.length > 0),
   };
 }
 
