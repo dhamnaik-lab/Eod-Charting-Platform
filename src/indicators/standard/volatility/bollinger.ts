@@ -1,4 +1,4 @@
-import { BollingerBands, EMA, WMA } from 'technicalindicators';
+import { WMA } from 'technicalindicators';
 import { bollingerBandAt } from '../../bollingerBandAt';
 import {
   buildLineSeries,
@@ -12,7 +12,21 @@ import {
   type RenderableLineSeries,
 } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastBollinger, fastEma, type BollingerValues } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
+
+/**
+ * The values of another study can be 0. The library's deviation stops at the first 0 in a window, and
+ * a window whose average is 0 gets no band of its own, so these bands are worked out bar by bar.
+ */
+function bandsOfStudy(values: number[], period: number, stdDev: number): BollingerValues {
+  const bands = values.slice(period - 1).map((_, index) => bollingerBandAt(values, index + period - 1, period, stdDev));
+  return {
+    middle: padSeries(bands.map((band) => band.middle), values.length),
+    upper: padSeries(bands.map((band) => band.upper), values.length),
+    lower: padSeries(bands.map((band) => band.lower), values.length),
+  };
+}
 
 export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' }>> = (
   bars,
@@ -23,29 +37,25 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
   const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const { period, stdDev } = indicator;
-  // The library's deviation stops at the first 0 in a window, and a window whose average is 0 gets
-  // no band of its own. Prices are never 0; the values of another study can be.
-  const values = indicator.sourceIndicatorId
-    ? srcValues.slice(period - 1).map((_, index) => bollingerBandAt(srcValues, index + period - 1, period, stdDev))
-    : BollingerBands.calculate({ values: srcValues, period, stdDev });
+  const { middle: basisValues, upper: upperValues, lower: lowerValues } = indicator.sourceIndicatorId
+    ? bandsOfStudy(srcValues, period, stdDev)
+    : fastBollinger(srcValues, period, stdDev);
   // Another average moves the middle; the distance to the bands stays the deviation of the period.
   const maType = indicator.maType ?? 'SMA';
   if (maType !== 'SMA') {
-    const averages = (maType === 'EMA' ? EMA : WMA).calculate({ values: srcValues, period });
+    const averages = maType === 'EMA'
+      ? fastEma(srcValues, period)
+      : padSeries(WMA.calculate({ values: srcValues, period }), srcValues.length);
     averages.forEach((average, index) => {
-      const value = values[index];
-      if (!value) return;
-      values[index] = {
-        ...value,
-        middle: average,
-        upper: average + (value.upper - value.middle),
-        lower: average - (value.middle - value.lower),
-      };
+      const middle = basisValues[index];
+      const upper = upperValues[index];
+      const lower = lowerValues[index];
+      if (average === null || middle === null || upper === null || lower === null) return;
+      basisValues[index] = average;
+      upperValues[index] = average + (upper - middle);
+      lowerValues[index] = average - (middle - lower);
     });
   }
-  const basisValues = values.map((v) => v.middle ?? null);
-  const upperValues = values.map((v) => v.upper ?? null);
-  const lowerValues = values.map((v) => v.lower ?? null);
   const lineCandidates = [
     isPlotVisible(indicator, 'basis')
       ? buildLineSeries(

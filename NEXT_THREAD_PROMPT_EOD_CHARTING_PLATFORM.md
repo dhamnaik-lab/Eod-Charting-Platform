@@ -1,3 +1,9 @@
+## Six indicators worked out faster on live charts — 1 January 2027 IST
+
+- **Completed on the branch `claude/faster-live-indicators`, not merged:** SMA, EMA, RSI, MACD, ATR and Bollinger Bands without the library, with the same values. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_FASTER_LIVE_INDICATORS.md).
+- **Running:** nothing.
+- **Next:** build it, look at the two points of the change record in the application, then merge on the owner's word.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Completed, merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`), built and tested in the application:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`; build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. See the top of [HANDOFF.md](HANDOFF.md).
