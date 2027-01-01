@@ -1,3 +1,9 @@
+## The broker plugin for Upstox — 1 January 2027 IST
+
+- **Running:** the branch `claude/upstox-plugin`, a draft pull request. The plugin is written and passes its 43 tests with a simulated Upstox. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_UPSTOX_PLUGIN.md).
+- **Next:** build the plugin's folder on the owner's word, the checking tool, and the live test on a trading day with the owner's own token. Merge on the owner's word.
+- **After that:** phase 2 of the design for several brokers, many symbols saved as 1-minute bars.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Completed, merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`), built and tested in the application:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`; build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. See the top of [HANDOFF.md](HANDOFF.md).

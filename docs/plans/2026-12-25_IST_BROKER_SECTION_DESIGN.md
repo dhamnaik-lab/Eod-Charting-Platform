@@ -211,7 +211,7 @@ Real orders will need the plugin of a broker, and a later version of the message
 | **Definedge** (first, [built](../changes/2026-12-28_IST_DEFINEDGE_PLUGIN.md) on 28 December 2026; [login and live prices work](../changes/2026-12-28_IST_DEFINEDGE_LIVE_TEST.md)) | 500 | One API login and one live connection for each user. 1-minute history of about 150 days |
 | Dhan | 5,000 | Needs its Data API, ₹499 a month |
 | FYERS Standard | 100 | Whether it gives history of shares has to be read there |
-| Upstox | 5,000 | Without volume and open interest, so the rules for volume spike and VWAP cannot work |
+| Upstox ([plugin](../changes/2027-01-01_IST_UPSTOX_PLUGIN.md) written on 1 January 2027, not yet tried with a real login) | 2,000 with the volume of the day (mode `full`), or 5,000 without volume | One read-only token for a year, two live connections for each user. 1-minute history since January 2022. Read at Upstox on 1 January 2027 |
 
 The number of live symbols of Definedge is from its [own documents](https://www.definedgesecurities.com/api-docs/docs/websocket), read on 27 December 2026. The rest is from the guide of DhamTaHub-X of 25 December 2026, and has to be read at the broker before each plugin is written.
 

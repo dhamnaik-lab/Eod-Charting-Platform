@@ -1,0 +1,38 @@
+[package]
+name = "eod-broker-upstox"
+version = "0.1.0"
+description = "Symbols, live prices and history from Upstox, for TickAnvil"
+edition = "2021"
+default-run = "eod-broker-upstox"
+
+[lib]
+name = "upstox"
+
+[[bin]]
+name = "eod-broker-upstox"
+path = "src/main.rs"
+
+# Only for the tests: the same plugin with a simulated Upstox on this PC.
+[[bin]]
+name = "upstox_simulated"
+path = "tests/programs/upstox_simulated.rs"
+test = false
+
+[dependencies]
+eod-broker-kit = { path = "../../crates/eod-broker-kit" }
+# The same as in the Definedge plugin.
+serde = { version = "1", features = ["derive"] }
+# `raw_value`, so that one wrong line of a list does not lose the others.
+serde_json = { version = "1", features = ["raw_value"] }
+native-tls = "0.2"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+tungstenite = "0.30"
+# Upstox's lists are gzip files. The same part unpacks Definedge's list.
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+# Upstox's live messages are protobuf. Their types are written by hand in
+# `messages.rs`, so no other program is needed to build this.
+prost = "0.14"
+
+[dev-dependencies]
+eod-broker-check = { path = "../../crates/eod-broker-check" }
+tempfile = "3.10"

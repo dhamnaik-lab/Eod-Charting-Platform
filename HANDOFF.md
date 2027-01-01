@@ -1,3 +1,13 @@
+## The broker plugin for Upstox — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/upstox-plugin`, from `main @ 4e78bf3a`, a draft pull request, not merged. Next: tests and a live test on the owner's PC. Details and the test list: [change record](docs/changes/2027-01-01_IST_UPSTOX_PLUGIN.md).
+- **What it does:** a new plugin gives shares and indices of NSE and BSE from Upstox: 2,000 live symbols with volume, minutes of 30 days, and days since 2000. It is phase 1 of the owner's design for several brokers at once. Ticks and contracts stay with Definedge.
+- **To know:** one feed still runs at a time, so Definedge has to be disconnected first. Use a separate database. Upstox allows its data for the owner's own use only.
+- **Affected:** new `broker-plugins/upstox`; `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, the broker table in `docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md`, `FILE_INVENTORY.md`, this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No file of the application, the kit, the SDK or another plugin.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: 43 tests of the plugin with a simulated Upstox, Clippy and rustfmt, on Linux. NOT RUN: anything with a real token, the plugin's folder on Windows, and the application.
+- **Remaining:** the live test in the change record. Phase 2 (many symbols saved as 1-minute bars) waits for its step 12.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`) on 1 January 2027, on the owner's word "Merge when it passes", after its check passed. It was the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, written on the owner's word "Fix both". Both faults were seen in the test of #482 and #489 to #492.
