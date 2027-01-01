@@ -1,9 +1,9 @@
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
-- **Resume point:** drafts, each on top of the one before, the first one on `claude/decouple-3b-core-daily-writer`: part 1 `claude/decouple-4a-market-rules`. Written on the owner's word "The leftover NSE and BSE rules". Details: [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
-- **What it does:** the plugin of a market says what its series mean, and the core assumes nothing for an exchange that no plugin knows. This holds for import, symbol lists and snapshots.
+- **Resume point:** drafts, each on top of the one before, the first one on `claude/decouple-3b-core-daily-writer`: part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`. Written on the owner's word "The leftover NSE and BSE rules". Details: [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
+- **What it does:** the plugin of a market says what its series mean, and the core assumes nothing for an exchange that no plugin knows. This holds for import, symbol lists and snapshots, for the named targets of a scan and for the rule on daily short positions.
 - **To know:** NSE and BSE work as before, apart from the undo of an import, which now also removes the empty symbols of BSE and other markets.
-- **Affected:** new `market_rules.rs` in the Corporate Actions crate and in `plugin_host/`; the plugin SDK; `plugin_host.rs`, `database.rs`, `symbol_search.rs`, `daily_market_snapshot.rs`, `index_aliases.rs`, `imports.rs`, `manual_import_recovery.rs`, `bhavcopy/`; tests.
+- **Affected:** new `market_rules.rs` in the Corporate Actions crate and in `plugin_host/`; the plugin SDK; `plugin_host.rs`, `database.rs`, `symbol_search.rs`, `daily_market_snapshot.rs`, `index_aliases.rs`, `imports.rs`, `manual_import_recovery.rs`, `bhavcopy/`; `native_scanner/ast.rs`, `universe.rs` and `ipc.rs`, `backtester/admission.rs`; tests.
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** see the table in the change record. NOT RUN: the tests of a build without the India plugins, a Windows build, the application.
 - **Remaining:** the merge, which waits for the owner's word, a Windows build and the test on copies of the databases. What still is of one market stands in the change record.
