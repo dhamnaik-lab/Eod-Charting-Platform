@@ -1,3 +1,12 @@
+## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
+
+- **Resume point:** written and tested on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`, on the owner's words "Fix H3, M1, M2 and M7 on this branch with tests; no build" and, for the chart that stayed on "loading", "Do this task here". Pull request opened on the owner's word; not merged and not built when this was written. Details: [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
+- **What it does:** a switch of sheet, and Delete of the sheet shown, draw the bars of the time frame and chart type of the sheet; "+" on a Renko or Heikin Ashi chart draws candles; a click on the sheet that is shown changes nothing; a price scale set by hand is not used on another symbol. A chart that was left while its intraday bars were read asks for them again when it comes back; before, it stayed on "Loading 5m bars".
+- **Affected:** `chartSheetWorkspaceService.ts`, `chartIntradayBarsService.ts`, `chartInstrumentHydrationService.ts` (one export); the new tests `sheetBarsAndScale.test.ts` and `intradayReadLeftEarly.test.ts`. No Rust file.
+- **Backup:** `backups/pre_opencode_changes_20270102_003824_sheet_bars_h3_m1_m2_m7` and `backups/pre_opencode_changes_20270102_004933_stuck_loading_timeframe`, in the worktree `sweet-torvalds-ea95a4`.
+- **Checks:** PASS: the type check; all renderer tests (8,312 passed, 1 skipped as before, with `--testTimeout 30000 --maxWorkers 3`); 20 of the 25 new tests failed before the change. NOT RUN: Rust (no Rust file is changed); the application (it needs a build by the owner).
+- **Remaining:** a build by the owner, and the seven steps of the change record in the application. One other fault, with a compare symbol, was found and left; it is at the end of the change record.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`) on 1 January 2027, on the owner's word "Merge when it passes", after its check passed. It was the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, written on the owner's word "Fix both". Both faults were seen in the test of #482 and #489 to #492.
@@ -306,8 +315,8 @@
 - **Saved layout, read from the database without writing to it,** while a test chart was open: no sheet held another sheet; the owner's 12 charts in multi-chart tabs were saved with no sheet at all, as before; the whole layout was 35,664 characters with 14 charts after those 20 switches. After the test it was back to 4 tabs and 13 charts, 29,050 characters.
 - **Not tried in the application:** a chart from an older save that has sheets and none active; Delete when the sheet shown next has another time frame or chart type; an alert on a drawing of a deleted sheet. Also not among the results recorded: a drawing kept for a second symbol, check 3 of the record of #459 (the section below).
 - **Seen on the way, not part of this change:** after the restart Definedge did not reconnect by itself. Connect was not clicked, so no more is known.
-- **To watch:** Delete is final at once, with no Undo. After Delete on a minute chart the wrong bars can show when the next sheet has another time frame or chart type; that is H3 of the audit, still open. An alert on a drawing of a deleted sheet is not told (read in the code, not tried).
-- **Remaining:** nothing for this change. Open from the audit, each only on the owner's word, in this order: H3 with M1, M2 and M7; M3; M4 to M6; R1; R2.
+- **To watch:** Delete is final at once, with no Undo. After Delete on a minute chart the wrong bars can show when the next sheet has another time frame or chart type; that was H3 of the audit, corrected on 2 January 2027, see the top. An alert on a drawing of a deleted sheet is not told (read in the code, not tried).
+- **Remaining:** nothing for this change. Open from the audit, each only on the owner's word, in this order: M3; M4 to M6; R1; R2.
 
 ## Sheets: "+" keeps the chart, and a sheet holds the chart alone (audit H1 and H2) — 30 December 2026 IST
 

@@ -1,5 +1,7 @@
-import { createDefaultViewport } from '@/features/charts/chartDataUtils';
-import { createChartCompareOverlay } from '@/features/charts/compareOverlayService';
+import { remapViewportAcrossTimeframe } from '@/features/charts/chartDataUtils';
+import { normalizePersistedViewport } from '@/features/charts/chartInstrumentHydrationService';
+import { withBarsOfHeldData } from '@/features/charts/chartIntradayBarsService';
+import { createChartCompareOverlay, isSameInstrumentKey } from '@/features/charts/compareOverlayService';
 import { withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { DEFAULT_INDICATOR_PANE_HEIGHT } from '@/features/charts/chartIndicatorPaneService';
 import {
@@ -28,7 +30,8 @@ import {
   DEFAULT_CHART_VALUE_LABEL_SETTINGS,
   normalizeChartValueLabelSettings,
 } from '@/engine/valueLabelSettings';
-import { getScopedDrawings } from '@/features/charts/drawingScopeService';
+import { getScopedDrawings, setScopedDrawings } from '@/features/charts/drawingScopeService';
+import { drawingRemapOptionsForExchange, remapDrawingsAcrossTimeframe } from '@/features/charts/drawingTimeframeAnchorService';
 import { withSharedDrawings } from '@/features/drawings/symbolDrawings';
 
 export interface ChartTabStateFromPersistedOptions {
@@ -159,11 +162,24 @@ export function createPlainCandleSheetWorkspace(tab: ChartTabState): PersistedSh
   };
 }
 
+/** What a chart shows after its chart type became candles. The bars of every type but these two are those of candles. */
+function asPlainCandles(tab: ChartTabState): ChartTabState {
+  if (tab.chartType !== 'renko' && tab.chartType !== 'heikinAshi') return { ...tab, chartType: 'candles' };
+  const candles = withBarsOfHeldData({ ...tab, chartType: 'candles' });
+  // Each bar has one Heikin Ashi bar. Bricks have places of their own, so the view goes to the same dates.
+  return tab.chartType === 'renko'
+    ? withViewport(candles, remapViewportAcrossTimeframe(tab.viewport, tab.displayBars, candles.displayBars, tab.futureMarginMode))
+    : candles;
+}
+
+function withViewport(tab: ChartTabState, viewport: ChartTabState['viewport']): ChartTabState {
+  return { ...tab, viewport, visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)) };
+}
+
 export function applyPlainCandleSheetToTab(tab: ChartTabState, sheet: Sheet): ChartTabState {
   return {
-    ...tab,
+    ...asPlainCandles(tab),
     compareOverlays: [],
-    chartType: 'candles',
     renkoBrickSize: DEFAULT_RENKO_BRICK_SIZE,
     renkoSettings: DEFAULT_RENKO_SETTINGS,
     visualSettings: DEFAULT_CHART_VISUAL_SETTINGS,
@@ -304,8 +320,8 @@ export function buildLoadSheetState(
   }
 
   const targetTab = chartTabs[tabIndex];
-  // The first sheet of a chart without stored sheets is the one shown: there is nothing to load.
-  if (!targetTab.sheets.some((candidate) => candidate.id === sheetId)) {
+  // The sheet that is shown, and the first sheet of a chart without stored sheets: there is nothing to load.
+  if (sheetId === targetTab.activeSheetId || !targetTab.sheets.some((candidate) => candidate.id === sheetId)) {
     return null;
   }
 
@@ -314,6 +330,21 @@ export function buildLoadSheetState(
   const updatedSheets = sheetsWithChartPutAway(targetTab, new Date().toISOString());
   const sheet = updatedSheets.find((candidate) => candidate.id === sheetId)!;
   return showSheetOnChart(chartTabs, tabIndex, updatedSheets, sheet);
+}
+
+/** The chart with the bars of its time frame and chart type, and its drawings and view on them. */
+function withBarsOfSheet(tab: ChartTabState, barsBefore: number): ChartTabState {
+  const made = withBarsOfHeldData(tab);
+  const { displayBars, instrument, timeframe } = made;
+  // Without bars the drawings find their places when the bars are read.
+  const drawings = remapDrawingsAcrossTimeframe(
+    made.drawings, displayBars, displayBars, drawingRemapOptionsForExchange(instrument?.exchange, timeframe),
+  );
+  const placed = { ...made, drawings, drawingScopes: setScopedDrawings(made.drawingScopes, instrument, drawings) };
+  // The view stays too, for the read to go by.
+  return displayBars.length === 0
+    ? placed
+    : withViewport(placed, normalizePersistedViewport(made.viewport, displayBars.length, made.futureMarginMode, barsBefore));
 }
 
 /**
@@ -352,12 +383,18 @@ function showSheetOnChart(
   nextTab.loadedRightsAdjusted = targetTab.loadedRightsAdjusted;
   nextTab.drawings = getScopedDrawings(nextTab.drawingScopes, targetTab.instrument);
   nextTab.selectedDrawingId = null;
+  // A price scale set by hand fits the symbol it was set for. On another one the candles can be out of view.
+  if (nextTab.paneScaleOverrides.price && !isSameInstrumentKey(primaryChart.instrument, targetTab.instrument)) {
+    const { price: _otherSymbol, ...otherPanes } = nextTab.paneScaleOverrides;
+    nextTab.paneScaleOverrides = otherPanes;
+  }
 
   // Always preserve current tab's data arrays from targetTab.
   // This prevents target sheet's old symbol data from appearing while we wait for rehydration.
   nextTab.rawBars = targetTab.rawBars;
   // IEOD-01 I6: the intraday bars are the symbol's too; they are keyed by time frame.
   nextTab.intraday = targetTab.intraday;
+  nextTab.liveDay = targetTab.liveDay;
   nextTab.displayBars = targetTab.displayBars;
   nextTab.events = targetTab.events;
   nextTab.priceFactors = targetTab.priceFactors;
@@ -384,8 +421,11 @@ function showSheetOnChart(
     nextTab.futureMarginMode = targetTab.futureMarginMode;
   }
 
+  // The read asked for below leaves an intraday chart as it is, so the bars of the sheet are made here.
+  const shownTab = isDataCompatible ? nextTab : withBarsOfSheet(nextTab, targetTab.displayBars.length);
+
   return {
-    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(withSharedDrawings(nextTab)) : tab)),
+    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(withSharedDrawings(shownTab)) : tab)),
     activeChartTabId: tabId,
     shouldHydrate: !isDataCompatible && Boolean(nextTab.instrument),
   };
