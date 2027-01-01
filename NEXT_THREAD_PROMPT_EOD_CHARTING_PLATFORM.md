@@ -1,8 +1,8 @@
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
-- **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
+- **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`; part 4 `claude/decouple-5b-market-money`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
 - **Running:** nothing.
-- **Next:** a build from `claude/decouple-5a-window-first-choices`, which holds all drafts, tested on copies of both databases and of the profile, with the lists in both change records.
+- **Next:** a build from `claude/decouple-5b-market-money`, which holds all drafts, tested on copies of both databases and of the profile, with the lists in both change records.
 
 ## The core without direct links to India code — 1 January 2027 IST
 
