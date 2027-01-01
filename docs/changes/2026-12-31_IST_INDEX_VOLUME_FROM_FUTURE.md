@@ -1,6 +1,6 @@
 # Volume on the intraday chart of an index, from its nearest future — 31 December 2026 IST
 
-The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Merged as [PR #476](https://github.com/dhamnaik-lab/TickAnvil/pull/476) (`main @ a6b21336`) on 1 January 2027, 02:07 IST. Built and tested in the application with made-up prices before it; not seen with a real broker account.**
+The owner on 31 December: "We are missing volume on Index chart in TickAnvil broker data API. On spot Index.", and after the finding below: "I would like to implement directly on GitHub branch as draft." On the branch `claude/index-futures-volume`, from `main @ 8e999de` (pull request 474 included). Written in the cloud. **Merged as [PR #476](https://github.com/dhamnaik-lab/TickAnvil/pull/476) (`main @ a6b21336`) on 1 January 2027, 02:07 IST. Built and tested in the application with made-up prices before it. The volume of Definedge was compared after it: live and past count the same.**
 
 ## Why the volume is missing
 
@@ -41,7 +41,7 @@ A market whose profile has no `indexFutures` is not touched, and nothing more is
 
 - **The future has to be in the database.** Add the three `NIFTY` futures in the Symbol Manager to the live watchlist at once: the chart then goes from one to the next by itself. They count for the 500 symbols of Definedge.
 - **Older volume begins with the contracts that are stored.** Definedge gives a future only from the day after the contract before it ended (plugin 0.5.1), so the January contract begins on 30 December 2026.
-- **Units or lots is not known.** Definedge does not document what the volume of `NFO` counts. It is shown as it comes. If live and past minutes count differently, there is a step in the volume where they meet.
+- **Units or lots:** Definedge does not document what the volume of `NFO` counts. By the comparison of 1 January 2027 below it is units, live and past. It is shown as it comes.
 - **In the last days of a contract** much of the trading is in the next one already, so the volume falls before the change.
 - **Seconds:** a second without a price of the index has no bar, and the volume of the future in it is not shown.
 
@@ -91,25 +91,29 @@ Build `20270101.012939` from `34f9b677`, 01:46 to 02:01 IST. The market was clos
 
 - PASS: points 1, 2 and 4 to 8 of the list below. Four minutes compared had the same volume on the chart of the index and on that of the future. The edited minute (600 to 30,000) was on both after the commit. After the switch was turned off, no bar had a volume, also not 80 seconds later. VWAP has a line.
 - Eight charts of an index: 32 percent of one processor core, and 27 percent with the switch off, one reading of 25 seconds each. A real feed sends more prices than one a second.
-- NOT TESTED: point 3, units or lots. Not seen by itself: the newest bar that fell to 0 after a save; the automated test covers it.
+- Point 3, units or lots, was not part of this test. See the next section. Not seen by itself: the newest bar that fell to 0 after a save; the automated test covers it.
 - The files of the real database and the real profile did not change.
 
-## Left to do
+## Units or lots: the volume of Definedge, 1 January 2027
 
-Only point 3 is open, and it needs live prices of `NFO`. It did not hold up the merge, for two reasons:
+Read from the owner's database while Definedge was connected, without a change to it. Live is the sum of the stored ticks of a minute, past the sum of Definedge's own 1-second bars of the same minute.
 
-- The `MCX` futures that Definedge stored from 29 to 31 December, average volume of a minute, lowest and highest of the three days:
+| Future | Minutes | Live | Past |
+| --- | --- | --- | --- |
+| `NFO:NIFTY-25JAN2027-FUT` | 10:22 on 1 January | 8,645 | 8,645 |
+| `NFO:BANKNIFTY-25JAN2027-FUT` | 10:22 on 1 January | 420 | 420 |
+| `MCX:CRUDEOIL-19JAN2027-FUT` | 348 on 31 December | 10,908 | 10,908 |
+| `MCX:GOLDM-05JAN2027-FUT` | 342 on 31 December | 12,444 | 12,430 |
+| `MCX:GOLD-05FEB2027-FUT` | 288 on 31 December | 3,016 | 3,011 |
 
-  | Future | Live | Past |
-  | --- | --- | --- |
-  | `CRUDEOIL-19JAN2027-FUT` | 28 to 34 | 30 to 37 |
-  | `GOLDM-05JAN2027-FUT` | 34 to 42 | 39 to 54 |
-  | `GOLD-05FEB2027-FUT` | 9 to 10 | 11 to 16 |
+- **`NFO` counts units.** 8,645 is 133 lots of 65, and 420 is 14 lots of 30. So there is no step where live and past minutes meet. It was one full minute of each future, the only one that had both.
+- **`MCX` seems to count lots:** minutes of 20 or 45 of crude oil are too few for barrels, with 100 in a lot. That is inferred. Live and past agree there too, but single minutes can differ by a few trades at their edges.
+- **The first minute after Connect** is a part of a minute live: 780 of 1,170 for `NIFTY` at 10:21. The app took the whole one of the past in its place, as it should.
+- **Not compared:** `BFO`. The database has no `SENSEX` future.
 
-  Lots on one side and units on the other would differ by the size of a lot, for crude oil about 100 times. This is a strong hint and no proof: they are other minutes, and `MCX` is another exchange than `NFO`.
-- A difference would come from the feed, and the future's own chart would show it too. The switch turns the volume off, and nothing is stored.
+## Points that were tried
 
-The list as it was tried:
+All eight are done: point 3 as above, the others with made-up prices. The list:
 
 A portable build, and then on a trading day, with `NIFTY` and its futures in the live watchlist:
 
