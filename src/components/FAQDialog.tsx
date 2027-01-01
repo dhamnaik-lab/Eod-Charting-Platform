@@ -96,7 +96,7 @@ export function FAQDialog() {
           />
           <Item
             question="Indicators & Drawings"
-            answer="Add Moving Averages, RSI, MACD, etc., via the Chart menu. Every drawing tool is in the Tool Dock and in the Draw menu. A selected drawing shows a small bar with its color, width, clone, lock and delete. The list of drawings in the Tool Dock shows every drawing of the chart, also a hidden one."
+            answer="Add Moving Averages, RSI, MACD, etc., via the Chart menu. Every drawing tool is in the Tool Dock and in the Draw menu. A selected drawing shows a small bar with its color, width, clone, lock and delete. The list of drawings in the Tool Dock shows every drawing of the chart, also a hidden one. Drawings stay with their symbol: the next chart you open on it has those of a chart you closed, until you delete them. To see the same drawings on all charts of a symbol, choose Draw > All Drawings > Same on All Charts of a Symbol."
           />
         </Section>
 

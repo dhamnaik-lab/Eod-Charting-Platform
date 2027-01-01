@@ -7,6 +7,7 @@ import {
 } from '@/features/charts/chartSheetWorkspaceService';
 import { shouldHydrateChartTab } from '@/features/charts/chartTabWorkspaceService';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { keepDrawingsOfClosed, withDrawingsOfLayout, withDrawingsOfReopened } from '@/features/drawings/symbolDrawings';
 import {
   addBlankChartGroup,
   addChartToGroup,
@@ -199,10 +200,11 @@ export function createChartTabSessionController(
     kind: ClosedChartTabsKind = 'close',
     isClosed?: (tab: ChartTabState) => boolean,
   ) => {
-    const openIds = new Set(deps.getState().chartTabs.map((tab) => tab.id));
-    const entry = rememberClosedChartTabs(
-      before.chartTabs, isClosed ?? ((tab) => !openIds.has(tab.id)), kind, groupsOf(before),
-    );
+    const open = deps.getState().chartTabs;
+    const openIds = new Set(open.map((tab) => tab.id));
+    const isGone = isClosed ?? ((tab: ChartTabState) => !openIds.has(tab.id));
+    keepDrawingsOfClosed(before.chartTabs.filter(isGone), open);
+    const entry = rememberClosedChartTabs(before.chartTabs, isGone, kind, groupsOf(before));
     if (entry) deps.onChartTabsClosed?.(entry);
   };
 
@@ -485,6 +487,7 @@ export function createChartTabSessionController(
       }
       const current = deps.getState();
       const restored = restoreClosedChartTabs(current.chartTabs, entry, groupsOf(current));
+      const chartTabs = withDrawingsOfReopened(restored.chartTabs, restored.restoredTabIds);
       // One tab or one chart comes back as what is shown. Several tabs come back beside the chart shown.
       const oneTab = restored.restoredGroupIds.length === 1
         ? restored.chartGroups.find((group) => group.id === restored.restoredGroupIds[0])
@@ -495,7 +498,7 @@ export function createChartTabSessionController(
           ? oneTab.activeChartId
           : current.activeChartTabId;
       setState({
-        chartTabs: restored.chartTabs,
+        chartTabs,
         chartGroups: restored.chartGroups,
         activeChartTabId: shown,
         maximizedChartTabId: null,
@@ -515,7 +518,7 @@ export function createChartTabSessionController(
       const workspace = restoreWorkspaceState(persistedWorkspace);
       const current = deps.getState();
       setState({
-        chartTabs: workspace.chartTabs,
+        chartTabs: withDrawingsOfLayout(workspace.chartTabs, workspace.activeChartTabId),
         activeChartTabId: workspace.activeChartTabId,
         // UX-26: the tabs of the layout. One saved before has none; its grid, else the grid
         // chosen then, says which charts were on screen together.

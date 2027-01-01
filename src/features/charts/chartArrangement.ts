@@ -9,6 +9,7 @@
 import type { ChartTimeframe } from '@/engine/types';
 import { applyTimeframeToTab } from '@/features/charts/chartTabStateMutationService';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
+import { withSharedDrawings } from '@/features/drawings/symbolDrawings';
 import type { ChartTabState } from '@/store/chartStoreTypes';
 
 export type ChartArrangementId = 'daily' | 'intraday';
@@ -57,9 +58,9 @@ export function isChartArrangementId(value: unknown): value is ChartArrangementI
   return CHART_ARRANGEMENTS.some((arrangement) => arrangement.id === value);
 }
 
-/** A chart of the same symbol on another time frame, with the look of the source and nothing drawn on it. */
+/** A chart of the same symbol on another time frame, with the look of the source. Nothing is drawn on it, unless all charts of a symbol show the same drawings. */
 function chartOnTimeframe(source: ChartTabState, timeframe: ChartTimeframe, id: string): ChartTabState {
-  return applyTimeframeToTab({
+  return withSharedDrawings(applyTimeframeToTab({
     ...source,
     id,
     compareOverlays: [],
@@ -74,7 +75,7 @@ function chartOnTimeframe(source: ChartTabState, timeframe: ChartTimeframe, id: 
     intraday: undefined,
     sheets: [],
     activeSheetId: null,
-  }, timeframe);
+  }, timeframe));
 }
 
 /**

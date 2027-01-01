@@ -21,6 +21,7 @@ import {
   drawingRemapOptionsForExchange,
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
+import { withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import { isDrawingSwitchedOff } from '@/features/drawings/drawingList';
 import {
@@ -184,7 +185,7 @@ export function applyTimeframeToTab(
   const drawings = displayBars.length === 0 && isIntradayChartTimeframe(timeframe)
     ? remapDrawingsAcrossTimeframe(tab.drawings, from, from, drawingRemapOptionsForExchange(exchange, tab.timeframe))
     : remapDrawingsAcrossTimeframe(tab.drawings, from, displayBars, drawingRemapOptionsForExchange(exchange, tab.timeframe, timeframe));
-  return {
+  return withDrawingsOnPrices({
     ...tab,
     ...(tab.drawingsFrom ? { drawingsFrom: null } : {}),
     timeframe,
@@ -195,7 +196,7 @@ export function applyTimeframeToTab(
     viewport,
     visibleBarCount: Math.max(0, Math.round(viewport.endIndex - viewport.startIndex)),
     hoverBar: null,
-  };
+  });
 }
 
 /**

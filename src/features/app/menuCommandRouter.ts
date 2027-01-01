@@ -40,6 +40,7 @@ export interface MenuRouterChartHandle {
   /** Optional for minimal test handles. */
   showDrawings?(isShown: boolean, drawingId?: string): void;
   lockDrawings?(isLocked: boolean): void;
+  toggleSharedDrawings?(): void;
   orderDrawing?(drawingId: string, place: 'front' | 'back'): void;
   undoChartChange(): void;
   redoChartChange(): void;
@@ -145,6 +146,7 @@ export function dispatchMenuCommand(
     if (ui.drawingsHidden) ui.setDrawingsHidden(false);
     else cs.showDrawings?.(true);
   } else if (command === 'menu:lockAllDrawings') cs.lockDrawings?.(payload !== false);
+  else if (command === 'menu:toggleSharedDrawings') cs.toggleSharedDrawings?.();
   else if (command === 'menu:orderDrawing' || command === 'menu:hideSelectedDrawing') {
     const selectedId = cs.getActiveSelectedDrawingId();
     if (selectedId && command === 'menu:hideSelectedDrawing') cs.showDrawings?.(false, selectedId);

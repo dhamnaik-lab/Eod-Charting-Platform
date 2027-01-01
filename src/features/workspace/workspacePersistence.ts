@@ -38,6 +38,7 @@ import {
 import { normalizeChartValueLabelSettings } from '@/engine/valueLabelSettings';
 import { normalizeTilePreset, type ChartTilePreset } from '@/features/charts/chartLayoutPresets';
 import { normalizeChartTimeframe } from '@/features/charts/chartTimeFrameMenu';
+import { withReadablePriceBasis } from '@/features/charts/drawingPriceBasis';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
   deriveChartGroups,
@@ -173,11 +174,14 @@ export interface WorkspaceStateLike {
 let droppedWorkspaceItemCount = 0;
 let workspaceRecoveryNotice: string | null = null;
 
-/** Keeps drawings and indicators that have a text id and kind; counts the rest as dropped. */
+/** True for a drawing or an indicator that has a text id and kind. */
+function isWorkspaceItem(item: unknown): boolean {
+  return isRecord(item) && typeof item.id === 'string' && typeof item.kind === 'string';
+}
+
+/** Keeps the drawings and indicators that can be read; counts the rest as dropped. */
 function keepValidWorkspaceItems(items: unknown[]): unknown[] {
-  const kept = items.filter(
-    (item) => isRecord(item) && typeof item.id === 'string' && typeof item.kind === 'string',
-  );
+  const kept = items.filter(isWorkspaceItem);
   droppedWorkspaceItemCount += items.length - kept.length;
   return kept;
 }
@@ -195,11 +199,15 @@ function isDrawable(item: unknown): boolean {
     isRecord(anchor) && Number.isFinite(anchor.barIndex) && Number.isFinite(anchor.price));
 }
 
+/** A saved drawing, or null when it cannot be drawn. */
+export function readSavedDrawing(item: unknown): ChartDrawing | null {
+  return isWorkspaceItem(item) && isDrawable(item) ? withReadablePriceBasis(normalizeFibonacciDrawing(item as ChartDrawing)) : null;
+}
+
 function readDrawings(items: unknown[]): ChartDrawing[] {
-  const kept = keepValidWorkspaceItems(items);
-  const drawable = kept.filter(isDrawable) as ChartDrawing[];
-  droppedWorkspaceItemCount += kept.length - drawable.length;
-  return drawable.map(normalizeFibonacciDrawing);
+  const drawings = items.flatMap((item) => readSavedDrawing(item) ?? []);
+  droppedWorkspaceItemCount += items.length - drawings.length;
+  return drawings;
 }
 
 /** Returns the one-time warning left by the last saved-layout read, then clears it. */

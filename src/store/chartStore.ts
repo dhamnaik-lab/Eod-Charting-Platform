@@ -109,6 +109,20 @@ import {
   undoChartStep,
   type DrawingStepOptions,
 } from '@/features/charts/chartHistoryService';
+import { needsPriceFactors, readPriceFactors, withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
+import type { PriceFactors } from '@/features/charts/drawingPriceBasis';
+import {
+  closeSymbolDrawings,
+  connectSymbolDrawings,
+  emptySymbolDrawingsText,
+  followDrawingChange,
+  keepDrawingsOfCharts,
+  openSymbolDrawings,
+  separateDrawingsOfCharts,
+  shareDrawingsOfCharts,
+  symbolDrawingsPath,
+  symbolDrawingsText,
+} from '@/features/drawings/symbolDrawings';
 import { isDrawingInProgress } from '@/features/charts/drawingActivity';
 import { getDrawingToolLabel } from '@/features/charts/drawingToolLabels';
 import { notifyDrawingsChanged } from '@/features/charts/drawingChangeEvents';
@@ -143,6 +157,7 @@ import { DEFAULT_CHART_EVENT_VISIBILITY } from '@/engine/types';
 import { type IndicatorCatalogId } from '@/indicators/catalog';
 import {
   createWorkspaceLayoutWriter,
+  writeSymbolDrawingsSetting,
 } from '@/features/workspace/workspaceService';
 import { getUiPreferences, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
 import type { ChartTilePreset } from '@/features/charts/chartLayoutPresets';
@@ -160,6 +175,7 @@ import {
   type WorkspaceAutosaveQueue,
 } from '@/features/workspace/workspaceAutosaveQueue';
 import {
+  readSavedDrawing,
   stringifyWorkspaceState,
 } from '@/features/workspace/workspacePersistence';
 import {
@@ -209,6 +225,8 @@ import {
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let workspaceAutosaveQueue: WorkspaceAutosaveQueue | null = null;
+/** H-21: saves the drawings of the symbols, beside the workspace. */
+let symbolDrawingsQueue: WorkspaceAutosaveQueue | null = null;
 let suppressDatabaseChangedEvent = false;
 let chartSnapshotHydrationController: ChartSnapshotHydrationController | null = null;
 
@@ -296,8 +314,19 @@ function scheduleWorkspaceAutosave() {
   autosaveTimer = setTimeout(() => {
     autosaveTimer = null;
     const serialized = workspaceTextToAutosave();
-    if (serialized !== null) workspaceAutosaveQueue?.autosave(serialized);
+    if (serialized === null) return;
+    workspaceAutosaveQueue?.autosave(serialized);
+    const drawings = symbolDrawingsTextToSave();
+    if (drawings !== null) symbolDrawingsQueue?.autosave(drawings);
   }, 260);
+}
+
+/** The drawings of the symbols, with those that came on the charts another way than by drawing. Null when they are not in use. */
+function symbolDrawingsTextToSave(): string | null {
+  const { snapshot, chartTabs } = useChartStore.getState();
+  if (symbolDrawingsPath() === null || symbolDrawingsPath() !== snapshot?.activeDatabasePath) return null;
+  keepDrawingsOfCharts(chartTabs);
+  return symbolDrawingsText();
 }
 
 /** The text of the workspace as it is now, or null when it may not be saved: no database, or a layout is being read. */
@@ -323,8 +352,12 @@ export async function saveWaitingWorkspaceChange(isClosing = false): Promise<voi
   clearWorkspaceAutosaveTimer();
   const serialized = workspaceTextToAutosave();
   if (serialized === null) return;
+  const drawings = symbolDrawingsTextToSave();
   await Promise.race([
-    workspaceAutosaveQueue.saveNow(serialized).catch(() => undefined),
+    Promise.all([
+      workspaceAutosaveQueue.saveNow(serialized).catch(() => undefined),
+      drawings === null ? undefined : symbolDrawingsQueue?.saveNow(drawings).catch(() => undefined),
+    ]),
     new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_WAIT_MS); }),
   ]);
 }
@@ -386,6 +419,23 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   // UX-25: before the first save after a restore, the writer copies a stored layout that has no
   // chart groups. A copy that fails stops the save; the queue reports it and tries again.
   const layoutWriter = createWorkspaceLayoutWriter();
+  const autosaveErrors = new Map<string, string>();
+  const reportAutosave = (what: string) => ({
+    onFailure: (error: unknown) => {
+      // A refused write during a database switch is expected; the next restore resets the queue.
+      if (error instanceof WorkspaceSaveContextChangedError || String(error).includes('WORKSPACE_DATABASE_CHANGED')) {
+        return;
+      }
+      const message = toChartMutationErrorMessage(error, `${what} save failed.`);
+      autosaveErrors.set(what, message);
+      set({ workspaceAutosaveError: message });
+      get().addToast(`${what} autosave failed; retrying automatically. ${message}`, 'error', what);
+    },
+    onRecovered: () => {
+      autosaveErrors.delete(what);
+      set({ workspaceAutosaveError: [...autosaveErrors.values()][0] ?? null });
+    },
+  });
   const saveQueue = createWorkspaceAutosaveQueue({
     write: (signature) => {
       if (!workspaceDatabasePath) {
@@ -393,18 +443,17 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
       }
       return layoutWriter.write(signature, workspaceDatabasePath);
     },
-    onFailure: (error) => {
-      // A refused write during a database switch is expected; the next restore resets the queue.
-      if (error instanceof WorkspaceSaveContextChangedError || String(error).includes('WORKSPACE_DATABASE_CHANGED')) {
-        return;
-      }
-      const message = toChartMutationErrorMessage(error, 'Workspace save failed.');
-      set({ workspaceAutosaveError: message });
-      get().addToast(`Workspace autosave failed; retrying automatically. ${message}`, 'error', 'Workspace');
-    },
-    onRecovered: () => set({ workspaceAutosaveError: null }),
+    ...reportAutosave('Workspace'),
   });
   workspaceAutosaveQueue = saveQueue;
+  symbolDrawingsQueue = createWorkspaceAutosaveQueue({
+    write: (text) => {
+      const path = symbolDrawingsPath();
+      return path ? writeSymbolDrawingsSetting(text, path) : Promise.reject(new WorkspaceSaveContextChangedError());
+    },
+    ...reportAutosave('Drawings'),
+  });
+  connectSymbolDrawings({ isShared: () => getUiStoreState().sharedDrawings, openCharts: () => get().chartTabs });
   const chartSnapshotHydration = createChartSnapshotHydrationController({
     getApi,
     getState: get,
@@ -423,6 +472,25 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     getTilePreset,
     whenTilePresetReady: whenUiPreferencesHydrated,
     getLinksBefore,
+    openDrawingsOfSymbols: (saved, { chartTabs, activeChartTabId }) => {
+      const path = get().snapshot?.activeDatabasePath;
+      if (!path) return chartTabs;
+      try {
+        if (!saved) throw new Error('The drawings of the symbols could not be read.');
+        const tabs = openSymbolDrawings(path, saved.text, readSavedDrawing, chartTabs, activeChartTabId);
+        symbolDrawingsQueue?.markRestored(saved.text ?? emptySymbolDrawingsText());
+        return tabs;
+      } catch {
+        // The saved text stays as it is: nothing is written over it.
+        closeSymbolDrawings();
+        get().addToast(
+          'The drawings kept for each symbol could not be read. Each chart has its own drawings only, until the database is opened again.',
+          'warning',
+          'Drawings',
+        );
+        return chartTabs;
+      }
+    },
   });
   chartSnapshotHydrationController = chartSnapshotHydration;
 
@@ -578,7 +646,11 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
   ) => {
     const before = get();
     set((state) => ({
-      ...updateActiveTab(state, (tab) => recordDrawingStep(tab, change(tab), step), tabId),
+      ...updateActiveTab(state, (tab) => {
+        // Both sides know on which prices they were set, so that Undo is right after a change of the prices too.
+        const known = withDrawingsOnPrices(tab);
+        return recordDrawingStep(known, withDrawingsOnPrices(change(known)), step);
+      }, tabId),
     }));
     announceDrawings(before, tabId, false);
   };
@@ -588,9 +660,13 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     const { chartTabs } = get();
     const old = before.chartTabs.find((tab) => tab.id === id);
     const now = chartTabs.find((tab) => tab.id === id);
-    if (old && now && old.drawings !== now.drawings) {
-      notifyDrawingsChanged({ before: old, after: now, chartTabs, byHistory });
+    if (!old || !now || old.drawings === now.drawings) return;
+    const followed = followDrawingChange(old, now, chartTabs);
+    if (followed !== chartTabs) {
+      set({ chartTabs: [...followed] });
+      closePropertiesOfGoneDrawing();
     }
+    notifyDrawingsChanged({ before: old, after: now, chartTabs: get().chartTabs, byHistory });
   };
 
   /** Every change of the list of indicators goes through here, so that Undo can take it back. */
@@ -1102,6 +1178,22 @@ export const useChartStore = create<ChartStoreState>((rawSet, get, store) => {
     ),
   lockDrawings: (isLocked, tabId) =>
     changeDrawings((tab) => setTabDrawingsLocked(tab, isLocked), tabId, { label: `${isLocked ? 'lock' : 'unlock'} all drawings` }),
+  toggleSharedDrawings: () => {
+    const isOn = !getUiStoreState().sharedDrawings;
+    getUiStoreState().setSharedDrawings(isOn);
+    // While a layout is being read, its drawings are put on the charts by the way the switch stands then.
+    if (chartSnapshotHydration.isRestoringWorkspace()) return;
+    const { chartTabs, activeChartTabId } = get();
+    set({ chartTabs: isOn ? shareDrawingsOfCharts(chartTabs, activeChartTabId) : separateDrawingsOfCharts(chartTabs, activeChartTabId) });
+    closePropertiesOfGoneDrawing();
+    get().addToast(
+      isOn
+        ? 'All charts of a symbol show the same drawings now. A change on one of them is made on all.'
+        : 'Each chart has its own drawings again. It keeps the ones it shows now.',
+      'info',
+      'Drawings',
+    );
+  },
   orderDrawing: (drawingId, place, tabId) => {
     const tab = getActiveChartTab(get().chartTabs, tabId ?? get().activeChartTabId);
     const drawing = tab?.drawings.find((item) => item.id === drawingId);
@@ -1133,6 +1225,11 @@ useChartStore.subscribe((state, previousState) => {
 
   // UX-21: closed tabs belong to the database that was open.
   if (nextDatabasePath !== previousDatabasePath) clearClosedChartTabs();
+  // H-21: so do the drawings of the symbols. They are read with the layout.
+  if (nextDatabasePath !== previousDatabasePath) {
+    closeSymbolDrawings();
+    symbolDrawingsQueue?.markRestored('');
+  }
 
   if (!nextDatabasePath) {
     workspaceAutosaveQueue?.markRestored('');
@@ -1205,6 +1302,42 @@ async function readFirstIntradayBarsInTurn(): Promise<void> {
   }
 }
 
+/** The daily bars whose scale was asked for. A read that failed is not made again for the same bars. */
+const askedForPriceFactors = new WeakSet<OHLCBar[]>();
+const waitingForPriceFactors = new WeakSet<OHLCBar[]>();
+/** Charts of one symbol wait for one read of its scale. */
+const priceFactorReads = new Map<string, Promise<PriceFactors | null>>();
+/** A chart that is only passed, symbol after symbol, needs no scale. */
+const PASSING_CHART_MS = 250;
+
+/** H-20: reads the scale of adjusted prices, before the first drawing is made on them. */
+async function readPriceFactorsOfTab(tab: ChartTabState): Promise<void> {
+  const { instrument, rawBars } = tab;
+  if (!instrument || askedForPriceFactors.has(rawBars)) return;
+  if (tab.drawings.length === 0) {
+    if (waitingForPriceFactors.has(rawBars)) return;
+    waitingForPriceFactors.add(rawBars);
+    await new Promise<void>((resolve) => { setTimeout(resolve, PASSING_CHART_MS); });
+    const isShown = useChartStore.getState().chartTabs.some((shown) => shown.rawBars === rawBars);
+    if (!isShown || askedForPriceFactors.has(rawBars)) return;
+  }
+  askedForPriceFactors.add(rawBars);
+  const databasePath = useChartStore.getState().snapshot?.activeDatabasePath ?? null;
+  const last = rawBars[rawBars.length - 1]!;
+  const key = JSON.stringify([
+    databasePath, instrument.exchange, instrument.symbol, tab.loadedDividendAdjusted, tab.loadedRightsAdjusted, rawBars.length, last.date, last.close,
+  ]);
+  const read = priceFactorReads.get(key)
+    ?? readPriceFactors(getApi(), instrument, databasePath, rawBars, tab.instrumentMeta?.isActive === false ? false : undefined)
+      .finally(() => priceFactorReads.delete(key));
+  priceFactorReads.set(key, read);
+  const priceFactors = await read;
+  if (!priceFactors) return;
+  useChartStore.setState((state) => ({
+    chartTabs: state.chartTabs.map((shown) => (shown.rawBars === rawBars ? withDrawingsOnPrices({ ...shown, priceFactors }) : shown)),
+  }));
+}
+
 // IEOD-01 I6: a tab on an intraday time frame reads its bars from the backend,
 // a page at a time, and reads an older page when the view nears the oldest bar
 // it holds. Bars of another database are dropped when the database changes.
@@ -1239,6 +1372,7 @@ useChartStore.subscribe((state, previousState) => {
     } else if (wantsOlderIntradayBars(tab)) {
       void state.loadOlderIntradayBars(tab.id);
     }
+    if (needsPriceFactors(tab)) void readPriceFactorsOfTab(tab);
     if (needsIntradayDailyCloses(tab)) void state.ensureIntradayDailyCloses(tab.id);
     if (needsCompareIntradayLoad(tab)) void syncCompareIntradayBars(tab.id);
     state.refreshMarkedIntradayChart(tab.id);

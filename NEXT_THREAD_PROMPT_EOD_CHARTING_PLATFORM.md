@@ -1,3 +1,9 @@
+## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
+
+- **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** batch 8 of the drawing tools audit, on the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
+- **Running:** nothing.
+- **Next:** after the merge of batch 7: the pull request, a build by the owner and the 12 things to look at in the application, then the merge on the owner's word.
+
 ## Drawings: a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
 
 - **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** batch 7 of the drawing tools audit, on the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).

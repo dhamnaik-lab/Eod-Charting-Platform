@@ -1,7 +1,7 @@
 import { decodeBinaryEodBars, decodeRawEodData } from './binaryEodDecoder';
 import { decodeIntradayHistory } from './intradayHistoryDecoder';
 import { ChartDataRequestSupersededError } from './chartRequestErrors';
-import { WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
+import { SYMBOL_DRAWINGS_SETTING_KEY, WORKSPACE_BEFORE_GROUPS_SETTING_KEY, WORKSPACE_SETTING_KEY } from './workspaceSettingKey';
 import type {
   AdjustedEodRefreshEvent,
   IdentityApplyProgress,
@@ -201,6 +201,8 @@ const NON_PRICE_MUTATING_SETTING_KEYS = new Set([
   WORKSPACE_SETTING_KEY,
   // UX-25: the copy of the old layout is written beside a workspace save; it must not clear the price cache.
   WORKSPACE_BEFORE_GROUPS_SETTING_KEY,
+  // H-21: saved after each drawing; it must not clear the price cache.
+  SYMBOL_DRAWINGS_SETTING_KEY,
 ]);
 
 async function tauriInvoke<T>(command: string, payload?: Record<string, unknown>): Promise<T> {

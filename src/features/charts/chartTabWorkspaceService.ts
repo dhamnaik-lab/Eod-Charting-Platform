@@ -6,6 +6,9 @@ import {
 } from '@/features/charts/chartTypeTransformService';
 import { DEFAULT_CHART_VALUE_LABEL_SETTINGS } from '@/engine/valueLabelSettings';
 import { DEFAULT_CHART_VISUAL_SETTINGS } from '@/engine/types';
+import { isInPricePane } from '@/features/charts/drawingPriceBasis';
+import { renewDrawingIds } from '@/features/drawings/drawingIds';
+import { areDrawingsShared } from '@/features/drawings/symbolDrawings';
 
 export interface ChartWorkspaceState {
   chartTabs: ChartTabState[];
@@ -84,50 +87,21 @@ function copyableIntraday(intraday: ChartTabState['intraday']): ChartTabState['i
   return intraday.loadingOlder ? { ...intraday, loadingOlder: false } : intraday;
 }
 
-/** What a chart, and each chart of a sheet saved with it, holds of its drawings. */
-type DrawingsHolder = Partial<Pick<ChartTabState, 'drawings' | 'drawingScopes' | 'selectedDrawingId' | 'sheets'>>;
-
-/**
- * Gives the drawings of a copy ids of their own, the same new id wherever a drawing is held: on the
- * chart, under its symbol and in its sheets. With the old ids, a line moved on the copy would move
- * the alert of the original.
- */
-function renewDrawingIds<T extends DrawingsHolder>(holder: T, newIds: Map<string, string>): T {
-  const newIdOf = (id: string): string => {
-    const known = newIds.get(id);
-    if (known) return known;
-    const created = crypto.randomUUID();
-    newIds.set(id, created);
-    return created;
-  };
-  const renew = <D extends { id: string }>(drawings: readonly D[]): D[] =>
-    drawings.map((drawing) => ({ ...drawing, id: newIdOf(drawing.id) }));
-  return {
-    ...holder,
-    ...(holder.drawings ? { drawings: renew(holder.drawings) } : {}),
-    ...(holder.drawingScopes
-      ? { drawingScopes: Object.fromEntries(Object.entries(holder.drawingScopes).map(([key, drawings]) => [key, renew(drawings)])) }
-      : {}),
-    // Something else can be selected, such as a Scanner result, which has an id of its own.
-    ...(holder.selectedDrawingId ? { selectedDrawingId: newIds.get(holder.selectedDrawingId) ?? holder.selectedDrawingId } : {}),
-    ...(holder.sheets
-      ? {
-          sheets: holder.sheets.map((sheet) => ({
-            ...sheet,
-            workspace: { ...sheet.workspace, chartTabs: sheet.workspace.chartTabs.map((chart) => renewDrawingIds(chart, newIds)) },
-          })),
-        }
-      : {}),
-  };
-}
-
 /** A copy of a chart with an id of its own, and with drawings of its own. */
 export function copyChartTab(sourceTab: ChartTabState): ChartTabState {
+  // H-21: while all charts of a symbol show the same drawings, those of the copy are the same ones.
+  const areShared = areDrawingsShared();
+  const newIds = new Map<string, string>();
+  const newIdOf = (id: string): string => {
+    const known = newIds.get(id) ?? crypto.randomUUID();
+    newIds.set(id, known);
+    return known;
+  };
   return {
     // Undo on the copy must not take back what was done on the original.
     ...renewDrawingIds(
       structuredClone({ ...sourceTab, history: undefined, intraday: copyableIntraday(sourceTab.intraday) }),
-      new Map(),
+      (drawing) => (areShared && isInPricePane(drawing) ? drawing.id : newIdOf(drawing.id)),
     ),
     id: crypto.randomUUID(),
     title: sourceTab.title,

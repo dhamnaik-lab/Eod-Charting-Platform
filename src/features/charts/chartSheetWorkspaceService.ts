@@ -1,5 +1,6 @@
 import { createDefaultViewport } from '@/features/charts/chartDataUtils';
 import { createChartCompareOverlay } from '@/features/charts/compareOverlayService';
+import { withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { DEFAULT_INDICATOR_PANE_HEIGHT } from '@/features/charts/chartIndicatorPaneService';
 import {
   DEFAULT_RENKO_BRICK_SIZE,
@@ -28,6 +29,7 @@ import {
   normalizeChartValueLabelSettings,
 } from '@/engine/valueLabelSettings';
 import { getScopedDrawings } from '@/features/charts/drawingScopeService';
+import { withSharedDrawings } from '@/features/drawings/symbolDrawings';
 
 export interface ChartTabStateFromPersistedOptions {
   id?: string;
@@ -285,7 +287,7 @@ export function buildSaveCurrentAsSheetState(
 
   return {
     chartTabs: chartTabs.map((tab, index) =>
-      index === tabIndex ? applyPlainCandleSheetToTab(committedTab, sheet) : tab,
+      index === tabIndex ? withSharedDrawings(applyPlainCandleSheetToTab(committedTab, sheet)) : tab,
     ),
     activeChartTabId: tabId,
   };
@@ -358,6 +360,7 @@ function showSheetOnChart(
   nextTab.intraday = targetTab.intraday;
   nextTab.displayBars = targetTab.displayBars;
   nextTab.events = targetTab.events;
+  nextTab.priceFactors = targetTab.priceFactors;
 
   // Check if current data is compatible with target sheet's chart settings.
   const isDataCompatible =
@@ -382,7 +385,7 @@ function showSheetOnChart(
   }
 
   return {
-    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? nextTab : tab)),
+    chartTabs: chartTabs.map((tab, index) => (index === tabIndex ? withDrawingsOnPrices(withSharedDrawings(nextTab)) : tab)),
     activeChartTabId: tabId,
     shouldHydrate: !isDataCompatible && Boolean(nextTab.instrument),
   };

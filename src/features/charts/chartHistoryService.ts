@@ -13,6 +13,7 @@ import {
   pruneCollapsedIndicatorPanes,
   prunePaneScaleOverrides,
 } from '@/features/charts/chartIndicatorPaneService';
+import { withDrawingsOnPrices } from '@/features/charts/chartDrawingPrices';
 import { getDrawingScopeKey, setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
   drawingRemapOptionsForExchange,
@@ -418,7 +419,8 @@ function moveStep(tab: ChartTabState, from: 'done' | 'undone'): ChartTabState {
   let step = steps[index];
   let next: ChartTabState;
   if ('changes' in step) {
-    next = applyDrawings(tab, step, side);
+    // The prices of the chart can be others than when the step was made.
+    next = withDrawingsOnPrices(applyDrawings(tab, step, side));
   } else {
     next = applyIndicators(tab, step[side], step.panes);
     // The way back needs the settings of the panes that go now.

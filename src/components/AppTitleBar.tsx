@@ -40,6 +40,7 @@ export function AppTitleBar() {
   const activeDrawingTool = useUiStore((state) => state.activeDrawingTool);
   const keepDrawing = useUiStore((state) => state.keepDrawing);
   const drawingsHidden = useUiStore((state) => state.drawingsHidden);
+  const sharedDrawings = useUiStore((state) => state.sharedDrawings);
   const drawingBarVisible = useUiStore((state) => state.drawingBarVisible);
 
   const [pluginRevision, setPluginRevision] = useState(0);
@@ -129,6 +130,7 @@ export function AppTitleBar() {
           activeDrawingTool,
           keepDrawing,
           drawingsHidden,
+          sharedDrawings,
           drawingBarVisible,
           showSplitEvents: chartEventVisibility.SPLIT !== false,
           showBonusEvents: chartEventVisibility.BONUS !== false,
@@ -157,6 +159,7 @@ export function AppTitleBar() {
       activeDrawingTool,
       keepDrawing,
       drawingsHidden,
+      sharedDrawings,
       drawingBarVisible,
       chartEventVisibility,
       isFullscreen,

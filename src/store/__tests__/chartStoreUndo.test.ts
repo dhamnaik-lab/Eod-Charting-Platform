@@ -37,8 +37,10 @@ describe('undo and redo in the chart store', () => {
     useChartStore.setState({ chartTabs: initial.chartTabs, activeChartTabId: initial.activeChartTabId });
   });
 
+  /** These change no drawing: a selection, and the switch for the same drawings on all charts of a symbol. */
+  const NO_STEP = ['selectDrawing', 'toggleSharedDrawings'] as const;
   type DrawingAction = Extract<keyof ChartStoreState, `${string}Drawing` | `${string}Drawings` | `${string}DrawingLock`>;
-  const changes: Record<Exclude<DrawingAction, 'selectDrawing'>, () => void> = {
+  const changes: Record<Exclude<DrawingAction, (typeof NO_STEP)[number]>, () => void> = {
     addDrawing: () => store().addDrawing(line('new')),
     addDrawings: () => store().addDrawings([line('new'), line('newer')]),
     updateDrawing: () => store().updateDrawing(line('b', 99)),
@@ -69,7 +71,7 @@ describe('undo and redo in the chart store', () => {
     const actions = Object.entries(store())
       .filter(([name, value]) => typeof value === 'function' && /Drawings?$|DrawingLock$/.test(name))
       .map(([name]) => name);
-    expect(actions.sort()).toEqual([...Object.keys(changes), 'selectDrawing'].sort());
+    expect(actions.sort()).toEqual([...Object.keys(changes), ...NO_STEP].sort());
   });
 
   const kinds = () => tab().indicators.map((indicator) => indicator.kind);

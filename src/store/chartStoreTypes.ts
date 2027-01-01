@@ -39,6 +39,7 @@ import type {
 } from '@/platform';
 import type { SymbolExchangeFilter } from '@/types/desktop';
 import type { ChartHistory, DrawingStepOptions } from '@/features/charts/chartHistoryService';
+import type { PriceFactors } from '@/features/charts/drawingPriceBasis';
 import type {
   WorkspaceLayoutMode,
   WorkspaceSheetLike,
@@ -166,6 +167,8 @@ export interface ChartTabState {
   showLeftAxis: boolean;
   futureMarginMode: FutureMarginMode;
   loadedAdjusted: boolean | null;
+  /** H-20: how the prices of `rawBars` differ from plain ones. Null while that is not known: it is read for a chart with drawings. */
+  priceFactors?: PriceFactors | null;
   /** Whose daily bars these are, when they come from a broker. */
   brokerDays?: BrokerDaysInfo | null;
   loadedDividendAdjusted: boolean | null;
@@ -373,6 +376,8 @@ export interface ChartStoreState {
   /** Switches one drawing on or off, or every drawing of the chart when no id is given. */
   showDrawings: (isShown: boolean, drawingId?: string, tabId?: string | null) => void;
   lockDrawings: (isLocked: boolean, tabId?: string | null) => void;
+  /** H-21: whether all charts of a symbol show the same drawings, or each chart its own. */
+  toggleSharedDrawings: () => void;
   orderDrawing: (drawingId: string, place: 'front' | 'back', tabId?: string | null) => void;
   /** Takes back the last change to a drawing or an indicator on the active chart. */
   undoChartChange: () => void;

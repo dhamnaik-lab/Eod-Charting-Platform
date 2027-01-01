@@ -28,6 +28,7 @@ import {
   drawingRemapOptionsForExchange,
   remapDrawingsAcrossTimeframe,
 } from '@/features/charts/drawingTimeframeAnchorService';
+import { drawingsForChartPrices } from '@/features/charts/chartDrawingPrices';
 import { setScopedDrawings } from '@/features/charts/drawingScopeService';
 import {
   asFutureOf,
@@ -382,10 +383,10 @@ export function drawingBarsOf(tab: ChartTabState): { bars: OHLCBar[]; areRemembe
 function drawingsOnBars(tab: ChartTabState, displayBars: OHLCBar[]): Partial<ChartTabState> {
   const from = drawingBarsOf(tab);
   if (displayBars.length === 0 && from.areRemembered) return {};
-  const drawings = remapDrawingsAcrossTimeframe(tab.drawings, from.bars, displayBars, {
+  const drawings = drawingsForChartPrices({ ...tab, displayBars }, remapDrawingsAcrossTimeframe(tab.drawings, from.bars, displayBars, {
     ...drawingRemapOptionsForExchange(tab.instrument?.exchange, tab.timeframe),
     ...(from.areRemembered ? { sameLoadedBars: true } : {}),
-  });
+  }));
   return {
     drawings,
     drawingScopes: setScopedDrawings(tab.drawingScopes, tab.instrument, drawings),

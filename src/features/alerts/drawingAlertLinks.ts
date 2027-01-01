@@ -1,7 +1,7 @@
 import type { ChartDrawing, OHLCBar } from '@/engine/types';
 import type { InstrumentKey } from '@/platform';
 import type { ChartTabState } from '@/store/chartStoreTypes';
-import { updateAppSettings } from '@/features/app/appSettingsService';
+import { readAppSettings, subscribeAppSettingsChanges, updateAppSettings, type AppSettings } from '@/features/app/appSettingsService';
 import {
   buildDrawingAlertGeometryPatch,
   isSupportedDrawingAlertDrawing,
@@ -10,6 +10,7 @@ import {
 import { onDrawingsChanged, type DrawingsChange } from '@/features/charts/drawingChangeEvents';
 import { drawingRemapOptionsForExchange } from '@/features/charts/drawingTimeframeAnchorService';
 import { drawingAlertGeometrySource } from '@/features/charts/intradayChartToolRules';
+import { setDrawingsWithAlert } from '@/features/drawings/symbolDrawings';
 import type { EodBar } from '@/features/scanner/types';
 
 /**
@@ -162,8 +163,13 @@ function followDrawings({ before, after, chartTabs, byHistory }: DrawingsChange)
 /** Starts following the drawings of all charts. The returned function stops it. */
 export function startDrawingAlertLinks(): () => void {
   const stop = onDrawingsChanged(followDrawings);
+  const rememberLinked = ({ eodAlertRules }: AppSettings) =>
+    setDrawingsWithAlert(eodAlertRules.flatMap(({ conditionType, drawingId }) => (conditionType === 'drawing' && drawingId ? [drawingId] : [])));
+  void readAppSettings().then(rememberLinked).catch(() => undefined);
+  const stopSettings = subscribeAppSettingsChanges(rememberLinked);
   return () => {
     stop();
+    stopSettings();
     saveMoves();
   };
 }
