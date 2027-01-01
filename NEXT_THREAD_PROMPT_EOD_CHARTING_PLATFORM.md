@@ -1,3 +1,9 @@
+## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
+
+- **Completed:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame and of a compare symbol without its line, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505); not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
+- **Running:** nothing.
+- **Next:** merge on the owner's word; a build by the owner; the eight steps of the change record in the application.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Completed, merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`), built and tested in the application:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`; build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. See the top of [HANDOFF.md](HANDOFF.md).
@@ -140,11 +146,10 @@
 - **Decided by the owner, 30 December 2026:** a chart opens on a default sheet "1". Do not ask again.
 - **Running:** nothing.
 - **Next:** the open findings of the audit, each only on the owner's word, in this order:
-  1. H3 with M1, M2 and M7 (the same file).
-  2. M3 (the loading flag).
-  3. M4 to M6 (`ChartTabs.tsx`).
-  4. R1 (Rust, named layouts).
-  5. R2 (save when the window closes).
+  1. M3 (the loading flag).
+  2. M4 to M6 (`ChartTabs.tsx`).
+  3. R1 (Rust, named layouts).
+  4. R2 (save when the window closes).
 - **Not tried in the application:** a chart from an older save that has sheets and none active; Delete when the sheet shown next has another time frame or chart type; an alert on a drawing of a deleted sheet. Also not among the results recorded: a drawing kept for a second symbol, check 3 of the record of #459.
 - **No longer open:** what Delete of the active sheet does. This change answers it.
 
