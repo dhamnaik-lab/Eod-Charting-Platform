@@ -40,6 +40,8 @@ Scope: Remaining deferred backend decoupling findings from the [Wave 3 plan](202
 - **Verification Gate:** `rustfmt --check`, default + `--no-default-features --features custom-protocol` `cargo check`, `plugin_host::tests`, `india_plugins::tests`, `watchlists::p2a3_tests`, and window-close guard tests.
 
 ### Wave 4B-3 — Neutral Batch Ingestion & Plugin Schema Ownership (PR 4, Optional / High-Care)
+
+> **Status, 1 January 2027 IST:** the index and the direct links are done as drafts. The index belongs to the Corporate Actions plugin, the only writer of the code. See the [change record](../changes/2027-01-01_IST_CORE_DECOUPLING.md).
 - **Core batch writer (`data_feed_host.rs:11-101`):** Extract generic `.eod` + SQLite batch ingestion from `bhavcopy::ingestion` into neutral `src-tauri-shell/src/database/bar_batch_ingestion.rs`. Preserve the 2-worker binary cap, Wave 5a atomic temp-file replacement for non-append paths, and recovery-journal-governed `APPEND_NEWEST` deferred `sync_data()` / checkpoint contract unchanged.
 - **Plugin-owned BSE index (`bootstrap.rs:440-444`):** Move `idx_instruments_bse_security_code` creation into `IndiaBhavcopyPlugin::migrate_database(&self, tx: &dyn PluginDbTx)`, preserving existing India DB reopen compatibility.
 - **Verification Gate:** `rustfmt --check`, default + `--no-default-features` checks, full `binary_eod`, `eod_write_journal`, `data_feed_host`, `bootstrap::tests`, and `bhavcopy::ingestion` suites plus fresh non-India and existing India DB reopen tests.

@@ -279,6 +279,24 @@ mod tests {
     use rusqlite::params;
 
     #[test]
+    fn opening_a_database_runs_every_repair_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        let markers = || {
+            [
+                CORPORATE_ACTION_IMPORT_EVIDENCE_BACKFILL_SETTING_KEY,
+                INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY,
+                PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY,
+            ]
+            .map(|key| read_setting_value(&conn, key).unwrap())
+        };
+        prepare_database_connection(&conn).unwrap();
+        let first = markers();
+        assert!(first.iter().all(Option::is_some), "{first:?}");
+        prepare_database_connection(&conn).unwrap();
+        assert_eq!(markers(), first);
+    }
+
+    #[test]
     fn corporate_action_import_evidence_backfill_seeds_existing_import_rows() {
         let conn = Connection::open_in_memory().unwrap();
         prepare_database_connection(&conn).unwrap();
