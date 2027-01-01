@@ -46,6 +46,7 @@ function normalizeCapabilities(raw: Partial<RuntimeCapabilitiesV1> | null | unde
     dataMode: typeof raw?.dataMode === 'string' ? raw.dataMode : 'system',
     plugins: Array.isArray(raw?.plugins) ? raw.plugins : [],
     degradedPlugins: Array.isArray(raw?.degradedPlugins) ? raw.degradedPlugins : [],
+    offeredExchanges: Array.isArray(raw?.offeredExchanges) ? raw.offeredExchanges : [],
   };
 }
 

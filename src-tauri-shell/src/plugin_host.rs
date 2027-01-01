@@ -38,6 +38,8 @@ pub struct RuntimeCapabilitiesV1 {
     pub data_mode: &'static str,
     pub plugins: Vec<PluginManifestV1>,
     pub degraded_plugins: Vec<String>,
+    /// Exchanges to offer for a database without prices, the first choice first.
+    pub offered_exchanges: Vec<&'static str>,
 }
 
 /// Unified IPC request payload for invoking a registered backend plugin action.
@@ -224,6 +226,12 @@ impl BackendPluginRegistry {
             data_mode,
             plugins,
             degraded_plugins,
+            offered_exchanges: state
+                .market_rules
+                .iter()
+                .filter(|rules| rules.offered)
+                .map(|rules| rules.exchange)
+                .collect(),
         }
     }
 
@@ -1557,6 +1565,8 @@ mod tests {
             registry.degraded_plugin_ids(),
             vec!["alpha-feed", "zeta-feed"]
         );
+
+        assert_eq!(encoded["offeredExchanges"], json!([]));
 
         let plugins = encoded["plugins"].as_array().unwrap();
         assert_eq!(plugins.len(), 2);

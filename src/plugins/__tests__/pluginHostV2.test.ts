@@ -406,10 +406,30 @@ describe('Phase 1-D PluginHost v2 extension points', () => {
     expect(await readExchangeChoices()).toEqual({ exchanges: [], defaultExchange: '' });
     listExchanges.mockResolvedValueOnce([' nasdaq ', 'NASDAQ', 'crypto']);
     expect(await readExchangeChoices()).toEqual({ exchanges: ['NASDAQ', 'CRYPTO'], defaultExchange: '' });
-    getRuntimeCapabilities.mockResolvedValueOnce({ plugins: [{ id: 'india-ca' }] });
+    getRuntimeCapabilities.mockResolvedValueOnce({ plugins: [{ id: 'india-ca' }], offeredExchanges: ['NSE', 'BSE'] });
     expect(await readExchangeChoices()).toEqual({ exchanges: ['NSE', 'BSE'], defaultExchange: 'NSE' });
     getRuntimeCapabilities.mockRejectedValueOnce(new Error('offline'));
     expect(await readExchangeChoices()).toEqual({ exchanges: [], defaultExchange: '' });
+  });
+
+  it('starts a window with the exchange of the settings, or with one that the database has', async () => {
+    const listExchanges = vi.fn();
+    const getAppProfileSettings = vi.fn().mockResolvedValue({ defaultExchange: '' });
+    getDesktopApiMock.mockReturnValue({
+      listExchanges,
+      getAppProfileSettings,
+      getRuntimeCapabilities: vi.fn().mockResolvedValue({ plugins: [], offeredExchanges: ['NSE', 'BSE'] }),
+    });
+    const first = async (held: string[]) => {
+      listExchanges.mockResolvedValueOnce(held);
+      return (await readExchangeChoices()).defaultExchange;
+    };
+    expect(await first(['BSE', 'NSE', 'NSE_INDEX'])).toBe('NSE');
+    expect(await first(['BSE', 'BSE_INDEX'])).toBe('BSE');
+    expect(await first(['NASDAQ'])).toBe('');
+    getAppProfileSettings.mockResolvedValue({ defaultExchange: 'nasdaq' });
+    expect(await first(['NASDAQ', 'NSE'])).toBe('NASDAQ');
+    expect(await first([])).toBe('NASDAQ');
   });
 
   it('tracks generic plugin window state in uiStore and isolated config bags in appSettingsService', () => {

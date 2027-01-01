@@ -8,6 +8,7 @@ const DAILY_SHORT_REFUSAL: &str = "Daily shorting of NSE/BSE cash equities is bl
 
 pub const MARKET_RULES: &[MarketRulesV1] = &[
     MarketRulesV1 {
+        offered: true,
         import_series: Some("EQ"),
         series_filters: &[
             SeriesChoiceV1 {
@@ -37,6 +38,7 @@ pub const MARKET_RULES: &[MarketRulesV1] = &[
         ..MarketRulesV1::new("NSE")
     },
     MarketRulesV1 {
+        offered: true,
         scan_universes: &[SeriesChoiceV1 {
             name: "activeBse",
             series: &[],

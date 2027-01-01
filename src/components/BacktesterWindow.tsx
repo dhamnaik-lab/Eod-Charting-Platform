@@ -16,6 +16,7 @@ import {
   INTRADAY_TIMEFRAMES,
   parseSeriesInput,
   resolveWatchlistTargets,
+  scopeExchanges,
   type BacktestScope,
 } from '@/features/backtester/runScope';
 import { BACKTEST_FORMULA_CHIPS, BACKTEST_FORMULA_HINT, formulaConditions } from '@/features/backtester/strategyFormula';
@@ -55,6 +56,7 @@ import {
   type SavedBacktestRunSummary,
   type Watchlist,
 } from '@/platform';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -101,8 +103,8 @@ export function BacktesterWindow() {
   const [minClosePrice, setMinClosePrice] = useState<number | null>(null);
   const [maxClosePrice, setMaxClosePrice] = useState<number | null>(null);
   const [regimeEnabled, setRegimeEnabled] = useState(false);
-  const [regimeExchange, setRegimeExchange] = useState('NSE_INDEX');
-  const [regimeSymbol, setRegimeSymbol] = useState('NIFTY');
+  /** The user's own. Until then the filter takes the index of the market that is tested. */
+  const [ownBenchmark, setOwnBenchmark] = useState<BacktestTarget | null>(null);
   const [regimeFormula, setRegimeFormula] = useState('close > sma(close, 200)');
   const [secondaryExchange, setSecondaryExchange] = useState('');
   const [secondarySymbol, setSecondarySymbol] = useState('');
@@ -140,9 +142,8 @@ export function BacktesterWindow() {
       setWatchlists(lists);
       setExchanges(choices.exchanges);
       setExchange((current) => {
-        const chosen = current && choices.exchanges.includes(current)
-          ? current
-          : choices.defaultExchange || choices.exchanges[0] || '';
+        const chosen = [current, choices.defaultExchange].find((name) => name && choices.exchanges.includes(name))
+          ?? choices.exchanges[0] ?? '';
         if (chosen && chosen !== current) {
           const defaults = defaultSeriesForExchange(chosen);
           setSeriesText(defaults.join(', '));
@@ -224,6 +225,8 @@ export function BacktesterWindow() {
     };
   }, [scopeKind, target, watchlists, selectedWatchlistIds, exchange, allSeries, seriesText, includeInactive]);
 
+  const { exchange: regimeExchange, symbol: regimeSymbol } = ownBenchmark
+    ?? resolveExchangeProfile(scopeExchanges(scope)[0]).benchmark ?? { exchange: '', symbol: '' };
   const rules = useMemo(
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
     [signalRules, chartTabs, activeChartTabId],
@@ -536,8 +539,7 @@ export function BacktesterWindow() {
     setMaxClosePrice(run.request.filters?.maxClosePrice ?? null);
     setRegimeEnabled(Boolean(run.request.filters?.regime));
     if (run.request.filters?.regime) {
-      setRegimeExchange(run.request.filters.regime.benchmark.exchange);
-      setRegimeSymbol(run.request.filters.regime.benchmark.symbol);
+      setOwnBenchmark(run.request.filters.regime.benchmark);
     }
     setSecondaryExchange(run.request.secondarySymbol?.exchange ?? '');
     setSecondarySymbol(run.request.secondarySymbol?.symbol ?? '');
@@ -620,8 +622,8 @@ export function BacktesterWindow() {
             onMinClosePrice={setMinClosePrice}
             onMaxClosePrice={setMaxClosePrice}
             onRegimeEnabled={setRegimeEnabled}
-            onRegimeExchange={setRegimeExchange}
-            onRegimeSymbol={setRegimeSymbol}
+            onRegimeExchange={(name) => setOwnBenchmark({ exchange: name, symbol: regimeSymbol })}
+            onRegimeSymbol={(name) => setOwnBenchmark({ exchange: regimeExchange, symbol: name })}
             onRegimeFormula={setRegimeFormula}
             onSecondaryExchange={setSecondaryExchange}
             onSecondarySymbol={setSecondarySymbol}
@@ -1201,7 +1203,7 @@ const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules'
 export function RunSection({
   scope, target, watchlists, selectedWatchlistIds, exchanges, exchange, allSeries, seriesText, includeInactive,
   minAverageTurnover, minClosePrice = null, maxClosePrice = null,
-  regimeEnabled = false, regimeExchange = 'NSE_INDEX', regimeSymbol = 'NIFTY', regimeFormula = 'close > sma(close, 200)',
+  regimeEnabled = false, regimeExchange = '', regimeSymbol = '', regimeFormula = 'close > sma(close, 200)',
   secondaryExchange = '', secondarySymbol = '',
   turnoverFieldVersion = 0, timeFrame, squareOffText, dates, refusals, running, cancelling, canRun,
   onScopeKind, onToggleWatchlist, onExchange, onAllSeries, onSeriesText, onIncludeInactive, onMinAverageTurnover,
@@ -1292,7 +1294,7 @@ export function RunSection({
             </label>
             {!allSeries ? (
               <Field label="Series (comma separated)">
-                <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder="EQ, BE, BZ, SM, ST, SZ" />
+                <input style={inputStyle} value={seriesText} onChange={(event) => onSeriesText(event.target.value)} placeholder={defaultSeriesForExchange(exchange).join(', ')} />
               </Field>
             ) : null}
             <label style={checkboxRowStyle}>

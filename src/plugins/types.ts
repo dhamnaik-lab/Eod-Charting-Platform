@@ -189,6 +189,12 @@ export interface ExchangeProfileContribution {
   /** For an exchange name with indices: where their futures are. A chart of an index shows their volume. */
   indexFutures?: IndexFuturesSource;
   corporateActionEventTypes?: readonly string[];
+  /** The decimals of its prices. Left out, a label takes them from the size of its number. */
+  priceDecimals?: number;
+  /** The index that stands for this market, such as in the market filter of a backtest. */
+  benchmark?: { exchange: string; symbol: string };
+  /** What a daily backtest says to a short position here, where none may be held overnight. */
+  dailyShortRefusal?: string;
   settlementCloseNote?: (
     symbol: string,
     bar: PluginBar,

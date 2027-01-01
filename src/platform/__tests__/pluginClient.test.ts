@@ -57,6 +57,7 @@ const SAMPLE_CAPABILITIES: RuntimeCapabilitiesV1 = {
     },
   ],
   degradedPlugins: [],
+  offeredExchanges: ['NSE', 'BSE'],
 };
 
 const SAMPLE_EOD_RESPONSE: EodDataResult = {

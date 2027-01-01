@@ -1,16 +1,13 @@
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import type { ScaleY } from './types';
-
-const TWO_DECIMALS = new Set(['NSE', 'NSE_INDEX', 'BSE', 'BSE_INDEX', 'NFO', 'BFO', 'MCX']);
-/** The currency markets of the two exchanges. */
-const FOUR_DECIMALS = new Set(['CDS', 'BCD']);
 
 /**
  * The decimals of the prices of an exchange. No database holds the tick size of an instrument, and its bars do not
  * tell it: prices that were adjusted for a split, bricks and Heikin Ashi candles have up to four decimals of their
- * own. Undefined for another exchange: a label then takes them from the size of its number.
+ * own. Undefined for an exchange whose plugin gives none: a label then takes them from the size of its number.
  */
 export function decimalsOfExchange(exchange: string): number | undefined {
-  return TWO_DECIMALS.has(exchange) ? 2 : FOUR_DECIMALS.has(exchange) ? 4 : undefined;
+  return resolveExchangeProfile(exchange).priceDecimals;
 }
 
 /**
