@@ -1,17 +1,16 @@
+use super::bar_batch_ingestion::{BarBatchFile, BarBatchRow};
 use super::binary_eod::{
     date_to_u32, u32_to_date, BinaryAppendMergeResult, BinaryAppendNewestHint, BinaryEodFile,
     BinaryWriteDurability, EodRecord, DEFAULT_SCALE,
 };
 use super::connection_registry::{invalidate_cached_db_stats, load_database_file_info};
 use super::database_use::CanonicalAccess;
+use super::normalized_feed_writer::{recover_feed_sessions, write_feed_files};
 use super::price_store_operation_lock::{
     try_acquire_price_store_operation, PriceStoreOperationKind,
 };
 use super::storage_paths::{eod_write_path, file, validate_component};
-use crate::bhavcopy::ingestion::{
-    ingest_normalized_bhavcopy_files, recover_pending_bhavcopy_sessions,
-};
-use crate::bhavcopy::parsers::{ParsedBhavcopyFile, ParsedBhavcopyRow};
+use crate::plugin_host::BackendPluginRegistry;
 use chrono::{Datelike, NaiveDate};
 use eod_plugin_sdk::v1::{
     BrowserFetchRequest, DataFeedHostV1, IngestReceipt, NormalizedBar, NormalizedBarBatch,
@@ -27,15 +26,49 @@ pub(crate) struct CoreDataFeedHost<'a> {
     app: Option<&'a AppHandle>,
     folder: &'a Path,
     plugin_id: &'a str,
+    /// Holds the rules of the plugins that own an exchange.
+    registry: &'a BackendPluginRegistry,
 }
 
 impl<'a> CoreDataFeedHost<'a> {
     pub(crate) fn new(app: Option<&'a AppHandle>, folder: &'a Path, plugin_id: &'a str) -> Self {
+        // The rules must be in place before the first bar arrives.
+        crate::india_plugins::register_builtin_plugins();
+        Self::with_registry(
+            app,
+            folder,
+            plugin_id,
+            crate::plugin_host::global_registry(),
+        )
+    }
+
+    pub(crate) fn with_registry(
+        app: Option<&'a AppHandle>,
+        folder: &'a Path,
+        plugin_id: &'a str,
+        registry: &'a BackendPluginRegistry,
+    ) -> Self {
         Self {
             app,
             folder,
             plugin_id,
+            registry,
         }
+    }
+
+    /// A plugin with daily-bar rules finishes every session itself and reports it
+    /// in the app. Without such a plugin the Core finishes its own sessions.
+    fn recover_pending(&self, database: &Path) -> Result<(), String> {
+        let hooks = self.registry.daily_bar_hooks();
+        if hooks.is_empty() {
+            return recover_feed_sessions(database);
+        }
+        if let Some(app) = self.app {
+            for hook in hooks {
+                (hook.recover)(app, database)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -48,7 +81,7 @@ impl DataFeedHostV1 for CoreDataFeedHost<'_> {
         }
         let rows_received = batch.bars.len();
         let replace_existing = batch.replace_existing;
-        let mut files = normalize_batch(batch)?;
+        let files = normalize_batch(batch)?;
         let mut receipt = IngestReceipt {
             session_id: None,
             rows_received,
@@ -78,24 +111,28 @@ impl DataFeedHostV1 for CoreDataFeedHost<'_> {
                 PluginError::internal("The active database file must be in its folder.")
             })?;
         let database = file(self.folder, database_name).map_err(PluginError::internal)?;
-        if let Some(app) = self.app {
-            recover_pending_bhavcopy_sessions(app, &database).map_err(PluginError::internal)?;
-        }
+        self.recover_pending(&database)
+            .map_err(PluginError::internal)?;
         let outcome = {
             let _canonical =
                 CanonicalAccess::lock_journal_apply(&database).map_err(PluginError::internal)?;
-            ingest_normalized_bhavcopy_files(&database, &mut files, replace_existing)
+            write_feed_files(
+                &database,
+                files,
+                replace_existing,
+                &self.registry.daily_bar_hooks(),
+            )
         };
         if let Some(app) = self.app {
             if let Err(error) = invalidate_cached_db_stats(app, self.folder) {
                 crate::runtime::log_data_path_event("WARN", &error);
             }
         }
-        if let Some((session_id, inserted, replaced)) = outcome.map_err(PluginError::internal)? {
-            receipt.session_id = Some(session_id);
-            receipt.rows_inserted = inserted;
-            receipt.rows_replaced = replaced;
-            receipt.rows_skipped = rows_received - inserted - replaced;
+        if let Some(write) = outcome.map_err(PluginError::internal)? {
+            receipt.session_id = Some(write.session_id);
+            receipt.rows_inserted = write.inserted;
+            receipt.rows_replaced = write.replaced;
+            receipt.rows_skipped = rows_received - write.inserted - write.replaced;
         }
         Ok(receipt)
     }
@@ -261,7 +298,7 @@ impl DataFeedHostV1 for PreparedBinaryFeedHost<'_> {
     }
 }
 
-fn normalize_batch(batch: NormalizedBarBatch) -> PluginResult<Vec<ParsedBhavcopyFile>> {
+fn normalize_batch(batch: NormalizedBarBatch) -> PluginResult<Vec<BarBatchFile>> {
     let mut unique = BTreeMap::new();
     for mut bar in batch.bars {
         bar.exchange = bar.exchange.trim().to_ascii_uppercase();
@@ -319,7 +356,7 @@ fn normalize_batch(batch: NormalizedBarBatch) -> PluginResult<Vec<ParsedBhavcopy
         groups
             .entry((exchange, date))
             .or_default()
-            .push(ParsedBhavcopyRow {
+            .push(BarBatchRow {
                 symbol: bar.symbol,
                 instrument_name: bar.instrument_name.unwrap_or_default(),
                 series: bar.series.unwrap_or_default(),
@@ -348,7 +385,7 @@ fn normalize_batch(batch: NormalizedBarBatch) -> PluginResult<Vec<ParsedBhavcopy
     }
     Ok(groups
         .into_iter()
-        .map(|((exchange, trade_date), rows)| ParsedBhavcopyFile {
+        .map(|((exchange, trade_date), rows)| BarBatchFile {
             exchange,
             trade_date,
             max_volume: rows

@@ -24,9 +24,6 @@ const PLUGIN_FILES: &[&str] = &[
 /// Files that put the app together. They declare the modules and name the commands.
 const COMPOSITION_FILES: &[&str] = &["lib.rs", "main.rs", "database.rs"];
 
-/// Still to do: step 3 of `docs/changes/2027-01-01_IST_CORE_DECOUPLING.md`.
-const KNOWN_LINKS: &[&str] = &["database/data_feed_host.rs"];
-
 const PLUGIN_MODULES: &[&str] = &[
     "bhavcopy::",
     "nifty_history::",
@@ -92,7 +89,6 @@ fn core_has_no_direct_link_to_the_code_of_one_market() {
     assert!(files.len() > 100, "the source folder was not read");
 
     let mut links = Vec::new();
-    let mut known = Vec::new();
     for path in files {
         let name = path
             .strip_prefix(&root)
@@ -108,19 +104,9 @@ fn core_has_no_direct_link_to_the_code_of_one_market() {
         let source = fs::read_to_string(&path).unwrap();
         for (number, line) in shipped_lines(&source) {
             if PLUGIN_MODULES.iter().any(|module| line.contains(module)) {
-                if KNOWN_LINKS.contains(&name.as_str()) {
-                    known.push(name.clone());
-                } else {
-                    links.push(format!("{name}:{number}: {}", line.trim()));
-                }
+                links.push(format!("{name}:{number}: {}", line.trim()));
             }
         }
     }
     assert!(links.is_empty(), "new direct links:\n{}", links.join("\n"));
-    for name in KNOWN_LINKS {
-        assert!(
-            known.iter().any(|found| found == name),
-            "{name} has no direct link any more. Take it off KNOWN_LINKS."
-        );
-    }
 }

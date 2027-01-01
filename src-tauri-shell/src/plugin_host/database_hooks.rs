@@ -6,8 +6,11 @@
 //! build without the plugin runs nothing.
 
 use super::BackendPluginRegistry;
+use crate::database::bar_batch_ingestion::BarBatchFile;
 use eod_plugin_sdk::v1::{PluginError, PluginResult};
 use rusqlite::Connection;
+use std::path::Path;
+use tauri::AppHandle;
 
 /// An exchange calendar that a plugin keeps in the open database.
 #[derive(Clone, Copy)]
@@ -19,11 +22,24 @@ pub(crate) struct SavedCalendarHook {
     pub holiday_name: fn(&Connection, &str, &str) -> Result<Option<String>, String>,
 }
 
+/// The rules of a plugin for daily bars on the exchanges that it knows.
+#[derive(Clone, Copy)]
+pub(crate) struct DailyBarHook {
+    /// Whether this plugin decides about the bars of an exchange.
+    pub owns_exchange: fn(&str) -> bool,
+    /// Drop the rows that must not be written. With `false` as the last argument,
+    /// a date that is already stored keeps its bar. Runs under the canonical lease.
+    pub admit: fn(&Path, &mut Vec<BarBatchFile>, bool) -> Result<(), String>,
+    /// Finish the writes that an interruption left in the journal of the database.
+    pub recover: fn(&AppHandle, &Path) -> Result<(), String>,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct DatabaseHooks {
     /// Runs each time a database is opened, after the migrations of all plugins.
     pub after_migrations: Option<fn(&Connection) -> Result<(), String>>,
     pub calendar: Option<SavedCalendarHook>,
+    pub daily_bars: Option<DailyBarHook>,
 }
 
 impl BackendPluginRegistry {
@@ -62,6 +78,11 @@ impl BackendPluginRegistry {
         calendars
     }
 
+    /// Daily-bar rules of all plugins, in registration order.
+    pub(crate) fn daily_bar_hooks(&self) -> Vec<DailyBarHook> {
+        self.hooks(|hooks| hooks.daily_bars)
+    }
+
     // Copies the hooks, so none runs while the registry is locked.
     fn hooks<T>(&self, pick: impl Fn(&DatabaseHooks) -> Option<T>) -> Vec<T> {
         self.read_state()
@@ -86,6 +107,22 @@ mod tests {
         assert_eq!(error.code, "PLUGIN_NOT_FOUND");
         registry.run_after_migrations(&connection).unwrap();
         assert!(registry.saved_calendars(&connection).is_empty());
+        assert!(registry.daily_bar_hooks().is_empty());
+    }
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn the_india_rules_cover_the_indian_exchanges_only() {
+        let registry = BackendPluginRegistry::new();
+        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        let hooks = registry.daily_bar_hooks();
+        assert_eq!(hooks.len(), 1);
+        for exchange in ["NSE", "BSE", "NSE_INDEX", "BSE_INDEX"] {
+            assert!((hooks[0].owns_exchange)(exchange), "{exchange}");
+        }
+        for exchange in ["NASDAQ", "NYSE", "LSE", ""] {
+            assert!(!(hooks[0].owns_exchange)(exchange), "{exchange}");
+        }
     }
 
     #[cfg(feature = "plugin-india-ca")]

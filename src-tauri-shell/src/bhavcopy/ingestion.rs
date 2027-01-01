@@ -29,6 +29,7 @@ use crate::database::binary_eod::{
 #[cfg(test)]
 use crate::database::binary_eod::{EodRecord, DEFAULT_SCALE};
 use crate::database::database_use::CanonicalAccess;
+use crate::database::normalized_feed_writer::NORMALIZED_FEED_MODE;
 use crate::database::{get_price_storage_mode, PriceStorageMode};
 use crate::runtime::log_runtime_event;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -45,8 +46,6 @@ use crate::bhavcopy::calendar::failed_download_result;
 use crate::bhavcopy::parsers::{parse_bhavcopy_csv, parse_download_csv, ParsedBhavcopyFile};
 use crate::bhavcopy::transport::normalize_exchange_key;
 use crate::bhavcopy::types::*;
-
-const NORMALIZED_FEED_MODE: &str = "NormalizedFeed";
 
 pub fn emit_progress(app: &AppHandle, progress: u32, message: String) {
     let _ = app.emit("bhavcopy:progress", ProgressPayload { progress, message });
@@ -1457,98 +1456,28 @@ pub(crate) fn lock_bhavcopy_write(write_lock: &Mutex<()>) -> AppResult<MutexGuar
         .map_err(|_| "Bhavcopy import writer lock was poisoned.".to_string())
 }
 
-/// Persist normalized feed rows under the caller's price-store and canonical writer leases.
-/// A feed batch carries no archive coverage evidence and does not set download status.
-pub(crate) fn ingest_normalized_bhavcopy_files(
-    database: &Path,
-    files: &mut [ParsedBhavcopyFile],
-    replace_existing: bool,
-) -> AppResult<Option<(String, usize, usize)>> {
-    use crate::database::binary_eod::{open_validated, validate_identity};
-    use crate::database::storage_paths::eod_write_path;
+/// Exchanges whose daily bars must pass the India checks, whoever sends them.
+#[allow(dead_code)] // Unused in a build without the India plugin.
+pub(crate) fn owns_feed_exchange(exchange: &str) -> bool {
+    matches!(exchange, "NSE" | "BSE" | "NSE_INDEX" | "BSE_INDEX")
+}
 
-    let folder = database.parent().ok_or("Missing database folder")?;
-    let mut validated = HashSet::new();
-    for file in files.iter() {
-        for row in &file.rows {
-            if validated.insert((&file.exchange, &row.symbol)) {
-                let path = eod_write_path(folder, &file.exchange, &row.symbol)?;
-                if path.try_exists().map_err(|error| error.to_string())? {
-                    validate_identity(&open_validated(&path)?, &row.symbol, &file.exchange)?;
-                }
-            }
-        }
-    }
+/// Drop the normalized feed rows that the India rules keep out of the price store.
+/// A feed batch carries no archive coverage evidence and does not set download status.
+#[allow(dead_code)] // Unused in a build without the India plugin.
+pub(crate) fn admit_feed_files(
+    database: &Path,
+    files: &mut Vec<ParsedBhavcopyFile>,
+    replace_existing: bool,
+) -> AppResult<()> {
     // NSE index aliases always retain their established additive policy.
     super::index_fallback::guard_additive(database, files)?;
     if !replace_existing {
         super::coverage::guard_missing_only(database, files)?;
     }
     let admission = super::security_admission::admit(database, files)?;
-    if replace_existing {
-        let connection = open_database_connection(database)?;
-        let mut trades = connection
-            .prepare("SELECT trades FROM eod_prices WHERE exchange = ? AND symbol = ? AND date = ?")
-            .map_err(|error| error.to_string())?;
-        // The normalized contract has no trade count. Carry forward any
-        // existing Hybrid value through both the write and journal replay.
-        for (file, mask) in files.iter_mut().zip(&admission.masks) {
-            for (row, keep) in file.rows.iter_mut().zip(mask) {
-                if *keep {
-                    row.trades = trades
-                        .query_row(params![file.exchange, row.symbol, row.trade_date], |row| {
-                            row.get(0)
-                        })
-                        .optional()
-                        .map_err(|error| error.to_string())?
-                        .flatten();
-                }
-            }
-        }
-    }
-    let journal = super::security_admission::filter_files(files, &admission)
-        .into_iter()
-        .filter(|file| !file.rows.is_empty())
-        .collect::<Vec<_>>();
-    if journal.is_empty() {
-        return Ok(None);
-    }
-
-    let (mut recovery, _, _) =
-        prepare_unconfigured_session(database, &journal, NORMALIZED_FEED_MODE)?;
-    let loaded = load_pending_sessions(folder)?
-        .into_iter()
-        .find(|session| session.manifest.session_id == recovery.manifest.session_id)
-        .ok_or("The prepared normalized feed recovery session could not be read.")?;
-    update_session_state(&mut recovery, RecoverySessionState::Applying, None)?;
-    let (_, timing) = insert_admitted_bhavcopy_files(
-        database,
-        files,
-        BinaryWriteDurability::RecoveryJournalBuffered,
-        Some(&recovery.manifest.binary_baselines),
-        admission,
-    )?;
-    if timing.binary_errors > 0 {
-        return Err(format!(
-            "Binary store write failed for {} symbol file(s); recovery session {} was retained.",
-            timing.binary_errors, recovery.manifest.session_id
-        ));
-    }
-
-    update_session_state(&mut recovery, RecoverySessionState::Applied, None)?;
-    update_session_state(&mut recovery, RecoverySessionState::Checkpointing, None)?;
-    checkpoint_buffered_append_newest_files(
-        folder,
-        &recovery.manifest.binary_baselines,
-        &loaded.rows,
-    )?;
-    update_session_state(&mut recovery, RecoverySessionState::Checkpointed, None)?;
-    remove_checkpointed_session(&recovery)?;
-    Ok(Some((
-        recovery.manifest.session_id,
-        timing.binary_inserted_dates,
-        timing.binary_changed_dates,
-    )))
+    *files = super::security_admission::filter_files(files, &admission);
+    Ok(())
 }
 
 pub(crate) fn parse_and_insert(
