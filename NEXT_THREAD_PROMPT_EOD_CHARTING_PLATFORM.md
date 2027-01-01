@@ -1,3 +1,9 @@
+## Drawings: a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
+
+- **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** batch 7 of the drawing tools audit, on the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
+- **Running:** nothing.
+- **Next:** after the merge of batch 6: the pull request, a build by the owner and the 10 things to look at in the application, then the merge on the owner's word.
+
 ## Managing drawings: list, small bar, clone, order, hide, lock, scale tags — 1 January 2027 IST
 
 - **Completed in the cloud and pushed, without a pull request yet, not built and not seen in the application:** batch 6 of the drawing tools audit, on the branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).

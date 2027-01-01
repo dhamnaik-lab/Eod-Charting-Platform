@@ -4,6 +4,7 @@ import { chartPatternScannerDefinitions, runChartPatternScanner } from '@/featur
 import { rayToPaneEdge } from '@/engine/DrawingGeometry';
 import { buildScaleX, buildScaleY } from '@/engine/ScaleManager';
 import { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine } from '@/engine/DrawingStyleSchema';
+import { showsAnchorGuide } from '@/engine/Renderer';
 import {
   resolveMeasuredMoveTarget,
   resolvePatternTriggers,
@@ -19,8 +20,8 @@ const canvas = loadSourceFunctions('src/components/ChartCanvas.tsx', [
   'findScannerGeometryPointIndex', 'findBarIndexOnOrAfter', 'isFinitePrice', 'getScannerOverlayColor',
 ]);
 /** What the drawing functions of the renderer use to stroke and fill a tool with one line. */
-const OWN_STYLE = ['strokeOwnLine', 'fillOwnArea'];
-const styles = { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine };
+const OWN_STYLE = ['strokeOwnLine', 'fillOwnArea', 'traceSegments', 'traceBox'];
+const styles = { getDrawingStyleSchema, resolveDrawingFillPresentationForSlot, resolveOwnLine, showsAnchorGuide, sharpSegment: (_ctx: unknown, segment: unknown) => segment };
 const instrument = { exchange: 'NSE', symbol: 'ABC' };
 const bars = Array.from({ length: 25 }, (_, index) => ({
   date: `2028-06-${String(index + 1).padStart(2, '0')}`,

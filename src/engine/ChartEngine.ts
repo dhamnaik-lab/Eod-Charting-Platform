@@ -66,6 +66,7 @@ import {
   showsAnchorGuide,
 } from './Renderer';
 import { alignSecondPoint, DRAG_START_PX, DRAW_BY_DRAG_PX, resolveMagnetPrice, type MagnetStrength } from './drawingPointerRules';
+import { isDrawingInView } from './drawingView';
 import { scaleMarksOf, scaleTagColor, showsScaleTags, type TimeTag } from './drawingScaleTags';
 import { newDrawingStyle } from './newDrawingStyle';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
@@ -252,8 +253,11 @@ interface DrawingDragState {
   started: boolean;
   /** The drawing as it was at the press, on the bars of this chart. */
   baseDrawing: ChartDrawing;
-  /** The same drawing as it was given to the chart, for Esc. */
-  givenDrawing: ChartDrawing;
+  /**
+   * The drawing where the pointer has it now. It is painted on the upper canvas, and the list of drawings
+   * gets it when the button is let go. Null until the pointer has moved.
+   */
+  shown: ChartDrawing | null;
 }
 
 interface AxisDragState {
@@ -345,8 +349,6 @@ export class ChartEngine {
   private overlays: OverlayIndicator[] = [];
   private chartEvents: ChartMarkerEvent[] = [];
   private drawings: ChartDrawing[] = [];
-  /** The drawings as they were given. On Renko those above also have the bricks they stand on. */
-  private givenDrawings: ChartDrawing[] = [];
   private drawingHitTestCandidateIndex: DrawingHitTestCandidateIndex | null = null;
   private scannerLabelBoxes = new Map<string, TextBoxBounds | null>();
   private selectedDrawingId: string | null = null;
@@ -374,6 +376,7 @@ export class ChartEngine {
   private pendingChannelBase: { paneId: ChartPaneId; startIndex: number; startPrice: number; endIndex: number; endPrice: number } | null = null;
   private pendingMultiAnchors: { paneId: ChartPaneId; anchors: DrawingAnchor[] } | null = null;
   private isDirty = true;
+  private stopWatchingPixelRatio: () => void = () => undefined;
   private isOverlayDirty = true;
   private pendingViewportEmit = false;
   private baseRenderCount = 0;
@@ -529,6 +532,7 @@ export class ChartEngine {
 
   unmount(): void {
     this.renderLoopActive = false;
+    this.stopWatchingPixelRatio();
     this.pendingViewportEmit = false;
     this.indicatorBundles = new WeakMap();
     this.calculatedIndicatorBundles = new WeakMap();
@@ -548,9 +552,20 @@ export class ChartEngine {
     this.listeners.clear();
   }
 
+  /** On a screen with another scale the chart has the same size, but other pixels. */
+  private watchPixelRatio(): void {
+    this.stopWatchingPixelRatio();
+    const screen = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    if (!screen?.addEventListener) return;
+    const onChange = () => this.resize();
+    screen.addEventListener('change', onChange);
+    this.stopWatchingPixelRatio = () => screen.removeEventListener('change', onChange);
+  }
+
   resize(): void {
     const rect = this.container.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
+    this.watchPixelRatio();
     [this.baseCanvas, this.overlayCanvas].forEach((canvas) => {
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
@@ -610,9 +625,32 @@ export class ChartEngine {
         ...drag,
         anchorIndex: drag.anchorIndex + added,
         baseDrawing: shiftDrawing(drag.baseDrawing, added),
-        givenDrawing: shiftDrawing(drag.givenDrawing, added),
+        shown: drag.shown && shiftDrawing(drag.shown, added),
       };
     }
+  }
+
+  /** The drawing that is being dragged, while the pointer has it. */
+  private liftedDrawing(): ChartDrawing | null {
+    return this.drawingDragState?.shown ?? null;
+  }
+
+  /** The drawings of the lower canvas: all but the one that is being dragged. */
+  private restingDrawings(): ChartDrawing[] {
+    const lifted = this.liftedDrawing();
+    return lifted ? this.drawings.filter((drawing) => drawing.id !== lifted.id) : this.drawings;
+  }
+
+  /** Ends a drag: the drawing stays where the pointer has it, and the chart is told once. */
+  private putDraggedDrawingDown(): void {
+    const drag = this.drawingDragState;
+    this.drawingDragState = null;
+    if (!drag?.shown) return;
+    const { shown } = drag;
+    this.drawings = this.drawings.map((drawing) => (drawing.id === shown.id ? shown : drawing));
+    this.invalidateDrawingHitTestCandidateIndex();
+    this.markDirty();
+    this.emit({ type: 'drawingUpdate', drawing: shown, dragId: drag.dragId });
   }
 
   /** Ends the drawing that is being placed, and a drag. */
@@ -623,6 +661,8 @@ export class ChartEngine {
     this.lastPlaced = null;
     this.drawPress = null;
     this.insidePress = null;
+    // The lower canvas was painted without the drawing that is dragged.
+    if (this.liftedDrawing()) this.markDirty();
     this.drawingDragState = null;
   }
 
@@ -688,7 +728,6 @@ export class ChartEngine {
   }
 
   setDrawings(drawings: ChartDrawing[]): void {
-    this.givenDrawings = drawings;
     const normalizedDrawings = drawings.map((drawing) =>
       drawing.kind === 'longPosition' || drawing.kind === 'shortPosition'
         ? { ...drawing, anchors: normalizePositionAnchors(drawing.kind, drawing.anchors) }
@@ -698,9 +737,9 @@ export class ChartEngine {
       ? normalizedDrawings.map((drawing) => this.withMissingRenkoAnchors(drawing))
       : normalizedDrawings;
     this.invalidateDrawingHitTestCandidateIndex();
-    if (this.selectedDrawingId && !drawings.some((drawing) => drawing.id === this.selectedDrawingId)) {
-      this.selectedDrawingId = null;
-    }
+    const isGone = (drawingId: string) => !drawings.some((drawing) => drawing.id === drawingId);
+    if (this.selectedDrawingId && isGone(this.selectedDrawingId)) this.selectedDrawingId = null;
+    if (this.drawingDragState && isGone(this.drawingDragState.drawingId)) this.drawingDragState = null;
     this.markDirty();
   }
 
@@ -751,7 +790,7 @@ export class ChartEngine {
         anchorPrice: pane.scaleY.toPrice(middle),
         started: true,
         baseDrawing: drawing,
-        givenDrawing: drawing,
+        shown: null,
       },
       {
         renderState,
@@ -1023,12 +1062,12 @@ export class ChartEngine {
           return;
         }
         drag.started = true;
-        const updatedDrawing = this.buildUpdatedDrawingFromPointer(drag, pointerState, { x: x - drag.pressX, y: y - drag.pressY });
-        if (updatedDrawing) {
-          this.emit({ type: 'drawingUpdate', drawing: updatedDrawing, dragId: drag.dragId });
-        }
+        const wasLifted = drag.shown !== null;
+        drag.shown = this.buildUpdatedDrawingFromPointer(drag, pointerState, { x: x - drag.pressX, y: y - drag.pressY }) ?? drag.shown;
         this.overlayCanvas.style.cursor = 'grabbing';
-        this.markDirty();
+        // The candles are painted once more without the drawing. After that only the upper canvas changes.
+        if (!wasLifted && drag.shown) this.markDirty();
+        else this.markOverlayDirty();
         return;
       }
 
@@ -1081,6 +1120,8 @@ export class ChartEngine {
       }
 
       this.readKeys(event);
+      // A release that never came, for example because another window took it.
+      this.putDraggedDrawingDown();
       const { x, y } = placeOf(event);
       const pointerState = this.getPointerState(x, y);
       if (!pointerState) {
@@ -1139,7 +1180,7 @@ export class ChartEngine {
           anchorPrice: pointerState.price,
           started: false,
           baseDrawing: hit.drawing,
-          givenDrawing: this.givenDrawings.find((drawing) => drawing.id === hit.drawing.id) ?? hit.drawing,
+          shown: null,
         };
         this.emit({ type: 'drawingSelect', drawingId: hit.drawing.id });
         this.markDirty();
@@ -1164,7 +1205,7 @@ export class ChartEngine {
     /** Ends a pan or a drag, and gives the pointer its cursor back. */
     const endPress = () => {
       this.isPanning = false;
-      this.drawingDragState = null;
+      this.putDraggedDrawingDown();
       this.insidePress = null;
       this.drawPress = null;
       this.axisDragState = null;
@@ -1201,7 +1242,9 @@ export class ChartEngine {
       if (event.key === 'Escape' && event.type === 'keydown' && drag) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (drag.started) this.emit({ type: 'drawingUpdate', drawing: drag.givenDrawing, dragId: drag.dragId });
+        // The list of drawings still has it at its old place.
+        if (drag.shown) this.markDirty();
+        this.drawingDragState = null;
         endPress();
         return;
       }
@@ -1684,22 +1727,10 @@ export class ChartEngine {
       }
     }
     this.prepareScannerLabelBoxes(pricePane.id, scaleX, priceScaleY, layout.chartWidth, pricePane.plotHeight);
-    this.drawings
+    const drawings = this.restingDrawings();
+    drawings
       .filter((drawing) => this.shouldRenderDrawingInPane(drawing, pricePane.id))
-      .forEach((drawing) => {
-        const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
-        drawDrawing(
-          this.baseCtx,
-          renderDrawing,
-          this.viewport,
-          scaleX,
-          priceScaleY,
-          layout.chartWidth,
-          pricePane.plotHeight,
-          drawing.id === this.selectedDrawingId,
-          this.bars,
-        );
-      });
+      .forEach((drawing) => this.paintDrawing(this.baseCtx, drawing, scaleX, priceScaleY, layout.chartWidth, pricePane.plotHeight));
     drawEventMarkers(
       this.baseCtx,
       this.buildEventMarkers(scaleX, pricePane.plotHeight),
@@ -1817,22 +1848,9 @@ export class ChartEngine {
         drawIndicatorLine(this.baseCtx, line, this.viewport, scaleX, context.scaleY, context.plotHeight, 1.4);
       });
       this.prepareScannerLabelBoxes(context.id, scaleX, context.scaleY, layout.chartWidth, context.plotHeight);
-      this.drawings
+      drawings
         .filter((drawing) => this.shouldRenderDrawingInPane(drawing, context.id))
-        .forEach((drawing) => {
-          const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
-          drawDrawing(
-            this.baseCtx,
-            renderDrawing,
-            this.viewport,
-            scaleX,
-            context.scaleY,
-            layout.chartWidth,
-            context.plotHeight,
-            drawing.id === this.selectedDrawingId,
-            this.bars,
-          );
-        });
+        .forEach((drawing) => this.paintDrawing(this.baseCtx, drawing, scaleX, context.scaleY, layout.chartWidth, context.plotHeight));
       this.baseCtx.restore();
 
       this.baseCtx.save();
@@ -1867,22 +1885,9 @@ export class ChartEngine {
 
     this.baseCtx.save();
     this.clipToPanes(this.baseCtx, layout);
-    this.drawings
+    drawings
       .filter((drawing) => drawing.kind === 'vline' && isDrawingVisibleOnTimeframe(drawing, this.timeframe))
-      .forEach((drawing) => {
-        const renderDrawing = this.resolveDrawingForCurrentChart(drawing);
-        drawDrawing(
-          this.baseCtx,
-          renderDrawing,
-          this.viewport,
-          scaleX,
-          priceScaleY,
-          layout.chartWidth,
-          layout.contentHeight,
-          drawing.id === this.selectedDrawingId,
-          this.bars,
-        );
-      });
+      .forEach((drawing) => this.paintDrawing(this.baseCtx, drawing, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight));
     this.baseCtx.restore();
 
     this.baseCtx.save();
@@ -1898,7 +1903,7 @@ export class ChartEngine {
     );
     drawTimeTags(
       this.baseCtx,
-      this.buildDrawingTimeTags(renderState),
+      this.buildDrawingTimeTags(drawings, renderState),
       layout.chartWidth,
       height,
       this.xAxisHeight,
@@ -1927,6 +1932,8 @@ export class ChartEngine {
     const activePane = this.findPaneContext(renderState, this.crosshair.paneId) ?? renderState.pricePane;
     const valueIndex = this.getActiveValueIndex(renderState);
 
+    const liftedTags = this.paintLiftedDrawing(renderState, rect.width, rect.height);
+
     this.overlayCtx.save();
     this.overlayCtx.translate(layout.leftAxisWidth, 0);
 
@@ -1946,7 +1953,7 @@ export class ChartEngine {
         layout.axisWidth,
         this.xAxisHeight,
         0, // Pass 0 to allow vertical line to span full height; legends will cover it.
-        activePane.occupiedRanges,
+        [...activePane.occupiedRanges, ...(liftedTags?.paneId === activePane.id ? liftedTags.ranges : [])],
         layout.leftAxisWidth
       );
     }
@@ -2097,6 +2104,64 @@ export class ChartEngine {
     }
 
     this.overlayCtx.restore();
+  }
+
+  /** Paints a drawing of the list in a pane, which begins at the origin of the canvas. */
+  private paintDrawing(
+    ctx: CanvasRenderingContext2D,
+    drawing: ChartDrawing,
+    scaleX: ScaleX,
+    scaleY: ScaleY,
+    width: number,
+    height: number,
+  ): void {
+    const placed = this.resolveDrawingForCurrentChart(drawing);
+    if (!isDrawingInView(placed, scaleX, scaleY, width, height)) return;
+    drawDrawing(ctx, placed, this.viewport, scaleX, scaleY, width, height, drawing.id === this.selectedDrawingId, this.bars);
+  }
+
+  /**
+   * The drawing that is being dragged, with its tags on the scales, over a chart that stays as it is.
+   * Returns where its tags are on the price scale of its pane.
+   */
+  private paintLiftedDrawing(renderState: RenderState, width: number, height: number): { paneId: ChartPaneId; ranges: PaneContext['occupiedRanges'] } | null {
+    const lifted = this.liftedDrawing();
+    if (!lifted) return null;
+    const paneId = this.getDrawingPaneId(lifted);
+    let ranges: PaneContext['occupiedRanges'] = [];
+    const { layout, scaleX, pricePane, priceScaleY, indicatorPanes } = renderState;
+    const ctx = this.overlayCtx;
+    if (lifted.kind === 'vline') {
+      if (!isDrawingVisibleOnTimeframe(lifted, this.timeframe)) return null;
+      ctx.save();
+      this.clipToPanes(ctx, layout);
+      this.paintDrawing(ctx, lifted, scaleX, priceScaleY, layout.chartWidth, layout.contentHeight);
+      ctx.restore();
+    } else {
+      const pane = this.findPaneContext(renderState, paneId);
+      if (!pane || pane.collapsed || !this.shouldRenderDrawingInPane(lifted, pane.id)) return null;
+      ctx.save();
+      ctx.translate(0, pane.top + pane.legendHeight);
+      ctx.save();
+      ctx.translate(layout.leftAxisWidth, 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, layout.chartWidth, pane.plotHeight);
+      ctx.clip();
+      this.paintDrawing(ctx, lifted, scaleX, pane.scaleY, layout.chartWidth, pane.plotHeight);
+      ctx.restore();
+      const indicator = indicatorPanes.find(({ context }) => context.id === pane.id);
+      const tags = this.buildDrawingValueTags([lifted], pane, (value) =>
+        (indicator ? formatPaneValue(indicator.pane, value) : priceText(value, pricePane.scaleY)));
+      const placed = computeAxisValueTagsLayout(tags, pane.plotHeight, layout.axisWidth, this.valueLabelSettings.noOverlappingLabels);
+      ranges = placed.map((tag) => ({ top: tag.top, bottom: tag.top + tag.height }));
+      drawAxisValueTags(ctx, placed, width, layout.axisWidth, layout.priceAxisGap, this.theme.axisBackground);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(layout.leftAxisWidth, 0);
+    drawTimeTags(ctx, this.buildDrawingTimeTags([lifted], renderState), layout.chartWidth, height, this.xAxisHeight, this.theme.axisBackground);
+    ctx.restore();
+    return { paneId, ranges };
   }
 
   private drawCollapsedPaneChrome(
@@ -3126,7 +3191,7 @@ export class ChartEngine {
     return computeAxisValueTagsLayout(
       [
         ...(hasPricePaneValueLabels(this.valueLabelSettings) ? this.buildPriceValueTags(renderState) : []),
-        ...this.buildDrawingValueTags(pricePane, (price) => priceText(price, pricePane.scaleY)),
+        ...this.buildDrawingValueTags(this.restingDrawings(), pricePane, (price) => priceText(price, pricePane.scaleY)),
       ],
       pricePane.plotHeight,
       axisWidth,
@@ -3143,7 +3208,7 @@ export class ChartEngine {
     return computeAxisValueTagsLayout(
       [
         ...(this.valueLabelSettings.showIndicatorPaneValues ? this.buildIndicatorValueTags(pane, context, valueIndex) : []),
-        ...this.buildDrawingValueTags(context, (value) => formatPaneValue(pane, value)),
+        ...this.buildDrawingValueTags(this.restingDrawings(), context, (value) => formatPaneValue(pane, value)),
       ],
       context.plotHeight,
       axisWidth,
@@ -3156,9 +3221,9 @@ export class ChartEngine {
     return !isTemporaryDrawing(drawing) && showsScaleTags(drawing, drawing.id === this.selectedDrawingId);
   }
 
-  private buildDrawingValueTags(pane: PaneContext, textOf: (value: number) => string): AxisValueTag[] {
+  private buildDrawingValueTags(drawings: readonly ChartDrawing[], pane: PaneContext, textOf: (value: number) => string): AxisValueTag[] {
     if (pane.collapsed) return [];
-    return this.drawings
+    return drawings
       .filter((drawing) => this.hasScaleTags(drawing) && this.shouldRenderDrawingInPane(drawing, pane.id))
       .flatMap((drawing) => {
         const color = scaleTagColor(drawing, 'price');
@@ -3172,9 +3237,9 @@ export class ChartEngine {
       .filter(({ y }) => y >= 0 && y <= pane.plotHeight);
   }
 
-  private buildDrawingTimeTags({ panes, scaleX }: RenderState): TimeTag[] {
+  private buildDrawingTimeTags(drawings: readonly ChartDrawing[], { panes, scaleX }: RenderState): TimeTag[] {
     const shownPanes = panes.filter((pane) => !pane.collapsed);
-    return this.drawings
+    return drawings
       .filter((drawing) => this.hasScaleTags(drawing) && (drawing.kind === 'vline'
         ? isDrawingVisibleOnTimeframe(drawing, this.timeframe)
         : shownPanes.some((pane) => this.shouldRenderDrawingInPane(drawing, pane.id))))
@@ -3578,9 +3643,13 @@ export class ChartEngine {
     return index.byPane.get(pointerState.pane.id) ?? index.vlines;
   }
 
-  private hitTestDrawing(pointerState: PointerState): DrawingHitTarget | null {
+  /** With `withoutPoints` only the lines and areas are tried, not the points by which a drawing is changed. */
+  private hitTestDrawing(
+    pointerState: PointerState,
+    candidates: readonly ChartDrawing[] = this.getHitTestDrawingCandidates(pointerState),
+    withoutPoints = false,
+  ): DrawingHitTarget | null {
     const tolerance = 8;
-    const candidates = this.getHitTestDrawingCandidates(pointerState);
     // A shape covers a large area. So its inside, and the lines of a locked pattern, are only
     // taken when the pointer is on no line of another drawing. The temporary drawings (live ones and
     // the Auto Draw preview) are the last candidates: every drawing of the user, also a held one,
@@ -3591,6 +3660,9 @@ export class ChartEngine {
       const drawing = candidates[index];
       const held: DrawingHitTarget | null = lockedPatternHit ?? insideHit;
       const selected = drawing.id === this.selectedDrawingId;
+      /** A point that is not painted now takes a click only where something else of the drawing is. */
+      const canTakePoint = () => !withoutPoints && (showsAnchorGuide(drawing, selected)
+        || (!hasPointsApart(drawing) && this.hitTestDrawing(pointerState, [drawing], true) !== null));
       /** Holds a pointer inside a shape. The inside of a shape without a fill is empty until it is selected. */
       const holdInside = (isInside: boolean, isFilled: boolean) => {
         if (isInside && (isFilled || selected)) insideHit ??= { drawing, mode: 'move', inside: !selected };
@@ -3724,16 +3796,11 @@ export class ChartEngine {
           continue;
         }
 
-        // The points and the guide of a Fibonacci tool cannot be seen, or clicked, before it is selected.
-        const guideShown = !isFibonacciToolKind(drawing.kind) || showsAnchorGuide(drawing, selected);
+        const guideShown = !hasPointsApart(drawing) || showsAnchorGuide(drawing, selected);
         const guideLineShown = () => guideShown && isDrawingLineShown(drawing, 'trend');
-        const hitAnchorPoints = guideShown ? anchorPoints : [];
-        for (let anchorOrdinal = 0; anchorOrdinal < hitAnchorPoints.length; anchorOrdinal += 1) {
-          const anchorPoint = hitAnchorPoints[anchorOrdinal];
-          if (distanceBetween(pointerState.clampedX, pointerState.localY, anchorPoint.x, anchorPoint.y) <= tolerance) {
-            return { drawing, mode: 'anchor', anchorOrdinal };
-          }
-        }
+        const anchorOrdinal = anchorPoints.findIndex((place) =>
+          distanceBetween(pointerState.clampedX, pointerState.localY, place.x, place.y) <= tolerance);
+        if (anchorOrdinal >= 0 && canTakePoint()) return { drawing, mode: 'anchor', anchorOrdinal };
 
         const pointer = { x: pointerState.clampedX, y: pointerState.localY };
         if (drawing.kind === 'flatChannel') {
@@ -3948,12 +4015,12 @@ export class ChartEngine {
       const pointer = { x: pointerState.clampedX, y: pointerState.localY };
       const start = { x: startX, y: startY };
       const end = { x: endX, y: endY };
-      const guideShown = !(isFibonacciToolKind(drawing.kind) || drawing.kind === 'gann') || showsAnchorGuide(drawing, selected);
+      const guideShown = !hasPointsApart(drawing) || showsAnchorGuide(drawing, selected);
       const guideLineShown = () => guideShown && isDrawingLineShown(drawing, drawing.kind === 'fibTimeZone' ? 'initial' : 'trend');
-      if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance) {
+      if (distanceBetween(pointerState.clampedX, pointerState.localY, startX, startY) <= tolerance && canTakePoint()) {
         return { drawing, mode: 'start' };
       }
-      if (guideShown && distanceBetween(pointerState.clampedX, pointerState.localY, endX, endY) <= tolerance) {
+      if (distanceBetween(pointerState.clampedX, pointerState.localY, endX, endY) <= tolerance && canTakePoint()) {
         return { drawing, mode: 'end' };
       }
 
@@ -5131,6 +5198,11 @@ function findPatternPart(
 }
 
 /** Whether a place is in the box between two corners. */
+/** Tools whose points take a click only while they can be seen. Another place of these moves the drawing. */
+function hasPointsApart({ kind }: ChartDrawing): boolean {
+  return isFibonacciToolKind(kind) || kind === 'gann' || kind === 'circle' || kind === 'ellipse';
+}
+
 function isInBox(place: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
   return place.x >= Math.min(a.x, b.x) && place.x <= Math.max(a.x, b.x) && place.y >= Math.min(a.y, b.y) && place.y <= Math.max(a.y, b.y);
 }

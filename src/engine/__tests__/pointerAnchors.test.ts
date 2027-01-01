@@ -312,6 +312,7 @@ describe('where a point is put', () => {
       const height = (y.scaleY.toPixel(100)) / y.plotHeight;
       chart.click(chart.at(from, height));
       chart.move(chart.at(to, height));
+      chart.release();
       return chart.updated().pop();
     };
 
@@ -335,8 +336,9 @@ describe('where a point is put', () => {
       const extra = kind === 'channel' ? { offset: 5 } : {};
       const drawing = { ...line(60, 110, kind), endPrice: 90, ...extra } as ChartDrawing;
       const chart = mount({ drawings: [drawing] });
-      chart.inner.drawingDragState = { dragId: 1, drawingId: 'line', mode: 'move', anchorIndex: 80, anchorPrice: 95, baseDrawing: drawing };
+      chart.inner.drawingDragState = { dragId: 1, drawingId: 'line', mode: 'move', anchorIndex: 80, anchorPrice: 95, baseDrawing: drawing, shown: null };
       chart.move(chart.at(LAST + 8, 0.5));
+      chart.release();
       expect(barsOf(chart.updated().pop())).toEqual([60 + 47, 110 + 47]);
     });
   });
@@ -402,12 +404,16 @@ describe('where a point is put', () => {
     it('a drag goes on with its drawing while older bars are loaded in front', () => {
       const all = dailyBars(BARS + 200);
       const drawing = { id: 'line', kind: 'vline', color: '#fff', lineWidth: 2, locked: false, barIndex: 50 } as ChartDrawing;
-      const { engine, inner, at, move, updated } = mount({ bars: all.slice(200) });
+      const { engine, inner, at, move, release, updated } = mount({ bars: all.slice(200) });
       const base = { ...drawing, id: 'two', kind: 'trendline', startIndex: 50, startPrice: 100, endIndex: 70, endPrice: 100 } as unknown as ChartDrawing;
-      inner.drawingDragState = { dragId: 1, drawingId: 'two', mode: 'move', anchorIndex: 60, anchorPrice: 100, started: true, baseDrawing: base, givenDrawing: base };
+      inner.drawingDragState = { dragId: 1, drawingId: 'two', mode: 'move', anchorIndex: 60, anchorPrice: 100, started: true, baseDrawing: base, shown: null };
+      move(at(63, 0.5));
+      expect(barsOf(inner.liftedDrawing())).toEqual([53, 73]);
       engine.loadBars(all);
+      expect(barsOf(inner.liftedDrawing())).toEqual([253, 273]);
       engine.setViewport({ startIndex: 210, endIndex: all.length + 12 });
       move(at(265, 0.5));
+      release();
       expect(barsOf(updated().pop())).toEqual([255, 275]);
     });
   });

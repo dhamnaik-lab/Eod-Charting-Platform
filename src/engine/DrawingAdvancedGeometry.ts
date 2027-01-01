@@ -31,6 +31,25 @@ export function calculateRegressionChannel(
   endIndex: number,
   standardDeviations = 2,
 ): RegressionChannelResult | null {
+  const name = `${Math.round(startIndex)} ${Math.round(endIndex)} ${standardDeviations}`;
+  let known = regressionsOfBars.get(bars);
+  if (!known || known.size >= 200) regressionsOfBars.set(bars, known = new Map());
+  const found = known.get(name);
+  if (found !== undefined) return found;
+  const channel = computeRegressionChannel(bars, startIndex, endIndex, standardDeviations);
+  known.set(name, channel);
+  return channel;
+}
+
+/** One list of bars never changes: new prices come as a new list. So a channel on it is worked out once. */
+const regressionsOfBars = new WeakMap<readonly OHLCBar[], Map<string, RegressionChannelResult | null>>();
+
+function computeRegressionChannel(
+  bars: readonly OHLCBar[],
+  startIndex: number,
+  endIndex: number,
+  standardDeviations: number,
+): RegressionChannelResult | null {
   if (!bars.length) return null;
 
   const left = Math.max(0, Math.min(bars.length - 1, Math.min(Math.round(startIndex), Math.round(endIndex))));
