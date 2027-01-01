@@ -1,13 +1,13 @@
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
-- **Resume point:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, with a pull request. On the owner's word "Fix both", without a build and without a merge. Both faults were seen in the test of #482 and #489 to #492.
+- **Resume point:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493). On the owner's word "Fix both". Built and tested, not merged. Both faults were seen in the test of #482 and #489 to #492.
 - **Why:** a click on an entry of the menu such as "Remove drawings", and a click on the wheel "Scale settings", give that button the focus. The chart takes only keys that go to the chart itself, so Esc did not close the menu, and Delete did not delete the selected drawing after the wheel had closed the settings.
 - **What it does:** Esc closes the menu while one of its entries has the focus, and the chart has the keys after it. When the scale settings close, by the wheel or by Esc, the chart has the keys again. A field, a window or another chart that has them by then keeps them.
 - **Not changed:** a click on an entry of the menu does not give the keys to the chart, because it may open a window.
 - **Affected:** `chartKeyboardFocusService.ts` (`closeMenuOnEscape`, `chartTakesKeysBack`), `ChartContextMenu.tsx`, `ChartCanvas.tsx`; the tests `chartKeyboardFocusService.test.ts` and `drawingBar.test.tsx`; this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No Rust file.
 - **Backup:** `backups/pre_opencode_changes_20270101_153904_chart_menu_esc_delete`, in the worktree `backtester-remaining-steps-227c2f`.
-- **Checks:** PASS: the type check; all renderer tests (8,287 passed, 1 skipped as before, with `--testTimeout 30000`); the five new tests failed before the change. Tried in a real browser with a made-up chart: Esc in the opened menu, Delete after the wheel, Delete after Logarithmic and the wheel, Esc out of the settings, and a click into the symbol search, which keeps its keys. NOT RUN: Rust (no Rust file is changed), a build, and the application.
-- **Remaining:** a build, both points in the application, and the merge, each on the owner's word.
+- **Checks:** PASS: the type check; all renderer tests (8,287 passed, 1 skipped as before, with `--testTimeout 30000`); the five new tests failed before the change. Tried in a real browser with a made-up chart: Esc in the opened menu, Delete after the wheel, Delete after Logarithmic and the wheel, Esc out of the settings, and a click into the symbol search, which keeps its keys. In the application: PASS, build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. NOT RUN: Rust (no Rust file is changed).
+- **Remaining:** the merge, on the owner's word. The app of before is kept as `TickAnvil Portable before Esc and Delete`.
 
 ## START HERE: alerts on a sloped line of a log chart — 1 January 2027 IST
 
