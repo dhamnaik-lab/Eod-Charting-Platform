@@ -679,6 +679,24 @@ fn after_too_many_requests_it_waits_and_gives_up_in_time() {
 }
 
 #[test]
+fn prices_do_not_wait_for_a_pause_that_is_too_long() {
+    let upstox = Upstox::start(Play {
+        history: Box::new(|_| (429, wrong("UDAPI10005", "Too Many Request Sent"))),
+        ..Play::default()
+    });
+    let mut plugin = Plugin::logged_in(&upstox, &folder());
+    let problem = history(&mut plugin, "1m", OPEN, OPEN + 60).unwrap_err();
+    assert!(problem.contains("too many requests"), "{problem}");
+    // The pause goes on for longer than the app waits for prices: 10 seconds.
+    let addresses = upstox.asked("/authorize").len();
+    plugin.start_prices("NSE:RELIANCE");
+    let problem = plugin.break_reason(3);
+    assert!(problem.contains("too many requests"), "{problem}");
+    // Upstox is left alone meanwhile.
+    assert_eq!(upstox.asked("/authorize").len(), addresses);
+}
+
+#[test]
 fn prices_go_on_while_the_past_is_loaded() {
     let upstox = Upstox::start(Play {
         live: Arc::new(|socket| {

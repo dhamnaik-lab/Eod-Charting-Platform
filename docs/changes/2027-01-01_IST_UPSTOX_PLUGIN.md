@@ -34,7 +34,7 @@ Its tests are in `.github/workflows/rust-cargo-ci.yml`, beside those of Definedg
 - **Live prices:** up to 2,000 symbols in the mode `full`, over one connection. The first values of a symbol can be old, so they are only remembered, as in the Definedge plugin: a quiet symbol shows no live price until it moves.
 - **Past minutes:** 30 days back. It is one number, `MINUTE_DAYS` in `src/lib.rs`. Upstox has them since January 2022.
 - **Past days:** since January 2000.
-- **Requests:** one each second. That keeps to all limits of Upstox (50 a second, 500 a minute, 2,000 in 30 minutes), also over a new start, and leaves a tenth for other programs of the same user.
+- **Requests:** one each second. That keeps to all limits of Upstox (50 a second, 500 a minute, 2,000 in 30 minutes), also over a new start, and leaves a tenth for other programs of the same user. After "too many" (HTTP 429) it pauses. A request whose turn would come too late is refused at once with that reason (2 January 2027): before, new live prices could wait up to 40 seconds behind such a pause, and the app ended the plugin after 10.
 
 ## Different from the design
 
@@ -47,7 +47,7 @@ Its tests are in `.github/workflows/rust-cargo-ci.yml`, beside those of Definedg
 
 | Check | Result |
 | --- | --- |
-| 43 tests of the plugin: 20 of its parts, 21 with a simulated Upstox, 2 with the checking tool | PASS, on Linux |
+| 44 tests of the plugin: 20 of its parts, 22 with a simulated Upstox, 2 with the checking tool | PASS, on Windows, 2 January 2027. The one for the pause failed before the correction. The first 43 passed on Linux too |
 | Five faults put in on purpose, one after another | Each is found by a test |
 | 2,000 symbols at once, in 20 groups; 2,001 are refused | PASS |
 | A made-up list of 110,000 lines, as long as the real one | Read in 0.2 seconds, in a release build |
@@ -86,4 +86,4 @@ Use a **new, separate database**. Disconnect Definedge first: one feed runs at a
 - With more than 20 symbols, a chart can say "Feed on" in place of "Live" (`LISTED_SYMBOLS` in `live_feed_session.rs`). It was so before, and is not changed here.
 - The program is not signed. Its first start can be slow.
 
-**Backup:** none, the backup script runs on Windows only. No existing source file was changed, only documents and the workflow. **Recovery:** revert the commit. No stored data and no setting has a new form.
+**Backup:** none for the first commit, the backup script runs on Windows only. For the correction of 2 January 2027: `pre_opencode_changes_20270102_005427_upstox_wait_deadline`, in the worktree. No existing source file was changed, only documents and the workflow. **Recovery:** revert the commit. No stored data and no setting has a new form.

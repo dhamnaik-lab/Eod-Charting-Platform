@@ -11,6 +11,8 @@ use serde::Deserialize;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 
+const TOO_MANY: &str = "Upstox says that too many requests were made, by this or another program of yours. It counts those of 30 minutes. Try again later.";
+const TOO_LATE: &str = "Upstox did not answer in time.";
 pub const TOKEN_NOT_ACCEPTED: &str = "Upstox does not accept this Analytics Token. Copy it again from Upstox, or make a new one there, and log in again.";
 const GAP: Duration = Duration::from_secs(1);
 const FIRST_PAUSE: Duration = Duration::from_secs(5);
@@ -107,7 +109,10 @@ pub fn shown(words: &str, secret: &str) -> String {
 
 pub struct Web {
     agent: Agent,
+    /// When the next request may be made.
     next: Option<Instant>,
+    /// The last answer was "too many", so `next` is the end of a pause.
+    too_many: bool,
 }
 
 impl Default for Web {
@@ -127,6 +132,7 @@ impl Default for Web {
         Self {
             agent: config.into(),
             next: None,
+            too_many: false,
         }
     }
 }
@@ -148,20 +154,22 @@ impl Web {
         read(request.config().timeout_global(Some(left)).build().call())
     }
 
-    /// A request with the token. It waits for its turn.
+    /// A request with the token. It waits for its turn, but not when that comes
+    /// too late: the app would end the program, and nobody would learn why.
     pub fn ask(&mut self, address: &str, token: &str, until: Instant) -> Result<Answer, Problem> {
         let mut pause = FIRST_PAUSE;
         loop {
             if let Some(next) = self.next {
+                if next >= until {
+                    return Err(if self.too_many { TOO_MANY } else { TOO_LATE }.into());
+                }
                 std::thread::sleep(next.saturating_duration_since(Instant::now()));
             }
             self.next = Some(Instant::now() + GAP);
             let answer = self.get(address, Some(token), until)?;
-            if answer.status == 429 {
+            self.too_many = answer.status == 429;
+            if self.too_many {
                 self.next = Some(Instant::now() + pause);
-                if Instant::now() + pause >= until {
-                    return Err("Upstox says that too many requests were made, by this or another program of yours. It counts those of 30 minutes. Try again later.".into());
-                }
                 pause *= 2;
                 continue;
             }
@@ -180,7 +188,7 @@ impl Web {
 fn time_left(until: Instant) -> Result<Duration, Problem> {
     let left = until.saturating_duration_since(Instant::now());
     if left.is_zero() {
-        return Err("Upstox did not answer in time.".into());
+        return Err(TOO_LATE.into());
     }
     Ok(left)
 }
@@ -188,7 +196,7 @@ fn time_left(until: Instant) -> Result<Duration, Problem> {
 /// The error of the library is not passed on, because it can have an address in it.
 fn read(answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Answer, Problem> {
     let failed = |error: &ureq::Error| match error {
-        ureq::Error::Timeout(_) => "Upstox did not answer in time.",
+        ureq::Error::Timeout(_) => TOO_LATE,
         ureq::Error::Tls(_) | ureq::Error::NativeTls(_) => {
             "The secure connection to Upstox could not be made."
         }
