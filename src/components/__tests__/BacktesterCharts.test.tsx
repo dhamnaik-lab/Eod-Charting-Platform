@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BacktesterCharts } from '@/components/BacktesterCharts';
+import { moneyStyleOf } from '@/plugins/exchangeProfiles';
 import type { BacktestAnalytics, BacktestExitBreakdownEntry } from '@/platform';
 
 const SAMPLE_EXIT: BacktestExitBreakdownEntry[] = [
@@ -48,6 +49,7 @@ describe('BacktesterCharts', () => {
   it('renders cleanly with 0 closed trades and still shows exit breakdown if supplied', () => {
     const html = render(
       <BacktesterCharts
+        money={moneyStyleOf(['NSE'])}
         analytics={{
           ...DAILY_ANALYTICS,
           closedTrades: 0,
@@ -72,6 +74,7 @@ describe('BacktesterCharts', () => {
   it('respects < 30 trades rule by hiding median on histogram while rendering exit breakdown and curves', () => {
     const html = render(
       <BacktesterCharts
+        money={moneyStyleOf(['NSE'])}
         analytics={{ ...DAILY_ANALYTICS, closedTrades: 12, medianReturnPct: undefined }}
         loading={false}
         errorText=""
@@ -90,6 +93,7 @@ describe('BacktesterCharts', () => {
   it('renders full daily analytics and median marker for >= 30 closed trades', () => {
     const html = render(
       <BacktesterCharts
+        money={moneyStyleOf(['NSE'])}
         analytics={DAILY_ANALYTICS}
         loading={false}
         errorText=""
@@ -104,6 +108,7 @@ describe('BacktesterCharts', () => {
   it('handles legacy saved runs without MAE/MFE data and intraday runs cleanly', () => {
     const html = render(
       <BacktesterCharts
+        money={moneyStyleOf(['NSE'])}
         analytics={{
           ...DAILY_ANALYTICS,
           isIntraday: true,

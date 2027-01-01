@@ -4,19 +4,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BacktesterResults } from '@/components/BacktesterResults';
 import { RunSection, SavedRunsSection, StrategySection } from '@/components/BacktesterWindow';
 import type { BacktestRun } from '@/features/backtester/backtestRun';
-import { dateText, moneyText, percentText } from '@/features/backtester/formatBacktest';
+import { compactMoneyText, dateText, moneyLabel, moneyText, percentText } from '@/features/backtester/formatBacktest';
 import {
   EXCHANGE_SERIES_WARNING,
   EXCHANGE_STOPPED_INCLUDED_WARNING,
   EXCHANGE_STOPPED_WARNING,
   LIST_STUDY_WARNING,
   WATCHLIST_SURVIVORSHIP_WARNING,
+  describeScope,
+  exchangeOfScopeText,
 } from '@/features/backtester/runScope';
 import { newStrategy, type BacktestStrategy } from '@/features/backtester/strategyRequest';
 import { buildAppMenuBar } from '@/features/app/appMenuModel';
 import { dispatchMenuCommand, type MenuRouterChartHandle } from '@/features/app/menuCommandRouter';
 import type { OwnIntradayRule } from '@/features/scanner/ownSignalRules';
 import type { BacktestCompleteEvent, BacktestFigures, BacktestRefusal, BacktestTradeRow } from '@/platform';
+import { moneyStyleOf } from '@/plugins/exchangeProfiles';
 import { useUiStore } from '@/store/uiStore';
 
 const nothing = vi.fn();
@@ -330,8 +333,31 @@ describe('the results', () => {
   });
 
   it('write numbers as text without changing them', () => {
-    expect([moneyText(-0.001), moneyText(null), percentText(-0.004), percentText(1234.567), dateText(20260112), dateText(null)])
+    expect([moneyText(-0.001, moneyStyleOf(['NSE'])), moneyText(null, moneyStyleOf(['NSE'])), percentText(-0.004), percentText(1234.567), dateText(20260112), dateText(null)])
       .toEqual(['₹0.00', '–', '0.00%', '1,234.57%', '2026-01-12', '–']);
+  });
+
+  it('write money as the market that is tested does', () => {
+    const plain = { sign: '', locale: 'en-US', volumeUnitScheme: 'metric' } as const;
+    const dollars = { ...plain, sign: '$' };
+    expect(moneyStyleOf(['NSE', 'BSE'])).toEqual({ sign: '₹', locale: 'en-IN', volumeUnitScheme: 'indian' });
+    // No plugin knows this one, and a list can hold symbols of several markets.
+    expect(moneyStyleOf(['NASDAQ'])).toEqual(plain);
+    expect(moneyStyleOf([])).toEqual(plain);
+    expect(moneyStyleOf(['NSE', 'NASDAQ']).sign).toBe('');
+    expect([moneyText(-1_234_567.5, dollars), moneyText(1_234_567.5, moneyStyleOf(['NSE'])), moneyText(5, plain)])
+      .toEqual(['-$1,234,567.50', '₹12,34,567.50', '5.00']);
+    const amounts = [25_000_000, -250_000, 2_500, 0];
+    expect(amounts.map((amount) => compactMoneyText(amount, moneyStyleOf(['NSE'])))).toEqual(['₹2.50Cr', '-₹2.50L', '₹2.5k', '₹0']);
+    expect(amounts.map((amount) => compactMoneyText(amount, dollars))).toEqual(['$25.00M', '-$250.0k', '$2.5k', '$0']);
+    expect([moneyLabel('Min close', dollars), moneyLabel('Min close', plain)]).toEqual(['Min close, $', 'Min close']);
+  });
+
+  it('find the exchange in the text of a saved run', () => {
+    const exchange = { kind: 'exchange', exchange: 'NSE', seriesIn: ['EQ'] } as const;
+    expect(exchangeOfScopeText(describeScope({ ...exchange, seriesIn: ['EQ'] }))).toBe('NSE');
+    expect(exchangeOfScopeText(describeScope({ kind: 'chart', target: { exchange: 'NSE_INDEX', symbol: 'NIFTY 50' } }))).toBe('NSE_INDEX');
+    expect(exchangeOfScopeText(describeScope({ kind: 'watchlists', watchlistIds: [1], watchlistNames: ['BSE: mine'], targets: [] }))).toBeUndefined();
   });
 });
 
@@ -341,7 +367,7 @@ const rules: OwnIntradayRule[] = [
   { id: 'own:r2', label: 'MACD up', hint: 'x', definition: null, refusal: 'It uses MACD. The Backtester calculates only EMA, SMA and RSI.' },
 ];
 const form = (patch: Partial<BacktestStrategy> = {}, refusals: BacktestRefusal[] = [], from = rules) => text(renderToStaticMarkup(
-  <StrategySection strategy={{ ...newStrategy('s'), ...patch }} strategies={[{ ...newStrategy('t'), name: 'Saved one' }]} rules={from} refusals={refusals} changed
+  <StrategySection money={moneyStyleOf(['NSE'])} strategy={{ ...newStrategy('s'), ...patch }} strategies={[{ ...newStrategy('t'), name: 'Saved one' }]} rules={from} refusals={refusals} changed
     message={{ text: '', failed: false }} onChange={nothing} onLoad={nothing} onSave={nothing} onDelete={nothing} />,
 ));
 
@@ -366,6 +392,7 @@ describe('the strategy', () => {
     expect(shown).not.toContain('Shooting Star - Bearish');
     const html = renderToStaticMarkup(
       <StrategySection
+        money={moneyStyleOf(['NSE'])}
         strategy={{ ...newStrategy('s'), entry: { kind: 'pattern', id: 'chart_double_bottom' } }}
         strategies={[]}
         rules={rules}
@@ -399,6 +426,7 @@ describe('the strategy', () => {
   it('renders Short when without "No exit signal" and keeps shortEntry refusal at its field', () => {
     const html = renderToStaticMarkup(
       <StrategySection
+        money={moneyStyleOf(['NSE'])}
         strategy={{ ...newStrategy('s'), side: 'short', shortEntry: { kind: 'signalRule', ruleId: '', rule: null } }}
         strategies={[]}
         rules={rules}
