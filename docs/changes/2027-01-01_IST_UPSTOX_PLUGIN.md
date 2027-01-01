@@ -54,6 +54,7 @@ Its tests are in `.github/workflows/rust-cargo-ci.yml`, beside those of Definedg
 | A made-up list of 110,000 lines, as long as the real one | Read in 0.2 seconds, in a release build |
 | The live messages, by the numbers in Upstox's own `.proto` file | PASS, with a message written by hand |
 | Clippy, and `rustfmt --edition 2021 --check` | PASS, no warning |
+| `what_was_typed_is_in_no_answer_no_error_and_no_file`, an older test of `crates/eod-broker-host` | FAILED once by chance on Windows, 2 January 2027: it looked for the digits `4711` also in the fingerprint of the files. Corrected in `tests/desk.rs`; only the test is changed |
 | Windows and macOS | By GitHub, in the draft pull request |
 | The plugin's folder, and `scripts/Check-TickAnvil-BrokerPlugin.ps1` without a login | PASS, on the owner's PC, 2 January 2027 |
 | The same with the real token | FAIL at the login with `f8dc9139`. To be run again with the correction |
