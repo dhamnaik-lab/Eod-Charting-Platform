@@ -4,7 +4,7 @@ The owner on 31 December: "We are missing volume on Index chart in TickAnvil bro
 
 ## Why the volume is missing
 
-It is no fault. Nobody trades an index, so no broker sends a volume for it. The Definedge plugin hands over "no volume" for an index, live and past, and DhamTaHub-X does so for a volume of 0. So the volume bars were empty, and VWAP, AVWAP and VWMA had no value.
+It is no fault. Nobody trades an index, so it has no volume of its own, and Definedge sends 0. The Definedge plugin hands over "no volume" for an index, live and past, and that of DhamTaHub-X does so for a volume of 0. (Corrected on 1 January 2027: this record said that no broker sends one. FYERS does in its history, see [below](#which-broker-has-a-volume-of-an-index-1-january-2027).) So the volume bars were empty, and VWAP, AVWAP and VWMA had no value.
 
 ## What is different
 
@@ -110,6 +110,21 @@ Read from the owner's database while Definedge was connected, without a change t
 - **`MCX` seems to count lots:** minutes of 20 or 45 of crude oil are too few for barrels, with 100 in a lot. That is inferred. Live and past agree there too, but single minutes can differ by a few trades at their edges.
 - **The first minute after Connect** is a part of a minute live: 780 of 1,170 for `NIFTY` at 10:21. The app took the whole one of the past in its place, as it should.
 - **Not compared:** `BFO`. The database has no `SENSEX` future.
+
+## Which broker has a volume of an index, 1 January 2027
+
+The owner asked how DhamTaHub-X gets a volume for a spot index. It makes none: it passes on what the broker sends. Read in its code and in the files it stored, and nothing was changed there.
+
+| Broker | Live | Past |
+| --- | --- | --- |
+| Definedge | No | No: 0 in all 37,549 stored minutes of `NIFTY`, 28 July to 24 December 2026 |
+| FYERS | No, [as its staff said](https://fyers.in/community/t/index-volume-in-tickbytick-feed/13638) in January 2026 | Yes, [from 1 July 2025 on](https://fyers.in/community/t/apiv3-historical-data-doesnt-return-volume-column-data/22762) |
+| Upstox | No, its message for an index has no such field | Not known |
+| Dhan | Not known | Not known |
+
+- **What the volume of FYERS counts:** [the shares traded of the companies in the index](https://fyers.in/community/t/volume-now-available-on-index-charts/12231), and not contracts. The minutes of `NIFTY` of 21 and 22 December add up to 96 percent of NSE's own volume of the day.
+- **The older files of the owner** (`IEOD DATABASE`, a volume of `NIFTY` up to 1 October 2026) have it from FYERS: 86,002 of 86,043 minutes are the same as in the stored data of FYERS. Imported here, such a day keeps its own volume, by rule 3.
+- **Decision of the owner:** "Keep the future's". FYERS is not added. It has no live volume of an index, so by rule 3 the newest bars of a day would show 0 until its history is read again.
 
 ## Points that were tried
 

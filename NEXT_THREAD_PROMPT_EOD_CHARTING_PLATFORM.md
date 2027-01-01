@@ -2,7 +2,7 @@
 
 - **Completed, merged as [PR #476](https://github.com/dhamnaik-lab/TickAnvil/pull/476) (`main @ a6b21336`), built (`20270101.012939`) and tested: seven of the eight points in the application with made-up prices, and the eighth with Definedge (`NFO` counts units, live and past):** an intraday chart of an index shows the volume of its nearest future, "Vol (JAN FUT)", with a switch in Chart Settings. Three faults were corrected on 1 January 2027, before the merge: the switch turned off during a feed, a newest bar that fell to 0 after a save, and a chart of an index that kept the old volume after its future was edited. See the top of [HANDOFF.md](HANDOFF.md) and [the record](docs/changes/2026-12-31_IST_INDEX_VOLUME_FROM_FUTURE.md).
 - **Running:** nothing.
-- **Next:** nothing has to be done. The volume of `BFO` is not compared, because the database has no `SENSEX` future. Only on the owner's word: the volume for Renko from every price, and for the Scanner.
+- **Next:** nothing has to be done. The volume of `BFO` is not compared, because the database has no `SENSEX` future. The owner decided on 1 January 2027 to keep the volume of the future, and not to add that of FYERS. Only on the owner's word: the volume for Renko from every price, and for the Scanner.
 
 ## Seven corrections to the Quotations Editor after its test in the application — 31 December 2026 IST
 
