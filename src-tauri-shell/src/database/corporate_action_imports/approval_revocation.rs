@@ -11,8 +11,10 @@
 use rusqlite::{params, types::ValueRef, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
+use std::cell::RefCell;
 use tauri::AppHandle;
 
+use super::super::adjustment_ledger_host::{AdjustmentLedgerHost, ReviewedRevocation};
 use super::{
     emit_database_changed, get_app_snapshot_internal, invalidate_cached_db_stats, now_iso,
     open_connection_for_folder, open_read_only_connection_for_folder,
@@ -68,6 +70,30 @@ pub struct CorporateActionRevocationResult {
     pub message: String,
 }
 
+/// What the user confirmed, for the Core's ledger host. Keeps the full result, of
+/// which the host needs only the id.
+struct ConfirmedRevocation<'a> {
+    input: &'a CorporateActionRevocationInput,
+    result: RefCell<Option<CorporateActionRevocationResult>>,
+}
+
+impl ReviewedRevocation for ConfirmedRevocation<'_> {
+    fn corporate_action_id(&self) -> i64 {
+        self.input.corporate_action_id
+    }
+
+    fn reason(&self) -> &str {
+        &self.input.reason
+    }
+
+    fn revoke(&self, connection: &Connection) -> AppResult<i64> {
+        let result = revoke_approval_in_transaction(connection, self.input)?;
+        let revocation_id = result.revocation_id;
+        self.result.replace(Some(result));
+        Ok(revocation_id)
+    }
+}
+
 #[tauri::command]
 pub async fn preview_corporate_action_revocation(
     app: AppHandle,
@@ -100,18 +126,26 @@ pub async fn revoke_corporate_action_approval(
         let action = "revoke reviewed adjustment";
         let grant = crate::plugin_host::issue_explicit_approval_grant(&scope, action)
             .map_err(|error| error.to_string())?;
-        let ledger = super::super::adjustment_ledger_host::AdjustmentLedgerHost::new(
+        let confirmed = ConfirmedRevocation {
+            input: &input,
+            result: RefCell::new(None),
+        };
+        let ledger = AdjustmentLedgerHost::new(
             &folder_path,
             &connection,
             &_price_store_operation_permit,
             &scope,
             action,
         )
-        .with_revocation(&input);
-        let result = ledger.revoke_reviewed(&grant)?;
+        .with_revocation(&confirmed);
+        let revocation_id = ledger.revoke_reviewed(&grant)?;
+        let result = confirmed
+            .result
+            .take()
+            .ok_or("The revocation returned no result.")?;
         if let Ok((exchange, symbol)) = connection.query_row(
             "SELECT exchange, symbol FROM corporate_action_revocations WHERE id = ?",
-            params![result.revocation_id],
+            params![revocation_id],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         ) {
             super::super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(
@@ -207,7 +241,7 @@ pub(super) fn read_revocation_preview(
 }
 
 /// The caller owns the transaction. Any error leaves the database unchanged.
-pub(in crate::database) fn revoke_approval_in_transaction(
+pub(super) fn revoke_approval_in_transaction(
     connection: &Connection,
     input: &CorporateActionRevocationInput,
 ) -> AppResult<CorporateActionRevocationResult> {

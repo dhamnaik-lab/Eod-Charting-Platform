@@ -9,6 +9,7 @@
 
 use crate::event_date_identity::{security_class_from_isin, sha256_hex, Provenance, SecurityClass};
 use crate::event_price_window::Quotation;
+use eod_plugin_sdk::v1::{ReadTimeDateMapV1, ReadTimeDecisionV1};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -445,6 +446,14 @@ pub enum ReadDecision {
 }
 
 impl ReadTimeMap {
+    /// The saved mapping of this instrument. Unreadable text, or a mapping in any other
+    /// shape, is no mapping.
+    pub fn from_saved(saved: &str, exchange: &str, symbol: &str) -> Option<Self> {
+        serde_json::from_str::<Self>(saved)
+            .ok()
+            .filter(|map| map.valid_for(exchange, symbol))
+    }
+
     pub fn decide(&self, date: &str) -> ReadDecision {
         match self.entries.iter().find(|e| e.date == date) {
             Some(MapEntry {
@@ -475,6 +484,16 @@ impl ReadTimeMap {
             && self.entries.iter().all(|e| {
                 e.date.len() == 10 && (e.decision == MapDecision::Quarantine) == e.route.is_none()
             })
+    }
+}
+
+impl ReadTimeDateMapV1 for ReadTimeMap {
+    fn decide(&self, date: &str) -> ReadTimeDecisionV1 {
+        match ReadTimeMap::decide(self, date) {
+            ReadDecision::Unmapped => ReadTimeDecisionV1::Unmapped,
+            ReadDecision::UseRoute(route) => ReadTimeDecisionV1::UseRoute(route),
+            ReadDecision::Quarantined => ReadTimeDecisionV1::Quarantined,
+        }
     }
 }
 

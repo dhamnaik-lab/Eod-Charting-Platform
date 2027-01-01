@@ -177,7 +177,8 @@ pub(super) fn review_instrument(
     }
     let official = official_rows(&input.official_quotation_files)?;
     let review = review(&instrument, &bars, &official);
-    let current_map = read_time_mapping::load(connection, &exchange, &symbol);
+    let current_map = read_time_mapping::saved_text(connection, &exchange, &symbol)
+        .and_then(|saved| ReadTimeMap::from_saved(&saved, &exchange, &symbol));
     let quarantined_dates = current_map
         .as_ref()
         .map(ReadTimeMap::quarantined_dates)

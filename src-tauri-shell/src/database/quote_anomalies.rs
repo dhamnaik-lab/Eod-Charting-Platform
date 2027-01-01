@@ -6,7 +6,7 @@
 // - OHLC_BOUNDS (error, suggestedFix = CLAMP_HL)
 // - UNADJUSTED_SPIKE (warning, CA-aware via `corporate_actions`, suggestedFix = INTERPOLATE)
 // - ZERO_VOL_FLAT (warning, suggestedFix = DELETE)
-// - CALENDAR_GAP (warning, holiday-aware via `bhavcopy::calendar::get_exchange_holiday_name`)
+// - CALENDAR_GAP (warning, holiday-aware via the calendars that plugins keep in the database)
 //
 // Zero writes, zero `chrono-tz`. Fixed UTC minute offsets reuse `intraday_quote_editor`.
 
@@ -37,6 +37,7 @@ use super::{
     get_price_storage_mode, open_read_only_connection_for_folder, resolve_active_database_folder,
     AppResult, PriceRow, PriceStorageMode,
 };
+use crate::plugin_host::database_hooks::SavedCalendarHook;
 
 const FIRST_EOD_DATE: &str = "1900-01-01";
 const LAST_EOD_DATE: &str = "2100-12-31";
@@ -317,7 +318,7 @@ fn count_missing_trading_days(
     exchange: &str,
     prev_day: i64,
     curr_day: i64,
-    holiday_tables_present: bool,
+    calendars: &[SavedCalendarHook],
 ) -> usize {
     if curr_day <= prev_day + 1 {
         return 0;
@@ -326,24 +327,21 @@ fn count_missing_trading_days(
     let mut day = prev_day + 1;
     while day < curr_day {
         if is_weekday(day) {
-            let is_holiday = if holiday_tables_present {
-                let iso = day
-                    .checked_mul(MICROS_PER_DAY)
-                    .and_then(|us| format_timestamp_us(us, 0, false).ok())
-                    .map(|(d, _)| d);
-                if let Some(iso_date) = iso {
-                    crate::bhavcopy::calendar::get_exchange_holiday_name(
-                        connection, exchange, &iso_date,
-                    )
-                    .ok()
-                    .flatten()
-                    .is_some()
-                } else {
-                    false
-                }
+            let iso = if calendars.is_empty() {
+                None
             } else {
-                false
+                day.checked_mul(MICROS_PER_DAY)
+                    .and_then(|us| format_timestamp_us(us, 0, false).ok())
+                    .map(|(date, _)| date)
             };
+            let is_holiday = iso.is_some_and(|date| {
+                calendars.iter().any(|calendar| {
+                    matches!(
+                        (calendar.holiday_name)(connection, exchange, &date),
+                        Ok(Some(_))
+                    )
+                })
+            });
             if !is_holiday {
                 missing += 1;
             }
@@ -368,9 +366,12 @@ fn scan_ohlc_samples(
     max_calendar_gap_days: u32,
     collector: &mut AnomalyCollector,
 ) {
-    let holiday_tables_present = is_daily
-        && (has_table(connection, "market_holidays").unwrap_or(false)
-            || has_table(connection, "official_exchange_holiday_snapshots").unwrap_or(false));
+    let calendars = if is_daily {
+        crate::india_plugins::register_builtin_plugins();
+        crate::plugin_host::global_registry().saved_calendars(connection)
+    } else {
+        Vec::new()
+    };
     let mut prev_valid_close: Option<f64> = None;
     let mut prev_day_sample: Option<(i64, &str)> = None;
 
@@ -474,11 +475,7 @@ fn scan_ohlc_samples(
             if let Some(curr_day) = sample.day_number {
                 if let Some((prev_day, prev_date)) = prev_day_sample {
                     let missing = count_missing_trading_days(
-                        connection,
-                        exchange,
-                        prev_day,
-                        curr_day,
-                        holiday_tables_present,
+                        connection, exchange, prev_day, curr_day, &calendars,
                     );
                     if missing >= usize::try_from(max_calendar_gap_days).unwrap_or(usize::MAX) {
                         collector.push(QuoteAnomalyItem {
@@ -1295,6 +1292,27 @@ mod tests {
             .collect();
         assert_eq!(gaps.len(), 1);
         assert_eq!(gaps[0].date, "2026-03-16");
+    }
+
+    #[test]
+    fn calendar_gap_takes_holidays_of_any_market_from_its_plugin() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        // Thu 2 July to Mon 6 July 2026. Friday was a holiday in the United States.
+        let day = |text| parse_iso_date_to_day_number(text).unwrap();
+        let (from, to) = (day("2026-07-02"), day("2026-07-06"));
+        let calendar = SavedCalendarHook {
+            is_present: |_| true,
+            holiday_name: |_, exchange, date| {
+                Ok((exchange == "NASDAQ" && date == "2026-07-03")
+                    .then(|| "Independence Day".to_string()))
+            },
+        };
+        let missing = |exchange, calendars: &[SavedCalendarHook]| {
+            count_missing_trading_days(&conn, exchange, from, to, calendars)
+        };
+        assert_eq!(missing("NASDAQ", &[calendar]), 0);
+        assert_eq!(missing("LSE", &[calendar]), 1);
+        assert_eq!(missing("NASDAQ", &[]), 1);
     }
 
     #[test]
