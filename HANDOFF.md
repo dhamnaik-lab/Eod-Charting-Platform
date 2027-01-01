@@ -1,11 +1,21 @@
+## Time frames chosen quickly one after another — 2 January 2027 IST
+
+- **Resume point:** written and tested on the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`, on the owner's word "Also fix the quick 5m-then-D click fault with tests; no build, no merge". Not merged and not built when this was written. The fault was seen in the test of #505.
+- **Why:** an intraday time frame waits for the answer whether the symbol has the data; D and longer do not. With 5m and then D at once, the answer for 5m came after D and put the chart back on 5m. The same with 5m and then 15m, when the answer for 5m came last.
+- **What it does:** a chart keeps the last time frame chosen for it. An answer that comes after a later choice of the same chart is ignored. A later choice without data takes nothing away from the one before, and a choice on another chart does not count.
+- **Affected:** `timeframeGate.ts`; the new test `timeframeQuickClicks.test.ts`; the records of #505. No Rust file.
+- **Backup:** `backups/pre_opencode_changes_20270102_020345_quick_time_frame_clicks`, in the worktree `sweet-torvalds-ea95a4`.
+- **Checks:** PASS: the type check; all renderer tests (8,322 passed, 1 skipped as before, with `--testTimeout 30000`, in two halves with 2 workers each); 3 of the 6 new tests failed before the change. NOT RUN: Rust (no Rust file is changed); the application (it needs a build by the owner).
+- **Remaining:** the merge on the owner's word. With the next build: click 5m and D as fast as possible, the chart ends on D.
+
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
-- **Resume point:** written and tested on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`, on the owner's words "Fix H3, M1, M2 and M7 on this branch with tests; no build" and, for the chart that stayed on "loading", "Do this task here". [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505), opened on the owner's word; not merged and not built when this was written. Details: [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
+- **Resume point:** none, this is finished. Merged as [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505) (`main @ d2f37f57`) on 2 January 2027, on the owner's word "Merge PR 505 when the check passes", after its check passed. It was the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`, on the owner's words "Fix H3, M1, M2 and M7 on this branch with tests; no build" and, for the chart that stayed on "loading", "Do this task here". Details: [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
 - **What it does:** a switch of sheet, and Delete of the sheet shown, draw the bars of the time frame and chart type of the sheet; "+" on a Renko or Heikin Ashi chart draws candles; a click on the sheet that is shown changes nothing; a price scale set by hand is not used on another symbol. A chart that was left while its intraday bars were read asks for them again when it comes back; before, it stayed on "Loading 5m bars". A compare symbol has its line after every switch of sheet.
 - **Affected:** `chartSheetWorkspaceService.ts`, `chartIntradayBarsService.ts`, `chartInstrumentHydrationService.ts` (one export), `chartSnapshotHydrationService.ts`; the new tests `sheetBarsAndScale.test.ts`, `intradayReadLeftEarly.test.ts` and `sheetCompareBars.test.ts`. No Rust file.
 - **Backup:** `backups/pre_opencode_changes_20270102_003824_sheet_bars_h3_m1_m2_m7` and `backups/pre_opencode_changes_20270102_004933_stuck_loading_timeframe`, `..._012640_sheet_compare_bars` and `..._012654_sheet_compare_bars_read`, in the worktree `sweet-torvalds-ea95a4`.
-- **Checks:** PASS: the type check; all renderer tests (8,316 passed, 1 skipped as before, with `--testTimeout 30000 --maxWorkers 3`); 23 of the 29 new tests failed before the change. NOT RUN: Rust (no Rust file is changed); the application (it needs a build by the owner).
-- **Remaining:** a build by the owner, and the eight steps of the change record in the application.
+- **Checks:** PASS: the type check; all renderer tests (8,316 passed, 1 skipped as before, with `--testTimeout 30000 --maxWorkers 3`); 23 of the 29 new tests failed before the change. In the application: PASS, all eight steps, build `20270102.013725` from `main @ d2f37f57`, on the owner's actual "Intraday Database Test" and profile, 2 January 2027, 01:55 to 02:02 IST. NOT RUN: Rust (no Rust file is changed).
+- **Remaining:** nothing. Not tested: live prices, the feed was not connected.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 

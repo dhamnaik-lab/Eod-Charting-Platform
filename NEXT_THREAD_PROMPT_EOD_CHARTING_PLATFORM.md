@@ -1,8 +1,14 @@
+## Time frames chosen quickly one after another — 2 January 2027 IST
+
+- **Completed:** the correction with tests, on the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`. Not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** the merge on the owner's word; with the next build, click 5m and D as fast as possible.
+
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
-- **Completed:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame and of a compare symbol without its line, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505); not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
+- **Completed, merged as [PR #505](https://github.com/dhamnaik-lab/TickAnvil/pull/505) (`main @ d2f37f57`), built and tested in the application:** the correction with tests, and that of a chart that stayed on "loading" after a quick change of time frame and of a compare symbol without its line, on the branch `claude/wrong-bars-sheet-switching-896114`, from `main @ 4e78bf3a`. Build `20270102.013725`, on the owner's actual database and profile, 2 January 2027, 01:55 to 02:02 IST: PASS, all eight steps. Not tested: live prices. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_SHEETS_DRAW_THEIR_OWN_BARS.md).
 - **Running:** nothing.
-- **Next:** merge on the owner's word; a build by the owner; the eight steps of the change record in the application.
+- **Next:** nothing has to be done.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
