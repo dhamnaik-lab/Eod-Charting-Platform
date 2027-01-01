@@ -8,10 +8,11 @@ The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [c
 | --- | --- | --- |
 | Part 1 | Import, symbol lists and market snapshots ask the plugin of a market | `claude/decouple-4a-market-rules` |
 | Part 2 | So do the scanner's named targets and the rule on short positions of the backtester | `claude/decouple-4b-scan-backtest-rules` |
+| Part 3 | A window starts with the user's own market | `claude/decouple-5a-window-first-choices` |
 
 ## How a plugin says it
 
-`MarketRulesV1` of the plugin SDK, one for each exchange, read once when the plugin is registered. An exchange that no plugin knows has no rule, and the core then assumes nothing. A plugin that stops working in a session keeps its rules, so a list does not change then. The India rules stand in `crates/eod-plugin-india-ca/src/market_rules.rs`.
+`MarketRulesV1` of the plugin SDK, one for each exchange, read once when the plugin is registered. An exchange that no plugin knows has no rule, and the core then assumes nothing. A plugin that stops working in a session keeps its rules, so a list does not change then. The India rules stand in `crates/eod-plugin-india-ca/src/market_rules.rs`. The windows have the same in the exchange profiles, `src/plugins/india-ca/exchangeProfiles.ts`.
 
 ## Part 1: import, symbol lists, snapshots
 
@@ -32,9 +33,23 @@ The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [c
 | A "#" at the end of a BSE symbol means settlement prices | The plugin gives the mark |
 | No share of NSE or BSE is sold short in a daily backtest before the user confirms it | The plugin gives the refusal and its text. A market without that rule has none |
 
+## Part 3: the first choices of the windows
+
+| Before | Now |
+| --- | --- |
+| Import, Backtester and the other windows started with NSE whenever an India plugin was there | They start with the default exchange of Settings. Without one, with the first exchange that a plugin offers and the database has: NSE, then BSE |
+| A database without prices offered NSE and BSE by name | The backend tells which exchanges its plugins offer (`offeredExchanges`) |
+| The market filter of the Backtester started with NSE_INDEX:NIFTY | It takes the index of the market that is tested, NIFTY for India, until the user types another |
+| The decimals of a price stood in the chart engine, for seven exchanges | Each exchange profile has its own |
+| The Backtester window knew the rule on short positions | The exchange profile gives it, as the engine's plugin does |
+
+NFO, BFO, CDS and BCD have a profile of their own now. Their charts showed a dollar sign, UTC and millions. They show rupees, Indian time, lakh and crore.
+
 ## To know
 
 - A build without the Corporate Actions plugin has none of these rules, so it also gives no series to an NSE import. The app of the owner has the plugin.
+- **Seen by a user whose default exchange in Settings is not NSE:** Import and Backtester now start with that exchange.
+- With the Corporate Actions plugin switched off in Settings, the windows have no profile for NSE and BSE: prices take their decimals from their size.
 
 ## What is still of one market
 
@@ -43,7 +58,7 @@ On purpose: the texts of `browser_collector.rs` (F-13), the names of the recover
 Not done:
 
 - **Tables and SQL:** the column `instruments.bse_security_code` and its copy into the external ids, `download_log`, and the ISIN rules. This needs a migration of every database.
-- **Windows:** NSE as the first choice, the decimals of a price, and the rupee sign in the Backtester and in position drawings.
+- **Windows:** the rupee sign in the Backtester and in position drawings.
 - **Windows, small:** the grouping of digits is Indian on every price scale and for counts of symbols, the two ready-made cost models of the Backtester are those of NSE, the examples in some empty fields and in the preview of a quote export name NSE, and the DNN forecast is trained for NSE and BSE.
 - **Holidays:** `marketHolidaysService.ts` names the exchanges that share the days of NSE and BSE. It reads the calendar of the Bhavcopy plugin, so it goes with that code.
 - **The plugin code itself:** the Bhavcopy code (about 16,000 lines) and the Corporate Actions and identity code (about 68,000 lines) still compile inside the app crate.
@@ -55,6 +70,7 @@ Not done:
 | `rustfmt --check` on every changed Rust file | PASS |
 | Part 1: the full Rust tests on GitHub at `dd883815` (2,302 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
 | Part 2: the full Rust tests on GitHub at `fe7a4b10` (2,303 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Part 3, at `54fcfb4d`: the full Rust tests on GitHub (2,303 passed, 43 ignored as before), the compile of the build without the India plugins, all renderer tests (8,288 passed, 1 skipped as before), the type check and the renderer build. One line of the Backtester window was changed after that | PASS |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -67,3 +83,6 @@ On copies of both databases and of the profile.
 3. Market snapshot and the symbol list of NSE show as many symbols as the app of before, without bonds.
 4. A saved scan, and a scan of the whole of NSE and of BSE: the same number of symbols and the same results as the app of before.
 5. A daily backtest with a short side on an NSE share is refused with the same text until the box is ticked.
+6. Import, Backtester and Scanner start with the default exchange of Settings. Set it to BSE, then to none, and look again.
+7. Backtester, market filter: NSE_INDEX and NIFTY are filled in, and a typed benchmark stays.
+8. Price labels of an NSE share and an index have two decimals. A chart of an NFO future, if there is one, shows rupees and IST.
