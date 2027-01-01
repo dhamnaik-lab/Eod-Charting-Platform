@@ -6,13 +6,14 @@
 //! and Core-only minting of `ExplicitApprovalGrant` tokens.
 
 pub(crate) mod database_hooks;
+pub(crate) mod market_rules;
 
 use chrono::Utc;
 use database_hooks::DatabaseHooks;
 use eod_plugin_sdk::v1::{
-    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MenuContributionV1,
-    PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
-    ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
+    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MarketRulesV1,
+    MenuContributionV1, PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext,
+    PreImportDecision, ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -65,6 +66,7 @@ struct RegistryState {
     pending_recovery_verifiers: Vec<(String, PendingRecoveryVerifier)>,
     background_work_probes: Vec<(String, BackgroundWorkProbe)>,
     database_hooks: Vec<(&'static str, DatabaseHooks)>,
+    market_rules: Vec<MarketRulesV1>,
 }
 
 impl RegistryState {
@@ -77,6 +79,7 @@ impl RegistryState {
             pending_recovery_verifiers: Vec::new(),
             background_work_probes: Vec::new(),
             database_hooks: Vec::new(),
+            market_rules: Vec::new(),
         }
     }
 }
@@ -125,6 +128,7 @@ impl BackendPluginRegistry {
                 .fail_closed_import_exchanges
                 .insert(manifest.id.to_string(), fail_closed);
         }
+        state.market_rules.extend_from_slice(plugin.market_rules());
         let idx = state.plugins.len();
         state.plugin_index.insert(manifest.id.to_string(), idx);
         state.plugins.push(plugin);
@@ -681,6 +685,13 @@ static GLOBAL_BACKEND_PLUGIN_REGISTRY: OnceLock<BackendPluginRegistry> = OnceLoc
 /// Access the process-wide Core backend plugin registry.
 pub fn global_registry() -> &'static BackendPluginRegistry {
     GLOBAL_BACKEND_PLUGIN_REGISTRY.get_or_init(BackendPluginRegistry::new)
+}
+
+/// The process-wide registry with the built-in plugins in it, also before the app's start
+/// has registered them, as in a test or a maintenance tool.
+pub(crate) fn installed_plugins() -> &'static BackendPluginRegistry {
+    crate::india_plugins::register_builtin_plugins();
+    global_registry()
 }
 
 /// True when any globally registered plugin or background probe reports active work.
