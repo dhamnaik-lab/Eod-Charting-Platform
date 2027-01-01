@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is batch 6 of the drawing tools audit (H-12, H-19, H-22, L-01, L-11, L-15) with two small faults of batch 4. Branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths` (PR #482).
 
-**State: written and tested in the cloud, and pushed. No pull request is open yet: it is opened when batch 5 is merged, or it would show the changes of both. The merge waits for the owner's word. Not seen in the Windows application.**
+**State: written and tested in the cloud, and pushed. Pull request 489 is open. The merge waits for the owner's word. Not seen in the Windows application.**
 
 ## What is different
 

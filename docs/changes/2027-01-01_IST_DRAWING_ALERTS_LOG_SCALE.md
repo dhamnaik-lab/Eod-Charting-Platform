@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is what batch 5 of the drawing tools audit left open. Branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`.
 
-**State: written and tested in the cloud, and pushed. No pull request is open yet: it is opened when batch 8 is merged, or it would show the changes of the batches before it. The merge waits for the owner's word. Not seen in the Windows application.**
+**State: written and tested in the cloud, and pushed. Pull request 492 is open. The merge waits for the owner's word. Not seen in the Windows application.**
 
 ## What is different
 

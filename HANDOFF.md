@@ -1,6 +1,6 @@
 ## START HERE: alerts on a sloped line of a log chart — 1 January 2027 IST
 
-- **Resume point:** the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. What batch 5 of the drawing tools audit left open, written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 8 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **Resume point:** the branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`. What batch 5 of the drawing tools audit left open, written in the cloud on the owner's word "Can you complete all batches at once", and pushed. Pull request 492 is open. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
 - **What it does:** an alert on a trend line or ray of a log chart counts the line that is seen, in the renderer and in the native scanner, and goes with the scale of the chart. Alerts on drawings are offered in the price pane only.
 - **To know:** an alert that was made on a log chart before also counts the line that is seen, as soon as its chart has been shown. Its points and whether it is on stay.
 - **Affected:** `eodAlerts.ts`, `drawingAlertLinks.ts`, `drawingChangeEvents.ts`, `nativeScannerRun.ts`, `nativeScanContract.ts`, `chartStore.ts`, `ChartCanvas.tsx`, `bar_alerts.rs`, the parity fixture; tests.
@@ -10,7 +10,7 @@
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
-- **Resume point:** the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. Batch 8 of the drawing tools audit (H-20, H-21), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 7 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
+- **Resume point:** the branch `claude/drawing-batch8-by-symbol`, on top of `claude/drawing-batch7-speed`. Batch 8 of the drawing tools audit (H-20, H-21), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. Pull request 491 is open. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWINGS_BY_SYMBOL.md).
 - **What it does:** a drawing stays on its candles with Adjusted on or off, on an intraday chart and after a new split; the drawings of a closed chart are on the next chart of the symbol, also after a restart; a switch shows the same drawings on all charts of a symbol (Draw > All Drawings, off at first).
 - **To know:** the drawings by symbol are one setting per database, `drawings.bySymbol.v1`. An adjusted chart reads its plain closes once more. L-10 (two unused functions) is left, because the owner asked to delete nothing.
 - **Affected:** new `drawingPriceBasis.ts`, `chartDrawingPrices.ts`, `symbolDrawings.ts`, `drawingIds.ts`; `chartStore.ts`, `uiStore.ts`, `chartInstrumentHydrationService.ts`, `chartSnapshotHydrationService.ts`, `chartSheetWorkspaceService.ts`, `chartTabSessionController.ts`, `chartTabWorkspaceService.ts`, `drawingScopeService.ts`, `chartHistoryService.ts`, `workspaceService.ts`, `drawingAlertLinks.ts`, the menu Draw and the FAQ; tests.
@@ -20,7 +20,7 @@
 
 ## Drawings, a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
 
-- **Resume point:** the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. Batch 7 of the drawing tools audit (H-18, M-16, M-17, L-02, L-03), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 6 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
+- **Resume point:** the branch `claude/drawing-batch7-speed`, on top of `claude/drawing-batch6-manage`. Batch 7 of the drawing tools audit (H-18, M-16, M-17, L-02, L-03), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. Pull request 490 is open. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
 - **What it does:** a dragged drawing is painted on the upper canvas and saved once, when the button is let go; drawings outside of the view are not painted; level and upright lines lie on whole pixels; dots only on a selected drawing.
 - **To know:** `ChartEngine` sends `drawingUpdate` once for a drag, not at each step. A drag that is cut off by another symbol, time frame or tool puts the drawing back.
 - **Affected:** new `drawingView.ts`; `ChartEngine.ts`, `Renderer.ts`, `DrawingAdvancedGeometry.ts`; tests.
@@ -30,7 +30,7 @@
 
 ## Managing drawings (list, small bar, clone, order, hide, lock, scale tags) — 1 January 2027 IST
 
-- **Resume point:** the branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths` (PR #482). Batch 6 of the drawing tools audit (H-12, H-19, H-22, L-01, L-11, L-15 and two small faults of batch 4), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. No pull request yet: it is opened when batch 5 is merged. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).
+- **Resume point:** the branch `claude/drawing-batch6-manage`, on top of `claude/drawing-batch5-maths` (PR #482). Batch 6 of the drawing tools audit (H-12, H-19, H-22, L-01, L-11, L-15 and two small faults of batch 4), written in the cloud on the owner's word "Can you complete all batches at once", and pushed. Pull request 489 is open. Not built and not seen in the application. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_MANAGEMENT.md).
 - **What it does:** a list of all drawings of a chart with an eye, a lock and a delete each; a small bar over the chart for the selected drawing; clone, front and back; hide all and lock all; "Keep drawing"; tags on the price and time scale; the menu Draw with every tool; one name for each tool.
 - **To know:** Horizontal Line, Horizontal Ray, Cross Line and Vertical Line now show a tag on the scale in every chart. "Hide all" is for all charts and is not saved.
 - **Affected:** new `drawingList.ts`, `DrawingListWindow.tsx`, `DrawingBar.tsx`, `drawingScaleTags.ts`; `ChartCanvas.tsx`, `ChartEngine.ts`, `Renderer.ts`, `ChartToolDock.tsx`, `appMenuModel.ts`, `menuCommandRouter.ts`, `chartTabStateMutationService.ts`, `chartHistoryService.ts`, `chartStore.ts`, `uiStore.ts`, the two menus of the chart, Drawing Properties; tests.
