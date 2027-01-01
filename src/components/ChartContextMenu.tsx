@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { closeMenuOnEscape } from '@/features/charts/chartKeyboardFocusService';
 
 export interface ChartContextMenuState {
   x: number;
@@ -23,6 +24,8 @@ interface ChartContextMenuProps {
   onRemoveIndicator: (indicatorId: string) => void;
   onCreateIndicatorAlert: (indicatorId: string) => void;
   onClose: () => void;
+  /** Escape while an entry of the menu has the focus. */
+  onEscape: () => void;
 }
 
 export interface ChartContextMenuRemoveItem {
@@ -47,6 +50,7 @@ export function ChartContextMenu({
   onRemoveIndicator,
   onCreateIndicatorAlert,
   onClose,
+  onEscape,
 }: ChartContextMenuProps) {
   const [expandedGroup, setExpandedGroup] = useState<'drawings' | 'indicators' | 'indicatorAlerts' | null>(null);
 
@@ -68,6 +72,7 @@ export function ChartContextMenu({
       style={{ ...contextMenuStyle, left: menu.x, top: menu.y }}
       onMouseDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
+      onKeyDown={(event) => closeMenuOnEscape(event, onEscape)}
     >
       <button type="button" style={contextMenuButtonStyle} onClick={() => runAction(onResetView)}>
         Reset chart view

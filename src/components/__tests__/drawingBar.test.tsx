@@ -89,7 +89,7 @@ describe('the menus of the chart', () => {
       <ChartContextMenu
         menu={{ x: 0, y: 0 }} drawingItems={[]} indicatorItems={[]} indicatorAlertItems={[]} onResetView={nothing} onOpenSettings={nothing}
         onOpenDrawingList={nothing} onShowHiddenDrawings={onShowHiddenDrawings} onRemoveDrawing={nothing} onRemoveIndicator={nothing}
-        onCreateIndicatorAlert={nothing} onClose={nothing}
+        onCreateIndicatorAlert={nothing} onClose={nothing} onEscape={nothing}
       />,
     );
     expect(chartMenu()).toContain('List of drawings...');

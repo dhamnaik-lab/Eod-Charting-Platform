@@ -1,3 +1,9 @@
+## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
+
+- **Completed, built and tested in the application, [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) is open:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`; build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. See the top of [HANDOFF.md](HANDOFF.md).
+- **Running:** nothing.
+- **Next:** the merge, on the owner's word.
+
 ## Alerts on a sloped line of a log chart — 1 January 2027 IST
 
 - **Completed, merged with [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS. On BSE Limited, whose close went from 4,312.10 to 4,251.00: with Log on, only the alert on the line crossed on a log scale rang; with Log off, only the one on the line crossed on a regular scale; the one on a line far below never; a Horizontal Line at 4,281.55 rang. Scanned natively, at 15:15 and 15:16 IST, on the owner's word. The message, the list, no alert in an RSI pane and the message on 5m are right too. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
