@@ -50,8 +50,9 @@ pub struct Play {
     pub status: u16,
     /// The address for live prices, when it is another one than its own.
     pub address: Option<&'static str>,
-    /// Its document names it `authorized_redirect_uri`.
-    pub address_name: &'static str,
+    /// Its document names it `authorized_redirect_uri`. Only the first of
+    /// these names has an address that works.
+    pub address_names: &'static [&'static str],
     /// The connection for live prices gets no answer.
     pub hangs: bool,
     /// It is refused with this status.
@@ -99,7 +100,7 @@ impl Default for Play {
             token: TOKEN,
             status: 200,
             address: None,
-            address_name: "authorized_redirect_uri",
+            address_names: &["authorized_redirect_uri"],
             hangs: false,
             refuses: None,
             groups: 1,
@@ -263,8 +264,13 @@ fn serve(
     } else if path == "/authorize" {
         let own = format!("ws://127.0.0.1:{port}/live?requestId=1&code={CODE}");
         let address = play.address.map_or(own, str::to_string);
-        let name = play.address_name;
-        let good = format!(r#"{{"status":"success","data":{{"{name}":"{address}"}}}}"#);
+        let mut data = serde_json::Map::new();
+        for (place, name) in play.address_names.iter().enumerate() {
+            let other = "wss://other.com/".to_string();
+            let value = if place == 0 { address.clone() } else { other };
+            data.insert(name.to_string(), value.into());
+        }
+        let good = serde_json::json!({ "status": "success", "data": data }).to_string();
         (play.status, good.into_bytes())
     } else if let Some(wanted) = path.strip_prefix("/history/") {
         let (status, body) = (play.history)(wanted);

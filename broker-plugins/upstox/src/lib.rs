@@ -151,13 +151,19 @@ impl Upstox {
         }
         #[derive(Deserialize)]
         struct Data {
-            // Its document has the first name, and its own library the second.
-            #[serde(alias = "authorizedRedirectUri")]
-            authorized_redirect_uri: String,
+            authorized_redirect_uri: Option<String>,
+            // The older name, which its own library reads. An answer can have
+            // both, so this is no `alias`: serde refuses two of one field.
+            #[serde(rename = "authorizedRedirectUri")]
+            older: Option<String>,
         }
         let answer = self.web.ask(&self.addresses.live, token, until)?;
-        let said = answer.read::<Said>();
-        let address = said.map(|said| said.data.authorized_redirect_uri);
+        let address = answer
+            .read::<Said>()
+            .and_then(|said| said.data.authorized_redirect_uri.or(said.data.older))
+            .ok_or(
+                "Upstox's answer with the address for live prices has another form than expected.",
+            )?;
         let domain = &self.addresses.live_domain;
         let is_upstox = |address: &String| {
             live::host_of(address, &self.addresses.live_scheme).is_some_and(|host| {
@@ -165,9 +171,10 @@ impl Upstox {
                 below.is_some_and(|below| below.is_empty() || below.ends_with('.'))
             })
         };
-        address
-            .filter(is_upstox)
-            .ok_or_else(|| "Upstox gave no address for live prices that can be used.".into())
+        if !is_upstox(&address) {
+            return Err("Upstox gave an address for live prices that is not its own, or not encrypted. It was not used.".into());
+        }
+        Ok(address)
     }
 }
 

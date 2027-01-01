@@ -1,7 +1,7 @@
 ## The broker plugin for Upstox — 1 January 2027 IST
 
-- **Running:** the branch `claude/upstox-plugin`, a draft pull request. The plugin is written and passes its 44 tests with a simulated Upstox. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_UPSTOX_PLUGIN.md).
-- **Next:** build the plugin's folder on the owner's word, the checking tool, and the live test on a trading day with the owner's own token. Merge on the owner's word.
+- **Running:** the branch `claude/upstox-plugin`, a draft pull request. The plugin is written and passes its 45 tests with a simulated Upstox. The first real login failed and was corrected, not tried again yet. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_UPSTOX_PLUGIN.md).
+- **Next:** the checking tool with the owner's own token again, and the live test on a trading day with the owner's own token. Merge on the owner's word.
 - **After that:** phase 2 of the design for several brokers, many symbols saved as 1-minute bars.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST

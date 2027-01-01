@@ -2,7 +2,7 @@
 
 Phase 1 of the owner's design "Several brokers at once" of 31 December 2026: a plugin for Upstox that runs alone. It is meant for the scanner and for watching many symbols. Ticks, seconds, futures and options stay with Definedge.
 
-**The application is not changed, and no rebuild of it is needed. The plugin was tried with a simulated Upstox only. No real token and no real price was used.**
+**The application is not changed, and no rebuild of it is needed. The plugin was tried with a simulated Upstox, and its login once with the real one: see below. No real price was used yet.**
 
 **Upstox allows its data for your own use only,** and not for other users of an app, free or paid ([policy](https://upstox.com/developer/api-documentation/api-usage-policy/)). Ask Upstox before TickAnvil with this plugin goes to anybody else.
 
@@ -30,6 +30,7 @@ Its tests are in `.github/workflows/rust-cargo-ci.yml`, beside those of Definedg
 ## How it works
 
 - **Login:** one field, the Analytics Token. It can only read, lasts a year, and there is one for each account. The plugin asks Upstox at each login whether the token is still good. The app keeps it encrypted.
+- **The first real login failed, on 2 January 2027:** "Upstox gave no address for live prices that can be used." Upstox took the request, and the plugin did not take the answer. The address has two names, `authorized_redirect_uri` and the older `authorizedRedirectUri`. The plugin refused an answer with both, which the sample of Upstox's older document has. Now it reads both, and the message says whether the form or the address is wrong. **Not seen in the real answer yet:** the next login with the real Upstox shows whether this was the cause.
 - **Symbols:** by Upstox's `instrument_key`. The names of the five big indices are the pairs of the Definedge plugin. What cannot be told apart is left out and counted in `symbols.json`, in the plugin's own folder. The list is loaded once a day.
 - **Live prices:** up to 2,000 symbols in the mode `full`, over one connection. The first values of a symbol can be old, so they are only remembered, as in the Definedge plugin: a quiet symbol shows no live price until it moves.
 - **Past minutes:** 30 days back. It is one number, `MINUTE_DAYS` in `src/lib.rs`. Upstox has them since January 2022.
@@ -47,15 +48,16 @@ Its tests are in `.github/workflows/rust-cargo-ci.yml`, beside those of Definedg
 
 | Check | Result |
 | --- | --- |
-| 44 tests of the plugin: 20 of its parts, 22 with a simulated Upstox, 2 with the checking tool | PASS, on Windows, 2 January 2027. The one for the pause failed before the correction. The first 43 passed on Linux too |
+| 45 tests of the plugin: 20 of its parts, 23 with a simulated Upstox, 2 with the checking tool | PASS, on Windows, 2 January 2027. The ones for the pause and for the two names failed before their corrections. The first 43 passed on Linux too |
 | Five faults put in on purpose, one after another | Each is found by a test |
 | 2,000 symbols at once, in 20 groups; 2,001 are refused | PASS |
 | A made-up list of 110,000 lines, as long as the real one | Read in 0.2 seconds, in a release build |
 | The live messages, by the numbers in Upstox's own `.proto` file | PASS, with a message written by hand |
 | Clippy, and `rustfmt --edition 2021 --check` | PASS, no warning |
 | Windows and macOS | By GitHub, in the draft pull request |
-| `scripts/Check-TickAnvil-BrokerPlugin.ps1`, the plugin's folder, the application | NOT RUN, they need the owner's PC |
-| A real token, real prices, the real lists, the real history | NOT RUN |
+| The plugin's folder, and `scripts/Check-TickAnvil-BrokerPlugin.ps1` without a login | PASS, on the owner's PC, 2 January 2027 |
+| The same with the real token | FAIL at the login with `f8dc9139`. To be run again with the correction |
+| Real prices, the real lists, the real history, the application | NOT RUN |
 
 ## The live test, for the owner
 
@@ -86,4 +88,4 @@ Use a **new, separate database**. Disconnect Definedge first: one feed runs at a
 - With more than 20 symbols, a chart can say "Feed on" in place of "Live" (`LISTED_SYMBOLS` in `live_feed_session.rs`). It was so before, and is not changed here.
 - The program is not signed. Its first start can be slow.
 
-**Backup:** none for the first commit, the backup script runs on Windows only. For the correction of 2 January 2027: `pre_opencode_changes_20270102_005427_upstox_wait_deadline`, in the worktree. No existing source file was changed, only documents and the workflow. **Recovery:** revert the commit. No stored data and no setting has a new form.
+**Backup:** none for the first commit, the backup script runs on Windows only. For the corrections of 2 January 2027: `pre_opencode_changes_20270102_005427_upstox_wait_deadline` and `pre_opencode_changes_20270102_012600_upstox_both_address_names`, in the worktree. No existing source file was changed, only documents and the workflow. **Recovery:** revert the commit. No stored data and no setting has a new form.

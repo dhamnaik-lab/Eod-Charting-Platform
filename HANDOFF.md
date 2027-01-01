@@ -5,8 +5,9 @@
 - **To know:** one feed still runs at a time, so Definedge has to be disconnected first. Use a separate database. Upstox allows its data for the owner's own use only.
 - **Affected:** new `broker-plugins/upstox`; `.github/workflows/rust-cargo-ci.yml`, `docs/ADD_A_BROKER.md`, the broker table in `docs/plans/2026-12-25_IST_BROKER_SECTION_DESIGN.md`, `FILE_INVENTORY.md`, this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No file of the application, the kit, the SDK or another plugin.
 - **Corrected on 2 January 2027:** after "too many requests", new live prices no longer wait behind a long pause; the reason is said at once (`src/web.rs`). The Definedge plugin has the same wait and was left as it is, on the owner's word.
-- **Backup:** none for the first commit. For the correction: `pre_opencode_changes_20270102_005427_upstox_wait_deadline`, in the worktree.
-- **Checks:** PASS: 44 tests of the plugin with a simulated Upstox, Clippy and rustfmt, on Windows. NOT RUN: anything with a real token, the plugin's folder on Windows, and the application.
+- **The first login with the real Upstox failed on 2 January 2027:** the plugin did not take the answer with the address for live prices. It refused an answer with both names of that address; now it reads both (`src/lib.rs`). Whether that was the cause shows the next real login.
+- **Backup:** none for the first commit. For the corrections: `pre_opencode_changes_20270102_005427_upstox_wait_deadline` and `pre_opencode_changes_20270102_012600_upstox_both_address_names`, in the worktree.
+- **Checks:** PASS: 45 tests of the plugin with a simulated Upstox, Clippy and rustfmt, and the checking tool without a login, on Windows. NOT RUN: real prices and history, and the application.
 - **Remaining:** the live test in the change record. Phase 2 (many symbols saved as 1-minute bars) waits for its step 12.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST

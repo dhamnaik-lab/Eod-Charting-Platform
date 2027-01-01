@@ -398,12 +398,38 @@ fn a_connection_that_hangs_is_given_up() {
     assert!(reason.contains("no sign of life"), "{reason}");
 }
 
+/// The real Upstox did not let the first version log in. Its older document has
+/// both names in one answer.
+#[test]
+fn an_address_with_both_of_its_names_is_used() {
+    let upstox = Upstox::start(Play {
+        address_names: &["authorized_redirect_uri", "authorizedRedirectUri"],
+        ..Play::default()
+    });
+    let mut plugin = Plugin::start(&upstox, &folder());
+    plugin.log_in(TOKEN);
+    let kept = plugin.next();
+    assert!(
+        matches!(kept, BrokerMessageV1::SaveSecret { .. }),
+        "{kept:?}"
+    );
+    assert_eq!(plugin.login_problem(), None);
+    plugin.start_prices("NSE:RELIANCE");
+    assert_eq!(plugin.next(), BrokerMessageV1::Connected);
+    // Without any address, it is said that the answer is another one.
+    upstox.play().address_names = &[];
+    plugin.log_in(TOKEN);
+    let _ = plugin.break_reason(10);
+    let problem = plugin.login_problem().unwrap();
+    assert!(problem.contains("another form"), "{problem}");
+}
+
 #[test]
 fn a_connection_that_is_refused_says_why() {
     let upstox = Upstox::start(Play {
         refuses: Some(403),
         // The name that Upstox's own library reads.
-        address_name: "authorizedRedirectUri",
+        address_names: &["authorizedRedirectUri"],
         ..Play::default()
     });
     let mut plugin = Plugin::logged_in(&upstox, &folder());
@@ -420,7 +446,7 @@ fn a_connection_that_is_refused_says_why() {
         upstox.play().address = Some(other);
         plugin.start_prices("NSE:RELIANCE");
         let reason = plugin.break_reason(10);
-        assert!(reason.contains("no address"), "{reason}");
+        assert!(reason.contains("not its own"), "{reason}");
     }
 }
 
