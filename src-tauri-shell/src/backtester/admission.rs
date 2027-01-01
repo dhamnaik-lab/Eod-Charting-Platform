@@ -18,6 +18,7 @@ use crate::native_scanner::ast::{
 use crate::native_scanner::candlestick_patterns::{candlestick_meta, is_candlestick_pattern_id};
 use crate::native_scanner::patterns::NATIVE_PATTERN_IDS;
 use crate::native_scanner::scan::ScanTarget;
+use crate::plugin_host::installed_plugins;
 use crate::scanner_contract::ScannerDirectionV1;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
@@ -180,20 +181,23 @@ pub fn admit(request: &BacktestRequestV1) -> Result<AdmittedRequest, Vec<Refusal
             .as_ref()
             .and_then(|source| admit_source(source, "shortExit", &mut refusals)),
     };
-    // Decision F6: daily NSE/BSE cash-equity shorting requires explicit user acknowledgement.
-    if side != TradeSideV1::Long && request.time_frame.is_none() {
-        let is_india_cash = universe
-            .as_ref()
-            .is_some_and(|u| u.exchange == "NSE" || u.exchange == "BSE")
-            || targets.iter().any(|t| {
-                t.exchange.eq_ignore_ascii_case("NSE") || t.exchange.eq_ignore_ascii_case("BSE")
-            });
-        if is_india_cash && request.rules.allow_daily_cash_short != Some(true) {
+    // Decision F6: where a market lets no one hold a share short overnight, its plugin says
+    // so, and the user must confirm that a daily short is meant.
+    if side != TradeSideV1::Long
+        && request.time_frame.is_none()
+        && request.rules.allow_daily_cash_short != Some(true)
+    {
+        let plugins = installed_plugins();
+        let refusal = universe
+            .iter()
+            .map(|universe| universe.exchange.as_str())
+            .chain(targets.iter().map(|target| target.exchange.as_str()))
+            .find_map(|exchange| plugins.daily_short_refusal(exchange));
+        if let Some(message) = refusal {
             refusals.add(
                 "rules.allowDailyCashShort",
                 "daily-cash-short-not-allowed",
-                "Daily shorting of NSE/BSE cash equities is blocked by default. \
-                 Use an intraday timeframe or explicitly acknowledge theoretical/F&O proxy shorting.",
+                message,
             );
         }
     }

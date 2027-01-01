@@ -13,6 +13,7 @@
 //! (never `Infinity`) for division by zero. Parity is proven by fixtures in
 //! `src/features/scanner/fixtures/nativeScannerAstParityFixtures.v1.json`.
 
+use crate::plugin_host::installed_plugins;
 use serde_json::{Map, Value};
 
 mod backtester_ext;
@@ -476,8 +477,7 @@ pub struct RuleV1 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UniverseSourceV1 {
     ExplicitTargets,
-    ActiveNseEq,
-    ActiveBse,
+    /// Also what a name stands for that a market's plugin gives, such as `activeNseEq`.
     ExchangeFilter {
         exchange: String,
         series_in: Option<Vec<String>>,
@@ -640,12 +640,10 @@ fn is_strict_identifier(text: &str) -> bool {
 /// (`NIFTY 50`), which the strict identifier alphabet rejects. This stays inside what
 /// `storage_paths::validate_component` accepts, so nothing admitted here can name a path
 /// separator, a traversal segment, a wildcard, a control character or a Windows device.
-fn is_target_symbol(text: &str, allow_bse_settlement_suffix: bool) -> bool {
-    let base = if allow_bse_settlement_suffix {
-        text.strip_suffix('#').unwrap_or(text)
-    } else {
-        text
-    };
+fn is_target_symbol(text: &str, settlement_suffix: Option<char>) -> bool {
+    let base = settlement_suffix
+        .and_then(|mark| text.strip_suffix(mark))
+        .unwrap_or(text);
     if base.is_empty() || text.len() > MAX_ID_LENGTH {
         return false;
     }
@@ -682,13 +680,13 @@ fn as_target_symbol(
     value: Option<&Value>,
     path: &str,
     issues: &mut Vec<ValidationIssue>,
-    allow_bse_settlement_suffix: bool,
+    settlement_suffix: Option<char>,
 ) -> Option<String> {
     as_validated_text(
         value,
         path,
         issues,
-        |text| is_target_symbol(text, allow_bse_settlement_suffix),
+        |text| is_target_symbol(text, settlement_suffix),
         "exchange symbol",
     )
 }
@@ -2079,7 +2077,7 @@ pub(super) fn parse_native_bar_alert_request(
 
 fn parse_native_scan_request(
     value: &Value,
-    allow_bse_settlement_suffix: bool,
+    allow_settlement_suffix: bool,
     custom_signals: bool,
     allow_empty_rules: bool,
     allow_backtester_ext: bool,
@@ -2126,6 +2124,7 @@ fn parse_native_scan_request(
         .and_then(|value| as_object(value, "request.universe", &mut issues))
         .and_then(|universe| {
             let source = universe.get("source").and_then(Value::as_str);
+            let plugins = installed_plugins();
             match source {
                 Some("explicitTargets") => {
                     reject_unknown_keys(universe, &["source", "targets"], "request.universe", &mut issues);
@@ -2161,8 +2160,10 @@ fn parse_native_scan_request(
                             target.get("symbol"),
                             &format!("{path}.symbol"),
                             &mut issues,
-                            allow_bse_settlement_suffix
-                                && exchange.as_deref().is_some_and(|name| name.eq_ignore_ascii_case("BSE")),
+                            exchange
+                                .as_deref()
+                                .filter(|_| allow_settlement_suffix)
+                                .and_then(|name| plugins.settlement_suffix(name)),
                         );
                         if let (Some(exchange), Some(symbol)) = (exchange, symbol) {
                             let key = format!(
@@ -2187,17 +2188,6 @@ fn parse_native_scan_request(
                     Some(UniverseV1 {
                         source: UniverseSourceV1::ExplicitTargets,
                         targets: parsed,
-                    })
-                }
-                Some("activeNseEq") | Some("activeBse") => {
-                    reject_unknown_keys(universe, &["source"], "request.universe", &mut issues);
-                    Some(UniverseV1 {
-                        source: if source == Some("activeNseEq") {
-                            UniverseSourceV1::ActiveNseEq
-                        } else {
-                            UniverseSourceV1::ActiveBse
-                        },
-                        targets: Vec::new(),
                     })
                 }
                 Some("exchangeFilter") => {
@@ -2258,13 +2248,30 @@ fn parse_native_scan_request(
                         targets: Vec::new(),
                     })
                 }
-                _ => {
-                    issues.push(ValidationIssue::new(
-                        "request.universe.source",
-                        "unsupported-universe",
-                        "request.universe.source must be explicitTargets, activeNseEq, activeBse or exchangeFilter.",
-                    ));
-                    None
+                other => {
+                    let Some(named) = other.and_then(|name| plugins.scan_universe(name)) else {
+                        let mut names = vec!["explicitTargets"];
+                        names.extend(plugins.scan_universe_names());
+                        issues.push(ValidationIssue::new(
+                            "request.universe.source",
+                            "unsupported-universe",
+                            format!(
+                                "request.universe.source must be {} or exchangeFilter.",
+                                names.join(", ")
+                            ),
+                        ));
+                        return None;
+                    };
+                    reject_unknown_keys(universe, &["source"], "request.universe", &mut issues);
+                    Some(UniverseV1 {
+                        source: UniverseSourceV1::ExchangeFilter {
+                            exchange: named.exchange.to_string(),
+                            series_in: (!named.series.is_empty())
+                                .then(|| named.series.iter().map(|one| one.to_string()).collect()),
+                            active_only: Some(true),
+                        },
+                        targets: Vec::new(),
+                    })
                 }
             }
         });
@@ -3525,11 +3532,12 @@ mod tests {
     /// The BSE settlement suffix stays limited to BSE targets on the numeric-history path.
     #[test]
     fn target_symbol_bse_suffix_stays_scoped() {
-        assert!(is_target_symbol("ABC&D#", true));
-        assert!(!is_target_symbol("ABC&D#", false));
-        assert!(!is_target_symbol("#", true));
-        assert!(!is_target_symbol("ABC #", true));
-        assert!(!is_target_symbol("CON#", true));
+        let mark = Some('#');
+        assert!(is_target_symbol("ABC&D#", mark));
+        assert!(!is_target_symbol("ABC&D#", None));
+        assert!(!is_target_symbol("#", mark));
+        assert!(!is_target_symbol("ABC #", mark));
+        assert!(!is_target_symbol("CON#", mark));
     }
 
     /// Run ids, exchanges, series and rule ids keep the strict identifier alphabet.

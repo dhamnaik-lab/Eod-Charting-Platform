@@ -35,6 +35,7 @@ use crate::database::database_use::acquire_use;
 use crate::database::{
     open_read_only_connection_for_folder, read_native_scan_selection, NativeScanSelection,
 };
+use crate::plugin_host::installed_plugins;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -697,6 +698,9 @@ fn build_capabilities_payload(
     active: bool,
     custom_signal_selection: Option<String>,
 ) -> NativeScannerCapabilitiesPayload {
+    let mut supported_universe_sources = vec!["explicitTargets"];
+    supported_universe_sources.extend(installed_plugins().scan_universe_names());
+    supported_universe_sources.push("exchangeFilter");
     NativeScannerCapabilitiesPayload {
         contract_version: super::CONTRACT_VERSION,
         schema_version: 1,
@@ -705,12 +709,7 @@ fn build_capabilities_payload(
         default_enabled: true,
         worker_count: super::scan::default_worker_count(),
         supported_pattern_ids: super::ast::SUPPORTED_PATTERN_IDS.to_vec(),
-        supported_universe_sources: vec![
-            "explicitTargets",
-            "activeNseEq",
-            "activeBse",
-            "exchangeFilter",
-        ],
+        supported_universe_sources,
         signal_presets: NativeSignalPresetCapabilities {
             evaluator_version: super::preset_signals::EVALUATOR_VERSION,
             supported_ids: super::preset_signals::supported_ids()
