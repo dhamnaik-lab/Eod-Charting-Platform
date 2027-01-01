@@ -2,7 +2,7 @@
 
 ## EOD runtime boundary
 
-India Edition is the primary NSE/BSE EOD configuration. Standalone compilation does not prove full market isolation. [Manual CSV import](src-tauri-shell/src/imports.rs) and [normalized plugin ingestion](src-tauri-shell/src/database/data_feed_host.rs) use different paths. The latter uses the shared journal writer and, for missing-only batches, the [coverage reader](src-tauri-shell/src/bhavcopy/coverage.rs), which limits exchange identities to NSE, BSE and their index venues. International CSV success does not prove equivalent plugin ingestion. The daily bar contract is not a broker streaming interface.
+India Edition is the primary NSE/BSE EOD configuration. Standalone compilation does not prove full market isolation. [Manual CSV import](src-tauri-shell/src/imports.rs) and [normalized plugin ingestion](src-tauri-shell/src/database/data_feed_host.rs) use different paths. The latter uses the [feed writer](src-tauri-shell/src/database/normalized_feed_writer.rs) with the shared journal. Bars of NSE, BSE and their index venues pass the checks that the India plugin registers, and bars of any other exchange follow the rules of the Core. No plugin of another market uses it yet. The daily bar contract is not a broker streaming interface.
 
 ## Standalone database and exchange selection
 
