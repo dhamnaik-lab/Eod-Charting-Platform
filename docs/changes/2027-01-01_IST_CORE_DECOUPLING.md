@@ -1,0 +1,76 @@
+# The core without direct links to India code — 1 January 2027 IST
+
+The owner asked on 1 January 2027 for the "remaining de-coupling work". This is Wave 4B-3 of the [decoupling roadmap](../plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md), with the links that the roadmap did not name. Small pull requests, one on top of the other, made from `main @ 4e78bf3a`.
+
+**State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
+
+| | What | Branch |
+| --- | --- | --- |
+| Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` |
+| Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` |
+| Step 3, part 1 | The writer for a batch of daily bars moves into the core | `claude/decouple-3a-bar-batch-move` |
+
+Nothing that a user sees changes, apart from the points under "To know". No `.eod` file, no journal and no table gets another format.
+
+## Step 1: the BSE code index
+
+| Before | Now |
+| --- | --- |
+| The core made the unique index `idx_instruments_bse_security_code` in every database, also in one that holds no Indian share | The Corporate Actions plugin makes it, in its own migration |
+
+- The roadmap named the Bhavcopy plugin as the owner. It is the **Corporate Actions plugin**, because only that one writes the code.
+- A database that has the index keeps it, under the same name and with the same rule.
+- The column `bse_security_code` stays in the core table. To take it out needs a migration of every database.
+
+## Step 2: the links from the core into India code
+
+| The core needed | Before | Now |
+| --- | --- | --- |
+| Holidays, for the gaps in the quote check | It called the Bhavcopy calendar | A plugin registers its calendar, for a database that has its tables |
+| The one-time repairs of the Corporate Actions tables, at each open | They stood in `bootstrap.rs` | They stand with the Corporate Actions code and run from a hook, at the same moment and in the same order |
+| The write of an official price adjustment | It stood in `instrument_mutations.rs` | It stands with the Corporate Actions import |
+| To take back an approval | The ledger called the Corporate Actions code | The caller hands the ledger the step to run, in the same transaction |
+| Dates that were mapped to another symbol, for each price read | It used a type of the Corporate Actions plugin | It uses an interface of the plugin SDK |
+| The setting of the official source addresses, which needs a review | The core knew its key | The plugin that owns the key refuses |
+| Official watchlists of NSE and BSE | The core named the Bhavcopy plugin | The core asks which plugin answers for the exchange |
+
+New: `plugin_host/database_hooks.rs`. The plugin SDK hands out no database connection, so work that still needs one is registered there, under the id of its plugin. It can go when the code has moved into the crate of the plugin.
+
+New: `core_boundary_tests.rs`. It reads the source and fails when a core file names an India module.
+
+## Step 3: the daily price writer
+
+**Part 1, a pure move.** The code that prepares the recovery journal and writes a batch of daily bars left `bhavcopy/ingestion.rs` for `database/bar_batch_ingestion.rs`, about 1,640 lines. The names lost their "Bhavcopy". The Bhavcopy import decides as before which rows may be written and hands that over as a mask.
+
+## To know
+
+- When the Bhavcopy plugin has failed, an official watchlist says "India Bhavcopy & Exchange Feeds provider unavailable. Watchlists were not synced." It said "India Bhavcopy provider unavailable." before.
+- When the Corporate Actions plugin has failed, mapped dates are not used and the check for conflicts still blocks such a price file.
+- A build without the India plugins knows no holidays when it opens an Indian database, so the quote check can report a holiday as a gap.
+- The daily download and the recovery run through the moved code.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| `rustfmt --check` on every changed Rust file | PASS |
+| Step 1: the full Rust tests on GitHub at `07c38763` (2,286 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
+| Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. One test was added after that | PASS |
+| Step 3, part 1: the full Rust tests on GitHub at `9c810a3d` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. Two imports were corrected and a test was added after that | PASS |
+| Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
+| A Windows build, and the application on copies of the databases | NOT RUN |
+
+## To look at in the application
+
+On copies of both databases and of the profile.
+
+1. Both databases open, without a message, twice in a row. The number of shares and of saved prices is the one of before.
+2. `idx_instruments_bse_security_code` is there once in an Indian database that existed, and in a new one.
+3. Quote check of an NSE share over some months: holidays are not reported as gaps.
+4. Charts of a share with a split, a bonus and a renamed symbol look as before, adjusted and not.
+5. Corporate Actions: approve one action, and take the approval back. The adjusted chart follows.
+6. Update an official NSE or BSE watchlist. Change an official source address in the review window.
+7. Daily download of one date that is there: nothing changes, and the price files keep their bytes.
+8. Daily download of a missing date for NSE, BSE and the indices. Compare the new price files and the table `eod_prices` with a second copy that the app of before has filled for the same date: they are the same.
+9. Kill the app during such a download. At the next download it recovers, and the result is the same as in point 8.
+10. A repair of an old date that exists.
