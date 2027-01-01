@@ -1,12 +1,12 @@
 ## START HERE: alerts on a sloped line of a log chart — 1 January 2027 IST
 
-- **Resume point:** [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492), the branch `claude/drawing-alerts-log-scale`, joined with `main @ 792740ec`. Built, and tested in the application in part: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. The merge waits for the owner's word. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **Resume point:** none, merged with [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492) on 1 January 2027, on the owner's word "merge if it passes". Tested in the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 and 15:11 to 15:18 IST. Details: [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
 - **What it does:** an alert on a trend line or ray of a log chart counts the line that is seen, in the renderer and in the native scanner, and goes with the scale of the chart. Alerts on drawings are offered in the price pane only.
 - **To know:** an alert that was made on a log chart before also counts the line that is seen, as soon as its chart has been shown. Its points and whether it is on stay.
 - **Affected:** `eodAlerts.ts`, `drawingAlertLinks.ts`, `drawingChangeEvents.ts`, `nativeScannerRun.ts`, `nativeScanContract.ts`, `chartStore.ts`, `ChartCanvas.tsx`, `bar_alerts.rs`, the parity fixture; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** PASS: all renderer tests (8,282 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. A second read found six faults, corrected with tests. The full Rust tests pass on GitHub, started by hand on `fa026e1e`. In the application: In part. PASS: the message, the alert in the list, it stays on after a change of the scale, no alert in an RSI pane, the message on 5m. Not tested: that it rings, because each scan also checks two alerts of the owner that are on for every scanned symbol.
-- **Remaining:** a scan with an alert on a line that the price has just crossed (A5 to A7 of the owner's test), then the merge on the owner's word. With it the drawing tools audit is done.
+- **Checks:** PASS: all renderer tests (8,282 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check. A second read found six faults, corrected with tests. The full Rust tests pass on GitHub, started by hand on `fa026e1e`. In the application: PASS. On BSE Limited, whose close went from 4,312.10 to 4,251.00: with Log on, only the alert on the line crossed on a log scale rang; with Log off, only the one on the line crossed on a regular scale; the one on a line far below never; a Horizontal Line at 4,281.55 rang. Scanned natively, at 15:15 and 15:16 IST, on the owner's word. The message, the list, no alert in an RSI pane and the message on 5m are right too.
+- **Remaining:** nothing for this change. All batches of the drawing tools audit are merged. Open from them: what is named as not tested in the four sections below.
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
@@ -25,7 +25,7 @@
 - **To know:** `ChartEngine` sends `drawingUpdate` once for a drag, not at each step. A drag that is cut off by another symbol, time frame or tool puts the drawing back.
 - **Affected:** new `drawingView.ts`; `ChartEngine.ts`, `Renderer.ts`, `DrawingAdvancedGeometry.ts`; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** PASS: all renderer tests (8,156 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check; tried in a real browser. NOT RUN: Rust (no Rust file is changed). In the application: PASS for what was tested. Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a drag with live prices (the feed was off), a second screen, and many drawings compared with the build before.
+- **Checks:** PASS: all renderer tests (8,156 passed, 1 skipped as before, with `--testTimeout 30000`) and the type check; tried in a real browser. NOT RUN: Rust (no Rust file is changed). In the application: PASS for what was tested. A line held for 13 seconds on a live 5s chart did not jump (15:12 IST). Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a second screen, and many drawings compared with the build before.
 - **Remaining:** what is named as not tested above. Nothing failed.
 
 ## Managing drawings (list, small bar, clone, order, hide, lock, scale tags) — 1 January 2027 IST

@@ -1,8 +1,8 @@
 ## Alerts on a sloped line of a log chart — 1 January 2027 IST
 
-- **Completed, [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492) is open, built, and tested in the application in part:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. In part. PASS: the message, the alert in the list, it stays on after a change of the scale, no alert in an RSI pane, the message on 5m. Not tested: that it rings, because each scan also checks two alerts of the owner that are on for every scanned symbol. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
+- **Completed, merged with [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS. On BSE Limited, whose close went from 4,312.10 to 4,251.00: with Log on, only the alert on the line crossed on a log scale rang; with Log off, only the one on the line crossed on a regular scale; the one on a line far below never; a Horizontal Line at 4,281.55 rang. Scanned natively, at 15:15 and 15:16 IST, on the owner's word. The message, the list, no alert in an RSI pane and the message on 5m are right too. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_ALERTS_LOG_SCALE.md).
 - **Running:** nothing.
-- **Next:** the scan that shows that the alert rings, then the merge on the owner's word.
+- **Next:** nothing has to be done. All batches of the drawing tools audit are merged.
 
 ## Drawings on their candles after a split, kept with their symbol — 1 January 2027 IST
 
@@ -12,7 +12,7 @@
 
 ## Drawings: a drag that does not repaint the candles, sharp lines, no dots at rest — 1 January 2027 IST
 
-- **Completed, merged as [PR #490](https://github.com/dhamnaik-lab/TickAnvil/pull/490) (`main @ 8d1e2b5e`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS for what was tested. Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a drag with live prices (the feed was off), a second screen, and many drawings compared with the build before. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
+- **Completed, merged as [PR #490](https://github.com/dhamnaik-lab/TickAnvil/pull/490) (`main @ 8d1e2b5e`), built and tested in the application:** build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST. PASS for what was tested. A line held for 13 seconds on a live 5s chart did not jump (15:12 IST). Not tested: Esc while the button is held, alone and with another tool after it (the test tool cannot press it), a second screen, and many drawings compared with the build before. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_DRAWING_SPEED_AND_SHARPNESS.md).
 - **Running:** nothing.
 - **Next:** nothing has to be done. What was not tested is named above.
 

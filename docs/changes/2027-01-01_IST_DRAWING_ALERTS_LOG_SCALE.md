@@ -2,7 +2,7 @@
 
 On 1 January at 02:45 the owner wrote: "Can you complete all batches at once. Each bach each Git branch, You have my approval for push. Do not merge or delete." This is what batch 5 of the drawing tools audit left open. Branch `claude/drawing-alerts-log-scale`, on top of `claude/drawing-batch8-by-symbol`.
 
-**State: [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492) is open. Built, and tested in the application in part. The merge waits for the owner's word.**
+**State: merged with [PR #492](https://github.com/dhamnaik-lab/TickAnvil/pull/492) on 1 January 2027, on the owner's word "merge if it passes", built and tested in the application.**
 
 ## What is different
 
@@ -42,7 +42,7 @@ An example: a line from 220 to 146 four bars later is at 118.94 two bars after t
 | GitHub's "Rust Compile and Test CI", started by hand: run 53054248738 on `fa026e1e`, the native scanner tests and the full Rust tests; run 53052954298 on the first commit `16719f58`, all jobs, Windows too | PASS |
 | The formula in Rust and in TypeScript, 24 values | PASS, no difference |
 | `rustfmt --check` on the changed file | PASS |
-| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | In part. PASS: the message, the alert in the list, it stays on after a change of the scale, no alert in an RSI pane, the message on 5m. Not tested: that it rings, because each scan also checks two alerts of the owner that are on for every scanned symbol |
+| In the application: build `20270101.131444` from `0394db7a`, which holds #482 and #489 to #492, on the owner's databases and profile, 1 January 2027, 13:28 to 13:59 IST | PASS. On BSE Limited, whose close went from 4,312.10 to 4,251.00: with Log on, only the alert on the line crossed on a log scale rang; with Log off, only the one on the line crossed on a regular scale; the one on a line far below never; a Horizontal Line at 4,281.55 rang. Scanned natively, at 15:15 and 15:16 IST, on the owner's word. The message, the list, no alert in an RSI pane and the message on 5m are right too |
 
 ## To look at in the application
 
