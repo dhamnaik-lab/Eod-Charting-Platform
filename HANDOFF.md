@@ -1,3 +1,13 @@
+## The core without direct links to India code — 1 January 2027 IST
+
+- **Resume point:** drafts, each on top of the one before: step 1 `claude/decouple-1-bse-code-index`. Made from `main @ 4e78bf3a`. Details: [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **What it does:** the unique index for the BSE code comes from the Corporate Actions plugin and no longer from the core.
+- **To know:** the roadmap named the Bhavcopy plugin as owner of the index. It is the Corporate Actions plugin, the only one that writes the code.
+- **Affected:** `bootstrap.rs`, `crates/eod-plugin-india-ca/src/migration.rs`; tests.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: `rustfmt --check`, and on GitHub the full Rust tests and the compile of the build without the India plugins. NOT RUN: the tests of that build, a Windows build, the application.
+- **Remaining:** the merge, which waits for the owner's word, a Windows build and the test on copies of the databases.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`) on 1 January 2027, on the owner's word "Merge when it passes", after its check passed. It was the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, written on the owner's word "Fix both". Both faults were seen in the test of #482 and #489 to #492.
