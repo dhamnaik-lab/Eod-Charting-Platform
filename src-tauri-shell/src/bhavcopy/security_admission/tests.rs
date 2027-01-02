@@ -2,10 +2,15 @@ use super::*;
 use crate::bhavcopy::ingestion::{
     insert_parsed_bhavcopy_files, open_prepared_fixture_connection, parse_and_insert,
 };
-use crate::bhavcopy::parsers::parse_bhavcopy_csv;
+use crate::bhavcopy::parsers::{parse_bhavcopy_csv, ParsedBhavcopyFile};
 use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE};
 use crate::database::{set_price_storage_mode, PriceStorageMode};
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static AUDIT_ID: AtomicU64 = AtomicU64::new(0);
 
 fn db() -> PathBuf {
     // Retained regression evidence, never tempdir or a nested Cargo target.

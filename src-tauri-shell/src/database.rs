@@ -56,7 +56,6 @@ mod exchanges;
 pub(crate) mod identity_evidence_resolver;
 pub mod import_kind;
 mod import_kind_command;
-pub(crate) mod index_aliases;
 mod instrument_mutations;
 pub mod intraday_bar_build;
 pub mod intraday_bar_csv;
@@ -112,6 +111,7 @@ pub(crate) mod official_source_health;
 mod official_source_urls;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_version_history;
+pub(crate) mod price_store;
 mod price_store_operation_lock;
 pub mod quote_anomalies;
 pub mod quote_export;
