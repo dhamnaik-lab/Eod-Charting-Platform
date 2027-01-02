@@ -2,14 +2,14 @@
 
 The owner asked on 1 January 2027 for the "remaining de-coupling work". This is Wave 4B-3 of the [decoupling roadmap](../plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md), with the links that the roadmap did not name. Small pull requests, one on top of the other, made from `main @ 4e78bf3a`.
 
-**State: drafts. Built for Windows and tested in the application on 2 January 2027, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). Not merged. The branches hold `main @ 50e05043` since then. The merge waits for the owner's word.**
+**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). The whole of `main @ 27380576` has not been looked at in the application yet.**
 
-| | What | Branch |
-| --- | --- | --- |
-| Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` |
-| Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` |
-| Step 3, part 1 | The writer for a batch of daily bars moves into the core | `claude/decouple-3a-bar-batch-move` |
-| Step 3, part 2 | The core writes the daily bars of any market itself | `claude/decouple-3b-core-daily-writer` |
+| | What | Branch | Merged as |
+| --- | --- | --- | --- |
+| Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` | [PR #496](https://github.com/dhamnaik-lab/TickAnvil/pull/496), `97e9132c` |
+| Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` | [PR #497](https://github.com/dhamnaik-lab/TickAnvil/pull/497), `5e01e88b` |
+| Step 3, part 1 | The writer for a batch of daily bars moves into the core | `claude/decouple-3a-bar-batch-move` | [PR #498](https://github.com/dhamnaik-lab/TickAnvil/pull/498), `31a25aaa` |
+| Step 3, part 2 | The core writes the daily bars of any market itself | `claude/decouple-3b-core-daily-writer` | [PR #500](https://github.com/dhamnaik-lab/TickAnvil/pull/500), `b88c1429` |
 
 Nothing that a user sees changes, apart from the points under "To know". No `.eod` file, no journal and no table gets another format.
 
