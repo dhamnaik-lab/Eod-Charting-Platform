@@ -130,6 +130,8 @@ The old and the new import ran side by side on the same files, in both storage m
 
 `nifty_history_review.rs` in the plugin crate asks NSE for the official rows, compares them with the chosen file and with the price files, keeps the evidence and writes the approved file. The app keeps the two commands. Its Manual Import writes the approved rows, with the journal and Undo, as before.
 
+Two tests of the chart query use this import. Since step 1 they kept a build with only the Corporate Actions plugin from compiling its tests. They now run only where the Bhavcopy plugin is. Neither GitHub nor the app uses that build.
+
 Now the Bhavcopy code in the app is the commands of the windows, what the app answers to the plugin (`bhavcopy/host.rs`), and the tests that need the database of the app.
 
 ## What comes next
@@ -156,7 +158,7 @@ The Bhavcopy code is done. Last comes the Corporate Actions code, step 5 of the 
 | Step 6: the import before and after the move, side by side on the same files, in both storage modes | The same messages, log lines, results, database rows and price files |
 | Step 6: type check for Windows of both builds, tests included | PASS, no new warning |
 | Step 7: the full Rust tests, on Linux | PASS. App 2,228 passed, 43 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. 8 tests moved with their code |
-| Step 7: type check for Windows of both builds and of the maintenance tool, tests included | PASS, no new warning |
+| Step 7: type check for Windows of both builds, and of builds with only one of the two India plugins, tests included | PASS, no new warning |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 

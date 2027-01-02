@@ -1,12 +1,12 @@
 use super::*;
-use crate::database::binary_eod::{date_to_u32, BinaryEodFile, DEFAULT_SCALE};
+use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE};
 use crate::database::{prepare_database_connection, set_price_storage_mode, PriceStorageMode};
 use crate::manual_import_recovery::{list_session_summaries, undo_session};
-use eod_plugin_india_bhavcopy::nifty_history_review::{bounded_read, hash, review_history};
+use eod_plugin_india_bhavcopy::nifty_history_review::review_history;
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tempfile::tempdir;
 
 pub(crate) fn setup_db(path: &Path) -> Connection {
@@ -235,7 +235,10 @@ pub(crate) fn import_synthetic_verified_fixture(db: &Path) {
 }
 
 #[cfg(feature = "plugin-india-ca")]
-pub(crate) fn import_captured_verified_fixture() -> (PathBuf, usize) {
+pub(crate) fn import_captured_verified_fixture() -> (std::path::PathBuf, usize) {
+    use crate::database::binary_eod::date_to_u32;
+    use eod_plugin_india_bhavcopy::nifty_history_review::{bounded_read, hash};
+    use std::path::PathBuf;
     let root = PathBuf::from(
         std::env::var("EOD_NIFTY_CERT_FIXTURE_ROOT").expect("Explicit new fixture root required"),
     );
