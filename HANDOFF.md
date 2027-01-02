@@ -18,6 +18,15 @@
 - **Checks:** PASS: the type check; all renderer tests (8,316 passed, 1 skipped as before, with `--testTimeout 30000 --maxWorkers 3`); 23 of the 29 new tests failed before the change. In the application: PASS, all eight steps, build `20270102.013725` from `main @ d2f37f57`, on the owner's actual "Intraday Database Test" and profile, 2 January 2027, 01:55 to 02:02 IST. NOT RUN: Rust (no Rust file is changed).
 - **Remaining:** nothing. Not tested: live prices, the feed was not connected.
 
+## The undo of an import removes the empty symbol — 2 January 2027 IST
+
+- **Resume point:** draft on `claude/undo-removes-empty-symbol`, from `main @ 50e05043`. Written on the owner's word "Correct the undo". Details: [change record](docs/changes/2027-01-02_IST_IMPORT_UNDO_EMPTY_SYMBOL.md). This section stands below the newer ones on purpose, so that it does not conflict with the decoupling drafts #496 to #504.
+- **What it does:** the undo of an import also removes a new symbol in a database with adjusted price files. The row about such a file counted as a use of the symbol.
+- **Affected:** `load_symbol_reference_set` in `manual_import_recovery.rs`; a test in `imports.rs`.
+- **Backup:** `backups/pre_opencode_changes_20270102_140830_undo-empty-symbol`, in the worktree `backtester-remaining-steps-227c2f`.
+- **Checks:** see the table in the change record. NOT RUN: a Windows build, the application.
+- **Remaining:** the merge, which waits for the owner's word, and a look in the application with the next build.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`) on 1 January 2027, on the owner's word "Merge when it passes", after its check passed. It was the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`, written on the owner's word "Fix both". Both faults were seen in the test of #482 and #489 to #492.

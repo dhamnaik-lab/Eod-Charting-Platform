@@ -2584,6 +2584,88 @@ mod tests {
         assert!(fresh("AAPL") && fresh("MSFT"));
     }
 
+    /// The app makes an adjusted price file, and a row about it, for a new symbol by itself.
+    /// That is no reason to keep the symbol. A watchlist is one.
+    #[test]
+    fn an_undo_removes_a_new_symbol_from_a_database_with_adjusted_price_files() {
+        use crate::database::adjusted_eod::{
+            sync_adjusted_eod_for_folder,
+            try_refresh_adjusted_eod_after_price_change_with_connection as refresh,
+        };
+        use crate::database::storage_paths::adjusted_eod_path;
+        let dir = tempdir().unwrap();
+        let folder = dir.path();
+        let db = folder.join("market-data.sqlite3");
+        let conn = setup_test_db(&db);
+        set_price_storage_mode(&conn, PriceStorageMode::Binary).unwrap();
+        let file = folder.join("prices.csv");
+        let import = |symbol: &str| {
+            fs::write(
+                &file,
+                format!(
+                    "Symbol,Date,Open,High,Low,Close,Volume\n{symbol},2024-01-02,10,12,9,11,100\n"
+                ),
+            )
+            .unwrap();
+            let options = ImportOptionsInput {
+                file_paths: vec![file.to_string_lossy().into()],
+                exchange: Some("NSE".into()),
+                has_header: Some(true),
+                date_format: Some("YYYY-MM-DD".into()),
+                delimiter: Some(",".into()),
+                on_duplicate: Some("skip".into()),
+                trim_whitespace: Some(true),
+                allow_exchange_mismatch: None,
+            };
+            import_csv_internal(&db, &options, |_, _| {}).unwrap()
+        };
+        let rows = |table: &str, symbol: &str| {
+            conn.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE exchange = 'NSE' AND symbol = ?"),
+                [symbol],
+                |row| row.get::<_, usize>(0),
+            )
+            .unwrap()
+        };
+        let adjusted = |symbol: &str| {
+            let file = adjusted_eod_path(folder, "NSE", symbol).unwrap().exists();
+            (file, rows("adjusted_eod_sync_state", symbol))
+        };
+
+        conn.execute("INSERT INTO watchlists (name) VALUES ('Mine')", [])
+            .unwrap();
+        import("STAYS");
+        sync_adjusted_eod_for_folder(folder, &conn, false).unwrap();
+        for (symbol, watched) in [("NEWONE", false), ("WATCHED", true)] {
+            let imported = import(symbol);
+            refresh(folder, &conn, &imported.changed_instruments);
+            assert_eq!(adjusted(symbol), (true, 1));
+            if watched {
+                let added = conn.execute(
+                    "INSERT INTO watchlist_items (watchlist_id, symbol, exchange)
+                     SELECT MIN(id), ?, 'NSE' FROM watchlists",
+                    [symbol],
+                );
+                assert_eq!(added.unwrap(), 1);
+            }
+
+            let session = imported.recovery_session.unwrap();
+            let undone = undo_session(&db, &conn, &session.session_id, |_, _, _| {}).unwrap();
+            refresh(folder, &conn, &undone.changed_instruments);
+
+            let kept = usize::from(watched);
+            assert_eq!(
+                (undone.removed_instruments, undone.preserved_instruments),
+                (1 - kept, kept),
+                "{symbol}"
+            );
+            assert_eq!(rows("instruments", symbol), kept);
+            assert_eq!(adjusted(symbol), (false, 0));
+        }
+        assert_eq!(rows("instruments", "STAYS"), 1);
+        assert_eq!(adjusted("STAYS"), (true, 1));
+    }
+
     #[test]
     fn p4b_manual_import_requires_an_explicit_venue_without_a_market_default() {
         for missing in [None, Some("  ")] {
