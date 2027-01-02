@@ -1,3 +1,13 @@
+## The link of a holiday calendar can be saved — 2 January 2027 IST
+
+- **Resume point:** draft on `claude/holiday-source-save`, from `main @ 005dcdf1`. Found during the move of the Bhavcopy code, and older than it. No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_HOLIDAY_SOURCE_LINK.md).
+- **Why:** saving the source link of a holiday calendar always failed, because the command did not name the whole key of its table. So no year after 2026 could be added for "Sync Official Holidays".
+- **What it does:** the command names the whole key. Nothing else changes, and no link is added by itself.
+- **Affected:** `bhavcopy/holiday_sync.rs`, with a new test.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: `rustfmt --check`. The full Rust tests run on GitHub. NOT RUN: a Windows build and the application.
+- **Remaining:** the merge, and a look in the Market Holiday tab with the next build.
+
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
 - **Resume point:** merged on 2 January 2027 after the four pull requests of the section below, on the owner's word "merge the eight drafts in order once checks are green", each after its checks passed: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501) (`74428431`); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502) (`aab56f88`); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503) (`04c9a028`); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504) (`main @ 27380576`). They were the branches `claude/decouple-4a-market-rules`, `claude/decouple-4b-scan-backtest-rules`, `claude/decouple-5a-window-first-choices` and `claude/decouple-5b-market-money`, written on the owner's word "The leftover NSE and BSE rules". Details: [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
