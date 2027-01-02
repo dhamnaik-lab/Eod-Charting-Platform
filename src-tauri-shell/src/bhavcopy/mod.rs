@@ -6,17 +6,18 @@ pub use crate::bhavcopy_recovery::{
 pub use crate::database::binary_eod::*;
 #[cfg(test)]
 pub use crate::database::eod_binary_state::*;
+#[cfg(test)]
+use crate::database::PriceStorageMode;
 use crate::database::{
     configure_database_connection, emit_database_changed, explain_price_store_busy,
-    get_active_database_file_path, get_app_snapshot_internal, index_aliases,
-    invalidate_cached_db_stats, try_acquire_price_store_operation, PriceStorageMode,
-    PriceStoreOperationKind, SnapshotOptions,
+    get_active_database_file_path, get_app_snapshot_internal, invalidate_cached_db_stats,
+    try_acquire_price_store_operation, PriceStoreOperationKind, SnapshotOptions,
 };
 use crate::runtime::log_runtime_event;
 use chrono::NaiveDate;
 pub use chrono::{Datelike, Local};
 use eod_feed_kit::batch::{self as batch_runtime, BatchCancellation, BatchStop};
-use eod_plugin_india_bhavcopy::activity_report;
+use eod_plugin_india_bhavcopy::{activity_report, bse_browser_fallback};
 use reqwest::blocking::Client;
 pub use rusqlite::params;
 use rusqlite::Connection;
@@ -52,15 +53,11 @@ pub mod settings;
 pub use settings::*;
 pub mod bse_price_history;
 pub use bse_price_history::{cancel_bse_price_history_download, download_bse_price_history};
-mod bse_browser_fallback;
+#[cfg(all(test, windows))]
+mod browser_proof;
 mod coverage;
 mod host;
 mod index_fallback;
-
-/// The accepted spellings of one NSE index.
-fn nse_index_alias_family(symbol: &str) -> Option<index_aliases::IndexAliasFamily> {
-    index_aliases::resolve_index_alias_family("NSE_INDEX", symbol)
-}
 
 #[tauri::command]
 pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResult<DownloadResult> {
@@ -576,7 +573,7 @@ fn run_bhavcopy_batch(
         if !stop.is_requested() {
             let prior_result_count = results.len();
             let fallback = index_fallback::stage_fallback(
-                &app_handle,
+                &host::AppFeedHost(app_handle.clone()),
                 &client,
                 &database_file_path,
                 &index_dates,
@@ -1408,7 +1405,7 @@ fn stage_download_task(
         if stop.is_requested() {
             return Ok(StagedDownloadOutcome::Cancelled);
         }
-        let recovered = browser.recover(app, task, worker_stop, stop);
+        let recovered = browser.recover(&host::AppFeedHost(app.clone()), task, worker_stop, stop);
         if stop.is_requested() {
             return Ok(StagedDownloadOutcome::Cancelled);
         }

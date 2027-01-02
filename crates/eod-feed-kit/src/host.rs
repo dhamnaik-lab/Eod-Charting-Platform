@@ -1,5 +1,6 @@
 //! What the app does for a plugin that downloads.
-use std::path::PathBuf;
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -57,4 +58,14 @@ pub trait FeedHost: Send + Sync {
         request: Arc<dyn BrowserRequest>,
         cancelled: Arc<AtomicBool>,
     ) -> Result<Vec<u8>, String>;
+}
+
+/// The price store of the app, as a feed sees it. A feed reads the price files itself
+/// (`price_file`); only the app writes them.
+pub trait PriceStore: Send + Sync {
+    /// Opens the database file with the settings that the app uses everywhere.
+    fn open_database(&self, database: &Path) -> Result<Connection, String>;
+
+    /// A key of this one database file. A copy of the file has another key.
+    fn database_key(&self, database: &Path) -> Result<String, String>;
 }

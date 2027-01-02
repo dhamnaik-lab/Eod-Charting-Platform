@@ -2,6 +2,14 @@ use super::database_use::{CanonicalAccess, CanonicalWriterIntent};
 use crate::database::{
     path_to_string, resolve_active_database_folder, with_active_connection, AppResult,
 };
+pub(crate) use eod_feed_kit::price_file::ForwardBinaryRecords;
+pub use eod_feed_kit::price_file::{
+    date_to_u32, u32_to_date, EodHeader, EodRecord, CURRENT_VERSION, DEFAULT_SCALE, HEADER_SIZE,
+    MAGIC, RECORD_SIZE,
+};
+use eod_feed_kit::price_file::{
+    decode_record, open_ro_with_retry, read_date_at, read_header, read_range, retry_fs_op,
+};
 use rusqlite::params;
 use serde::Serialize;
 use std::fs::{self, File};
@@ -13,31 +21,6 @@ use tauri::AppHandle;
 #[cfg(test)]
 std::thread_local! {
     static V17A_TEST_SYNC_DATA_CALLS: std::cell::Cell<usize> = std::cell::Cell::new(0);
-}
-
-fn is_transient_windows_io_error(err: &std::io::Error) -> bool {
-    matches!(err.raw_os_error(), Some(32) | Some(5))
-        || err.kind() == std::io::ErrorKind::PermissionDenied
-}
-
-fn retry_fs_op<T, F: FnMut() -> std::io::Result<T>>(mut op: F) -> std::io::Result<T> {
-    let mut delay_ms = 2_u64;
-    for attempt in 0..8 {
-        match op() {
-            Ok(val) => return Ok(val),
-            Err(err) if attempt < 7 && is_transient_windows_io_error(&err) => {
-                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-                delay_ms = (delay_ms * 2).min(40);
-            }
-            Err(err) => return Err(err),
-        }
-    }
-    op()
-}
-
-fn open_ro_with_retry<P: AsRef<Path>>(path: P) -> std::io::Result<File> {
-    let p = path.as_ref();
-    retry_fs_op(|| File::open(p))
 }
 
 fn open_rw_with_retry<P: AsRef<Path>>(path: P) -> std::io::Result<File> {
@@ -66,35 +49,6 @@ fn v17a_test_reset_sync_data_calls() {
 fn v17a_test_sync_data_calls() -> usize {
     V17A_TEST_SYNC_DATA_CALLS.with(|calls| calls.get())
 }
-
-// Version 1 of the Binary EOD File Format.
-//
-// Header (128 bytes):
-// - 0..4: Magic "EOD1"
-// - 4..6: Version (u16)
-// - 6..8: Record size (u16, always 64)
-// - 8..12: Record count (u32)
-// - 12..16: Price scale (u32)
-// - 16..48: Symbol (32 bytes, null-padded)
-// - 48..64: Exchange (16 bytes, null-padded)
-// - 64..128: Reserved (64 bytes)
-//
-// Record (64 bytes):
-// - 0..4: Date (u32, YYYYMMDD)
-// - 4..8: Flags (u32)
-// - 8..16: Open (i64, scaled)
-// - 16..24: High (i64, scaled)
-// - 24..32: Low (i64, scaled)
-// - 32..40: Close (i64, scaled)
-// - 40..48: Prev Close (i64, scaled)
-// - 48..56: Volume (u64)
-// - 56..64: Open Interest (u64)
-
-pub const HEADER_SIZE: usize = 128;
-pub const RECORD_SIZE: usize = 64;
-pub const MAGIC: &[u8; 4] = b"EOD1";
-pub const CURRENT_VERSION: u16 = 1;
-pub const DEFAULT_SCALE: u32 = 10000;
 
 /// Upper bound on records a single target may contribute to a scan window.
 pub const MAX_WINDOW_BARS: usize = 5000;
@@ -284,28 +238,6 @@ pub struct ValidationReport {
     pub duration_ms: u128,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct EodHeader {
-    pub version: u16,
-    pub record_count: u32,
-    pub price_scale: u32,
-    pub symbol: String,
-    pub exchange: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EodRecord {
-    pub date: u32,
-    pub flags: u32,
-    pub open: i64,
-    pub high: i64,
-    pub low: i64,
-    pub close: i64,
-    pub prev_close: i64,
-    pub volume: u64,
-    pub oi: u64,
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BinaryAppendMergeStats {
     pub inserted_dates: Vec<u32>,
@@ -405,33 +337,6 @@ pub struct BinaryEodFile {
     pub header: EodHeader,
 }
 
-pub(crate) struct ForwardBinaryRecords {
-    reader: std::io::BufReader<File>,
-    remaining: u32,
-    last_date: Option<u32>,
-}
-
-impl ForwardBinaryRecords {
-    pub(crate) fn next_record(&mut self) -> AppResult<Option<EodRecord>> {
-        if self.remaining == 0 {
-            return Ok(None);
-        }
-        let mut buffer = [0; RECORD_SIZE];
-        self.reader
-            .read_exact(&mut buffer)
-            .map_err(|error| error.to_string())?;
-        let record = decode_record(&buffer);
-        if self.last_date.is_some_and(|last| record.date <= last) {
-            return Err(
-                "Canonical binary history contains a duplicate or out-of-order date.".into(),
-            );
-        }
-        self.last_date = Some(record.date);
-        self.remaining -= 1;
-        Ok(Some(record))
-    }
-}
-
 impl BinaryEodFile {
     pub(crate) fn forward_records(&self) -> AppResult<ForwardBinaryRecords> {
         let file = open_ro_with_retry(&self.path).map_err(|error| error.to_string())?;
@@ -439,19 +344,8 @@ impl BinaryEodFile {
     }
 
     // Use the handle whose header was validated by the caller.
-    pub(crate) fn forward_records_from(&self, mut file: File) -> AppResult<ForwardBinaryRecords> {
-        let count = self.header.record_count;
-        let expected = HEADER_SIZE as u64 + u64::from(count) * RECORD_SIZE as u64;
-        if file.metadata().map_err(|error| error.to_string())?.len() != expected {
-            return Err("Canonical binary history length disagrees with its header.".into());
-        }
-        file.seek(SeekFrom::Start(HEADER_SIZE as u64))
-            .map_err(|error| error.to_string())?;
-        Ok(ForwardBinaryRecords {
-            reader: std::io::BufReader::new(file),
-            remaining: count,
-            last_date: None,
-        })
+    pub(crate) fn forward_records_from(&self, file: File) -> AppResult<ForwardBinaryRecords> {
+        ForwardBinaryRecords::from_file(file, self.header.record_count)
     }
 
     /// Opens an existing binary EOD file.
@@ -461,7 +355,7 @@ impl BinaryEodFile {
 
     pub(crate) fn open_with_read_handle<P: AsRef<Path>>(path: P) -> AppResult<(Self, File)> {
         let mut file = open_ro_with_retry(&path).map_err(|e| e.to_string())?;
-        let header = Self::read_header(&mut file)?;
+        let header = read_header(&mut file)?;
         Ok((
             Self {
                 path: path.as_ref().to_path_buf(),
@@ -516,55 +410,7 @@ impl BinaryEodFile {
         start_date: u32,
         end_date: u32,
     ) -> AppResult<Vec<EodRecord>> {
-        let total_records = self.header.record_count as usize;
-
-        if total_records == 0 {
-            return Ok(Vec::new());
-        }
-
-        // Binary search for the first record >= start_date
-        let mut low = 0;
-        let mut high = total_records - 1;
-        let mut first_index = None;
-
-        while low <= high {
-            let mid = low + (high - low) / 2;
-            let date = self.read_date_at(&mut file, mid)?;
-
-            if date >= start_date {
-                first_index = Some(mid);
-                if mid == 0 {
-                    break;
-                }
-                high = mid - 1;
-            } else {
-                low = mid + 1;
-            }
-        }
-
-        let Some(start_idx) = first_index else {
-            return Ok(Vec::new());
-        };
-
-        // Read records until end_date or EOF
-        let mut records = Vec::new();
-        file.seek(SeekFrom::Start(
-            (HEADER_SIZE + start_idx * RECORD_SIZE) as u64,
-        ))
-        .map_err(|e| e.to_string())?;
-
-        for _ in start_idx..total_records {
-            let mut buf = [0u8; RECORD_SIZE];
-            file.read_exact(&mut buf).map_err(|e| e.to_string())?;
-            let record = decode_record(&buf);
-
-            if record.date > end_date {
-                break;
-            }
-            records.push(record);
-        }
-
-        Ok(records)
+        read_range(&mut file, self.header.record_count, start_date, end_date)
     }
 
     /// Reads at most `limit` records, taking the **newest** ones within
@@ -1004,7 +850,7 @@ impl BinaryEodFile {
         }
 
         let header_started = Instant::now();
-        let header = Self::read_header(&mut file)?;
+        let header = read_header(&mut file)?;
         diagnostics.header_read_us += header_started.elapsed().as_micros();
         diagnostics.header_classification_reads += 1;
         // AUD-A-03: never merge into a file shorter than its header count.
@@ -1139,51 +985,6 @@ impl BinaryEodFile {
                 unchanged_existing_dates: Vec::new(),
             },
             diagnostics,
-        })
-    }
-
-    fn read_header(file: &mut File) -> Result<EodHeader, String> {
-        file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-        let mut buffer = [0u8; HEADER_SIZE];
-        file.read_exact(&mut buffer).map_err(|e| e.to_string())?;
-
-        if &buffer[0..4] != MAGIC {
-            return Err("Invalid magic bytes in EOD file".to_string());
-        }
-
-        let version = u16::from_le_bytes(buffer[4..6].try_into().unwrap());
-        if version != CURRENT_VERSION {
-            return Err(format!("Unsupported EOD file version: {}", version));
-        }
-
-        let record_size = u16::from_le_bytes(buffer[6..8].try_into().unwrap());
-        if record_size != RECORD_SIZE as u16 {
-            return Err(format!(
-                "Invalid record size: expected {}, found {}",
-                RECORD_SIZE, record_size
-            ));
-        }
-
-        let record_count = u32::from_le_bytes(buffer[8..12].try_into().unwrap());
-        let price_scale = u32::from_le_bytes(buffer[12..16].try_into().unwrap());
-        // AUD-A-09: a zero scale would turn every stored price into inf/NaN.
-        if price_scale == 0 {
-            return Err("Invalid EOD file price scale 0".to_string());
-        }
-
-        let symbol = String::from_utf8_lossy(&buffer[16..48])
-            .trim_matches('\0')
-            .to_string();
-        let exchange = String::from_utf8_lossy(&buffer[48..64])
-            .trim_matches('\0')
-            .to_string();
-
-        Ok(EodHeader {
-            version,
-            record_count,
-            price_scale,
-            symbol,
-            exchange,
         })
     }
 
@@ -1396,12 +1197,7 @@ impl BinaryEodFile {
     }
 
     fn read_date_at(&self, file: &mut File, index: usize) -> Result<u32, String> {
-        let offset = (HEADER_SIZE + index * RECORD_SIZE) as u64;
-        file.seek(SeekFrom::Start(offset))
-            .map_err(|e| e.to_string())?;
-        let mut buf = [0u8; 4];
-        file.read_exact(&mut buf).map_err(|e| e.to_string())?;
-        Ok(u32::from_le_bytes(buf))
+        read_date_at(file, index)
     }
 
     fn read_record_at(&self, file: &mut File, index: usize) -> Result<EodRecord, String> {
@@ -2069,15 +1865,6 @@ fn migrate_symbol_to_binary(
     Ok(record_count)
 }
 
-pub fn date_to_u32(date: &str) -> u32 {
-    date.replace("-", "").parse().unwrap_or(0)
-}
-
-pub fn u32_to_date(date: u32) -> String {
-    let s = format!("{:08}", date);
-    format!("{}-{}-{}", &s[0..4], &s[4..6], &s[6..8])
-}
-
 fn binary_file_modified_time_ns(metadata: &fs::Metadata) -> Result<i64, String> {
     let modified = metadata
         .modified()
@@ -2114,20 +1901,6 @@ fn encode_record(r: &EodRecord) -> [u8; RECORD_SIZE] {
     buf[48..56].copy_from_slice(&r.volume.to_le_bytes());
     buf[56..64].copy_from_slice(&r.oi.to_le_bytes());
     buf
-}
-
-fn decode_record(buf: &[u8; RECORD_SIZE]) -> EodRecord {
-    EodRecord {
-        date: u32::from_le_bytes(buf[0..4].try_into().unwrap()),
-        flags: u32::from_le_bytes(buf[4..8].try_into().unwrap()),
-        open: i64::from_le_bytes(buf[8..16].try_into().unwrap()),
-        high: i64::from_le_bytes(buf[16..24].try_into().unwrap()),
-        low: i64::from_le_bytes(buf[24..32].try_into().unwrap()),
-        close: i64::from_le_bytes(buf[32..40].try_into().unwrap()),
-        prev_close: i64::from_le_bytes(buf[40..48].try_into().unwrap()),
-        volume: u64::from_le_bytes(buf[48..56].try_into().unwrap()),
-        oi: u64::from_le_bytes(buf[56..64].try_into().unwrap()),
-    }
 }
 
 #[cfg(test)]

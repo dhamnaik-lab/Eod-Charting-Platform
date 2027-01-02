@@ -125,6 +125,40 @@ mod tests {
     use serde_json::json;
     use serde_json::Value;
 
+    /// Each of the two crates has its own table, so that neither needs the other.
+    #[cfg(all(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
+    #[test]
+    fn both_india_plugins_know_the_same_names_of_an_index() {
+        use eod_plugin_india_bhavcopy::csv_helpers::NSE_INDEX_FAMILIES;
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+        let plugin = registry.symbol_resolution_plugin("NSE_INDEX").unwrap();
+        let names = |exchange, symbol| {
+            plugin
+                .symbol_resolver()
+                .unwrap()
+                .resolve_index_alias_family(exchange, symbol)
+        };
+        let mut seen = std::collections::HashSet::new();
+        for family in NSE_INDEX_FAMILIES {
+            assert!(family.symbols.contains(&family.canonical));
+            for symbol in family.symbols {
+                assert!(seen.insert(symbol), "ambiguous alias: {symbol}");
+                let known = names("NSE_INDEX", symbol).unwrap();
+                assert_eq!(known.canonical, family.canonical);
+                assert_eq!(known.symbols, family.symbols);
+            }
+        }
+        let theirs = eod_plugin_india_ca::index_aliases::NSE_INDEX_FAMILIES;
+        assert_eq!(theirs.len(), NSE_INDEX_FAMILIES.len());
+        for unrelated in ["NIFTY50TR", "NIFTY50PR1XINVERSE", "CNXUNKNOWN", "NIFTYBEES"] {
+            assert!(names("NSE_INDEX", unrelated).is_none(), "{unrelated}");
+        }
+        assert!(names("NSE_INDEX", "SENSEX").is_none());
+        assert!(names("US_INDEX", "NIFTY50").is_none());
+        assert!(names("CRYPTO_INDEX", "NIFTY50").is_none());
+    }
+
     #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
     fn p2a1_default_feature_registers_india_bhavcopy_and_exposes_capabilities_and_hooks() {

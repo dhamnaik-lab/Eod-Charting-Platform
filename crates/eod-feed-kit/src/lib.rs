@@ -3,9 +3,12 @@
 //! The app and the plugins both depend on this crate, and it depends on neither. So the
 //! code of a feed can stand in its plugin and still use the helpers of the app.
 
+pub mod bars;
 pub mod batch;
 pub mod host;
 pub mod http;
 pub mod official_india;
+pub mod price_file;
+pub mod storage_mode;
 #[doc(hidden)]
 pub mod testing;

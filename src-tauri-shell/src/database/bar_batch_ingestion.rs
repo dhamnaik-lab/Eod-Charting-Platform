@@ -24,6 +24,7 @@ use super::eod_write_journal::{
     RecoverySessionSpec,
 };
 use super::{configure_database_connection, get_price_storage_mode, AppResult, PriceStorageMode};
+pub use eod_feed_kit::bars::{find_duplicate_symbol_date_rows, BarBatchFile, BarBatchRow};
 use rusqlite::{params, Connection, OpenFlags};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
@@ -31,59 +32,6 @@ use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Instant;
-
-#[derive(Clone)]
-pub struct BarBatchRow {
-    pub symbol: String,
-    pub instrument_name: String,
-    pub series: String,
-    pub isin: String,
-    pub trade_date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub oi: i64,
-    pub trades: Option<i64>,
-    pub binary_record: EodRecord,
-}
-
-pub struct BarBatchFile {
-    pub exchange: String,
-    pub trade_date: String,
-    pub rows: Vec<BarBatchRow>,
-    pub max_volume: u64,
-    pub debug: Option<String>,
-}
-
-pub fn find_duplicate_symbol_date_rows(parsed_files: &[BarBatchFile]) -> (usize, Vec<String>) {
-    let mut seen = HashSet::<(String, String, String)>::new();
-    let mut duplicate_rows = 0_usize;
-    let mut samples = Vec::<String>::new();
-
-    for parsed in parsed_files {
-        for row in &parsed.rows {
-            let key = (
-                parsed.exchange.clone(),
-                row.symbol.clone(),
-                row.trade_date.clone(),
-            );
-            if !seen.insert(key) {
-                duplicate_rows += 1;
-                if samples.len() < 8 {
-                    samples.push(format!(
-                        "{}:{}@{}",
-                        parsed.exchange, row.symbol, row.trade_date
-                    ));
-                }
-            }
-        }
-    }
-
-    (duplicate_rows, samples)
-}
 
 pub(crate) const MAX_BINARY_WRITE_WORKERS: usize = 2;
 

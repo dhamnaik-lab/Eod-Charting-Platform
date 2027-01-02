@@ -1,22 +1,21 @@
-use csv::ReaderBuilder;
-
-use super::{ParsedBhavcopyFile, ParsedBhavcopyRow};
-use crate::bhavcopy::transport::is_html_response;
-use crate::bhavcopy::types::AppResult;
-use crate::database::binary_eod::{date_to_u32, EodRecord, DEFAULT_SCALE};
-
-pub use eod_plugin_india_bhavcopy::csv_helpers::{
+//! Reads the daily files of NSE and BSE, for shares and for indices, into bars.
+use crate::csv_helpers::{
     build_csv_header_index, get_csv_value, is_missing_index_value, map_index_symbol,
-    normalize_csv_header, normalize_index_key, normalize_trade_date_value, parse_decimal,
-    validate_index_ohlc,
+    normalize_trade_date_value, parse_decimal, validate_index_ohlc,
 };
+use csv::ReaderBuilder;
+use eod_feed_kit::bars::{BarBatchFile as ParsedBhavcopyFile, BarBatchRow as ParsedBhavcopyRow};
+use eod_feed_kit::http::is_html_response;
+use eod_feed_kit::price_file::{date_to_u32, EodRecord, DEFAULT_SCALE};
+
+type AppResult<T> = Result<T, String>;
 
 #[derive(Clone, Debug, serde::Serialize)]
-pub(crate) struct IndexRejectedRow {
-    pub(crate) symbol: String,
-    pub(crate) raw: Vec<String>,
-    pub(crate) reason: String,
-    pub(crate) close_only: bool,
+pub struct IndexRejectedRow {
+    pub symbol: String,
+    pub raw: Vec<String>,
+    pub reason: String,
+    pub close_only: bool,
 }
 
 pub fn parse_bhavcopy_csv(
@@ -30,7 +29,7 @@ pub fn parse_bhavcopy_csv(
 
 /// Only the NSE daily-download pipeline may isolate invalid price rows.
 /// Manual/other parser callers retain the strict pre-existing contract.
-pub(crate) fn parse_download_csv(
+pub fn parse_download_csv(
     csv_content: &str,
     exchange: &str,
     trade_date: &str,
