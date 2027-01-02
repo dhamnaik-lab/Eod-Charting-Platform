@@ -14,6 +14,7 @@ pub use self::corporate_action_imports::{
 pub mod adjusted_eod;
 #[cfg(feature = "plugin-india-ca")]
 mod adjustment_ledger_host;
+pub(crate) mod bar_batch_ingestion;
 pub mod binary_eod;
 mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]

@@ -1,8 +1,8 @@
 ## The core without direct links to India code — 1 January 2027 IST
 
-- **Waiting for the owner, drafts:** step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`. Merge them in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **Waiting for the owner, drafts:** step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`; step 3, part 1 `claude/decouple-3a-bar-batch-move`. Merge them in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
 - **Running:** nothing.
-- **Next:** a build from `claude/decouple-2-core-links`, tested on copies of both databases and of the profile, with the list in the change record.
+- **Next:** a build from `claude/decouple-3a-bar-batch-move`, tested on copies of both databases and of the profile, with the list in the change record.
 
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 

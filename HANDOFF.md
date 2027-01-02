@@ -1,9 +1,9 @@
 ## The core without direct links to India code — 1 January 2027 IST
 
-- **Resume point:** drafts, each on top of the one before: step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`. Made from `main @ 4e78bf3a`. Details: [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
-- **What it does:** the unique index for the BSE code comes from the Corporate Actions plugin. The core asks the plugin host for holidays, for the one-time repairs at an open, for mapped dates, for the owner of an official watchlist and for protected settings. A test fails when a core file names an India module.
-- **To know:** no table and no file changes its format. The message for a failed Bhavcopy plugin has another name in it.
-- **Affected:** new `plugin_host/database_hooks.rs`, `core_boundary_tests.rs`, `corporate_action_imports/startup_backfills.rs` and `official_price_adjustment.rs`; the plugin SDK and both India crates; `bootstrap.rs`, `instrument_mutations.rs`, `quote_anomalies.rs`, `adjustment_ledger_host.rs`, `read_time_mapping.rs`, `settings.rs`, `watchlists.rs`, `india_plugins.rs`, `main.rs`; tests.
+- **Resume point:** drafts, each on top of the one before: step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`; step 3, part 1 `claude/decouple-3a-bar-batch-move`. Made from `main @ 4e78bf3a`. Details: [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **What it does:** the unique index for the BSE code comes from the Corporate Actions plugin. The core asks the plugin host for holidays, for the one-time repairs at an open, for mapped dates, for the owner of an official watchlist and for protected settings. The writer for a batch of daily bars is in the core. A test fails when a core file names an India module.
+- **To know:** no table, no price file and no journal changes its format. The daily download runs through the moved code.
+- **Affected:** new `plugin_host/database_hooks.rs`, `core_boundary_tests.rs`, `corporate_action_imports/startup_backfills.rs` and `official_price_adjustment.rs`; the plugin SDK and both India crates; `bootstrap.rs`, `instrument_mutations.rs`, `quote_anomalies.rs`, `adjustment_ledger_host.rs`, `read_time_mapping.rs`, `settings.rs`, `watchlists.rs`, `india_plugins.rs`, `main.rs`; new `bar_batch_ingestion.rs`, out of `bhavcopy/ingestion.rs`; tests.
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** PASS: `rustfmt --check`, and on GitHub the full Rust tests and the compile of the build without the India plugins. NOT RUN: the tests of that build, a Windows build, the application.
 - **Remaining:** the merge, which waits for the owner's word, a Windows build and the test on copies of the databases.
