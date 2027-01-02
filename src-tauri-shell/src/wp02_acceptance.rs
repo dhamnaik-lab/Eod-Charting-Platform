@@ -19,6 +19,8 @@ pub(super) fn launch(args: &[OsString]) {
 }
 
 fn run(args: &[OsString]) -> Result<(), String> {
+    // The core asks the plugins about symbols, so it has to know them.
+    crate::india_plugins::register_builtin_plugins();
     let [flag, a, b] = args else {
         return Err("Usage: --wp02-acceptance <database A folder> <database B folder>".into());
     };

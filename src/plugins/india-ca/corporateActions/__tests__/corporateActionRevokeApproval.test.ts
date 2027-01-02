@@ -80,7 +80,7 @@ describe('revoke approval wiring', () => {
     const revoke = rust.slice(rust.indexOf('pub async fn revoke_corporate_action_approval('));
     expect(revoke.indexOf('try_acquire_corporate_action_manual_operation()')).toBeGreaterThan(-1);
     expect(revoke.indexOf('ledger.revoke_reviewed(&grant)')).toBeGreaterThan(revoke.indexOf('try_acquire_corporate_action_manual_operation()'));
-    const ledger = read('src-tauri-shell/src/database/adjustment_ledger_host.rs');
+    const ledger = read('crates/eod-core/src/database/adjustment_ledger_host.rs');
     expect(ledger).toContain('run_connection_transaction(self.connection');
     expect(revoke).toContain('emit_database_changed(&app_handle, &snapshot)?');
   });

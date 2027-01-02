@@ -52,7 +52,7 @@ describe('Unified Corporate Actions approval safeguards', () => {
     expect(rust).toContain('pub async fn approve_corporate_action_imports(');
     expect(rust).toContain('tauri::async_runtime::spawn_blocking(move || {');
     expect(rust).toContain('emit_database_changed(&app_handle, &snapshot)?');
-    const mutations = source('src-tauri-shell/src/database/instrument_mutations.rs');
+    const mutations = source('crates/eod-core/src/database/instrument_mutations.rs');
     expect(mutations).toContain('record_price_adjustment_action');
   });
 

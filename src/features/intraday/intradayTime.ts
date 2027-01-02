@@ -6,7 +6,7 @@
 // Every function here is pure arithmetic on UTC microseconds held as whole
 // numbers. It reads no clock: the caller passes the PC's offset from UTC.
 //
-// The same rules live in Rust in src-tauri-shell/src/database/intraday_time.rs.
+// The same rules live in Rust in crates/eod-core/src/database/intraday_time.rs.
 // Both sides run the hand-checked cases of intraday_time_vectors.txt, which
 // sits beside that Rust file. Nothing in the app uses this module yet.
 //

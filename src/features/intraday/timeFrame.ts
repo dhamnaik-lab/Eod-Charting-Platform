@@ -2,7 +2,7 @@
 //
 // Design: docs/plans/2026-12-18_IST_INTRADAY_TICK_TO_EOD_DESIGN.md, section 6.1.
 //
-// The same rules live in Rust in src-tauri-shell/src/database/intraday_time.rs.
+// The same rules live in Rust in crates/eod-core/src/database/intraday_time.rs.
 // Both sides run the hand-checked cases of intraday_time_vectors.txt, which
 // sits beside that Rust file.
 //

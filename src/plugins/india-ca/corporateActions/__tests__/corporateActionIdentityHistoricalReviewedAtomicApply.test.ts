@@ -8,7 +8,7 @@ const PLATFORM_TYPES = resolve(process.cwd(), 'src/platform/types.ts');
 const TAURI_DESKTOP = resolve(process.cwd(), 'src/platform/tauriDesktop.ts');
 const DATABASE_RS = resolve(process.cwd(), 'src-tauri-shell/src/database.rs');
 const NSE_BACKEND = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
-const INSTRUMENT_MUTATIONS = resolve(process.cwd(), 'src-tauri-shell/src/database/instrument_mutations.rs');
+const INSTRUMENT_MUTATIONS = resolve(process.cwd(), 'crates/eod-core/src/database/instrument_mutations.rs');
 const MAIN_RS = resolve(process.cwd(), 'src-tauri-shell/src/india_plugins/legacy_ca_commands.rs');
 
 function read(path: string): string {

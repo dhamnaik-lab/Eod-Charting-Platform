@@ -1,0 +1,30 @@
+[package]
+name = "eod-core"
+version = "0.1.0"
+description = "What TickAnvil does for every market: the database, the price files, the locks and the plugin host"
+authors = ["TickAnvil"]
+edition = "2021"
+workspace = "../../src-tauri-shell"
+
+# The same versions and parts as the app, so that nothing is built twice.
+[dependencies]
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+eod-feed-kit = { path = "../eod-feed-kit" }
+eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.10"
+
+[features]
+# For the tests of the crates above this one: locks stay in the folder of the test database,
+# and the helpers of this crate's own tests can be used.
+testing = []
+# For the acceptance build of the same name.
+wp02-acceptance = []
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_UI_Shell"] }

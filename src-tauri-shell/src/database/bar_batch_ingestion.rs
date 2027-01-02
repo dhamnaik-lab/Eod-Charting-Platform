@@ -24,66 +24,15 @@ use super::eod_write_journal::{
     RecoverySessionSpec,
 };
 use super::{configure_database_connection, get_price_storage_mode, AppResult, PriceStorageMode};
+pub use eod_feed_kit::bars::{find_duplicate_symbol_date_rows, BarBatchFile, BarBatchRow};
+pub(crate) use eod_feed_kit::price_import::{BarFileResult, ImportRequest as RecoveryRequest};
 use rusqlite::{params, Connection, OpenFlags};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Instant;
-
-#[derive(Clone)]
-pub struct BarBatchRow {
-    pub symbol: String,
-    pub instrument_name: String,
-    pub series: String,
-    pub isin: String,
-    pub trade_date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub oi: i64,
-    pub trades: Option<i64>,
-    pub binary_record: EodRecord,
-}
-
-pub struct BarBatchFile {
-    pub exchange: String,
-    pub trade_date: String,
-    pub rows: Vec<BarBatchRow>,
-    pub max_volume: u64,
-    pub debug: Option<String>,
-}
-
-pub fn find_duplicate_symbol_date_rows(parsed_files: &[BarBatchFile]) -> (usize, Vec<String>) {
-    let mut seen = HashSet::<(String, String, String)>::new();
-    let mut duplicate_rows = 0_usize;
-    let mut samples = Vec::<String>::new();
-
-    for parsed in parsed_files {
-        for row in &parsed.rows {
-            let key = (
-                parsed.exchange.clone(),
-                row.symbol.clone(),
-                row.trade_date.clone(),
-            );
-            if !seen.insert(key) {
-                duplicate_rows += 1;
-                if samples.len() < 8 {
-                    samples.push(format!(
-                        "{}:{}@{}",
-                        parsed.exchange, row.symbol, row.trade_date
-                    ));
-                }
-            }
-        }
-    }
-
-    (duplicate_rows, samples)
-}
 
 pub(crate) const MAX_BINARY_WRITE_WORKERS: usize = 2;
 
@@ -694,40 +643,6 @@ pub(crate) fn percentile_us(sorted_values: &[u128], percentile: usize) -> u128 {
     sorted_values[index]
 }
 
-/// What the journal records about the request behind a batch.
-pub(crate) struct RecoveryRequest {
-    pub(crate) mode: String,
-    pub(crate) requested_start_date: String,
-    pub(crate) requested_end_date: String,
-    pub(crate) selected_exchanges: Vec<String>,
-    pub(crate) excluded_series: Vec<String>,
-    pub(crate) download_workers: u32,
-}
-
-impl RecoveryRequest {
-    /// For a batch without download settings: the dates and exchanges that it holds.
-    pub(crate) fn from_files(mode: &str, parsed_files: &[BarBatchFile]) -> AppResult<Self> {
-        let dates = parsed_files.iter().map(|file| &file.trade_date);
-        let start = dates
-            .clone()
-            .min()
-            .ok_or("Cannot prepare an empty recovery journal.")?;
-        let end = dates.max().unwrap_or(start);
-        let exchanges = parsed_files
-            .iter()
-            .map(|file| file.exchange.clone())
-            .collect::<BTreeSet<_>>();
-        Ok(Self {
-            mode: mode.to_owned(),
-            requested_start_date: start.clone(),
-            requested_end_date: end.clone(),
-            selected_exchanges: exchanges.into_iter().collect(),
-            excluded_series: Vec::new(),
-            download_workers: 1,
-        })
-    }
-}
-
 pub(crate) fn prepare_recovery_session(
     database_file_path: &Path,
     parsed_files: &[BarBatchFile],
@@ -1241,14 +1156,6 @@ pub(crate) fn parsed_files_from_recovery_session(
         });
     }
     Ok(parsed_files)
-}
-
-/// What one file of a batch added to the price store.
-pub(crate) struct BarFileResult {
-    pub(crate) rows_inserted: usize,
-    /// Records written over an existing date (binary store).
-    pub(crate) rows_replaced: usize,
-    pub(crate) max_volume: u64,
 }
 
 /// Write the rows that `masks` keeps, one mask for each file and one flag for

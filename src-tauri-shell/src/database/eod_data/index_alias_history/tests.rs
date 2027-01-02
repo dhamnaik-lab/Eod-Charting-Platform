@@ -2,6 +2,7 @@ use super::*;
 use std::fs;
 use tempfile::tempdir;
 
+#[cfg(feature = "plugin-india-bhavcopy")]
 #[test]
 fn nifty_historical_review_to_chart_query_and_binary_transport() {
     let dir = tempdir().unwrap();
@@ -28,6 +29,7 @@ fn nifty_historical_review_to_chart_query_and_binary_transport() {
     assert_eq!(encode_eod_rows_binary_b64(&bars).len(), 88);
 }
 
+#[cfg(feature = "plugin-india-bhavcopy")]
 #[test]
 #[ignore = "Explicit captured-source acceptance; requires new isolated fixture root and retained source paths"]
 fn nifty_captured_source_acceptance_to_chart_query() {
