@@ -2,7 +2,7 @@
 
 The owner asked on 1 January 2027 for the "remaining de-coupling work". This is Wave 4B-3 of the [decoupling roadmap](../plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md), with the links that the roadmap did not name. Small pull requests, one on top of the other, made from `main @ 4e78bf3a`.
 
-**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). The whole of `main @ 27380576` has not been looked at in the application yet.**
+**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). After the merge the whole was tested too, with #505 and #506: build `20270102.152605` from `main @ 8688dc35`, on copies, nothing found that the merge broke, see the [second test report](../testing/2027-01-02_IST_MERGED_MAIN_APP_TEST.md).**
 
 | | What | Branch | Merged as |
 | --- | --- | --- | --- |
