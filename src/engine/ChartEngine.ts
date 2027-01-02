@@ -341,6 +341,7 @@ export class ChartEngine {
   private readonly cleanupFns: Array<() => void> = [];
 
   private barCompressionEnabled = false;
+  private rustIndicatorsInUse = false;
   private canvasPriceLegendEnabled = true;
   /** Merged bars for drawing, made when a zoom level first needs them and kept for these bars. */
   private conflationCache: { source: OHLCBar[]; signature: string; levels: Map<number, OHLCBar[]> } | null = null;
@@ -894,6 +895,13 @@ export class ChartEngine {
     if (this.barCompressionEnabled === enabled) return;
     this.barCompressionEnabled = enabled;
     this.conflationCache = null;
+    this.markDirty();
+  }
+
+  /** The formulas were changed for the ones in Rust or back. The results of the others are left out by the cache. */
+  setRustIndicators(inUse: boolean): void {
+    if (this.rustIndicatorsInUse === inUse) return;
+    this.rustIndicatorsInUse = inUse;
     this.markDirty();
   }
 

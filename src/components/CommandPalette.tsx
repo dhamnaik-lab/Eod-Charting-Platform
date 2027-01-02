@@ -25,6 +25,7 @@ import { reopenClosedTab } from '@/features/app/useReopenClosedTabShortcut';
 import { APP_THEME_OPTIONS, APP_THEME_SELECT_OPTIONS, type AppThemeSelectionId } from '@/features/app/themeService';
 import { useDialogFocus } from '@/features/app/useDialogFocus';
 import { readChartTimeframePreferences } from '@/features/charts/chartTimeFrameMenu';
+import { toggleRustIndicators } from '@/features/charts/rustIndicatorSwitch';
 import { getUiPreferences, setUiPreferences } from '@/features/app/uiPreferences';
 import { INDICATOR_CATALOG } from '@/indicators/catalog';
 import { getDesktopApi, type InstrumentSummary } from '@/platform';
@@ -191,6 +192,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   { name: 'Close Active Database',        category: 'Database',    icon: 'close', action: () => useChartStore.getState().closeDatabase() },
   { name: 'Delete Database...',           category: 'Database',    icon: 'trash', action: () => getUiStoreState().openDeleteDatabaseDialog() },
   { name: 'Binary EOD Parity Tool',       category: 'Tools',       icon: 'scale', action: () => getUiStoreState().openBinaryEodParity() },
+  { name: 'Toggle Rust Indicators (trial)', category: 'Trial',    icon: 'curve', description: 'SMA, EMA, RSI, MACD, ATR and Bollinger Bands in Rust or TypeScript, with the same values', action: () => toggleRustIndicators(useChartStore.getState().addToast) },
   { name: 'Application Settings',         category: 'Settings',    icon: 'settings', action: () => getUiStoreState().openSettingsDialog() },
   { name: 'Maintenance Settings',         category: 'Settings',    icon: 'settings', action: () => getUiStoreState().openSettingsDialog('maintenance') },
   { name: 'Keyboard Shortcuts',           category: 'Help',        icon: 'keyboard', action: () => getUiStoreState().openKeyboardShortcutsDialog() },

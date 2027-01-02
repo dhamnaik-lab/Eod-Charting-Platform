@@ -1,5 +1,6 @@
 import { ATR, BollingerBands, EMA, MACD, RSI, SMA } from 'technicalindicators';
 import { padSeries } from './base';
+import { activeRustFormulas } from './rust/rustIndicators';
 
 /**
  * The six formulas that are on most live charts, as plain loops over the bars.
@@ -12,6 +13,9 @@ import { padSeries } from './base';
  * Every function gives one value for each bar, `null` where there is none yet. What the library
  * treats in a way of its own (a period that is no whole number, a value that is no number) goes to
  * the library.
+ *
+ * Trial: while the formulas in Rust are in use, they take the place of the loops. They do the same
+ * sums; `rustIndicators.test.ts` compares them. See `rust/rustIndicators.ts`.
  */
 export type AlignedValues = Array<number | null>;
 
@@ -30,6 +34,8 @@ export function fastSma(values: number[], period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
     return padSeries(SMA.calculate({ values, period }), values.length);
   }
+  const inRust = activeRustFormulas()?.sma(values, period);
+  if (inRust) return inRust;
   const result = empty(values.length);
   let sum = 0;
   for (let i = 0; i < values.length; i += 1) {
@@ -74,6 +80,8 @@ export function fastEma(values: number[], period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
     return padSeries(EMA.calculate({ values, period }), values.length);
   }
+  const inRust = activeRustFormulas()?.ema(values, period);
+  if (inRust) return inRust;
   const result = empty(values.length);
   const average = new ExponentialAverage(period);
   for (let i = 0; i < values.length; i += 1) {
@@ -96,6 +104,8 @@ export function fastRsi(values: number[], period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
     return padSeries(RSI.calculate({ values, period }), values.length);
   }
+  const inRust = activeRustFormulas()?.rsi(values, period, roundToHundredths);
+  if (inRust) return inRust;
   const result = empty(values.length);
   let gains = 0;
   let losses = 0;
@@ -121,6 +131,9 @@ export function fastRsi(values: number[], period: number): AlignedValues {
   }
   return result;
 }
+
+/** As in the library: a signal of exactly 0 has no point of its own. */
+const gapAtZero = (value: number): number | null => (value === 0 ? null : value);
 
 export interface MacdValues {
   macd: AlignedValues;
@@ -152,6 +165,8 @@ export function fastMacd(
       histogram: padSeries(rows.map((row) => row.histogram ?? null), values.length),
     };
   }
+  const inRust = activeRustFormulas()?.macd(values, fastPeriod, slowPeriod, signalPeriod, gapAtZero);
+  if (inRust) return { macd: inRust[0], signal: inRust[1], histogram: inRust[2] };
   const result: MacdValues = {
     macd: empty(values.length),
     signal: empty(values.length),
@@ -188,6 +203,8 @@ export function fastAtr(highs: number[], lows: number[], closes: number[], perio
   ) {
     return padSeries(ATR.calculate({ high: highs, low: lows, close: closes, period }), closes.length);
   }
+  const inRust = activeRustFormulas()?.atr(highs, lows, closes, period);
+  if (inRust) return inRust;
   const result = empty(closes.length);
   const weight = 1 / period;
   let sum = 0;
@@ -216,6 +233,9 @@ export interface BollingerValues {
 export function fastBollinger(values: number[], period: number, stdDev: number): BollingerValues {
   // The library's deviation stops at a 0. Prices are never 0, so that case stays with the library.
   if (!isCount(period) || !allFinite(values) || values.includes(0)) return libraryBollinger(values, period, stdDev);
+  const inRust = activeRustFormulas()?.bollinger(values, period, stdDev);
+  // An average of exactly 0 goes to the library, as below.
+  if (inRust && !inRust[0].includes(0)) return { middle: inRust[0], upper: inRust[1], lower: inRust[2] };
   const result: BollingerValues = {
     middle: empty(values.length),
     upper: empty(values.length),

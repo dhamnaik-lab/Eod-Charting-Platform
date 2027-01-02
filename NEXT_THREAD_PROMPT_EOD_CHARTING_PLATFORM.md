@@ -1,8 +1,15 @@
+## Trial: six indicators in Rust, behind a switch — 2 January 2027 IST
+
+- **Completed on the branch `claude/rust-indicators-trial`, not merged:** six indicator formulas in Rust for the chart window, off at first, with the same values and the same speed. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_RUST_INDICATORS_TRIAL.md).
+- **Running:** nothing.
+- **Next:** merge PR #495 first. Then build this one and look at the five points of the change record. The owner decides then whether the other indicators follow.
+
 ## Six indicators worked out faster on live charts — 1 January 2027 IST
 
 - **Completed on the branch `claude/faster-live-indicators`, not merged:** SMA, EMA, RSI, MACD, ATR and Bollinger Bands without the library, with the same values. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_FASTER_LIVE_INDICATORS.md).
 - **Running:** nothing.
 - **Next:** build it, look at the two points of the change record in the application, then merge on the owner's word.
+
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
 - **Completed, merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`), built and tested in the application:** the correction with tests; it was the branch `claude/quick-time-frame-clicks`. Build `20270102.023641`, on the owner's actual database and profile, 2 January 2027, 02:46 to 02:47 IST: PASS, all 35 quick clicks. Not tested: live prices. See the top of [HANDOFF.md](HANDOFF.md).

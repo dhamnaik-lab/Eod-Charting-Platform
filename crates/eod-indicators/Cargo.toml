@@ -1,0 +1,9 @@
+[package]
+name = "eod-indicators"
+version = "0.1.0"
+description = "The indicator formulas of TickAnvil: numbers in, numbers out. No app, no database and no market rules"
+authors = ["TickAnvil"]
+edition = "2021"
+
+# No dependencies, so that the same formulas can run in the app, in a chart window and on a phone.
+[dependencies]

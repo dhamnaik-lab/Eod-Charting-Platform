@@ -11,6 +11,7 @@ import {
 } from './base';
 import { calculationIndicatorOf, isIndicatorShownOnTimeframe, presentIndicator } from './indicatorPresentation';
 import { pluginHost } from '@/plugins/hostRuntime';
+import { activeRustFormulas } from './rust/rustIndicators';
 import {
   buildSegmentedChainedIndicator,
   getChainedSourceSeries,
@@ -480,7 +481,8 @@ export function getIndicatorCacheBucket(
   indicators: OverlayIndicator[],
   compareSeriesMap?: Map<string, OHLCBar[]>,
 ): IndicatorCacheBucket {
-  const dataSignature = `${getBarsMutationSignature(bars)}::cmp:${getCompareSeriesMapSignature(compareSeriesMap)}`;
+  const formulas = activeRustFormulas() ? 'rust' : 'ts';
+  const dataSignature = `${getBarsMutationSignature(bars)}::cmp:${getCompareSeriesMapSignature(compareSeriesMap)}::${formulas}`;
   const indicatorSetSignature = getIndicatorSetSignature(indicators);
   const existing = indicatorCache.get(bars);
 
