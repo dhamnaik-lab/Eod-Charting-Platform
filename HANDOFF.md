@@ -1,12 +1,12 @@
 ## The Bhavcopy code moves into its own crate — 2 January 2027 IST
 
-- **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
-- **What it does:** the build without the India plugins no longer compiles any Bhavcopy code, and the second copies that it needed are deleted, about 2,460 lines. Calendar, holidays and settings are in the plugin crate; the app opens the database and hands it over.
+- **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
+- **What it does:** the build without the India plugins no longer compiles any Bhavcopy code, and the second copies that it needed are deleted, about 2,460 lines. Calendar, holidays and settings are in the plugin crate; the app opens the database and hands it over. The downloads are there too, and a small crate, `eod-feed-kit`, holds what the app does for them.
 - **To know:** the app of the owner does not change. None of the removed lines was compiled into it, and the moved lines are the same.
-- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`; the window test `BhavcopyOfficialHolidaySync.test.ts`; `calendar_store.rs`, `holiday_store.rs` and `settings_store.rs` in the plugin crate; `rust-cargo-ci.yml`, which now tests the two India crates too.
+- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`; the window test `BhavcopyOfficialHolidaySync.test.ts`; `calendar_store.rs`, `holiday_store.rs` and `settings_store.rs` in the plugin crate; `rust-cargo-ci.yml`, which now tests the two India crates too; the new crate `eod-feed-kit`, `http_transport.rs`, `browser_collector.rs` and `bhavcopy/host.rs`.
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
-- **Remaining:** the downloads; then parser, admission, coverage and import. After that the Corporate Actions code, step 5.
+- **Remaining:** parser, admission, coverage and import. After that the Corporate Actions code, step 5.
 
 ## The link of a holiday calendar can be saved — 2 January 2027 IST
 

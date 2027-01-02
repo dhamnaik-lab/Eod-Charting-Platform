@@ -5,7 +5,6 @@
 
 pub mod app_profile;
 pub mod backtester;
-pub mod batch_runtime;
 #[cfg(feature = "plugin-india-bhavcopy")]
 pub mod bhavcopy;
 #[cfg(feature = "plugin-india-bhavcopy")]

@@ -8,6 +8,7 @@ Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECO
 | --- | --- | --- |
 | Step 1 | The build without the India plugins has no Bhavcopy code | `claude/bhavcopy-1-plugin-build-only` |
 | Step 2 | Calendar, holidays and settings are in the plugin crate | `claude/bhavcopy-2-calendar-and-holidays` |
+| Step 3 | The downloads are in the plugin crate | `claude/bhavcopy-3-downloads` |
 
 ## Step 1: one copy of the code
 
@@ -36,11 +37,33 @@ The plugin crate has three new files, and the app keeps only the commands of the
 - The window test `BhavcopyOfficialHolidaySync.test.ts` now reads the files of the plugin crate.
 - This step holds the [correction of the holiday link](2027-01-02_IST_HOLIDAY_SOURCE_LINK.md), which is a pull request of its own.
 
+## Step 3: the downloads
+
+A download needs things that the app has: a browser window, a line in the window of the feed, a folder for its files. So there is a small crate between the two, `crates/eod-feed-kit`. The app and the plugins depend on it, and it depends on neither.
+
+| In `crates/eod-feed-kit/src/` | What it is | Came from |
+| --- | --- | --- |
+| `host.rs` | What the app does for a feed: show the progress, name the folder for data, get one file through the browser | new; `BrowserRequest` was in `browser_collector.rs` |
+| `http.rs` | Reading an answer with a limit | `http_transport.rs` |
+| `official_india.rs` | The approved sites of NSE and BSE, and the client for them. Both India plugins use it | `http_transport.rs` |
+| `batch.rs` | The stop button of a batch, its workers, and the repeated write when the database is busy | `batch_runtime.rs` |
+
+| New in the plugin crate | What it does |
+| --- | --- |
+| `transport.rs` | Gets one daily file, with its retries |
+| `bse_price_history.rs` | The security-wise history of BSE, for a review. It asks the app for the browser |
+| `activity_report.rs` | The report of a batch for the window |
+| `batch_types.rs` | What a batch hands from one step to the next |
+
+- The code is moved, not changed. `http_transport` keeps its name in the app and points to the kit, so the code of Corporate Actions did not change. In `browser_collector.rs` only the place of the trait changed.
+- The app side of it is `bhavcopy/host.rs`, 35 lines.
+- The BSE history had no test for its run, because it needed a real app. It has one now, with a stand-in for the app: one run at a time, a stop after three refusals, a stop by the user, and a database only when the known codes are wanted.
+- The browser recovery of a daily BSE file stays in the app for now, because it uses the parser.
+
 ## What comes next
 
 What the code still takes from the app, in the order in which it can move:
 
-2. **Downloads:** the HTTP helpers and the stop button of a batch, then the BSE price history and the browser recovery, which need the browser of the app behind an interface.
 3. **Prices:** parser, admission, coverage and import. They read and write price files, so the format of a price file needs a home that both the app and a plugin can use. This is the part with a risk for the daily download, and it comes last.
 
 ## Checks
@@ -53,6 +76,8 @@ What the code still takes from the app, in the order in which it can move:
 | The window test `BhavcopyOfficialHolidaySync.test.ts`, which failed on GitHub after step 1 | PASS with its new place to look. The full window tests run on GitHub |
 | Step 2: the full Rust tests of the app and of both India crates, on Linux | PASS. App 2,279 passed, 43 ignored; Bhavcopy crate 39 passed; Corporate Actions crate 166 passed. 26 tests moved from the app to the Bhavcopy crate, 2 are new |
 | Step 2: type check for Windows of both builds, tests included | PASS, no new warning |
+| Step 3: the full Rust tests, on Linux | PASS. App 2,254 passed, 43 ignored; feed kit 12; Bhavcopy crate 53; Corporate Actions crate 166. 25 tests moved out of the app, and 1 is new |
+| Step 3: type check for Windows of both builds, tests included | PASS, no new warning |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -62,3 +87,4 @@ On copies of a database and of the profile.
 
 - **Step 1** changes nothing in the app. One look at the daily download of one date is enough.
 - **Step 2:** in the Market Holiday tab add a holiday and a special session and delete both again; press Sync Official Holidays for 2026 and accept; read a CSV file of holidays; change a Bhavcopy setting, close the window and open it again. Then the daily download of a date, and of a weekend, which is skipped.
+- **Step 3:** the daily download again, with a stop in the middle; the security-wise history of BSE for one code and one month, which opens the browser; the download of Corporate Actions, whose HTTP helpers moved.

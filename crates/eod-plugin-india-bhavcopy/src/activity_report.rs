@@ -1,18 +1,17 @@
 //! User-facing presentation only. Raw outcomes and coverage remain authoritative.
-use super::{
-    get_exchange_holiday_name, get_special_trading_day_name, special_trading_day_name,
-    DownloadOutcome, DownloadResult,
-};
+use crate::calendar_pure::special_trading_day_name;
+use crate::calendar_store::{get_exchange_holiday_name, get_special_trading_day_name};
+use crate::config::{DownloadOutcome, DownloadResult};
 use rusqlite::{Connection, OpenFlags};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 #[cfg(test)]
-use eod_plugin_india_bhavcopy::activity_pure::ActivityStatus;
-use eod_plugin_india_bhavcopy::activity_pure::{absence, classify, is_date_result};
-pub(super) use eod_plugin_india_bhavcopy::activity_pure::{ActivityClock, ActivityReport};
+use crate::activity_pure::ActivityStatus;
+use crate::activity_pure::{absence, classify, is_date_result};
+pub use crate::activity_pure::{ActivityClock, ActivityReport};
 
-pub(super) fn build_report(
+pub fn build_report(
     database_file_path: &Path,
     results: &[DownloadResult],
     prefiltered: &[DownloadResult],
@@ -101,8 +100,8 @@ pub(super) fn build_report(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{failed_download_result, skipped_download_result};
     use super::*;
+    use crate::config::{failed_download_result, skipped_download_result};
     fn clock(before_cutoff: bool) -> ActivityClock {
         ActivityClock {
             today: "2026-11-25".into(),
@@ -226,7 +225,7 @@ mod tests {
     }
     #[test]
     fn bhav02_saved_calendar_and_prefilter_results_are_date_ordered() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = eod_feed_kit::testing::TestFolder::new();
         let path = dir.path().join("calendar.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch("CREATE TABLE market_holidays(date TEXT, name TEXT, source TEXT); INSERT INTO market_holidays VALUES('2026-11-24','Fixture holiday','USER');").unwrap();

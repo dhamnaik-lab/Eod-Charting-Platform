@@ -1,7 +1,7 @@
 ## The Bhavcopy code moves into its own crate — 2 January 2027 IST
 
-- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
-- **Next:** the downloads move into `crates/eod-plugin-india-bhavcopy`. The merge is the owner's decision.
+- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Next:** the parser, admission and index recovery move into `crates/eod-plugin-india-bhavcopy`. The merge is the owner's decision.
 
 ## The link of a holiday calendar can be saved — 2 January 2027 IST
 

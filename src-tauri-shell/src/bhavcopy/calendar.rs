@@ -1,16 +1,13 @@
 //! Commands of the windows for holidays and special sessions, and the date window of a
 //! batch. The calendar itself is in the plugin crate.
-use std::collections::HashSet;
-
 use chrono::Duration;
 use rusqlite::Connection;
 use tauri::AppHandle;
 
 use super::storage_mode_get_latest_imported_trade_date;
-use crate::bhavcopy::types::{
-    AppResult, DownloadMode, DownloadTask, MarketHoliday, SpecialTradingSession,
-};
+use crate::bhavcopy::types::{AppResult, DownloadMode, MarketHoliday, SpecialTradingSession};
 
+pub use eod_plugin_india_bhavcopy::batch_types::summarize_source_categories;
 pub use eod_plugin_india_bhavcopy::calendar_pure::{
     calendar_date_key, format_exchange_log_label, format_source_category_label,
     full_history_start_for_exchange, generate_calendar_days,
@@ -129,18 +126,6 @@ pub(crate) fn delete_special_trading_session_blocking(app: AppHandle, id: i64) -
         .ok_or_else(|| "Open a database before managing special trading sessions.".to_string())?;
     let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
     delete_special_trading_session_from_connection(&connection, id)
-}
-
-pub fn summarize_source_categories(tasks: &[DownloadTask]) -> String {
-    let mut seen = HashSet::<&'static str>::new();
-    let mut categories = Vec::<&'static str>::new();
-    for task in tasks {
-        let label = format_source_category_label(&task.exchange);
-        if seen.insert(label) {
-            categories.push(label);
-        }
-    }
-    categories.join(", ")
 }
 
 pub fn resolve_exchange_date_window(

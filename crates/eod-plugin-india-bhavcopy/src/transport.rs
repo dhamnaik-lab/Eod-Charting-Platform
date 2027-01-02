@@ -1,21 +1,19 @@
-use super::types::Candidate;
+//! Gets one official daily file, with its retries.
+use crate::config::Candidate;
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, REFERER};
 use std::thread;
 use std::time::Duration as StdDuration;
 
-/// Shared, Bhavcopy-independent HTTP primitives live in `crate::http_transport`
-/// (P0-D3); re-exported here so existing Bhavcopy callers keep compiling.
-pub use crate::http_transport::*;
+pub use eod_feed_kit::http::*;
+pub use eod_feed_kit::official_india::*;
 
-pub use eod_plugin_india_bhavcopy::url_templates::{
+pub use crate::url_templates::{
     bhavcopy_referer_for_exchange, is_bse_exchange, normalize_bse_api_filename,
     normalize_exchange_key, BSE_BASE_URL, BSE_INDEX_ARCHIVE_API_URL, BSE_INDEX_ARCHIVE_PAGE_URL,
     NSE_BASE_URL, NSE_INDEX_HISTORY_API_URL, NSE_INDEX_HISTORY_PAGE_URL,
 };
-pub(super) use eod_plugin_india_bhavcopy::url_templates::{
-    parse_bse_api_filename, validated_bse_filename_url,
-};
+pub use crate::url_templates::{parse_bse_api_filename, validated_bse_filename_url};
 
 pub fn fetch_candidate_bytes(
     client: &Client,
@@ -124,7 +122,7 @@ mod wave8b_tests {
 
     #[test]
     fn wave8b_url_overrides_must_be_official_https() {
-        use crate::bhavcopy::settings::{default_settings, validate_url_overrides};
+        use crate::config::{default_settings, validate_url_overrides};
         let mut settings = default_settings();
         assert!(validate_url_overrides(&settings).is_ok());
         settings.nse_equity_url_override =
@@ -147,7 +145,7 @@ mod wave8b_tests {
         // A stored bad override is skipped when candidates are built.
         let date = chrono::NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
         let bad = "https://example.com/x.csv".to_string();
-        let candidates = crate::bhavcopy::sources::generate_nse_candidates(date, Some(&bad));
+        let candidates = crate::config::generate_nse_candidates(date, Some(&bad));
         assert!(candidates.iter().all(|c| !c.url.contains("example.com")));
     }
 }
