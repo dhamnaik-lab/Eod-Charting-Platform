@@ -6,6 +6,8 @@ pub mod bhavcopy;
 pub mod bhavcopy_recovery;
 pub mod brokers;
 pub mod browser_collector;
+#[cfg(test)]
+mod core_boundary_tests;
 mod daily_csv_text;
 pub mod database;
 pub mod http_transport;

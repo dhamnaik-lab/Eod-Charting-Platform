@@ -1,6 +1,7 @@
 // Backtester: the engine's numbers and dates as text. Nothing is calculated here.
 
 import type { BacktestExitReason, BacktestRefusal } from '@/platform';
+import type { MoneyStyle } from '@/plugins/exchangeProfiles';
 
 /** Stands where there is no value. */
 export const NOTHING = '–';
@@ -44,8 +45,19 @@ export function countText(value: number | null): string {
   return value === null ? NOTHING : whole.format(value);
 }
 
-export function priceText(value: number | null): string {
-  return value === null ? NOTHING : twoDecimals.format(value);
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+
+function moneyFormat(locale: string): Intl.NumberFormat {
+  let format = moneyFormats.get(locale);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    moneyFormats.set(locale, format);
+  }
+  return format;
+}
+
+export function priceText(value: number | null, { locale }: MoneyStyle): string {
+  return value === null ? NOTHING : moneyFormat(locale).format(value);
 }
 
 export function averageText(value: number | null): string {
@@ -57,10 +69,26 @@ export function percentText(value: number | null): string {
   return value === null ? NOTHING : `${withoutMinusZero(twoDecimals.format(value))}%`;
 }
 
-export function moneyText(value: number | null): string {
+export function moneyText(value: number | null, { sign, locale }: MoneyStyle): string {
   if (value === null) return NOTHING;
-  const text = withoutMinusZero(twoDecimals.format(value));
-  return text.startsWith('-') ? `-₹${text.slice(1)}` : `₹${text}`;
+  const text = withoutMinusZero(moneyFormat(locale).format(value));
+  return text.startsWith('-') ? `-${sign}${text.slice(1)}` : `${sign}${text}`;
+}
+
+/** An amount for the axis of a chart: in crore and lakh, or in billions and millions. */
+export function compactMoneyText(value: number, { sign, volumeUnitScheme }: MoneyStyle): string {
+  const amount = Math.abs(value);
+  const start = `${value < 0 ? '-' : ''}${sign}`;
+  const [large, middle] = volumeUnitScheme === 'indian' ? [[1e7, 'Cr'], [1e5, 'L']] as const : [[1e9, 'B'], [1e6, 'M']] as const;
+  if (amount >= large[0]) return `${start}${(amount / large[0]).toFixed(2)}${large[1]}`;
+  if (amount >= middle[0]) return `${start}${(amount / middle[0]).toFixed(2)}${middle[1]}`;
+  if (amount >= 1e3) return `${start}${(amount / 1e3).toFixed(1)}k`;
+  return `${start}${Math.round(amount)}`;
+}
+
+/** The name of a field for an amount, with the sign of the money behind it. */
+export function moneyLabel(name: string, { sign }: MoneyStyle): string {
+  return sign ? `${name}, ${sign}` : name;
 }
 
 function withoutMinusZero(text: string): string {

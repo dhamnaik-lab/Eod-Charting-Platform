@@ -1,10 +1,12 @@
 use eod_plugin_sdk::v1::{
-    IndexAliasFamilyV1, PluginError, PluginResult, PriceRow, ReadOnlyDb, ResolvedInstrumentContext,
-    SymbolResolutionProvider,
+    IndexAliasFamilyV1, PluginError, PluginResult, PriceRow, ReadOnlyDb, ReadTimeDateMapV1,
+    ResolvedInstrumentContext, SymbolResolutionProvider,
 };
+use std::sync::Arc;
 
 use crate::bse_code::{is_security_code, validate_bse_code_bar_conflicts, BseCodeBarSnapshot};
 use crate::index_aliases::nse_index_alias_family;
+use crate::mixed_history::ReadTimeMap;
 use crate::{IndiaCaPlugin, SUPPORTED_EXCHANGES};
 
 impl SymbolResolutionProvider for IndiaCaPlugin {
@@ -111,6 +113,16 @@ impl SymbolResolutionProvider for IndiaCaPlugin {
                 .map(|alias| (*alias).to_string())
                 .collect(),
         })
+    }
+
+    fn read_time_date_map(
+        &self,
+        exchange: &str,
+        symbol: &str,
+        saved: &str,
+    ) -> Option<Arc<dyn ReadTimeDateMapV1>> {
+        ReadTimeMap::from_saved(saved, exchange, symbol)
+            .map(|map| Arc::new(map) as Arc<dyn ReadTimeDateMapV1>)
     }
 }
 

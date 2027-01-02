@@ -316,6 +316,10 @@ impl EodBackendPlugin for IndiaBhavcopyPlugin {
     fn fail_closed_import_exchanges(&self) -> &[&str] {
         SUPPORTED_EXCHANGES
     }
+
+    fn official_watchlist_exchanges(&self) -> &[&str] {
+        helpers::OFFICIAL_WATCHLIST_EXCHANGES
+    }
 }
 
 #[cfg(test)]

@@ -5,7 +5,8 @@
 // changed in the Signals window later. What cannot be sent is refused here with its reason.
 // The engine checks everything again and does not trust this side.
 
-import { MAX_WATCHLIST_TARGETS, type BacktestScope } from './runScope';
+import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
+import { MAX_WATCHLIST_TARGETS, scopeExchanges, type BacktestScope } from './runScope';
 import { compileRegimeFormula, formulaExpression } from './strategyFormula';
 import {
   BACKTEST_CONTRACT_VERSION,
@@ -874,15 +875,10 @@ export function buildBacktestRequest(strategy: BacktestStrategy, run: BacktestRu
   }
 
   if (side !== 'long' && !isIntraday) {
-    const isIndiaCash = (run.scope.kind === 'exchange' && ['NSE', 'BSE'].includes(run.scope.exchange.trim().toUpperCase()))
-      || (run.scope.kind === 'chart' && run.scope.target !== null && ['NSE', 'BSE'].includes(run.scope.target.exchange.toUpperCase()))
-      || (run.scope.kind === 'watchlists' && run.scope.targets.some((t) => ['NSE', 'BSE'].includes(t.exchange.toUpperCase())));
-    if (isIndiaCash && !strategy.allowDailyCashShort) {
-      refuse(
-        'rules.allowDailyCashShort',
-        'Daily shorting of NSE/BSE cash equities is blocked by default. Use an intraday timeframe or acknowledge theoretical/F&O proxy shorting.',
-      );
-    }
+    const refusal = scopeExchanges(run.scope)
+      .map((exchange) => resolveExchangeProfile(exchange).dailyShortRefusal)
+      .find(Boolean);
+    if (refusal && !strategy.allowDailyCashShort) refuse('rules.allowDailyCashShort', refusal);
   }
 
   const rawSecondaryExchange = (run.secondaryExchange ?? '').trim().toUpperCase();

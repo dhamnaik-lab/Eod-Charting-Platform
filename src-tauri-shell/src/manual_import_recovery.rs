@@ -2,6 +2,7 @@ use crate::database::binary_eod::{BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use crate::database::database_use::{CanonicalAccess, CanonicalWriterIntent};
 use crate::database::eod_binary_state::BinaryStateIndex;
 use crate::database::storage_paths::{check_sibling, directory, eod_path, file};
+use crate::plugin_host::installed_plugins;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -665,6 +666,8 @@ fn rollback_created_instruments(
     let mut removed = 0_usize;
     let mut preserved = 0_usize;
     let referenced_symbols = load_symbol_reference_set(connection, exchange)?;
+    // The import gave this series to each instrument it created. Another one came later.
+    let import_series = installed_plugins().import_series(exchange).unwrap_or("");
     for symbol in symbols {
         let bin_path = eod_path(database_folder, exchange, symbol)?;
         let has_binary_quotes = if bin_path.exists() {
@@ -702,7 +705,7 @@ fn rollback_created_instruments(
                 WHERE symbol = ?
                   AND exchange = ?
                   AND UPPER(TRIM(COALESCE(name, ''))) = UPPER(TRIM(symbol))
-                  AND UPPER(COALESCE(series, '')) = 'EQ'
+                  AND UPPER(COALESCE(series, '')) = ?
                   AND NULLIF(TRIM(COALESCE(series_as_of_date, '')), '') IS NULL
                   AND NULLIF(TRIM(COALESCE(isin, '')), '') IS NULL
                   AND NULLIF(TRIM(COALESCE(bse_security_code, '')), '') IS NULL
@@ -711,7 +714,7 @@ fn rollback_created_instruments(
                   AND COALESCE(is_active, 1) = 1
                   AND UPPER(TRIM(COALESCE(lifecycle_status, 'CURRENT'))) = 'CURRENT'
                 ",
-                params![symbol, exchange],
+                params![symbol, exchange, import_series],
             )
             .map_err(|error| error.to_string())?;
         if deleted > 0 {
@@ -1680,8 +1683,9 @@ mod tests {
         assert_eq!(history[1].status, "UNDONE");
     }
 
-    #[test]
-    fn metadata_only_session_can_undo_session_created_placeholder() {
+    /// Undo an import that created `NEW` on `exchange` and wrote no price. `series` is what
+    /// the instrument has at that time. Returns the removed and the preserved instruments.
+    fn undo_of_a_created_placeholder(exchange: &str, series: Option<&str>) -> (usize, usize) {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("data.db");
         let connection = setup_connection(&db_path);
@@ -1695,7 +1699,7 @@ mod tests {
         let mut handle = prepare_binary_import_session(
             &db_path,
             &connection,
-            "NSE",
+            exchange,
             "skip",
             &[source],
             1,
@@ -1709,8 +1713,8 @@ mod tests {
         assert_eq!(handle.manifest.created_instruments, vec!["NEW".to_string()]);
         connection
             .execute(
-                "INSERT INTO instruments (symbol, exchange, name, series) VALUES ('NEW','NSE','NEW','EQ')",
-                [],
+                "INSERT INTO instruments (symbol, exchange, name, series) VALUES ('NEW', ?, 'NEW', ?)",
+                params![exchange, series],
             )
             .unwrap();
         update_session_state(
@@ -1730,6 +1734,25 @@ mod tests {
         )
         .unwrap();
         assert!(result.success);
-        assert_eq!(result.removed_instruments, 1);
+        (result.removed_instruments, result.preserved_instruments)
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn metadata_only_session_can_undo_session_created_placeholder() {
+        assert_eq!(undo_of_a_created_placeholder("NSE", Some("EQ")), (1, 0));
+        // A series that another source gave it since then keeps the instrument.
+        assert_eq!(undo_of_a_created_placeholder("NSE", Some("BE")), (0, 1));
+    }
+
+    #[test]
+    fn undo_removes_the_placeholder_of_an_exchange_that_gets_no_series() {
+        for exchange in ["BSE", "NASDAQ"] {
+            assert_eq!(undo_of_a_created_placeholder(exchange, None), (1, 0));
+            assert_eq!(
+                undo_of_a_created_placeholder(exchange, Some("COMMON")),
+                (0, 1)
+            );
+        }
     }
 }

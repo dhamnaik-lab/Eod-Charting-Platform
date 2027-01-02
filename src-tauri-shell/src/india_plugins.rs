@@ -1,22 +1,11 @@
 //! Feature-gated registration of built-in Tier 1 India backend plugins.
 
+#[cfg(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
+use crate::plugin_host::database_hooks::DatabaseHooks;
+#[cfg(feature = "plugin-india-bhavcopy")]
+use crate::plugin_host::database_hooks::{DailyBarHook, SavedCalendarHook};
 use crate::plugin_host::{global_registry, BackendPluginRegistry};
 use std::sync::Once;
-
-pub fn require_bhavcopy_provider() -> Result<(), String> {
-    let registry = global_registry();
-    if cfg!(feature = "plugin-india-bhavcopy")
-        && registry
-            .manifests()
-            .iter()
-            .any(|m| m.id == "india-bhavcopy")
-        && !registry.is_degraded("india-bhavcopy")
-    {
-        Ok(())
-    } else {
-        Err("India Bhavcopy provider unavailable. Watchlists were not synced.".into())
-    }
-}
 
 static BUILTIN_PLUGINS_REGISTERED: Once = Once::new();
 
@@ -39,6 +28,23 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
             registry
                 .register_plugin(Arc::new(plugin))
                 .map_err(|error| error.to_string())?;
+            registry
+                .register_database_hooks(
+                    PLUGIN_ID,
+                    DatabaseHooks {
+                        calendar: Some(SavedCalendarHook {
+                            is_present: crate::bhavcopy::calendar::has_saved_calendar,
+                            holiday_name: crate::bhavcopy::calendar::get_exchange_holiday_name,
+                        }),
+                        daily_bars: Some(DailyBarHook {
+                            owns_exchange: crate::bhavcopy::ingestion::owns_feed_exchange,
+                            admit: crate::bhavcopy::ingestion::admit_feed_files,
+                            recover: crate::bhavcopy::ingestion::recover_pending_bhavcopy_sessions,
+                        }),
+                        ..DatabaseHooks::default()
+                    },
+                )
+                .map_err(|error| error.to_string())?;
         }
     }
     #[cfg(feature = "plugin-india-ca")]
@@ -54,6 +60,17 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
         if !already_registered {
             registry
                 .register_plugin(Arc::new(IndiaCaPlugin::new()))
+                .map_err(|error| error.to_string())?;
+            registry
+                .register_database_hooks(
+                    PLUGIN_ID,
+                    DatabaseHooks {
+                        after_migrations: Some(
+                            crate::database::corporate_action_imports::startup_backfills::run_all,
+                        ),
+                        ..DatabaseHooks::default()
+                    },
+                )
                 .map_err(|error| error.to_string())?;
         }
     }

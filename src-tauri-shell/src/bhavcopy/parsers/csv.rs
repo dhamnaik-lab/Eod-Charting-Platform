@@ -615,7 +615,7 @@ pub fn normalize_index_key(name: &str) -> String {
 #[cfg(not(feature = "plugin-india-bhavcopy"))]
 pub fn map_index_symbol(name: &str) -> String {
     let normalized = normalize_index_key(name);
-    if let Some(family) = crate::database::index_aliases::nse_index_alias_family(&normalized) {
+    if let Some(family) = crate::bhavcopy::nse_index_alias_family(&normalized) {
         return family.canonical;
     }
     match normalized.as_str() {

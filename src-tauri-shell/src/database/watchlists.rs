@@ -19,18 +19,6 @@ type WatchlistSourceRow = (
     Option<String>,
 );
 
-fn is_india_official_watchlist_exchange(exchange: &str) -> bool {
-    #[cfg(feature = "plugin-india-bhavcopy")]
-    {
-        eod_plugin_india_bhavcopy::helpers::is_supported_official_watchlist_exchange(exchange)
-    }
-    #[cfg(not(feature = "plugin-india-bhavcopy"))]
-    {
-        let _ = exchange;
-        false
-    }
-}
-
 fn is_supported_watchlist_source_exchange(exchange: &str) -> bool {
     super::exchanges::validate_exchange_identifier(exchange)
         .is_ok_and(|normalized| normalized == exchange)
@@ -49,19 +37,16 @@ fn with_official_connection<T>(
     source_exchange: &str,
     write: impl FnOnce(&Connection) -> AppResult<T>,
 ) -> AppResult<T> {
-    let requires_india_provider = is_india_official_watchlist_exchange(source_exchange);
-    if requires_india_provider {
-        crate::india_plugins::require_bhavcopy_provider()?;
-    }
+    crate::india_plugins::register_builtin_plugins();
+    let registry = crate::plugin_host::global_registry();
+    registry.require_official_watchlist_provider(source_exchange)?;
     super::connection_registry::with_native_scan_selection(app, |current| {
         let current = current.ok_or("Open a database before syncing watchlists.")?;
         check_database(expected, &current.database_identity)?;
         let connection =
             super::connection_registry::open_connection_for_folder(&current.folder, false)?;
         run_connection_transaction(&connection, |db| {
-            if requires_india_provider {
-                crate::india_plugins::require_bhavcopy_provider()?;
-            }
+            registry.require_official_watchlist_provider(source_exchange)?;
             write(db)
         })
     })

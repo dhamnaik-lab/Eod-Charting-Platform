@@ -12,6 +12,7 @@ use super::{
     resolve_active_database_folder, with_active_connection, AppResult, IdentityHistoryRow,
     InstrumentRecord, InstrumentSummary, ListSymbolsInput, SearchSymbolsInput, SymbolSeriesFilter,
 };
+use crate::plugin_host::{installed_plugins, BackendPluginRegistry};
 use eod_symbols::links::added;
 
 #[derive(Clone, Debug)]
@@ -574,7 +575,9 @@ pub(super) fn list_instrument_summaries_with_series_values(
         }
         _ => None,
     };
-    let (scoped_series_exchange, scoped_series_mask) = resolve_scoped_series_filter(series_filter);
+    let (scoped_series_exchange, scoped_series_mask) =
+        resolve_scoped_series_filter(installed_plugins(), series_filter)?;
+    let scoped_series_mask = scoped_series_mask.as_deref();
     let series_values_mask = build_series_values_mask(series_values);
     if trimmed_query.is_empty() {
         return list_basic_instrument_summaries(
@@ -1045,18 +1048,24 @@ fn build_instrument_search_entries(
     Ok(map.into_values().collect())
 }
 
-/// Maps legacy preset `SymbolSeriesFilter` variants into a generic `(exchange, mask)` scope
-/// so SQL queries remain market-agnostic while preserving backward compatibility.
+/// The exchange that a named filter is for, and the mask of its series for the SQL above.
 fn resolve_scoped_series_filter(
+    plugins: &BackendPluginRegistry,
     filter: Option<&SymbolSeriesFilter>,
-) -> (Option<&'static str>, Option<&'static str>) {
-    match filter.unwrap_or(&SymbolSeriesFilter::All) {
-        SymbolSeriesFilter::All => (None, None),
-        SymbolSeriesFilter::NseEquity => (Some("NSE"), Some("|EQ|BE|BZ|SM|ST|SZ|")),
-        SymbolSeriesFilter::NseEq => (Some("NSE"), Some("|EQ|")),
-        SymbolSeriesFilter::NseEqTradeForTrade => (Some("NSE"), Some("|EQ|BE|BZ|")),
-        SymbolSeriesFilter::NseSme => (Some("NSE"), Some("|SM|ST|SZ|")),
+) -> AppResult<(Option<&'static str>, Option<String>)> {
+    let Some(SymbolSeriesFilter::Named(name)) = filter else {
+        return Ok((None, None));
+    };
+    let choice = plugins
+        .series_filter(name)
+        .ok_or_else(|| format!("No market of this app has a series filter \"{name}\"."))?;
+    if choice.series.is_empty() {
+        return Ok((None, None));
     }
+    Ok((
+        Some(choice.exchange),
+        Some(format!("|{}|", choice.series.join("|"))),
+    ))
 }
 
 fn exchange_filter_members(exchange: Option<&str>) -> (Option<String>, Option<String>) {
@@ -1323,8 +1332,10 @@ mod tests {
         conn
     }
 
-    fn symbols_for_filter(filter: SymbolSeriesFilter) -> Vec<String> {
+    #[cfg(feature = "plugin-india-ca")]
+    fn symbols_for_filter(name: &str) -> Vec<String> {
         let conn = setup_symbol_filter_db();
+        let filter = SymbolSeriesFilter::from(name.to_string());
         list_instrument_summaries_internal(&conn, None, None, Some(100), Some(&filter), false)
             .unwrap()
             .into_iter()
@@ -1333,8 +1344,27 @@ mod tests {
     }
 
     #[test]
+    fn a_series_filter_reads_its_name_and_an_unknown_one_is_refused() {
+        let read = |name: &str| -> SymbolSeriesFilter {
+            serde_json::from_value(serde_json::json!(name)).unwrap()
+        };
+        assert_eq!(read("all"), SymbolSeriesFilter::All);
+        let unknown = read("usShares");
+        let plugins = BackendPluginRegistry::new();
+        for none in [None, Some(&SymbolSeriesFilter::All)] {
+            assert_eq!(
+                resolve_scoped_series_filter(&plugins, none).unwrap(),
+                (None, None)
+            );
+        }
+        let error = resolve_scoped_series_filter(&plugins, Some(&unknown)).unwrap_err();
+        assert!(error.contains("usShares"), "{error}");
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
     fn nse_eq_filter_keeps_only_eq_for_nse_and_leaves_bse_visible() {
-        let symbols = symbols_for_filter(SymbolSeriesFilter::NseEq);
+        let symbols = symbols_for_filter("nseEq");
 
         assert!(symbols.contains(&"NSE:MAINCO".to_string()));
         assert!(symbols.contains(&"BSE:500325".to_string()));
@@ -1344,9 +1374,10 @@ mod tests {
         assert!(!symbols.contains(&"NSE:1018GS2026".to_string()));
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn nse_trade_for_trade_filter_keeps_eq_be_and_bz_for_nse() {
-        let symbols = symbols_for_filter(SymbolSeriesFilter::NseEqTradeForTrade);
+        let symbols = symbols_for_filter("nseEqTradeForTrade");
 
         assert!(symbols.contains(&"NSE:MAINCO".to_string()));
         assert!(symbols.contains(&"NSE:WATCHCO".to_string()));
@@ -1355,9 +1386,10 @@ mod tests {
         assert!(!symbols.contains(&"NSE:1018GS2026".to_string()));
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn nse_equity_filter_keeps_equity_trade_for_trade_and_sme() {
-        let symbols = symbols_for_filter(SymbolSeriesFilter::NseEquity);
+        let symbols = symbols_for_filter("nseEquity");
 
         assert!(symbols.contains(&"NSE:MAINCO".to_string()));
         assert!(symbols.contains(&"NSE:WATCHCO".to_string()));
@@ -1367,9 +1399,10 @@ mod tests {
         assert!(!symbols.contains(&"NSE:1018GS2026".to_string()));
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn nse_sme_filter_keeps_only_sme_series_for_nse() {
-        let symbols = symbols_for_filter(SymbolSeriesFilter::NseSme);
+        let symbols = symbols_for_filter("nseSme");
 
         assert!(symbols.contains(&"NSE:SMECO".to_string()));
         assert!(symbols.contains(&"BSE:500325".to_string()));
@@ -1377,6 +1410,7 @@ mod tests {
         assert!(!symbols.contains(&"NSE:WATCHCO".to_string()));
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn search_respects_nse_series_filter() {
         let conn = setup_symbol_filter_db();
@@ -1385,7 +1419,7 @@ mod tests {
             Some("watch"),
             None,
             Some(100),
-            Some(&SymbolSeriesFilter::NseEq),
+            Some(&SymbolSeriesFilter::Named("nseEq".to_string())),
             false,
         )
         .unwrap();
@@ -1502,7 +1536,8 @@ mod tests {
     fn recently_traded_input(sessions: u32) -> ListRecentlyTradedSymbolsInput {
         ListRecentlyTradedSymbolsInput {
             exchange: "NSE".to_string(),
-            series_filter: Some(SymbolSeriesFilter::NseEquity),
+            series_filter: cfg!(feature = "plugin-india-ca")
+                .then(|| SymbolSeriesFilter::Named("nseEquity".to_string())),
             series_values: None,
             sessions,
             limit: Some(50_000),

@@ -237,7 +237,8 @@ pub struct TradeRulesV1 {
     /// Trade side mode: `long` (default), `short`, or `both` (Phase V6).
     #[serde(default)]
     pub side: TradeSideV1,
-    /// Explicit acknowledgement required for daily NSE/BSE cash-equity shorting (decision F6).
+    /// The user's word that a daily short is meant where a market allows none, such as on
+    /// NSE and BSE (decision F6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_daily_cash_short: Option<bool>,
 }

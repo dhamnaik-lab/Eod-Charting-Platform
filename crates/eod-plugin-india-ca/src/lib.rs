@@ -20,6 +20,7 @@ pub mod import_decision;
 pub mod index_aliases;
 pub mod informational_closure;
 pub mod manifest;
+pub mod market_rules;
 pub mod migration;
 pub mod mixed_history;
 pub mod nse_identity_parsing;
@@ -71,6 +72,15 @@ impl EodBackendPlugin for IndiaCaPlugin {
 
     fn symbol_resolver(&self) -> Option<&dyn eod_plugin_sdk::v1::SymbolResolutionProvider> {
         Some(self)
+    }
+
+    fn market_rules(&self) -> &[eod_plugin_sdk::v1::MarketRulesV1] {
+        market_rules::MARKET_RULES
+    }
+
+    fn setting_write_refusal(&self, key: &str) -> Option<&'static str> {
+        (key == official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY)
+            .then_some("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE")
     }
 
     fn handle_command(
@@ -206,6 +216,11 @@ mod tests {
         );
         assert!(plugin.pre_import_hook().is_none());
         assert!(plugin.calendar_provider().is_none());
+        assert_eq!(
+            plugin.setting_write_refusal(OFFICIAL_SOURCE_URLS_SETTING_KEY),
+            Some("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE")
+        );
+        assert!(plugin.setting_write_refusal("unrelated.setting").is_none());
 
         let ctx_without_db = HostContext::new();
         let status = plugin

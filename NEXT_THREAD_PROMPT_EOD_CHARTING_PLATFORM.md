@@ -1,3 +1,16 @@
+## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
+
+- **Completed and merged on 2 January 2027** (`main @ 27380576`), after the four pull requests of the section below: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
+- **Running:** nothing.
+- **Tested** on 2 January 2027 with build `20270102.123453`, before the merge and without #505 and #506: [report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). After the merge, the whole with build `20270102.152605` from `main @ 8688dc35`: PASS, [report](docs/testing/2027-01-02_IST_MERGED_MAIN_APP_TEST.md). Not tested: live prices.
+- **Next, on the owner's word:** the merge of [PR #510](https://github.com/dhamnaik-lab/TickAnvil/pull/510), which corrects the undo of an import: it keeps the empty symbol in a database with adjusted price files. The test build of #495 for 4 January 2027 is now `release\tauri-portable-win\TickAnvil Portable 495 test`.
+
+## The core without direct links to India code — 1 January 2027 IST
+
+- **Completed and merged on 2 January 2027:** step 1 [PR #496](https://github.com/dhamnaik-lab/TickAnvil/pull/496); step 2 [PR #497](https://github.com/dhamnaik-lab/TickAnvil/pull/497); step 3, part 1 [PR #498](https://github.com/dhamnaik-lab/TickAnvil/pull/498); step 3, part 2 [PR #500](https://github.com/dhamnaik-lab/TickAnvil/pull/500). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **Running:** nothing.
+- **Next:** both tests covered these four too. The owner decides on steps 4 and 5: the Bhavcopy code and the Corporate Actions code into their own crates.
+
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
 - **Completed, merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`), built and tested in the application:** the correction with tests; it was the branch `claude/quick-time-frame-clicks`. Build `20270102.023641`, on the owner's actual database and profile, 2 January 2027, 02:46 to 02:47 IST: PASS, all 35 quick clicks. Not tested: live prices. See the top of [HANDOFF.md](HANDOFF.md).

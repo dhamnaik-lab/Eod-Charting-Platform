@@ -17,6 +17,7 @@ use super::{
     open_read_only_connection_for_folder, resolve_active_database_folder, AppResult,
     ChartEventRecord, EodRow, InstrumentSummary, SymbolSeriesFilter,
 };
+use crate::plugin_host::{installed_plugins, BackendPluginRegistry};
 
 const DEFAULT_HISTORY_SESSIONS: usize = 30;
 const MIN_HISTORY_SESSIONS: usize = 21;
@@ -184,6 +185,7 @@ fn build_daily_market_snapshot(
         Some(exchange.as_str())
     };
     let (resolved_series_filter, resolved_series_values) = resolve_snapshot_series_scope(
+        installed_plugins(),
         exchange.as_str(),
         input.series_filter.as_ref(),
         input.series_values.as_deref(),
@@ -465,6 +467,7 @@ fn normalize_market_exchange(value: Option<&str>) -> AppResult<String> {
 }
 
 fn resolve_snapshot_series_scope(
+    plugins: &BackendPluginRegistry,
     exchange: &str,
     series_filter: Option<&SymbolSeriesFilter>,
     series_values: Option<&[String]>,
@@ -482,11 +485,11 @@ fn resolve_snapshot_series_scope(
     if let Some(filter) = series_filter {
         return (Some(filter.clone()), None);
     }
-    if cfg!(feature = "plugin-india-bhavcopy") && matches!(exchange, "NSE" | "ALL") {
-        (Some(SymbolSeriesFilter::NseEquity), None)
-    } else {
-        (Some(SymbolSeriesFilter::All), None)
-    }
+    let filter = match plugins.snapshot_series_filter(exchange) {
+        Some(name) => SymbolSeriesFilter::Named(name.to_string()),
+        None => SymbolSeriesFilter::All,
+    };
+    (Some(filter), None)
 }
 
 fn bounded_from_date(to: &str, lookback_days: i64) -> String {
@@ -500,7 +503,7 @@ fn bounded_from_date(to: &str, lookback_days: i64) -> String {
 mod tests {
     use super::{
         bounded_from_date, normalize_market_exchange, normalize_request_id,
-        resolve_snapshot_series_scope, SymbolSeriesFilter,
+        resolve_snapshot_series_scope, BackendPluginRegistry, SymbolSeriesFilter,
     };
 
     #[test]
@@ -532,26 +535,33 @@ mod tests {
 
     #[test]
     fn resolves_snapshot_series_scope_with_generic_series_values() {
+        let plugins = BackendPluginRegistry::new();
+        crate::india_plugins::register_builtin_plugins_into(&plugins).unwrap();
         let spot = vec![" SPOT ".to_string(), "".to_string()];
         for exchange in ["CRYPTO", "NASDAQ", "NSE", "ALL"] {
-            let (filter, values) = resolve_snapshot_series_scope(exchange, None, Some(&spot));
+            let (filter, values) =
+                resolve_snapshot_series_scope(&plugins, exchange, None, Some(&spot));
             assert!(filter.is_none(), "unexpected filter for {exchange}");
             assert_eq!(values.as_deref(), Some(["SPOT".to_string()].as_slice()));
         }
 
         let blank_only = vec!["   ".to_string()];
-        let (filter, values) =
-            resolve_snapshot_series_scope("NSE", Some(&SymbolSeriesFilter::All), Some(&blank_only));
+        let (filter, values) = resolve_snapshot_series_scope(
+            &plugins,
+            "NSE",
+            Some(&SymbolSeriesFilter::All),
+            Some(&blank_only),
+        );
         assert!(matches!(filter, Some(SymbolSeriesFilter::All)));
         assert!(values.is_none());
 
         let (nse_explicit_filter, nse_explicit_values) =
-            resolve_snapshot_series_scope("NSE", Some(&SymbolSeriesFilter::All), None);
+            resolve_snapshot_series_scope(&plugins, "NSE", Some(&SymbolSeriesFilter::All), None);
         assert!(matches!(nse_explicit_filter, Some(SymbolSeriesFilter::All)));
         assert!(nse_explicit_values.is_none());
 
         let (crypto_default_filter, crypto_default_values) =
-            resolve_snapshot_series_scope("CRYPTO", None, None);
+            resolve_snapshot_series_scope(&plugins, "CRYPTO", None, None);
         assert!(matches!(
             crypto_default_filter,
             Some(SymbolSeriesFilter::All)
@@ -560,16 +570,21 @@ mod tests {
 
         for exchange in ["NSE", "ALL"] {
             let (default_filter, default_values) =
-                resolve_snapshot_series_scope(exchange, None, None);
-            if cfg!(feature = "plugin-india-bhavcopy") {
-                assert!(matches!(
+                resolve_snapshot_series_scope(&plugins, exchange, None, None);
+            if cfg!(feature = "plugin-india-ca") {
+                assert_eq!(
                     default_filter,
-                    Some(SymbolSeriesFilter::NseEquity)
-                ));
+                    Some(SymbolSeriesFilter::Named("nseEquity".to_string()))
+                );
             } else {
                 assert!(matches!(default_filter, Some(SymbolSeriesFilter::All)));
             }
             assert!(default_values.is_none());
+            // Without the plugin of a market nothing is hidden.
+            assert_eq!(
+                resolve_snapshot_series_scope(&BackendPluginRegistry::new(), exchange, None, None),
+                (Some(SymbolSeriesFilter::All), None)
+            );
         }
     }
 }

@@ -131,6 +131,8 @@ export interface ChartDrawingPropertiesDialogProps {
   onSave: () => void;
   /** The dates of the bars. Left out, a place on the chart is typed as a bar number. */
   barDates?: BarDates | null;
+  /** The sign of the money that the instrument is traded in. */
+  currency?: string;
   /** PW2: rendered inside its FloatingWindow (`DrawingPropertiesWindow`): no backdrop, own drag/resize or focus trap. */
   embedded?: boolean;
 }
@@ -143,6 +145,7 @@ export function ChartDrawingPropertiesDialog({
   onDelete,
   onSave,
   barDates = null,
+  currency = '',
   embedded = false,
 }: ChartDrawingPropertiesDialogProps) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -853,14 +856,14 @@ export function ChartDrawingPropertiesDialog({
     const fromRisk = metrics && typed ? calculatePositionSize(metrics, { ...typed, quantity: undefined }) : null;
     return (
       <>
-        <SettingsRow label="Account ₹">{sizeInput('Account in rupees', 'account')}</SettingsRow>
+        <SettingsRow label={`Account ${currency}`.trim()}>{sizeInput(`Account ${currency}`.trim(), 'account')}</SettingsRow>
         <SettingsRow label="Risk" title="What may be lost at the stop">
           {sizeInput('Risk', 'risk')}
           <CompactSelect
             value={sizing.riskUnit}
             onChange={(riskUnit) => update({ positionSizing: { ...sizing, riskUnit } })}
-            options={RISK_UNIT_OPTIONS}
-            label="Risk in percent or rupees"
+            options={[{ value: 'percent', label: '%' }, { value: 'amount', label: currency || 'Cash' }]}
+            label="Risk in percent or money"
             width={58}
           />
         </SettingsRow>
@@ -873,7 +876,7 @@ export function ChartDrawingPropertiesDialog({
             ? 'Type an account and a risk, and the quantity follows. Or type a quantity.'
             : size.quantity === 0
               ? 'One lot would lose more at the stop than this risk.'
-              : `${formatPrice(size.quantity, 0, 2)} for ${formatMoney(size.value)}: +${formatMoney(size.profit)} at the target, -${formatMoney(size.loss)} at the stop, before costs.${typed?.accountSize && size.value > typed.accountSize ? ' That is more than the account.' : ''}`}
+              : `${formatPrice(size.quantity, 0, 2)} for ${formatMoney(size.value, currency)}: +${formatMoney(size.profit, currency)} at the target, -${formatMoney(size.loss, currency)} at the stop, before costs.${typed?.accountSize && size.value > typed.accountSize ? ' That is more than the account.' : ''}`}
         </SettingsNote> : null}
         <SettingsNote>For planning on the chart only. No order is sent.</SettingsNote>
       </>
@@ -982,11 +985,6 @@ export function ChartDrawingPropertiesDialog({
     </DrawingPropertiesFrame>
   );
 }
-
-const RISK_UNIT_OPTIONS = [
-  { value: 'percent' as const, label: '%' },
-  { value: 'amount' as const, label: '₹' },
-];
 
 const LEVEL_FORMAT_OPTIONS = [
   { value: 'coefficient' as const, label: 'Coefficient' },

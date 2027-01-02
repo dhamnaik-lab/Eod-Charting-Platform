@@ -362,6 +362,60 @@ pub struct IndexAliasFamilyV1 {
     pub symbols: Vec<String>,
 }
 
+/// A named choice of the instruments of one exchange, by their stored series.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeriesChoiceV1 {
+    /// The name in requests and saved settings, such as `nseEquity`.
+    pub name: &'static str,
+    /// Stored series, in capitals. Empty for every series.
+    pub series: &'static [&'static str],
+}
+
+/// What a plugin knows of an exchange. The Core assumes none of it for an exchange that
+/// no plugin gives rules for.
+///
+/// Write the rules that apply and take the others from [`MarketRulesV1::new`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarketRulesV1 {
+    /// Normalized name, such as `NSE`.
+    pub exchange: &'static str,
+    /// Offered for the first prices of a database that has none. Among the exchanges of a
+    /// database, the first one offered is chosen when the user has set none.
+    pub offered: bool,
+    /// The series of an instrument that a price import creates. `None` leaves it empty.
+    pub import_series: Option<&'static str>,
+    /// Choices that a symbol list can be asked for by name. Such a choice hides the other
+    /// series of this exchange, and leaves other exchanges as they are.
+    pub series_filters: &'static [SeriesChoiceV1],
+    /// Which of these a market snapshot takes when it was asked for none.
+    pub snapshot_series_filter: Option<&'static str>,
+    /// Targets that a saved scan can name, such as `activeNseEq`: the active instruments
+    /// of this exchange that have one of the series, and no others.
+    pub scan_universes: &'static [SeriesChoiceV1],
+    /// The mark at the end of a symbol that holds a second price series of an instrument,
+    /// such as `#` for the settlement prices of BSE.
+    pub settlement_suffix: Option<char>,
+    /// What a backtest tells the user who sells a share of this exchange short for longer
+    /// than a day, where that is not allowed. The user can then confirm that it is meant.
+    pub daily_short_refusal: Option<&'static str>,
+}
+
+impl MarketRulesV1 {
+    /// An exchange without any rule of its own.
+    pub const fn new(exchange: &'static str) -> Self {
+        Self {
+            exchange,
+            offered: false,
+            import_series: None,
+            series_filters: &[],
+            snapshot_series_filter: None,
+            scan_universes: &[],
+            settlement_suffix: None,
+            daily_short_refusal: None,
+        }
+    }
+}
+
 /// Context provided to `PreImportHook` before Core commits a manual CSV import.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -588,6 +642,24 @@ pub trait AdjustmentLedgerHostV1 {
     ) -> PluginResult<()>;
 }
 
+/// What a saved date mapping says about the stored bars of one trading date.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadTimeDecisionV1 {
+    /// Nothing is mapped. Every stored bar of the date is read.
+    Unmapped,
+    /// Only the bar stored under this symbol is read.
+    UseRoute(String),
+    /// The date is left out.
+    Quarantined,
+}
+
+/// A saved, removable choice of which stored bars of one instrument are read.
+/// It never changes a stored bar.
+pub trait ReadTimeDateMapV1: Send + Sync {
+    /// `date` is an ISO date.
+    fn decide(&self, date: &str) -> ReadTimeDecisionV1;
+}
+
 /// Exchange-specific symbol resolution, bar validation, and prev-close fallback hooks.
 pub trait SymbolResolutionProvider: Send + Sync {
     fn supported_exchanges(&self) -> &[&str];
@@ -631,6 +703,17 @@ pub trait SymbolResolutionProvider: Send + Sync {
         _exchange: &str,
         _symbol: &str,
     ) -> Option<IndexAliasFamilyV1> {
+        None
+    }
+
+    /// Read the saved text of a date mapping. `None` means that the text is not a
+    /// usable mapping of this instrument, and the Core then reads every stored bar.
+    fn read_time_date_map(
+        &self,
+        _exchange: &str,
+        _symbol: &str,
+        _saved: &str,
+    ) -> Option<Arc<dyn ReadTimeDateMapV1>> {
         None
     }
 }
@@ -757,6 +840,23 @@ pub trait EodBackendPlugin: Send + Sync {
     fn fail_closed_import_exchanges(&self) -> &[&str] {
         &[]
     }
+
+    /// Exchanges whose official watchlists this plugin supplies. The Core refuses to
+    /// write such a watchlist while the plugin is not working.
+    fn official_watchlist_exchanges(&self) -> &[&str] {
+        &[]
+    }
+
+    /// What this plugin knows of its exchanges. Read once, at registration.
+    fn market_rules(&self) -> &[MarketRulesV1] {
+        &[]
+    }
+
+    /// Why the Core's general settings command must not write this key, as an error code.
+    /// For a setting that may be saved only through the plugin's own review.
+    fn setting_write_refusal(&self, _key: &str) -> Option<&'static str> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -843,6 +943,9 @@ mod tests {
             .validate_watchlist_source_url("https://example.com/list.csv")
             .is_none());
         assert!(plugin.fail_closed_import_exchanges().is_empty());
+        assert!(plugin.official_watchlist_exchanges().is_empty());
+        assert!(plugin.market_rules().is_empty());
+        assert!(plugin.setting_write_refusal("any.key").is_none());
 
         let reply = plugin
             .handle_command(&ctx, "ping", json!({ "n": 1 }))

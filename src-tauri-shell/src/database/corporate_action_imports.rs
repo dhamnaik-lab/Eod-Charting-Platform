@@ -50,6 +50,7 @@ mod historical_isin_transition;
 #[cfg(test)]
 mod matching_performance_tests;
 pub(crate) mod mixed_history;
+mod official_price_adjustment;
 #[cfg(test)]
 mod real_data_performance_tests;
 mod reconciliation_preflight;
@@ -57,6 +58,7 @@ mod repair_preview;
 mod rights_approval;
 pub(crate) mod rights_completion;
 pub(crate) mod rights_demerger;
+pub(crate) mod startup_backfills;
 pub(crate) mod validation_plan;
 #[cfg(test)]
 mod wave6b_tests;
@@ -7552,7 +7554,7 @@ fn approve_corporate_action_import_without_transaction(
         source_ref: source_ref.clone(),
     };
 
-    let approved = match super::instrument_mutations::apply_official_import_price_adjustment(
+    let approved = match official_price_adjustment::apply_official_import_price_adjustment(
         connection,
         &payload,
         folder_path,

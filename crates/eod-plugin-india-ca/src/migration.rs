@@ -6,6 +6,17 @@ use eod_plugin_sdk::v1::{PluginDbTx, PluginError, PluginResult};
 const SCHEMA: &str = include_str!("ca_schema.sql");
 pub const OFFICIAL_SOURCE_SCHEMA: &str = include_str!("official_source_schema.sql");
 
+/// One BSE security code belongs to one BSE instrument. This plugin is the only
+/// writer of the code, so it owns the rule. The column itself is in the Core table.
+/// Databases made by older builds already have the index under the same name.
+const BSE_SECURITY_CODE_INDEX: &str = r#"
+CREATE UNIQUE INDEX IF NOT EXISTS idx_instruments_bse_security_code
+  ON instruments(bse_security_code)
+  WHERE exchange = 'BSE'
+    AND bse_security_code IS NOT NULL
+    AND TRIM(bse_security_code) <> '';
+"#;
+
 pub const CA_CLOSURE_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS corporate_action_import_closures (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,6 +73,7 @@ ON corporate_action_event_identity_resolutions(
 "#;
 
 pub fn migrate_database(tx: &dyn PluginDbTx) -> PluginResult<()> {
+    tx.execute_batch(BSE_SECURITY_CODE_INDEX)?;
     tx.execute_batch(SCHEMA)?;
     tx.ensure_column("corporate_action_imports", "cost_allocation_pct", "REAL")?;
     tx.ensure_column("corporate_action_imports", "spunoff_symbol", "TEXT")?;

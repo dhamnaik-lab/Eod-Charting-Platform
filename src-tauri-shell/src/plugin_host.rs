@@ -5,11 +5,15 @@
 //! dispatch, manifest-driven dynamic menu lookup, runtime capability discovery,
 //! and Core-only minting of `ExplicitApprovalGrant` tokens.
 
+pub(crate) mod database_hooks;
+pub(crate) mod market_rules;
+
 use chrono::Utc;
+use database_hooks::DatabaseHooks;
 use eod_plugin_sdk::v1::{
-    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MenuContributionV1,
-    PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
-    ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
+    EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MarketRulesV1,
+    MenuContributionV1, PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext,
+    PreImportDecision, ValidatedWatchlistUrlV1, HOST_API_VERSION_V1,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,6 +38,8 @@ pub struct RuntimeCapabilitiesV1 {
     pub data_mode: &'static str,
     pub plugins: Vec<PluginManifestV1>,
     pub degraded_plugins: Vec<String>,
+    /// Exchanges to offer for a database without prices, the first choice first.
+    pub offered_exchanges: Vec<&'static str>,
 }
 
 /// Unified IPC request payload for invoking a registered backend plugin action.
@@ -61,6 +67,8 @@ struct RegistryState {
     fail_closed_import_exchanges: HashMap<String, Vec<String>>,
     pending_recovery_verifiers: Vec<(String, PendingRecoveryVerifier)>,
     background_work_probes: Vec<(String, BackgroundWorkProbe)>,
+    database_hooks: Vec<(&'static str, DatabaseHooks)>,
+    market_rules: Vec<MarketRulesV1>,
 }
 
 impl RegistryState {
@@ -72,6 +80,8 @@ impl RegistryState {
             fail_closed_import_exchanges: HashMap::new(),
             pending_recovery_verifiers: Vec::new(),
             background_work_probes: Vec::new(),
+            database_hooks: Vec::new(),
+            market_rules: Vec::new(),
         }
     }
 }
@@ -120,6 +130,7 @@ impl BackendPluginRegistry {
                 .fail_closed_import_exchanges
                 .insert(manifest.id.to_string(), fail_closed);
         }
+        state.market_rules.extend_from_slice(plugin.market_rules());
         let idx = state.plugins.len();
         state.plugin_index.insert(manifest.id.to_string(), idx);
         state.plugins.push(plugin);
@@ -215,6 +226,12 @@ impl BackendPluginRegistry {
             data_mode,
             plugins,
             degraded_plugins,
+            offered_exchanges: state
+                .market_rules
+                .iter()
+                .filter(|rules| rules.offered)
+                .map(|rules| rules.exchange)
+                .collect(),
         }
     }
 
@@ -517,6 +534,38 @@ impl BackendPluginRegistry {
         }))
     }
 
+    /// Refuse an official watchlist of `exchange` while the plugin that supplies it is
+    /// degraded. An exchange that no plugin supplies needs none.
+    pub(crate) fn require_official_watchlist_provider(&self, exchange: &str) -> Result<(), String> {
+        let state = self.read_state();
+        let mut unavailable = None;
+        for plugin in &state.plugins {
+            if !plugin.official_watchlist_exchanges().contains(&exchange) {
+                continue;
+            }
+            let manifest = plugin.manifest();
+            if !state.degraded_plugins.contains(manifest.id) {
+                return Ok(());
+            }
+            unavailable.get_or_insert(manifest.name);
+        }
+        match unavailable {
+            None => Ok(()),
+            Some(name) => Err(format!(
+                "{name} provider unavailable. Watchlists were not synced."
+            )),
+        }
+    }
+
+    /// The error code of the first plugin that keeps this setting for its own reviewed
+    /// save. A degraded plugin still protects its setting.
+    pub(crate) fn setting_write_refusal(&self, key: &str) -> Option<&'static str> {
+        self.read_state()
+            .plugins
+            .iter()
+            .find_map(|plugin| plugin.setting_write_refusal(key))
+    }
+
     /// Evaluate all registered `PreImportHook` implementations in registration order.
     ///
     /// `Reject` short-circuits immediately; `RequireReview` wins over `Allow`.
@@ -644,6 +693,13 @@ static GLOBAL_BACKEND_PLUGIN_REGISTRY: OnceLock<BackendPluginRegistry> = OnceLoc
 /// Access the process-wide Core backend plugin registry.
 pub fn global_registry() -> &'static BackendPluginRegistry {
     GLOBAL_BACKEND_PLUGIN_REGISTRY.get_or_init(BackendPluginRegistry::new)
+}
+
+/// The process-wide registry with the built-in plugins in it, also before the app's start
+/// has registered them, as in a test or a maintenance tool.
+pub(crate) fn installed_plugins() -> &'static BackendPluginRegistry {
+    crate::india_plugins::register_builtin_plugins();
+    global_registry()
 }
 
 /// True when any globally registered plugin or background probe reports active work.
@@ -1509,6 +1565,8 @@ mod tests {
             registry.degraded_plugin_ids(),
             vec!["alpha-feed", "zeta-feed"]
         );
+
+        assert_eq!(encoded["offeredExchanges"], json!([]));
 
         let plugins = encoded["plugins"].as_array().unwrap();
         assert_eq!(plugins.len(), 2);

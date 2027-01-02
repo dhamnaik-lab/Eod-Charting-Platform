@@ -129,6 +129,8 @@ export interface ScaleY {
   toPrice: (px: number) => number;
   /** The decimals of the instrument, on the price pane. Left out, a label takes them from the size of its number. */
   decimals?: number;
+  /** The sign of the money that the instrument is traded in, on the price pane. */
+  currency?: string;
 }
 
 export interface PaneScaleRange {

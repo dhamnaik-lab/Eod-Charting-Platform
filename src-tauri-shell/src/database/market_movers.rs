@@ -2186,15 +2186,10 @@ fn finalize_raw_rows(
     for row in raw_rows {
         by_date.entry(row.date.clone()).or_default().push(row);
     }
-    #[cfg(feature = "plugin-india-ca")]
     let date_map = read_time_maps
         .maps
-        .get(&(context.exchange.clone(), context.current_symbol.clone()));
-    #[cfg(not(feature = "plugin-india-ca"))]
-    let date_map: Option<&read_time_mapping::ReadTimeMap> = {
-        let _ = read_time_maps;
-        None
-    };
+        .get(&(context.exchange.clone(), context.current_symbol.clone()))
+        .map(|map| map.as_ref());
 
     let mut date_groups: Vec<(String, Vec<PriceRow>)> = by_date.into_iter().collect();
     date_groups.sort_by(|left, right| left.0.cmp(&right.0));

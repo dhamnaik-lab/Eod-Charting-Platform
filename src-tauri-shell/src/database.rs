@@ -14,6 +14,7 @@ pub use self::corporate_action_imports::{
 pub mod adjusted_eod;
 #[cfg(feature = "plugin-india-ca")]
 mod adjustment_ledger_host;
+pub(crate) mod bar_batch_ingestion;
 pub mod binary_eod;
 mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]
@@ -96,6 +97,7 @@ pub mod live_scan;
 pub mod live_tick_join;
 pub mod live_tick_log;
 pub mod live_ticks_recent;
+pub(crate) mod normalized_feed_writer;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
@@ -329,15 +331,6 @@ const DATABASE_MANIFEST_FILE: &str = "database.json";
 pub(crate) const DATABASE_REGISTRY_FILE: &str = "database-registry.json";
 const LAYOUTS_SETTING_KEY: &str = "chart_layouts";
 const LEGACY_DATA_MIGRATIONS_SETTING_KEY: &str = "migration.legacy_data_v1";
-#[cfg(feature = "plugin-india-ca")]
-pub(crate) const INSTRUMENT_ISIN_HISTORY_BACKFILL_SETTING_KEY: &str =
-    "migration.instrument_isin_history_backfill_v1";
-#[cfg(feature = "plugin-india-ca")]
-pub(crate) const PENDING_ISIN_MISMATCH_RECHECK_SETTING_KEY: &str =
-    "migration.pending_isin_mismatch_recheck_v1";
-#[cfg(feature = "plugin-india-ca")]
-pub(crate) const CORPORATE_ACTION_IMPORT_EVIDENCE_BACKFILL_SETTING_KEY: &str =
-    "migration.corporate_action_import_evidence_backfill_v1";
 
 type AppResult<T> = Result<T, String>;
 
@@ -1934,14 +1927,23 @@ pub struct PathInput {
     pub file_path: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// `all`, or the name of a choice of series that the plugin of a market gives, such as
+/// `nseEquity`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(from = "String")]
 pub enum SymbolSeriesFilter {
     All,
-    NseEquity,
-    NseEq,
-    NseEqTradeForTrade,
-    NseSme,
+    Named(String),
+}
+
+impl From<String> for SymbolSeriesFilter {
+    fn from(name: String) -> Self {
+        if name == "all" {
+            Self::All
+        } else {
+            Self::Named(name)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

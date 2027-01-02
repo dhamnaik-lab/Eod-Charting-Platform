@@ -1,5 +1,5 @@
 import { buildCompareSeriesMap, buildRenderableIndicators, getIndicatorCacheBucket, type RenderableOverlay, type RenderablePane } from './Indicators';
-import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
+import { moneyStyleOf, resolveExchangeProfile } from '@/plugins/exchangeProfiles';
 import { computeCrosshair, drawCrosshair, formatVolume } from './Crosshair';
 import { computeVolumeProfile } from './VolumeProfile';
 import { drawHeatmap } from './Heatmap';
@@ -2332,7 +2332,8 @@ export class ChartEngine {
     const priceLegendHeight = this.canvasPriceLegendEnabled ? PRICE_LEGEND_HEIGHT : 0;
     const pricePlotHeight = Math.max(layout.priceHeight - priceLegendHeight, 1);
     const priceTopPad = this.canvasPriceLegendEnabled ? 0.05 : computePriceLegendTopPadding(pricePlotHeight);
-    const priceScaleY: ScaleY = { decimals: decimalsOfExchange(this.symbol.split(':')[0]), ...buildScaleY(
+    const exchange = this.symbol.split(':')[0]!;
+    const priceScaleY: ScaleY = { decimals: decimalsOfExchange(exchange), currency: moneyStyleOf([exchange]).sign, ...buildScaleY(
       this.bars,
       this.viewport.startIndex,
       this.viewport.endIndex,

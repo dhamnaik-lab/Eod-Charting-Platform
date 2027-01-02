@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import {
+  compactMoneyText,
   countText,
   dateText,
   EXIT_REASON_NAMES,
@@ -14,6 +15,7 @@ import type {
   BacktestMaeMfePoint,
   BacktestMonthlyProfit,
 } from '@/platform';
+import type { MoneyStyle } from '@/plugins/exchangeProfiles';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
@@ -22,6 +24,8 @@ export interface BacktesterChartsProps {
   loading: boolean;
   errorText: string;
   exitBreakdown?: BacktestExitBreakdownEntry[];
+  /** How the amounts of this run are written. */
+  money: MoneyStyle;
   /** Shown on fixed-amount study-of-trades runs so curves never imply compounded equity. */
   tradeStudy?: boolean;
   /** Default expanded state (true). */
@@ -34,6 +38,7 @@ export const BacktesterCharts = memo(function BacktesterCharts({
   loading,
   errorText,
   exitBreakdown = [],
+  money,
   tradeStudy = true,
   defaultOpen = true,
 }: BacktesterChartsProps) {
@@ -67,6 +72,7 @@ export const BacktesterCharts = memo(function BacktesterCharts({
                 equity={analytics.equityCurve}
                 drawdown={analytics.drawdownCurve}
                 maxDrawdown={analytics.maxDrawdown}
+                money={money}
                 tradeStudy={tradeStudy}
               />
               <div style={gridTwoStyle}>
@@ -80,10 +86,10 @@ export const BacktesterCharts = memo(function BacktesterCharts({
                   sampled={analytics.maeMfeSampled}
                 />
               </div>
-              <MonthlyHeatmap rows={analytics.monthlyReturns} />
+              <MonthlyHeatmap rows={analytics.monthlyReturns} money={money} />
             </>
           ) : null}
-          {exitBreakdown.length > 0 ? <ExitBreakdownTable entries={exitBreakdown} /> : null}
+          {exitBreakdown.length > 0 ? <ExitBreakdownTable entries={exitBreakdown} money={money} /> : null}
         </div>
       )}
     </div>
@@ -94,11 +100,13 @@ export function EquityAndDrawdownChart({
   equity,
   drawdown,
   maxDrawdown,
+  money,
   tradeStudy,
 }: {
   equity: BacktestCurvePoint[];
   drawdown: BacktestCurvePoint[];
   maxDrawdown: number;
+  money: MoneyStyle;
   tradeStudy: boolean;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -163,8 +171,8 @@ export function EquityAndDrawdownChart({
         </strong>
         <span style={dimStyle}>
           {activeEq
-            ? `${dateText(activeEq.date)} | Running profit: ${moneyText(activeEq.value)} | Drawdown: ${moneyText(activeDd?.value ?? 0)}`
-            : `Max drawdown: ${moneyText(maxDrawdown)} (${countText(equity.length)} points)`}
+            ? `${dateText(activeEq.date)} | Running profit: ${moneyText(activeEq.value, money)} | Drawdown: ${moneyText(activeDd?.value ?? 0, money)}`
+            : `Max drawdown: ${moneyText(maxDrawdown, money)} (${countText(equity.length)} points)`}
         </span>
       </div>
       <svg
@@ -176,16 +184,16 @@ export function EquityAndDrawdownChart({
         onMouseLeave={() => setHoverIdx(null)}
       >
         <line x1={pad.left} x2={width - pad.right} y1={zeroY} y2={zeroY} stroke="var(--border2)" strokeDasharray="3 3" />
-        <text x={pad.left - 6} y={eqYOf(eqMax) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoney(eqMax)}</text>
-        <text x={pad.left - 6} y={eqYOf(eqMin) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoney(eqMin)}</text>
+        <text x={pad.left - 6} y={eqYOf(eqMax) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoneyText(eqMax, money)}</text>
+        <text x={pad.left - 6} y={eqYOf(eqMin) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoneyText(eqMin, money)}</text>
         <path d={eqLine} fill="none" stroke="var(--accent-text, var(--accent))" strokeWidth="1.75" />
         <text x={pad.left} y={eqHeight - 4} fontSize="10" fill="var(--text-dim)">{dateText(equity[0]!.date)}</text>
         <text x={width - pad.right} y={eqHeight - 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{dateText(equity[equity.length - 1]!.date)}</text>
 
         <g transform={`translate(0, ${eqHeight})`}>
           <line x1={pad.left} x2={width - pad.right} y1={ddBaseY} y2={ddBaseY} stroke="var(--border2)" />
-          <text x={pad.left - 6} y={ddBaseY + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">₹0</text>
-          <text x={pad.left - 6} y={ddYOf(ddMin) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoney(ddMin)}</text>
+          <text x={pad.left - 6} y={ddBaseY + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoneyText(0, money)}</text>
+          <text x={pad.left - 6} y={ddYOf(ddMin) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoneyText(ddMin, money)}</text>
           <path d={ddArea} fill="var(--red, #ef4444)" opacity="0.22" />
           <path d={ddLine} fill="none" stroke="var(--red-text, var(--red))" strokeWidth="1.25" />
           <text x={pad.left + 4} y={ddHeight - 4} fontSize="10" fill="var(--text-dim)">Drawdown from peak</text>
@@ -346,7 +354,7 @@ function MaeMfeScatter({
   );
 }
 
-function MonthlyHeatmap({ rows }: { rows: BacktestMonthlyProfit[] }) {
+function MonthlyHeatmap({ rows, money }: { rows: BacktestMonthlyProfit[]; money: MoneyStyle }) {
   const { years, maxAbs } = useMemo(() => {
     const byYear = new Map<number, Map<number, BacktestMonthlyProfit>>();
     let peak = 0;
@@ -401,14 +409,14 @@ function MonthlyHeatmap({ rows }: { rows: BacktestMonthlyProfit[] }) {
                       <td
                         key={i}
                         style={{ ...heatTdStyle, background: cellBg(cell.totalProfit) }}
-                        title={`${year}-${String(i + 1).padStart(2, '0')}: ${moneyText(cell.totalProfit)} (${countText(cell.tradeCount)} trades, avg ${percentText(cell.avgReturnPct)})`}
+                        title={`${year}-${String(i + 1).padStart(2, '0')}: ${moneyText(cell.totalProfit, money)} (${countText(cell.tradeCount)} trades, avg ${percentText(cell.avgReturnPct)})`}
                       >
-                        {compactMoney(cell.totalProfit)}
+                        {compactMoneyText(cell.totalProfit, money)}
                       </td>
                     );
                   })}
                   <td style={{ ...heatTdStyle, fontWeight: 700, background: cellBg(yearTotal) }}>
-                    {compactMoney(yearTotal)}
+                    {compactMoneyText(yearTotal, money)}
                   </td>
                 </tr>
               );
@@ -420,7 +428,7 @@ function MonthlyHeatmap({ rows }: { rows: BacktestMonthlyProfit[] }) {
   );
 }
 
-function ExitBreakdownTable({ entries }: { entries: BacktestExitBreakdownEntry[] }) {
+function ExitBreakdownTable({ entries, money }: { entries: BacktestExitBreakdownEntry[]; money: MoneyStyle }) {
   return (
     <div style={cardStyle} data-testid="backtest-exit-breakdown">
       <div style={cardHeaderStyle}>
@@ -443,7 +451,7 @@ function ExitBreakdownTable({ entries }: { entries: BacktestExitBreakdownEntry[]
                 <td style={heatTdStyle}>{countText(entry.count)}</td>
                 <td style={heatTdStyle}>{countText(entry.winCount)}</td>
                 <td style={heatTdStyle}>{percentText(entry.averageReturnPct)}</td>
-                <td style={heatTdStyle}>{moneyText(entry.totalProfit)}</td>
+                <td style={heatTdStyle}>{moneyText(entry.totalProfit, money)}</td>
               </tr>
             ))}
           </tbody>
@@ -451,15 +459,6 @@ function ExitBreakdownTable({ entries }: { entries: BacktestExitBreakdownEntry[]
       </div>
     </div>
   );
-}
-
-function compactMoney(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)}Cr`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)}L`;
-  if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(1)}k`;
-  return `${sign}₹${Math.round(abs)}`;
 }
 
 const wrapStyle: React.CSSProperties = {

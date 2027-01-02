@@ -405,6 +405,8 @@ export interface RuntimeCapabilitiesV1 {
   dataMode: string;
   plugins: BackendPluginManifestV1[];
   degradedPlugins: string[];
+  /** Exchanges to offer for a database without prices, the first choice first. */
+  offeredExchanges: string[];
 }
 
 export interface InvokePluginCommandOptions {

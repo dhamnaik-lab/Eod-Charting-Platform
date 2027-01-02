@@ -8,13 +8,19 @@ use eod_plugin_sdk::v1::{
 };
 use rusqlite::Connection;
 
-use super::corporate_action_imports::approval_revocation::{
-    revoke_approval_in_transaction, CorporateActionRevocationInput, CorporateActionRevocationResult,
-};
 use super::database_use::CanonicalAccess;
 use super::instrument_mutations::apply_corporate_action_internal;
 use super::price_store_operation_lock::PriceStoreOperationPermit;
 use super::{run_connection_transaction, AppResult, CorporateActionInputPayload};
+
+/// A revocation that the user has confirmed on its preview. The owner of the review
+/// does the work, inside the transaction and under the lease of this host.
+pub(super) trait ReviewedRevocation {
+    fn corporate_action_id(&self) -> i64;
+    fn reason(&self) -> &str;
+    /// Returns the id of the saved `corporate_action_revocations` row.
+    fn revoke(&self, connection: &Connection) -> AppResult<i64>;
+}
 
 pub(super) struct AdjustmentLedgerHost<'a> {
     folder: &'a Path,
@@ -22,7 +28,7 @@ pub(super) struct AdjustmentLedgerHost<'a> {
     _permit: &'a PriceStoreOperationPermit,
     scope: &'a str,
     action: &'static str,
-    revocation: Option<&'a CorporateActionRevocationInput>,
+    revocation: Option<&'a dyn ReviewedRevocation>,
 }
 
 impl<'a> AdjustmentLedgerHost<'a> {
@@ -43,8 +49,8 @@ impl<'a> AdjustmentLedgerHost<'a> {
         }
     }
 
-    pub(super) fn with_revocation(mut self, input: &'a CorporateActionRevocationInput) -> Self {
-        self.revocation = Some(input);
+    pub(super) fn with_revocation(mut self, revocation: &'a dyn ReviewedRevocation) -> Self {
+        self.revocation = Some(revocation);
         self
     }
 
@@ -66,17 +72,13 @@ impl<'a> AdjustmentLedgerHost<'a> {
         result.ok_or_else(|| "Reviewed write returned no result.".into())
     }
 
-    pub(super) fn revoke_reviewed(
-        &self,
-        grant: &ExplicitApprovalGrant,
-    ) -> AppResult<CorporateActionRevocationResult> {
-        let input = self
+    /// Returns the id of the saved revocation.
+    pub(super) fn revoke_reviewed(&self, grant: &ExplicitApprovalGrant) -> AppResult<i64> {
+        let revocation = self
             .revocation
             .ok_or("The reviewed revocation preview is required.")?;
         self.execute(grant, || {
-            run_connection_transaction(self.connection, |connection| {
-                revoke_approval_in_transaction(connection, input)
-            })
+            run_connection_transaction(self.connection, |connection| revocation.revoke(connection))
         })
     }
 }
@@ -166,16 +168,17 @@ impl AdjustmentLedgerHostV1 for AdjustmentLedgerHost<'_> {
         id: i64,
         reason: &str,
     ) -> PluginResult<()> {
-        let input = self
-            .revocation
-            .filter(|input| input.corporate_action_id == id && input.reason == reason)
+        self.revocation
+            .filter(|revocation| {
+                revocation.corporate_action_id() == id && revocation.reason() == reason
+            })
             .ok_or_else(|| {
                 PluginError::approval_required("Revocation does not match the confirmed preview.")
             })?;
-        let result = self.revoke_reviewed(grant).map_err(PluginError::internal)?;
+        let revocation_id = self.revoke_reviewed(grant).map_err(PluginError::internal)?;
         if let Ok(target) = self.connection.query_row(
             "SELECT exchange, symbol FROM corporate_action_revocations WHERE id = ?",
-            [result.revocation_id],
+            [revocation_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         ) {
             super::adjusted_eod::try_refresh_adjusted_eod_for_symbols(
@@ -184,7 +187,6 @@ impl AdjustmentLedgerHostV1 for AdjustmentLedgerHost<'_> {
                 &[target],
             );
         }
-        debug_assert_eq!(result.corporate_action_id, input.corporate_action_id);
         Ok(())
     }
 

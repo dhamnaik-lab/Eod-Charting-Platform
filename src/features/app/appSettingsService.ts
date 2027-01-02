@@ -170,21 +170,27 @@ export async function writePluginAppConfig<T>(
   });
 }
 
+/**
+ * The exchanges of the open database, and the one that a window starts with: the default exchange
+ * of the settings, or else the first one that a plugin offers and this database has. A database
+ * without prices gets those that the plugins offer.
+ */
 export async function readExchangeChoices() {
   const api = getDesktopApi();
-  const [venues, capabilities] = await Promise.all([
+  const [venues, capabilities, profile] = await Promise.all([
     api?.listExchanges?.().catch(() => []) ?? [],
     api?.getRuntimeCapabilities?.().catch(() => null),
+    api?.getAppProfileSettings?.().catch(() => null),
   ]);
-  const india = capabilities?.plugins.some(({ id }) =>
-    (id === 'india-bhavcopy' || id === 'india-ca') && !capabilities.degradedPlugins?.includes(id),
-  );
-  const exchanges = Array.from(new Set(
-    venues.map((name) => name.trim().toUpperCase().replace(/-/g, '_')).filter(Boolean),
-  ));
+  const normalized = (name: string) => name.trim().toUpperCase().replace(/-/g, '_');
+  const held = Array.from(new Set(venues.map(normalized).filter(Boolean)));
+  const offered = capabilities?.offeredExchanges ?? [];
+  const exchanges = held.length ? held : offered;
   return {
-    exchanges: exchanges.length ? exchanges : india ? ['NSE', 'BSE'] : [],
-    defaultExchange: india ? 'NSE' : '',
+    exchanges,
+    defaultExchange: normalized(profile?.defaultExchange ?? '')
+      || offered.find((name) => exchanges.includes(name))
+      || '',
   };
 }
 

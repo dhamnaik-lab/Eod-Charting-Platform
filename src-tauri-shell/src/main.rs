@@ -1079,7 +1079,6 @@ fn read_watchlist_response_body(
 }
 
 fn fetch_watchlist_blocking(input: OfficialWatchlistSourceFetchInput) -> Result<String, String> {
-    india_plugins::require_bhavcopy_provider()?;
     let (parsed_url, referer) = validate_watchlist_fetch_target(&input.url)?;
 
     let mut headers = HeaderMap::new();
