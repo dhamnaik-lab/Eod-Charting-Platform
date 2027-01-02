@@ -14,6 +14,7 @@ import {
   evaluateIndicatorEodAlertRules,
   normalizeEodAlertRules,
 } from '@/features/alerts/eodAlerts';
+import { listOf } from '@/indicators/seriesValues';
 
 const ema: OverlayIndicator = {
   id: 'alert-ema-b04',
@@ -89,8 +90,8 @@ describe('B04: indicator alert sources and plotted values', () => {
       { key: 'ema.9' },
       { key: 'rsi.14' },
     ]);
-    expect(alert.series.get('ema.9')?.values).toEqual(plotted.overlays[0].lines[0].values);
-    expect(alert.series.get('rsi.14')?.values).toEqual(plotted.panes[0].lines[0].values);
+    expect(alert.series.get('ema.9')?.values).toEqual(listOf(plotted.overlays[0].lines[0].values));
+    expect(alert.series.get('rsi.14')?.values).toEqual(listOf(plotted.panes[0].lines[0].values));
     expect(alert.series.get('ema.9')?.values.at(-1)).not.toBeNull();
     expect(alert.series.get('rsi.14')?.values.at(-1)).not.toBeNull();
   });
@@ -102,8 +103,8 @@ describe('B04: indicator alert sources and plotted values', () => {
       { key: 'macdSignal.12.26.9' },
     ]);
     const lines = plotted.panes[0].lines;
-    expect(alert.series.get('macd.12.26.9')?.values).toEqual(lines.find((line) => line.key === 'macd-main')?.values);
-    expect(alert.series.get('macdSignal.12.26.9')?.values).toEqual(lines.find((line) => line.key === 'macd-sig')?.values);
+    expect(alert.series.get('macd.12.26.9')?.values).toEqual(listOf(lines.find((line) => line.key === 'macd-main')!.values));
+    expect(alert.series.get('macdSignal.12.26.9')?.values).toEqual(listOf(lines.find((line) => line.key === 'macd-sig')!.values));
     expect(alert.series.get('macdSignal.12.26.9')?.values.at(-1)).not.toBeNull();
   });
 
@@ -156,7 +157,7 @@ describe('B04: indicator alert sources and plotted values', () => {
     const alternative: OverlayIndicator = { ...ema, source: 'high' };
     const plotted = buildRenderableIndicators(bars, [alternative]);
     const closeOnly = buildIndicatorAlertSeriesBundle(alertBars, [{ key: 'ema.9' }]);
-    expect(plotted.overlays[0].lines[0].values.at(-1))
+    expect(listOf(plotted.overlays[0].lines[0].values).at(-1))
       .not.toEqual(closeOnly.series.get('ema.9')?.values.at(-1));
     expect(createIndicatorAlertRule(instrument, alternative)).toBeNull();
   });

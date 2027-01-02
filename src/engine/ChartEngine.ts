@@ -71,6 +71,7 @@ import { scaleMarksOf, scaleTagColor, showsScaleTags, type TimeTag } from './dra
 import { newDrawingStyle } from './newDrawingStyle';
 import { isTemporaryDrawing, layoutScannerLabelBoxes } from './ScannerLabelLayout';
 import { evaluateSignalRules } from './Signals';
+import { valueAt, type SeriesValues } from '@/indicators/seriesValues';
 import { isDrawingVisibleOnTimeframe, resolveDrawingFillPresentationForSlot, resolveOwnLine } from './DrawingStyleSchema';
 import { findRenkoAnchorIndex, markDrawingAnchorBars, renkoAnchorAhead, renkoAnchorOfBar } from './drawingAnchorBars';
 import { getEffectiveDrawingExtendRight } from './DrawingCapabilities';
@@ -191,8 +192,8 @@ function getPaneReadoutHistogram(pane: RenderablePane, index: number): Renderabl
   const histogram = pane.histogram;
   const duplicateKey = histogram?.readoutDuplicateOf;
   if (histogram && duplicateKey && pane.lines.some((line) =>
-    line.key === duplicateKey && typeof line.values[index] === 'number'
-    && line.values[index] === histogram.values[index]
+    line.key === duplicateKey && typeof valueAt(line.values, index) === 'number'
+    && valueAt(line.values, index) === valueAt(histogram.values, index)
   )) return undefined;
   return histogram;
 }
@@ -2324,7 +2325,7 @@ export class ChartEngine {
     );
     const scaleX = buildScaleX(this.viewport, layout.chartWidth);
     const priceSeries = renderableIndicators.overlays.flatMap((overlay) => {
-      const series = overlay.lines.map((line) => line.values);
+      const series: SeriesValues[] = overlay.lines.map((line) => line.values);
       const band = overlay.band;
       if (band && band.visible !== false) {
         series.push(band.upper, band.lower);
@@ -2386,16 +2387,16 @@ export class ChartEngine {
       .map(tag => ({ top: tag.top, bottom: tag.top + tag.height }));
 
     const indicatorPanes = renderableIndicators.panes.map((pane, paneIndex) => {
-      const paneSeries = pane.lines.map((line) => line.values);
+      const paneSeries: SeriesValues[] = pane.lines.map((line) => line.values);
       if (pane.histogram) {
         paneSeries.push(pane.histogram.values);
       }
-      if (pane.referenceLines) {
-        paneSeries.push(...pane.referenceLines.map((line) => {
-          const value = typeof line === 'number' ? line : line.value;
-          return new Array(this.bars.length).fill(value);
-        }));
-      }
+      // As the values, they count while the view holds a bar.
+      const holdsBar = Math.max(Math.floor(this.viewport.startIndex), 0)
+        <= Math.min(Math.ceil(this.viewport.endIndex), this.bars.length - 1);
+      const levels = holdsBar
+        ? (pane.referenceLines ?? []).map((line) => (typeof line === 'number' ? line : line.value))
+        : [];
 
       const isCollapsed = this.collapsedIndicatorPanes[pane.indicator.id] === true;
       const indicatorPaneHeight = layout.paneHeights[paneIndex] ?? layout.paneHeight;
@@ -2424,6 +2425,8 @@ export class ChartEngine {
           false,
           Boolean(paneScaleOverride),
           false,
+          false,
+          levels,
         ),
         kind: 'indicator',
         occupiedRanges: [],
@@ -3149,7 +3152,7 @@ export class ChartEngine {
     overlays.forEach((overlay) => {
       const row: LegendToken[] = [{ text: overlay.title, color: '#91aac2', gapAfter: overlay.title ? 8 : 0 }];
       overlay.lines.forEach((line) => {
-        const value = line.values[valueIndex];
+        const value = valueAt(line.values, valueIndex);
         if (typeof value !== 'number') {
           return;
         }
@@ -3159,7 +3162,7 @@ export class ChartEngine {
         row.push({ text: formatIndicatorValue(overlay, value), color: lineColorAt(line, valueIndex), gapAfter: 10 });
       });
       if (overlay.points) {
-        const pointValue = overlay.points.values[valueIndex];
+        const pointValue = valueAt(overlay.points.values, valueIndex);
         if (typeof pointValue === 'number') {
           row.push({ text: formatIndicatorValue(overlay, pointValue), color: overlay.points.color, gapAfter: 10 });
         }
@@ -3321,7 +3324,7 @@ export class ChartEngine {
       renderState.overlayRenderables.forEach((overlay) => {
         if (overlay.scaleValue === false) return;
         overlay.lines.forEach((line) => {
-          const value = line.values[lastBarIndex];
+          const value = valueAt(line.values, lastBarIndex);
           if (typeof value === 'number') {
             tags.push({
               y: renderState.priceScaleY.toPixel(value),
@@ -3333,7 +3336,7 @@ export class ChartEngine {
         });
 
         if (overlay.points) {
-          const value = overlay.points.values[lastBarIndex];
+          const value = valueAt(overlay.points.values, lastBarIndex);
           if (typeof value === 'number') {
             tags.push({
               y: renderState.priceScaleY.toPixel(value),
@@ -3420,14 +3423,14 @@ export class ChartEngine {
 
     renderState.overlayRenderables.forEach((overlay) => {
       overlay.lines.forEach((line) => {
-        const value = line.values[lastBarIndex];
+        const value = valueAt(line.values, lastBarIndex);
         if (typeof value === 'number') {
           samples.push(value);
         }
       });
 
       if (overlay.points) {
-        const value = overlay.points.values[lastBarIndex];
+        const value = valueAt(overlay.points.values, lastBarIndex);
         if (typeof value === 'number') {
           samples.push(value);
         }
@@ -3452,7 +3455,7 @@ export class ChartEngine {
     const labelColor = resolveMutedChartText(this.theme.background);
 
     pane.lines.forEach((line) => {
-      const value = line.values[valueIndex];
+      const value = valueAt(line.values, valueIndex);
       if (typeof value !== 'number' || line.readout === false) {
         return;
       }
@@ -3462,7 +3465,7 @@ export class ChartEngine {
 
     const histogram = getPaneReadoutHistogram(pane, valueIndex);
     if (histogram) {
-      const histogramValue = histogram.values[valueIndex];
+      const histogramValue = valueAt(histogram.values, valueIndex);
       if (typeof histogramValue === 'number') {
         const histColor =
           histogram.colorValues?.[valueIndex] ??
@@ -3490,7 +3493,7 @@ export class ChartEngine {
 
     const tags: AxisValueTag[] = [];
     pane.lines.forEach((line) => {
-      const value = line.values[valueIndex];
+      const value = valueAt(line.values, valueIndex);
       if (typeof value === 'number' && line.readout !== false) {
         tags.push({
           y: context.scaleY.toPixel(value),
@@ -3503,7 +3506,7 @@ export class ChartEngine {
 
     const histogram = getPaneReadoutHistogram(pane, valueIndex);
     if (histogram) {
-      const value = histogram.values[valueIndex];
+      const value = valueAt(histogram.values, valueIndex);
       if (typeof value === 'number') {
         const histColor =
           histogram.colorValues?.[valueIndex] ??

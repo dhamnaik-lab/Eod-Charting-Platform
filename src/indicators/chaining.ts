@@ -5,8 +5,18 @@ import type {
   RenderableOverlay,
   RenderablePane,
 } from './base';
+import { listOf, valueAt, type SeriesValues, type ValueList } from './seriesValues';
 
 type Renderable = RenderableOverlay | RenderablePane;
+
+/** Writes the values of a segment into the joined series, which is a list that `blankSeries` made. */
+function writeSeries(target: SeriesValues, source: SeriesValues, start: number, length: number): void {
+  const joined = target as ValueList;
+  for (let i = 0; i < source.length && start + i < length; i += 1) {
+    const value = valueAt(source, i);
+    joined[start + i] = typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+}
 
 // Only builders that actually read sourceIndicatorId may use Study-as-Source.
 // Other builders cannot truthfully consume an upstream line.
@@ -21,20 +31,21 @@ export function supportsChainedIndicatorSource(kind: string): boolean {
   return CHAIN_SOURCE_CONSUMERS.has(kind);
 }
 
-/** Resolves one selected plot, without silently choosing a different line. */
+/** Resolves one selected plot as a list, without silently choosing a different line. */
 export function getChainedSourceSeries(
   upstream: Renderable,
   plotKey?: string,
 ): Array<number | null> | null {
   if (plotKey) {
     const line = upstream.lines.find((item) => item.key === plotKey);
-    if (line) return line.values;
+    if (line) return listOf(line.values);
     if ('histogram' in upstream && upstream.histogram?.key === plotKey) {
-      return upstream.histogram.values;
+      return listOf(upstream.histogram.values);
     }
     return null;
   }
-  return upstream.lines[0]?.values ?? null;
+  const first = upstream.lines[0]?.values;
+  return first ? listOf(first) : null;
 }
 
 function blankSeries(length: number): Array<number | null> {
@@ -86,13 +97,7 @@ function appendSegment(
       };
       combined.lines.push(targetLine);
     }
-    for (let i = 0; i < sourceLine.values.length; i += 1) {
-      const index = start + i;
-      if (index < targetLine.values.length) {
-        const value = sourceLine.values[i];
-        targetLine.values[index] = typeof value === 'number' && Number.isFinite(value) ? value : null;
-      }
-    }
+    writeSeries(targetLine.values, sourceLine.values, start, targetLine.values.length);
     if (sourceLine.colorValues) {
       targetLine.colorValues ??= Array<string | null>(length).fill(null);
       sourceLine.colorValues.forEach((color, i) => {
@@ -102,11 +107,7 @@ function appendSegment(
   }
   if ('histogram' in combined && combined.histogram &&
       'histogram' in segment && segment.histogram) {
-    segment.histogram.values.forEach((value, i) => {
-      if (start + i < length) {
-        combined.histogram!.values[start + i] = typeof value === 'number' && Number.isFinite(value) ? value : null;
-      }
-    });
+    writeSeries(combined.histogram.values, segment.histogram.values, start, length);
     if (segment.histogram.colorValues) {
       combined.histogram.colorValues ??= Array<string | null>(length).fill(null);
       segment.histogram.colorValues.forEach((color, i) => {
@@ -115,17 +116,11 @@ function appendSegment(
     }
   }
   if ('band' in combined && combined.band && 'band' in segment && segment.band) {
-    segment.band.upper.forEach((value, i) => {
-      if (start + i < length) combined.band!.upper[start + i] = Number.isFinite(value ?? NaN) ? value : null;
-    });
-    segment.band.lower.forEach((value, i) => {
-      if (start + i < length) combined.band!.lower[start + i] = Number.isFinite(value ?? NaN) ? value : null;
-    });
+    writeSeries(combined.band.upper, segment.band.upper, start, length);
+    writeSeries(combined.band.lower, segment.band.lower, start, length);
   }
   if ('points' in combined && combined.points && 'points' in segment && segment.points) {
-    segment.points.values.forEach((value, i) => {
-      if (start + i < length) combined.points!.values[start + i] = Number.isFinite(value ?? NaN) ? value : null;
-    });
+    writeSeries(combined.points.values, segment.points.values, start, length);
   }
   if ('markers' in combined && combined.markers && 'markers' in segment && segment.markers) {
     combined.markers.push(...segment.markers.map((marker) => ({ ...marker, index: marker.index + start })));

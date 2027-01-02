@@ -3,6 +3,7 @@ import { buildZIGZAG } from '@/indicators/standard/special/zigzag';
 import type { RenderableOverlay } from '@/indicators/base';
 import { drawBollingerBand, drawHistogram, drawIndicatorLine, drawLine, formatIndicatorValue } from '../Renderer';
 import type { OHLCBar, ScaleX, ScaleY } from '../types';
+import { listOf } from '@/indicators/seriesValues';
 
 interface Drawn {
   kind: 'stroke' | 'fill' | 'rect' | 'arc';
@@ -45,11 +46,11 @@ describe('drawing the plots of an indicator', () => {
     })) as OHLCBar[];
     const zigzag = buildZIGZAG(bars, { id: 'z', kind: 'ZIGZAG', placement: 'overlay', deviation: 5, color: '#f00' } as never, {} as never) as RenderableOverlay;
     const line = zigzag.lines[0];
-    expect(line.values.filter((value) => value !== null).length).toBeGreaterThan(3);
+    expect(listOf(line.values).filter((value) => value !== null).length).toBeGreaterThan(3);
     const full = recorder();
     drawIndicatorLine(full.ctx, line, view(0, 12), scaleX, scaleY, 100, 1.5);
     expect(full.drawn).toHaveLength(1);
-    expect(full.drawn[0].points).toHaveLength(line.values.filter((value) => value !== null).length);
+    expect(full.drawn[0].points).toHaveLength(listOf(line.values).filter((value) => value !== null).length);
     // Only bars 4 and 5 are in view, and no turning point is on them.
     const part = recorder();
     drawIndicatorLine(part.ctx, line, view(4, 5), scaleX, scaleY, 100, 1.5);

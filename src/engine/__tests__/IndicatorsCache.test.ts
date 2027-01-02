@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRenderableIndicators } from '../Indicators';
 import type { OHLCBar, OverlayIndicator } from '../types';
+import { listOf } from '@/indicators/seriesValues';
 
 function makeBars(basePrice: number, count = 30): OHLCBar[] {
   return Array.from({ length: count }, (_, index) => {
@@ -39,10 +40,10 @@ describe('Indicator cache isolation and invalidation', () => {
     };
 
     const highPriceSma = lastFinite(
-      buildRenderableIndicators(highPriceBars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(highPriceBars, [indicator]).overlays[0].lines[0].values),
     );
     const lowPriceSma = lastFinite(
-      buildRenderableIndicators(lowPriceBars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(lowPriceBars, [indicator]).overlays[0].lines[0].values),
     );
 
     expect(highPriceSma).toBeGreaterThan(2500);
@@ -66,8 +67,8 @@ describe('Indicator cache isolation and invalidation', () => {
 
     const narrow = buildRenderableIndicators(bars, [narrowBands]).overlays[0];
     const wide = buildRenderableIndicators(bars, [wideBands]).overlays[0];
-    const narrowUpper = lastFinite(narrow.band?.upper ?? []);
-    const wideUpper = lastFinite(wide.band?.upper ?? []);
+    const narrowUpper = lastFinite(listOf(narrow.band!.upper));
+    const wideUpper = lastFinite(listOf(wide.band!.upper));
 
     expect(wideUpper).toBeGreaterThan(narrowUpper);
   });
@@ -95,10 +96,10 @@ describe('Indicator cache isolation and invalidation', () => {
     };
 
     const before = lastFinite(
-      buildRenderableIndicators(bars, [rsi14, chainedSma]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [rsi14, chainedSma]).overlays[0].lines[0].values),
     );
     const after = lastFinite(
-      buildRenderableIndicators(bars, [rsi5, chainedSma]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [rsi5, chainedSma]).overlays[0].lines[0].values),
     );
 
     const referenceRsi: OverlayIndicator = {
@@ -111,7 +112,7 @@ describe('Indicator cache isolation and invalidation', () => {
       sourceIndicatorId: referenceRsi.id,
     };
     const expected = lastFinite(
-      buildRenderableIndicators(bars, [referenceRsi, referenceSma]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [referenceRsi, referenceSma]).overlays[0].lines[0].values),
     );
 
     expect(after).toBeCloseTo(expected, 10);
@@ -129,7 +130,7 @@ describe('Indicator cache isolation and invalidation', () => {
     };
 
     const before = lastFinite(
-      buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values),
     );
     const lastBar = bars[bars.length - 1];
     lastBar.open += 100;
@@ -138,7 +139,7 @@ describe('Indicator cache isolation and invalidation', () => {
     lastBar.close += 100;
 
     const after = lastFinite(
-      buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values),
     );
 
     expect(after).toBeGreaterThan(before);
@@ -155,7 +156,7 @@ describe('Indicator cache isolation and invalidation', () => {
     };
 
     const before = lastFinite(
-      buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values),
     );
 
     // Mutate an interior bar within the trailing 10-bar window (leave bars[0] and bars[29] untouched)
@@ -163,7 +164,7 @@ describe('Indicator cache isolation and invalidation', () => {
     bars[25].high += 250;
 
     const after = lastFinite(
-      buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values,
+      listOf(buildRenderableIndicators(bars, [indicator]).overlays[0].lines[0].values),
     );
     expect(after).toBeGreaterThan(before + 20);
   });

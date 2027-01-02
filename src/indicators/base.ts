@@ -1,10 +1,11 @@
 import { getCompactIndicatorDisplayLabel } from './catalog';
+import { NumberRow, type SeriesValues } from './seriesValues';
 import type { ChartCompareOverlay, ChartIndicator, ChartTimeframe, DrawingLineStyle, IndicatorSource, OHLCBar, OverlayIndicator, PlotStyle } from '@/engine/types';
 
 export interface RenderableLineSeries {
   key: string;
   label: string;
-  values: Array<number | null>;
+  values: SeriesValues;
   color: string;
   /** Optional per-bar colors for one logical line that changes color by state. */
   colorValues?: Array<string | null>;
@@ -22,7 +23,7 @@ export interface RenderableLineSeries {
 export interface RenderableHistogramSeries {
   key: string;
   label: string;
-  values: Array<number | null>;
+  values: SeriesValues;
   positiveColor: string;
   negativeColor: string;
   /** A line with the same values that takes precedence for pane readouts. */
@@ -72,8 +73,8 @@ export interface RenderableOverlay extends RenderableReadoutSettings {
   markers?: RenderableMarker[];
   zones?: RenderableZone[];
   band?: {
-    upper: Array<number | null>;
-    lower: Array<number | null>;
+    upper: SeriesValues;
+    lower: SeriesValues;
     color: string;
     /** 0..1. Omitted means the renderer's own light fill. */
     opacity?: number;
@@ -83,7 +84,7 @@ export interface RenderableOverlay extends RenderableReadoutSettings {
     visible?: boolean;
   };
   points?: {
-    values: Array<number | null>;
+    values: SeriesValues;
     color: string;
     radius: number;
   };
@@ -221,9 +222,16 @@ export function padSeries(values: Array<number | null>, totalBars: number): Arra
   return [...padding, ...values];
 }
 
-export function applyOffset(values: Array<number | null>, offset: number): Array<number | null> {
+export function applyOffset<T extends SeriesValues>(values: T, offset: number): T;
+export function applyOffset(values: SeriesValues, offset: number): SeriesValues {
   if (!offset || offset === 0 || !values.length) {
     return values;
+  }
+  if (values instanceof NumberRow) {
+    const row = NumberRow.empty(values.length);
+    const from = values.numbers.subarray(Math.max(0, -offset), Math.max(0, values.length - Math.max(0, offset)));
+    if (from.length) row.numbers.set(from, Math.max(0, offset));
+    return row;
   }
   const result: Array<number | null> = new Array(values.length).fill(null);
   for (let i = 0; i < values.length; i++) {
@@ -273,6 +281,60 @@ export function getSourceValues(
   }
 }
 
+const sourceRows = new WeakMap<IndicatorSources, Map<IndicatorSource, Float64Array>>();
+
+/**
+ * The same values as `getSourceValues`, as plain numbers. The indicators of one calculation share
+ * them through `sources`, so do not change them.
+ */
+export function getSourceRow(
+  bars: OHLCBar[],
+  sources: IndicatorSources,
+  source: IndicatorSource = 'close',
+  sourceIndicatorId?: string,
+  sourceSeriesMap?: Map<string, Array<number | null>>,
+): Float64Array {
+  if (sourceIndicatorId) return Float64Array.from(getSourceValues(bars, source, sourceIndicatorId, sourceSeriesMap));
+  let rows = sourceRows.get(sources);
+  if (!rows) {
+    rows = new Map();
+    sourceRows.set(sources, rows);
+  }
+  let row = rows.get(source);
+  if (!row || row.length !== bars.length) {
+    row = readSource(bars, source);
+    rows.set(source, row);
+  }
+  return row;
+}
+
+function readSource(bars: OHLCBar[], source: IndicatorSource): Float64Array {
+  const row = new Float64Array(bars.length);
+  switch (source) {
+    case 'open':
+      for (let i = 0; i < row.length; i += 1) row[i] = bars[i].open;
+      break;
+    case 'high':
+      for (let i = 0; i < row.length; i += 1) row[i] = bars[i].high;
+      break;
+    case 'low':
+      for (let i = 0; i < row.length; i += 1) row[i] = bars[i].low;
+      break;
+    case 'hl2':
+      for (let i = 0; i < row.length; i += 1) row[i] = (bars[i].high + bars[i].low) / 2;
+      break;
+    case 'hlc3':
+      for (let i = 0; i < row.length; i += 1) row[i] = (bars[i].high + bars[i].low + bars[i].close) / 3;
+      break;
+    case 'ohlc4':
+      for (let i = 0; i < row.length; i += 1) row[i] = (bars[i].open + bars[i].high + bars[i].low + bars[i].close) / 4;
+      break;
+    default:
+      for (let i = 0; i < row.length; i += 1) row[i] = bars[i].close;
+  }
+  return row;
+}
+
 export function slidingWindowMax(values: number[], period: number): number[] {
   const result = new Array(values.length).fill(0);
   const deque: number[] = [];
@@ -308,7 +370,7 @@ export function slidingWindowMin(values: number[], period: number): number[] {
 export function buildLineSeries(
   key: string,
   label: string,
-  rawValues: Array<number | null>,
+  rawValues: SeriesValues,
   totalBars: number,
   fallbackColor: string,
   defaultLineWidth = 1.5,
@@ -317,7 +379,7 @@ export function buildLineSeries(
   opacity?: number,
   offset?: number,
 ): RenderableLineSeries {
-  const padded = padSeries(rawValues, totalBars);
+  const padded = rawValues instanceof NumberRow ? rawValues : padSeries(rawValues, totalBars);
   const shifted = offset ? applyOffset(padded, offset) : padded;
   return {
     key,

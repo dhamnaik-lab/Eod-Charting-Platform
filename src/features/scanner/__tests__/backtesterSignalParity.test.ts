@@ -7,6 +7,7 @@ import type { ChartSignalRule, OHLCBar, OverlayIndicator, SignalTarget } from '@
 import { compileNativeScannerExpression } from '@/features/scanner/nativeScanAst';
 import { ownIntradayRules } from '@/features/scanner/ownSignalRules';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
+import { listOf } from '@/indicators/seriesValues';
 
 // Backtester plan, phase B1, step 5. The bars on which the chart marks a signal rule are the
 // bars on which the Backtester's engine sees an entry, and the numbers inside a formula are
@@ -79,7 +80,7 @@ describe('the entries of a backtest', () => {
    * rounded. The rule that compares with exactly this number matches on the next bar. One that
    * saw more decimals would match on this one already. */
   function shownRsi(): number {
-    const values = calculated.panes.find((pane) => pane.indicator.id === RSI14.id)!.lines[0]!.values;
+    const values = listOf(calculated.panes.find((pane) => pane.indicator.id === RSI14.id)!.lines[0]!.values);
     const exact = unroundedRsi(ohlc.map((bar) => bar.close), 14);
     const bar = values.findIndex((value, index) => index > 200 && value !== null
       && values[index - 1]! < value && values[index + 1]! > value && exact[index]! > value + 0.002);

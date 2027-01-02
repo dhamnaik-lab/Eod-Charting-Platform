@@ -1,4 +1,5 @@
 import { signalLineKeyOf } from '@/indicators/indicatorPresentation';
+import { listOf, type SeriesValues } from '@/indicators/seriesValues';
 import type { RenderableIndicatorBundle } from './Indicators';
 import type {
   ChartSignalRule,
@@ -29,7 +30,7 @@ export function evaluateSignalRules(
   }
 
   // Pre-build indicator series map by indicatorId and plotKey
-  const indicatorSeriesMap = new Map<string, Array<number | null>>();
+  const indicatorSeriesMap = new Map<string, SeriesValues>();
   const allRenderables = [...bundle.overlays, ...bundle.panes];
 
   for (const renderable of allRenderables) {
@@ -112,7 +113,7 @@ export function evaluateSignalRules(
 function extractTargetSeries(
   bars: OHLCBar[],
   target?: SignalTarget,
-  indicatorSeriesMap: Map<string, Array<number | null>> = new Map(),
+  indicatorSeriesMap: Map<string, SeriesValues> = new Map(),
 ): Array<number | null> | null {
   if (!target) {
     return getSourceValues(bars, 'close');
@@ -124,7 +125,8 @@ function extractTargetSeries(
 
   if (target.indicatorId) {
     const lookupKey = target.plotKey ? `${target.indicatorId}:${target.plotKey}` : target.indicatorId;
-    return indicatorSeriesMap.get(lookupKey) ?? null;
+    const values = indicatorSeriesMap.get(lookupKey);
+    return values ? listOf(values) : null;
   }
 
   return getSourceValues(bars, target.source ?? 'close');

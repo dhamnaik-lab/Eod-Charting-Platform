@@ -5,7 +5,7 @@ import {
   getPlotLineStyle,
   getPlotLineWidth,
   getPlotSettings,
-  getSourceValues,
+  getSourceRow,
   isPlotVisible,
   type IndicatorBuilder,
   type RenderableLineSeries,
@@ -20,7 +20,7 @@ export const buildMACD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MACD' 
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceRow(bars, sources, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const values = fastMacd(srcValues, indicator.fastPeriod, indicator.slowPeriod, indicator.signalPeriod);
   const macdLine = buildLineSeries(

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { NumberRow } from '../seriesValues';
 import wasmUrl from './eod_indicators.wasm?url';
 
 /**
@@ -8,10 +9,11 @@ import wasmUrl from './eod_indicators.wasm?url';
  * off until `activateRustFormulas` is called; `rustIndicatorSwitch.ts` does that when the user asks.
  * While they are off, or when a call does not fit, `fastFormulas.ts` uses its own loops.
  */
-type Row = Array<number | null>;
+type Row = NumberRow;
+type Input = readonly number[] | Float64Array;
 
 /** What a chart does to each value of a row, such as rounding it. Done while the row is read, not in a second pass. */
-type Finish = (value: number) => number | null;
+type Finish = (value: number) => number;
 
 interface Door {
   memory: WebAssembly.Memory;
@@ -41,26 +43,26 @@ export class RustFormulas {
     this.door = door;
   }
 
-  sma(values: readonly number[], period: number): Row | null {
+  sma(values: Input, period: number): Row | null {
     return this.one([values], fits(period), (bars) => this.door.sma(bars, period));
   }
 
-  ema(values: readonly number[], period: number): Row | null {
+  ema(values: Input, period: number): Row | null {
     return this.one([values], fits(period), (bars) => this.door.ema(bars, period));
   }
 
   /** In full; `finish` rounds it. */
-  rsi(values: readonly number[], period: number, finish?: Finish): Row | null {
+  rsi(values: Input, period: number, finish?: Finish): Row | null {
     return this.run([values], [finish], fits(period), (bars) => this.door.rsi(bars, period))?.[0] ?? null;
   }
 
-  atr(highs: readonly number[], lows: readonly number[], closes: readonly number[], period: number): Row | null {
+  atr(highs: Input, lows: Input, closes: Input, period: number): Row | null {
     return this.one([highs, lows, closes], fits(period), (bars) => this.door.atr(bars, period));
   }
 
   /** The line, its signal and the histogram. */
   macd(
-    values: readonly number[],
+    values: Input,
     fast: number,
     slow: number,
     signal: number,
@@ -71,17 +73,17 @@ export class RustFormulas {
   }
 
   /** The middle, upper and lower band. */
-  bollinger(values: readonly number[], period: number, deviations: number): [Row, Row, Row] | null {
+  bollinger(values: Input, period: number, deviations: number): [Row, Row, Row] | null {
     return this.run([values], [undefined, undefined, undefined], fits(period), (bars) =>
       this.door.bollinger(bars, period, deviations)) as [Row, Row, Row] | null;
   }
 
-  private one(inputs: Array<readonly number[]>, allowed: boolean, formula: (bars: number) => number): Row | null {
+  private one(inputs: Input[], allowed: boolean, formula: (bars: number) => number): Row | null {
     return this.run(inputs, [undefined], allowed, formula)?.[0] ?? null;
   }
 
   private run(
-    inputs: Array<readonly number[]>,
+    inputs: Input[],
     /** One for each result row. */
     results: Array<Finish | undefined>,
     allowed: boolean,
@@ -100,13 +102,15 @@ export class RustFormulas {
   }
 }
 
+/** A copy, because the table is used again by the next call. Both sides mark a gap with `NaN`. */
 function readRow(table: Float64Array, start: number, bars: number, finish?: Finish): Row {
-  const row = new Array<number | null>(bars).fill(null);
-  for (let i = 0; i < bars; i += 1) {
-    const value = table[start + i];
-    if (!Number.isNaN(value)) row[i] = finish ? finish(value) : value;
+  const numbers = table.slice(start, start + bars);
+  if (finish) {
+    for (let i = 0; i < bars; i += 1) {
+      if (!Number.isNaN(numbers[i])) numbers[i] = finish(numbers[i]);
+    }
   }
-  return row;
+  return new NumberRow(numbers);
 }
 
 export async function createRustFormulas(bytes: BufferSource): Promise<RustFormulas> {

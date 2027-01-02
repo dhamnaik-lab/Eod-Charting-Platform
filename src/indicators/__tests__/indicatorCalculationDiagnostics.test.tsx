@@ -6,6 +6,7 @@ import { DEFAULT_RENKO_SETTINGS } from '@/features/charts/chartTypeTransformServ
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { INDICATOR_REGISTRY } from '../registry';
+import { listOf } from '@/indicators/seriesValues';
 
 const makeBars = (count = 25): OHLCBar[] => Array.from({ length: count }, (_, index) => ({
   date: '2026-01-' + String(index + 1).padStart(2, '0'),
@@ -79,7 +80,7 @@ describe('B03 indicator calculation diagnostic visibility', () => {
     const result = buildRenderableIndicators(bars, [ema, sma]);
 
     expect(result.overlays.map((item) => item.indicator.id)).toEqual([sma.id]);
-    expect(result.overlays[0].lines[0].values.some((value) => typeof value === 'number')).toBe(true);
+    expect(listOf(result.overlays[0].lines[0].values).some((value) => typeof value === 'number')).toBe(true);
     expect(result.diagnostics).toEqual([{
       indicatorId: ema.id,
       indicatorKind: 'EMA',

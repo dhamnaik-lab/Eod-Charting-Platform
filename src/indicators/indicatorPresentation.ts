@@ -14,6 +14,7 @@ import {
   type RenderableReferenceLine,
 } from './base';
 import { getCompactIndicatorDisplayLabel, getIndicatorLabel } from './catalog';
+import { listOf, type SeriesValues } from './seriesValues';
 import {
   canSmoothIndicator,
   indicatorLevelDefaults,
@@ -139,7 +140,8 @@ function compact(label: string): string {
   return label.replace(/\s+\(/g, '(').replace(/,\s*/g, ',').replace(/\s+/g, ' ').trim();
 }
 
-export function movingAverageOf(values: Array<number | null>, type: IndicatorSmoothingType, length: number): Array<number | null> {
+export function movingAverageOf(series: SeriesValues, type: IndicatorSmoothingType, length: number): Array<number | null> {
+  const values = listOf(series);
   const period = Math.max(1, Math.round(length));
   const result: Array<number | null> = new Array(values.length).fill(null);
   let runStart = -1;
@@ -292,8 +294,9 @@ export function nextCustomLevelId(levels: ReadonlyArray<{ id: string }>): string
   return `${CUSTOM_LEVEL_PREFIX}${Math.max(0, ...used) + 1}`;
 }
 
-function shifted<T>(values: Array<T | null>, shift: number): Array<T | null> {
-  return applyOffset(values as Array<number | null>, shift) as unknown as Array<T | null>;
+/** Values or colors, moved by a number of bars. */
+function shifted<T extends SeriesValues | Array<string | null>>(values: T, shift: number): T {
+  return applyOffset(values as SeriesValues, shift) as T;
 }
 
 function shiftOf(indicator: OverlayIndicator): number {
@@ -309,7 +312,7 @@ export function presentIndicator(raw: Renderable, indicator: OverlayIndicator): 
   const presentation = indicator.presentation;
   const title = indicatorLegendTitle(indicator, raw.title);
   const shift = shiftOf(indicator);
-  const move = <T,>(values: Array<T | null>) => (shift ? shifted(values, shift) : values);
+  const move = <T extends SeriesValues | Array<string | null>>(values: T): T => (shift ? shifted(values, shift) : values);
 
   let lines = raw.lines.flatMap((line) => {
     const row = rowOfLine(rows, line);

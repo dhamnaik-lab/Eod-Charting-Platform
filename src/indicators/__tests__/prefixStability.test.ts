@@ -3,6 +3,7 @@ import type { ChartIndicator, OHLCBar, OverlayIndicator } from '@/engine/types';
 import type { RenderableOverlay, RenderablePane } from '@/indicators/base';
 import { INDICATOR_CATALOG, createIndicatorFromCatalogId } from '@/indicators/catalog';
 import { buildRenderableIndicators } from '@/indicators/registry';
+import { listOf } from '@/indicators/seriesValues';
 
 /**
  * An indicator may not use bars that come later. The test calculates each one
@@ -90,18 +91,18 @@ function build(
 function seriesOf(renderable: RenderableOverlay | RenderablePane, length: number): Series {
   const series: Series = new Map();
   for (const line of renderable.lines) {
-    series.set(line.key, line.values);
+    series.set(line.key, listOf(line.values));
     if (line.colorValues) series.set(`${line.key} colour`, line.colorValues);
   }
   if ('histogram' in renderable && renderable.histogram) {
-    series.set(renderable.histogram.key, renderable.histogram.values);
+    series.set(renderable.histogram.key, listOf(renderable.histogram.values));
     if (renderable.histogram.colorValues) series.set(`${renderable.histogram.key} colour`, renderable.histogram.colorValues);
   }
   if ('band' in renderable && renderable.band) {
-    series.set('band upper', renderable.band.upper);
-    series.set('band lower', renderable.band.lower);
+    series.set('band upper', listOf(renderable.band.upper));
+    series.set('band lower', listOf(renderable.band.lower));
   }
-  if ('points' in renderable && renderable.points) series.set('points', renderable.points.values);
+  if ('points' in renderable && renderable.points) series.set('points', listOf(renderable.points.values));
   if ('markers' in renderable && renderable.markers) {
     const labels: Array<string | null> = Array(length).fill(null);
     for (const marker of renderable.markers) {

@@ -1,3 +1,13 @@
+## Faster chart lists: indicator values as plain numbers — 2 January 2027 IST
+
+- **Resume point:** the branch `claude/faster-chart-lists` holds PR #508, which holds PR #495. Merge in the order #495, #508, this one, after the live test of #495. Details: [change record](docs/changes/2027-01-02_IST_FASTER_CHART_LISTS.md).
+- **What it does:** the values of SMA, EMA, RSI, MACD, ATR and Bollinger Bands are rows of plain numbers. One live update of eight charts takes about 34 ms in place of 100 ms with #495 and 525 ms on `main` (cloud computer, made-up prices, calculation only). The values are the same.
+- **To know:** read the values of a line with `valueAt` or `listOf` of `seriesValues.ts`. `line.values[index]` does not compile.
+- **Affected:** `src/indicators/` (`seriesValues.ts` new, `base.ts`, `fastFormulas.ts`, `registry.ts`, `chaining.ts`, `indicatorPresentation.ts`, `studySourceChoices.ts`, `rustIndicators.ts`, the six indicators, MA Cross), `ChartEngine.ts`, `Renderer.ts`, `ScaleManager.ts`, `Signals.ts`, `ChartPriceLegendOverlay.tsx`, `CrosshairDataPanel.tsx`; tests; documents. The Rust code, the scanner, alerts and backtester are not touched.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,768 passed, 1 skipped as before, with `--testTimeout 30000`), the type check and the renderer build; values and drawing steps are identical to before. NOT RUN: the Rust tests (no Rust file is changed), the application.
+- **Remaining:** the four points to look at in the application, in the change record.
+
 ## Trial: six indicators in Rust, behind a switch — 2 January 2027 IST
 
 - **Resume point:** the branch `claude/rust-indicators-trial` holds PR #495 and waits for it. Then a build, a test in the application and the owner's word. Details: [change record](docs/changes/2027-01-02_IST_RUST_INDICATORS_TRIAL.md).

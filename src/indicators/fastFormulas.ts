@@ -1,6 +1,7 @@
 import { ATR, BollingerBands, EMA, MACD, RSI, SMA } from 'technicalindicators';
 import { padSeries } from './base';
 import { activeRustFormulas } from './rust/rustIndicators';
+import { NumberRow, type SeriesValues } from './seriesValues';
 
 /**
  * The six formulas that are on most live charts, as plain loops over the bars.
@@ -10,33 +11,38 @@ import { activeRustFormulas } from './rust/rustIndicators';
  * sums in the same order, so the values are the same to the last digit;
  * `fastFormulas.test.ts` compares them with the library.
  *
- * Every function gives one value for each bar, `null` where there is none yet. What the library
- * treats in a way of its own (a period that is no whole number, a value that is no number) goes to
- * the library.
+ * Every function gives one value for each bar, and none where there is none yet: read them with
+ * `valueAt`. What the library treats in a way of its own (a period that is no whole number, a value
+ * that is no number) goes to the library.
  *
  * Trial: while the formulas in Rust are in use, they take the place of the loops. They do the same
  * sums; `rustIndicators.test.ts` compares them. See `rust/rustIndicators.ts`.
  */
-export type AlignedValues = Array<number | null>;
+export type AlignedValues = SeriesValues;
 
 const isCount = (period: number): boolean => Number.isInteger(period) && period >= 1;
 
-function allFinite(values: readonly number[]): boolean {
+/** A list, or plain numbers as `getSourceRow` gives them. */
+type Input = readonly number[] | Float64Array;
+
+/** The library wants lists. */
+const listed = (values: Input): number[] => (Array.isArray(values) ? values : Array.from(values));
+
+function allFinite(values: Input): boolean {
   for (let i = 0; i < values.length; i += 1) {
     if (!Number.isFinite(values[i])) return false;
   }
   return true;
 }
 
-const empty = (length: number): AlignedValues => new Array<number | null>(length).fill(null);
-
-export function fastSma(values: number[], period: number): AlignedValues {
+export function fastSma(values: Input, period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
-    return padSeries(SMA.calculate({ values, period }), values.length);
+    return padSeries(SMA.calculate({ values: listed(values), period }), values.length);
   }
   const inRust = activeRustFormulas()?.sma(values, period);
   if (inRust) return inRust;
-  const result = empty(values.length);
+  const row = NumberRow.empty(values.length);
+  const result = row.numbers;
   let sum = 0;
   for (let i = 0; i < values.length; i += 1) {
     if (i < period - 1) {
@@ -46,7 +52,7 @@ export function fastSma(values: number[], period: number): AlignedValues {
     sum = sum - (i >= period ? values[i - period] : 0) + values[i];
     result[i] = sum / period;
   }
-  return result;
+  return row;
 }
 
 /** One exponential average, fed bar by bar. It starts from the plain average of its first `period` values. */
@@ -76,19 +82,20 @@ class ExponentialAverage {
   }
 }
 
-export function fastEma(values: number[], period: number): AlignedValues {
+export function fastEma(values: Input, period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
-    return padSeries(EMA.calculate({ values, period }), values.length);
+    return padSeries(EMA.calculate({ values: listed(values), period }), values.length);
   }
   const inRust = activeRustFormulas()?.ema(values, period);
   if (inRust) return inRust;
-  const result = empty(values.length);
+  const row = NumberRow.empty(values.length);
+  const result = row.numbers;
   const average = new ExponentialAverage(period);
   for (let i = 0; i < values.length; i += 1) {
     const value = average.next(values[i]);
     if (value !== undefined) result[i] = value;
   }
-  return result;
+  return row;
 }
 
 /** `parseFloat(value.toFixed(2))` without the text, for values from 0 to 100. */
@@ -100,13 +107,14 @@ function roundToHundredths(value: number): number {
   return Math.round(hundredths) / 100;
 }
 
-export function fastRsi(values: number[], period: number): AlignedValues {
+export function fastRsi(values: Input, period: number): AlignedValues {
   if (!isCount(period) || !allFinite(values)) {
-    return padSeries(RSI.calculate({ values, period }), values.length);
+    return padSeries(RSI.calculate({ values: listed(values), period }), values.length);
   }
   const inRust = activeRustFormulas()?.rsi(values, period, roundToHundredths);
   if (inRust) return inRust;
-  const result = empty(values.length);
+  const row = NumberRow.empty(values.length);
+  const result = row.numbers;
   let gains = 0;
   let losses = 0;
   let averageGain = 0;
@@ -129,11 +137,11 @@ export function fastRsi(values: number[], period: number): AlignedValues {
     else if (averageGain === 0) result[i] = 0;
     else result[i] = roundToHundredths(100 - 100 / (1 + averageGain / averageLoss));
   }
-  return result;
+  return row;
 }
 
 /** As in the library: a signal of exactly 0 has no point of its own. */
-const gapAtZero = (value: number): number | null => (value === 0 ? null : value);
+const gapAtZero = (value: number): number => (value === 0 ? NaN : value);
 
 export interface MacdValues {
   macd: AlignedValues;
@@ -142,7 +150,7 @@ export interface MacdValues {
 }
 
 export function fastMacd(
-  values: number[],
+  values: Input,
   fastPeriod: number,
   slowPeriod: number,
   signalPeriod: number,
@@ -152,7 +160,7 @@ export function fastMacd(
     || fastPeriod > slowPeriod || !allFinite(values)
   ) {
     const rows = MACD.calculate({
-      values,
+      values: listed(values),
       fastPeriod,
       slowPeriod,
       signalPeriod,
@@ -167,11 +175,9 @@ export function fastMacd(
   }
   const inRust = activeRustFormulas()?.macd(values, fastPeriod, slowPeriod, signalPeriod, gapAtZero);
   if (inRust) return { macd: inRust[0], signal: inRust[1], histogram: inRust[2] };
-  const result: MacdValues = {
-    macd: empty(values.length),
-    signal: empty(values.length),
-    histogram: empty(values.length),
-  };
+  const macdRow = NumberRow.empty(values.length);
+  const signalRow = NumberRow.empty(values.length);
+  const histogramRow = NumberRow.empty(values.length);
   const fastAverage = new ExponentialAverage(fastPeriod);
   const slowAverage = new ExponentialAverage(slowPeriod);
   const signalAverage = new ExponentialAverage(signalPeriod);
@@ -187,25 +193,26 @@ export function fastMacd(
       signal = signalAverage.next(macd);
     }
     if (macd === undefined) continue;
-    result.macd[i] = macd;
+    macdRow.numbers[i] = macd;
     if (signal === undefined) continue;
     // As in the library: a signal of exactly 0 has no point of its own, but the histogram has one.
-    if (signal !== 0) result.signal[i] = signal;
-    result.histogram[i] = macd - signal;
+    if (signal !== 0) signalRow.numbers[i] = signal;
+    histogramRow.numbers[i] = macd - signal;
   }
-  return result;
+  return { macd: macdRow, signal: signalRow, histogram: histogramRow };
 }
 
-export function fastAtr(highs: number[], lows: number[], closes: number[], period: number): AlignedValues {
+export function fastAtr(highs: Input, lows: Input, closes: Input, period: number): AlignedValues {
   if (
     !isCount(period) || highs.length !== lows.length || highs.length !== closes.length
     || !allFinite(highs) || !allFinite(lows) || !allFinite(closes)
   ) {
-    return padSeries(ATR.calculate({ high: highs, low: lows, close: closes, period }), closes.length);
+    return padSeries(ATR.calculate({ high: listed(highs), low: listed(lows), close: listed(closes), period }), closes.length);
   }
   const inRust = activeRustFormulas()?.atr(highs, lows, closes, period);
   if (inRust) return inRust;
-  const result = empty(closes.length);
+  const row = NumberRow.empty(closes.length);
+  const result = row.numbers;
   const weight = 1 / period;
   let sum = 0;
   let average = 0;
@@ -221,7 +228,7 @@ export function fastAtr(highs: number[], lows: number[], closes: number[], perio
     }
     result[i] = average;
   }
-  return result;
+  return row;
 }
 
 export interface BollingerValues {
@@ -230,17 +237,15 @@ export interface BollingerValues {
   lower: AlignedValues;
 }
 
-export function fastBollinger(values: number[], period: number, stdDev: number): BollingerValues {
+export function fastBollinger(values: Input, period: number, stdDev: number): BollingerValues {
   // The library's deviation stops at a 0. Prices are never 0, so that case stays with the library.
   if (!isCount(period) || !allFinite(values) || values.includes(0)) return libraryBollinger(values, period, stdDev);
   const inRust = activeRustFormulas()?.bollinger(values, period, stdDev);
   // An average of exactly 0 goes to the library, as below.
-  if (inRust && !inRust[0].includes(0)) return { middle: inRust[0], upper: inRust[1], lower: inRust[2] };
-  const result: BollingerValues = {
-    middle: empty(values.length),
-    upper: empty(values.length),
-    lower: empty(values.length),
-  };
+  if (inRust && !inRust[0].numbers.includes(0)) return { middle: inRust[0], upper: inRust[1], lower: inRust[2] };
+  const middleRow = NumberRow.empty(values.length);
+  const upperRow = NumberRow.empty(values.length);
+  const lowerRow = NumberRow.empty(values.length);
   let sum = 0;
   for (let i = 0; i < values.length; i += 1) {
     if (i < period - 1) {
@@ -256,15 +261,15 @@ export function fastBollinger(values: number[], period: number, stdDev: number):
       squares += distance * distance;
     }
     const width = Math.sqrt(squares / period) * stdDev;
-    result.middle[i] = middle;
-    result.upper[i] = middle + width;
-    result.lower[i] = middle - width;
+    middleRow.numbers[i] = middle;
+    upperRow.numbers[i] = middle + width;
+    lowerRow.numbers[i] = middle - width;
   }
-  return result;
+  return { middle: middleRow, upper: upperRow, lower: lowerRow };
 }
 
-function libraryBollinger(values: number[], period: number, stdDev: number): BollingerValues {
-  const rows = BollingerBands.calculate({ values, period, stdDev });
+function libraryBollinger(values: Input, period: number, stdDev: number): BollingerValues {
+  const rows = BollingerBands.calculate({ values: listed(values), period, stdDev });
   return {
     middle: padSeries(rows.map((row) => row.middle ?? null), values.length),
     upper: padSeries(rows.map((row) => row.upper ?? null), values.length),

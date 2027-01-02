@@ -5,6 +5,7 @@ import { tradingDayRuns } from '@/indicators/base';
 import { calculateCPR } from '@/indicators/standard/special/cpr';
 import { calculateADR, calculateIntradayADR } from '@/indicators/standard/volatility/adr';
 import { calculateVWAP } from '@/indicators/standard/volume/vwap';
+import { listOf } from '@/indicators/seriesValues';
 
 // IEOD-01 I7: indicator values on intraday bars against values worked out by hand.
 //
@@ -48,7 +49,7 @@ function sourcesOf(bars: OHLCBar[]) {
 function lineValues(bars: OHLCBar[], indicator: OverlayIndicator, line = 0): Array<number | null> {
   const renderable = buildRenderableIndicator(bars, indicator, sourcesOf(bars));
   expect(renderable).not.toBeNull();
-  return renderable!.lines[line].values;
+  return listOf(renderable!.lines[line].values);
 }
 
 function expectClose(actual: Array<number | null>, expected: Array<number | null>) {
@@ -202,7 +203,7 @@ describe('IEOD-01 I7 indicators that work bar by bar give the same values on int
       expect(onIntraday, String(indicator.kind)).not.toBeNull();
       expect(onIntraday!.lines.map((line) => line.values), String(indicator.kind))
         .toEqual(onDaily!.lines.map((line) => line.values));
-      expect(onIntraday!.lines[0].values.some((value) => value !== null), String(indicator.kind)).toBe(true);
+      expect(listOf(onIntraday!.lines[0].values).some((value) => value !== null), String(indicator.kind)).toBe(true);
     }
   });
 });

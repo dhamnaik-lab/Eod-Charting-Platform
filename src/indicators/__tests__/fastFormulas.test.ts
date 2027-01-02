@@ -10,6 +10,7 @@ import {
   fastSma,
   type AlignedValues,
 } from '@/indicators/fastFormulas';
+import { listOf, type SeriesValues } from '@/indicators/seriesValues';
 
 /**
  * The plain loops must give the values of `technicalindicators`, which every chart had before, to the
@@ -103,21 +104,25 @@ const PERIODS = [1, 2, 3, 9, 14, 20, 50, 200, 2.5];
 const aligned = (values: Array<number | null | undefined>, bars: number): AlignedValues =>
   padSeries(values.map((value) => value ?? null), bars);
 
+/** The rows of one result as lists. */
+const lists = (rows: object) =>
+  Object.fromEntries(Object.entries(rows).map(([name, values]) => [name, listOf(values as SeriesValues)]));
+
 describe.each(SERIES)('the plain formulas give the values of the library: %s', (_name, { highs, lows, closes }) => {
   const bars = closes.length;
 
   it.each(PERIODS)('SMA, EMA, RSI and ATR of %s', (period) => {
-    expect(fastSma(closes, period)).toEqual(aligned(SMA.calculate({ values: closes, period }), bars));
-    expect(fastEma(closes, period)).toEqual(aligned(EMA.calculate({ values: closes, period }), bars));
-    expect(fastRsi(closes, period)).toEqual(aligned(RSI.calculate({ values: closes, period }), bars));
-    expect(fastAtr(highs, lows, closes, period)).toEqual(
+    expect(listOf(fastSma(closes, period))).toEqual(aligned(SMA.calculate({ values: closes, period }), bars));
+    expect(listOf(fastEma(closes, period))).toEqual(aligned(EMA.calculate({ values: closes, period }), bars));
+    expect(listOf(fastRsi(closes, period))).toEqual(aligned(RSI.calculate({ values: closes, period }), bars));
+    expect(listOf(fastAtr(highs, lows, closes, period))).toEqual(
       aligned(ATR.calculate({ high: highs, low: lows, close: closes, period }), bars),
     );
   });
 
   it.each([[20, 2], [5, 2.5], [1, 2], [50, 1]])('Bollinger Bands of %s and %s deviations', (period, stdDev) => {
     const rows = BollingerBands.calculate({ values: closes, period, stdDev });
-    expect(fastBollinger(closes, period, stdDev)).toEqual({
+    expect(lists(fastBollinger(closes, period, stdDev))).toEqual({
       middle: aligned(rows.map((row) => row.middle), bars),
       upper: aligned(rows.map((row) => row.upper), bars),
       lower: aligned(rows.map((row) => row.lower), bars),
@@ -133,7 +138,7 @@ describe.each(SERIES)('the plain formulas give the values of the library: %s', (
       SimpleMAOscillator: false,
       SimpleMASignal: false,
     });
-    expect(fastMacd(closes, fast, slow, signal)).toEqual({
+    expect(lists(fastMacd(closes, fast, slow, signal))).toEqual({
       macd: aligned(rows.map((row) => row.MACD), bars),
       signal: aligned(rows.map((row) => row.signal), bars),
       histogram: aligned(rows.map((row) => row.histogram), bars),

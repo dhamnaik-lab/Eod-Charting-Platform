@@ -16,6 +16,7 @@ import {
 } from '@/indicators/indicatorPresentation';
 import { buildRenderableIndicators, INDICATOR_REGISTRY } from '@/indicators/registry';
 import { getEligibleStudySourceChoices } from '@/indicators/studySourceChoices';
+import { listOf } from '@/indicators/seriesValues';
 
 const BARS: OHLCBar[] = Array.from({ length: 160 }, (_, index) => {
   const close = 100 + Math.sin(index / 6) * 12 + index * 0.1;
@@ -47,8 +48,8 @@ describe('how an indicator is drawn', () => {
     const [rsi] = draw([indicatorOf('RSI', { smoothing: { type: 'SMA', length: 9 }, plots: { smoothing: { color: '#010203', lineWidth: 3 } } })]);
     expect(rsi.lines.map((line) => line.key)).toEqual(['rsi', 'smoothing']);
     expect(rsi.lines[1]).toMatchObject({ label: 'SMA 9', color: '#010203', lineWidth: 3 });
-    const last = rsi.lines[0].values.slice(-9) as number[];
-    expect(rsi.lines[1].values.at(-1)).toBeCloseTo(last.reduce((sum, value) => sum + value, 0) / 9, 10);
+    const last = listOf(rsi.lines[0].values).slice(-9) as number[];
+    expect(listOf(rsi.lines[1].values).at(-1)).toBeCloseTo(last.reduce((sum, value) => sum + value, 0) / 9, 10);
     const [hidden] = draw([indicatorOf('RSI', { smoothing: { type: 'EMA', length: 9 }, plots: { smoothing: { visible: false } } })]);
     expect(hidden.lines).toHaveLength(1);
     expect(draw([indicatorOf('MACD', { smoothing: { type: 'EMA', length: 9 } })])[0].lines).toHaveLength(2);
@@ -64,13 +65,13 @@ describe('how an indicator is drawn', () => {
   it('moves lines, fills, dots and columns by the shift, and nothing else', () => {
     const [plain] = draw([indicatorOf('BOLL')]);
     const [moved] = draw([indicatorOf('BOLL', { shift: 4 })]);
-    expect(moved.lines[0].values[60]).toBe(plain.lines[0].values[56]);
-    expect(moved.band!.upper[60]).toBe(plain.band!.upper[56]);
+    expect(listOf(moved.lines[0].values)[60]).toBe(listOf(plain.lines[0].values)[56]);
+    expect(listOf(moved.band!.upper)[60]).toBe(listOf(plain.band!.upper)[56]);
     const [macd] = draw([indicatorOf('MACD')]);
     const [macdMoved] = draw([indicatorOf('MACD', { shift: -3 })]);
-    expect(macdMoved.histogram!.values[80]).toBe(macd.histogram!.values[83]);
+    expect(listOf(macdMoved.histogram!.values)[80]).toBe(listOf(macd.histogram!.values)[83]);
     const [dots] = draw([indicatorOf('PSAR')]);
-    expect(draw([indicatorOf('PSAR', { shift: 2 })])[0].points!.values[80]).toBe(dots.points!.values[78]);
+    expect(listOf(draw([indicatorOf('PSAR', { shift: 2 })])[0].points!.values)[80]).toBe(listOf(dots.points!.values)[78]);
   });
 
   it('fills between the highest and the lowest shown level', () => {
@@ -110,7 +111,7 @@ describe('how an indicator is drawn', () => {
     const average = indicatorOf('EMA', undefined, { period: 5, sourceIndicatorId: 'boll', sourcePlotKey: 'boll-upper' });
     const [drawnBoll, drawnAverage] = draw([boll, average]);
     expect(drawnBoll.lines).toEqual([]);
-    expect(drawnAverage.lines[0].values.filter((value) => value !== null).length).toBeGreaterThan(100);
+    expect(listOf(drawnAverage.lines[0].values).filter((value) => value !== null).length).toBeGreaterThan(100);
     const keys = getEligibleStudySourceChoices(BARS, [boll, average], average).map((choice) => choice.plotKey);
     expect(keys).toEqual(['boll-mid', 'boll-upper', 'boll-lower']);
   });
@@ -234,14 +235,14 @@ describe('inputs that changed nothing before', () => {
   it('an average of another kind moves the middle of the bands and keeps their width', () => {
     const [sma] = draw([indicatorOf('BOLL')]);
     const [ema] = draw([indicatorOf('BOLL', undefined, { maType: 'EMA' })]);
-    const width = (built: Built) => (built.band!.upper.at(-1) as number) - (built.band!.lower.at(-1) as number);
-    expect(ema.lines[0].values.at(-1)).not.toBeCloseTo(sma.lines[0].values.at(-1) as number, 3);
+    const width = (built: Built) => (listOf(built.band!.upper).at(-1) as number) - (listOf(built.band!.lower).at(-1) as number);
+    expect(listOf(ema.lines[0].values).at(-1)).not.toBeCloseTo(listOf(sma.lines[0].values).at(-1) as number, 3);
     expect(width(ema)).toBeCloseTo(width(sma), 8);
   });
 
   it.each(['STOCHRSI', 'KAMA', 'HMA', 'CMO', 'TRIX', 'DPO', 'COPPOCK', 'ALMA', 'APO', 'PPO', 'MA_CROSS', 'MA_RIBBON'] as const)(
     '%s reads the price it is told to', (kind) => {
-      const last = (source: string) => draw([indicatorOf(kind, undefined, { source, period4: 60 })])[0].lines[0].values.slice(-20);
+      const last = (source: string) => listOf(draw([indicatorOf(kind, undefined, { source, period4: 60 })])[0].lines[0].values).slice(-20);
       expect(last('high')).not.toEqual(last('close'));
     });
 });

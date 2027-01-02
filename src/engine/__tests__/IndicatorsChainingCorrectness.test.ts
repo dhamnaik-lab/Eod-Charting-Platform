@@ -5,6 +5,7 @@ import type { OHLCBar, OverlayIndicator } from '../types';
 import { getSourceValues, padSeries } from '@/indicators/base';
 import { INDICATOR_REGISTRY } from '@/indicators/registry';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
+import { listOf } from '@/indicators/seriesValues';
 
 const bars: OHLCBar[] = Array.from({ length: 80 }, (_, i) => {
   const close = 120 + i * 0.3 + Math.sin(i * 0.42) * 4.6;
@@ -28,7 +29,7 @@ const ema: OverlayIndicator = {
 function values(bundle: ReturnType<typeof buildRenderableIndicators>, id: string): Array<number | null> {
   const renderable = [...bundle.overlays, ...bundle.panes].find((item) => item.indicator.id === id);
   expect(renderable).toBeDefined();
-  return renderable!.lines[0].values;
+  return listOf(renderable!.lines[0].values);
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -250,8 +251,8 @@ describe('B05: strict Study-as-Source dependency calculations', () => {
     const renderedBoll = result.overlays.find((item) => item.indicator.id === boll.id);
     expect(renderedMacd?.histogram?.values).toEqual(expectedHistogram);
     expect(renderedBoll?.band?.upper).toEqual(expectedBand);
-    expect(renderedMacd?.lines[0].values[20]).toBeNull();
-    expect(renderedBoll?.band?.lower[20]).toBeNull();
+    expect(listOf(renderedMacd!.lines[0].values)[20]).toBeNull();
+    expect(listOf(renderedBoll!.band!.lower)[20]).toBeNull();
     expect(result.diagnostics).toBeUndefined();
   });
 
@@ -267,7 +268,7 @@ describe('B05: strict Study-as-Source dependency calculations', () => {
       sourceIndicatorId: macd.id, sourcePlotKey: 'macd-hist',
     };
     const actual = buildRenderableIndicators(bars, [downstream, macd]);
-    const histogram = actual.panes[0].histogram?.values ?? [];
+    const histogram = listOf(actual.panes[0].histogram?.values ?? []);
     const valid = histogram.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
     expect(values(actual, downstream.id)).toEqual(
       padSeries(SMA.calculate({ values: valid, period: 3 }), bars.length),

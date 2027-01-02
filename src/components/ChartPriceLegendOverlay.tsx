@@ -21,6 +21,7 @@ import type {
 import type { ChartLayout } from "@/engine/ChartEngine";
 import { getCompactIndicatorDisplayLabel } from "@/indicators/catalog";
 import { indicatorLegendTitle, indicatorMainColor, isIndicatorShownOnTimeframe } from "@/indicators/indicatorPresentation";
+import { valueAt } from "@/indicators/seriesValues";
 import { getIndicatorPaneScaleStatus } from '@/features/charts/indicatorPaneScaleStatusService';
 import { resolveExchangeProfile } from "@/plugins/exchangeProfiles";
 import { CustomFormulaWindow } from "./CustomFormulaWindow";
@@ -755,7 +756,7 @@ function buildIndicatorLegendItems(
         });
       } else if (renderable && valueIndex >= 0) {
         renderable.lines.forEach((line) => {
-          const value = line.values[valueIndex];
+          const value = valueAt(line.values, valueIndex);
           if (typeof value !== "number" || line.readout === false) {
             return;
           }
@@ -775,7 +776,7 @@ function buildIndicatorLegendItems(
           segments.push({ text: "—", color: "var(--legend-muted)", tooltip: "Volume-weighted value unavailable for this bar" });
         }
         if (renderable.points) {
-          const pointValue = renderable.points.values[valueIndex];
+          const pointValue = valueAt(renderable.points.values, valueIndex);
           if (typeof pointValue === "number") {
             segments.push({
               text: formatIndicatorValue(renderable, pointValue),

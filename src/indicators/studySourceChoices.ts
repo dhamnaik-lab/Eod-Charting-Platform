@@ -2,6 +2,7 @@ import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { getIndicatorCatalogItemByKind } from '@/indicators/catalog';
 import { supportsChainedIndicatorSource } from '@/indicators/chaining';
 import { buildRenderableIndicators } from '@/indicators/registry';
+import { NumberRow, type SeriesValues } from '@/indicators/seriesValues';
 
 export interface StudySourceChoice {
   value: string;
@@ -15,8 +16,8 @@ export function studySourceOptionValue(indicatorId: string, plotKey: string): st
   return `study:${encodeURIComponent(indicatorId)}:${encodeURIComponent(plotKey)}`;
 }
 
-function hasFiniteNumber(values: Array<number | null>): boolean {
-  return values.some((value) => typeof value === 'number' && Number.isFinite(value));
+function hasFiniteNumber(values: SeriesValues): boolean {
+  return (values instanceof NumberRow ? values.numbers : values).some((value: number | null) => typeof value === 'number' && Number.isFinite(value));
 }
 
 /** A source cannot transitively depend on the indicator being edited. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRenderableIndicators } from '@/indicators/registry';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
+import { listOf } from '@/indicators/seriesValues';
 
 function createMockBars(count = 200): OHLCBar[] {
   const bars: OHLCBar[] = [];
@@ -40,7 +41,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines[0].values).toHaveLength(bars.length);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('WADDAH_ATTAR calculates explosion line, dead zone, and trend power histogram', () => {
@@ -58,7 +59,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     expect(bundle.panes).toHaveLength(1);
     expect(bundle.panes[0].lines).toHaveLength(2); // explosion and dead zone
     expect(bundle.panes[0].histogram?.values).toHaveLength(bars.length);
-    expect(bundle.panes[0].histogram?.values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].histogram!.values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('SQUEEZE_MOMENTUM calculates 4-color linear regression momentum histogram', () => {
@@ -74,7 +75,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.panes).toHaveLength(1);
     expect(bundle.panes[0].histogram?.values).toHaveLength(bars.length);
-    expect(bundle.panes[0].histogram?.values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].histogram!.values)[bars.length - 1]).toBeTypeOf('number');
     expect(bundle.panes[0].histogram?.colorValues).toBeDefined();
   });
 
@@ -91,8 +92,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.panes).toHaveLength(1);
     expect(bundle.panes[0].lines).toHaveLength(2);
-    expect(bundle.panes[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.panes[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('QQE_MOD calculates secondary trend and momentum histogram', () => {
@@ -113,7 +114,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     expect(bundle.panes).toHaveLength(1);
     expect(bundle.panes[0].lines).toHaveLength(1);
     expect(bundle.panes[0].histogram?.values).toHaveLength(bars.length);
-    expect(bundle.panes[0].histogram?.values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].histogram!.values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('CHANDELIER_EXIT calculates long and short stops', () => {
@@ -128,8 +129,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(2);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.overlays[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('SSL_CHANNEL calculates SSL Up and SSL Down lines', () => {
@@ -142,8 +143,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(2);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.overlays[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('RIPSTER_EMA_CLOUDS calculates 6 cloud EMA lines', () => {
@@ -162,7 +163,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(6);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('ALPHA_TREND calculates AlphaTrend and lagged line', () => {
@@ -177,8 +178,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(2);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.overlays[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('VFI calculates volume flow indicator and signal line', () => {
@@ -194,8 +195,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.panes).toHaveLength(1);
     expect(bundle.panes[0].lines).toHaveLength(2);
-    expect(bundle.panes[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.panes[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.panes[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('HALF_TREND calculates HalfTrend and ATR High/Low channel lines', () => {
@@ -209,7 +210,7 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(3);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
   });
 
   it('LINREG_CHANNEL calculates regression Upper, Middle, and Lower lines', () => {
@@ -222,8 +223,8 @@ describe('Community Indicators (Top 12 High-Value Scripts)', () => {
     const bundle = buildRenderableIndicators(bars, [indicator]);
     expect(bundle.overlays).toHaveLength(1);
     expect(bundle.overlays[0].lines).toHaveLength(3);
-    expect(bundle.overlays[0].lines[0].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.overlays[0].lines[1].values[bars.length - 1]).toBeTypeOf('number');
-    expect(bundle.overlays[0].lines[2].values[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[0].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[1].values)[bars.length - 1]).toBeTypeOf('number');
+    expect(listOf(bundle.overlays[0].lines[2].values)[bars.length - 1]).toBeTypeOf('number');
   });
 });

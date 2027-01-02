@@ -6,6 +6,7 @@ import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
 import { getCompactIndicatorDisplayLabel, getIndicatorDisplayLabel } from '@/indicators/catalog';
+import { listOf } from '@/indicators/seriesValues';
 
 const closeValues = [10, 12, 19, 21, 24, 30];
 const bars: OHLCBar[] = closeValues.map((close, index) => ({
@@ -59,7 +60,7 @@ function dialogHtml(indicator: OverlayIndicator): string {
 function values(indicator: OverlayIndicator): Array<number | null> {
   const renderables = buildRenderableIndicators(bars, [indicator]);
   expect(renderables.overlays).toHaveLength(1);
-  return renderables.overlays[0].lines[0].values;
+  return listOf(renderables.overlays[0].lines[0].values);
 }
 
 describe('B02: algorithm offsets remain distinct from unsupported visual plot shifting', () => {

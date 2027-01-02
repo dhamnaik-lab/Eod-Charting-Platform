@@ -11,6 +11,7 @@ import {
   type RenderableMarker,
 } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { valueAt } from '../../seriesValues';
 import type { ChartIndicator } from '@/engine/types';
 
 function computeMA(values: number[], period: number, maType: 'SMA' | 'EMA' | 'WMA' = 'SMA'): Array<number | null> {
@@ -65,10 +66,10 @@ export const buildMA_CROSS: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MA
   const crossColor = indicator.crossColor ?? '#2962FF';
 
   for (let i = 1; i < bars.length; i++) {
-    const fPrev = fastLine.values[i - 1];
-    const fCurr = fastLine.values[i];
-    const sPrev = slowLine.values[i - 1];
-    const sCurr = slowLine.values[i];
+    const fPrev = valueAt(fastLine.values, i - 1);
+    const fCurr = valueAt(fastLine.values, i);
+    const sPrev = valueAt(slowLine.values, i - 1);
+    const sCurr = valueAt(slowLine.values, i);
 
     if (fPrev !== null && fCurr !== null && sPrev !== null && sCurr !== null) {
       if (fPrev <= sPrev && fCurr > sCurr) {

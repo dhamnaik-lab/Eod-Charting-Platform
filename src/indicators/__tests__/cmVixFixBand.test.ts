@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { calculateCMVixFix } from '@/indicators/community/cm-vix-fix';
 import { buildRenderableIndicators } from '@/indicators/registry';
+import { listOf } from '@/indicators/seriesValues';
 
 const LENGTH = 22;
 const BAND = 20;
@@ -77,6 +78,6 @@ describe('CM VIX Fix upper band', () => {
       id: 'vix', kind: 'CM_VIX_FIX', placement: 'pane', length: LENGTH, bbLen: BAND, bbMult: 2, lookbackPct: 50, pctHighest: 0.85,
     } as OverlayIndicator;
     const [pane] = buildRenderableIndicators(makeBars(120), [indicator]).panes;
-    expect(pane.lines.find((line) => line.key === 'bb_upper')?.values.at(-1)).toEqual(expect.any(Number));
+    expect(listOf(pane.lines.find((line) => line.key === 'bb_upper')!.values).at(-1)).toEqual(expect.any(Number));
   });
 });

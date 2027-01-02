@@ -5,6 +5,7 @@ import { IndicatorSettingsDialog } from '@/components/IndicatorSettingsDialog';
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
+import { listOf } from '@/indicators/seriesValues';
 
 const closes = [10, 12, 19, 21, 24, 30];
 const bars: OHLCBar[] = closes.map((close, index) => ({
@@ -38,7 +39,7 @@ function stdevValues(indicator: OverlayIndicator, inputBars = bars): Array<numbe
   const result = buildRenderableIndicators(inputBars, [indicator]);
   expect(result.diagnostics).toBeUndefined();
   expect(result.panes).toHaveLength(1);
-  return result.panes[0].lines[0].values;
+  return listOf(result.panes[0].lines[0].values);
 }
 
 describe('B08: STDEV settings reflect Close-only computation', () => {

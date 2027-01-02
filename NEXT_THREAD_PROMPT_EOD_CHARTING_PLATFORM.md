@@ -1,3 +1,9 @@
+## Faster chart lists: indicator values as plain numbers — 2 January 2027 IST
+
+- **Completed on the branch `claude/faster-chart-lists`, not merged:** the six indicators of #495 keep their values as plain numbers, about three times faster again in a cloud test, with the same values. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_FASTER_CHART_LISTS.md).
+- **Running:** nothing.
+- **Next:** the live test of #495, then merge #495, #508 and this one in that order.
+
 ## Trial: six indicators in Rust, behind a switch — 2 January 2027 IST
 
 - **Completed on the branch `claude/rust-indicators-trial`, not merged:** six indicator formulas in Rust for the chart window, off at first, with the same values and the same speed. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_RUST_INDICATORS_TRIAL.md).

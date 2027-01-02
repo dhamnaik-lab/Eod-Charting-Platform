@@ -597,6 +597,21 @@ export interface BuildRenderableIndicatorsOptions {
   compareSeriesMap?: Map<string, OHLCBar[]>;
 }
 
+/** The prices of the bars as lists, each made when the first indicator asks for it. */
+function sourcesOnDemand(bars: OHLCBar[], compareSeriesMap?: Map<string, OHLCBar[]>): IndicatorSources {
+  let highs: number[] | undefined;
+  let lows: number[] | undefined;
+  let closes: number[] | undefined;
+  let volumes: number[] | undefined;
+  return {
+    get highs() { return highs ??= bars.map((b) => b.high); },
+    get lows() { return lows ??= bars.map((b) => b.low); },
+    get closes() { return closes ??= bars.map((b) => b.close); },
+    get volumes() { return volumes ??= bars.map((b) => b.volume); },
+    compareSeriesMap,
+  };
+}
+
 export function buildRenderableIndicators(
   bars: OHLCBar[],
   chartIndicators: OverlayIndicator[],
@@ -623,13 +638,7 @@ export function buildRenderableIndicators(
   );
 
   const sources: IndicatorSources = needsHydration
-    ? {
-        highs: bars.map((b) => b.high),
-        lows: bars.map((b) => b.low),
-        closes: bars.map((b) => b.close),
-        volumes: bars.map((b) => b.volume),
-        compareSeriesMap,
-      }
+    ? sourcesOnDemand(bars, compareSeriesMap)
     : { highs: [], lows: [], closes: [], volumes: [], compareSeriesMap };
 
   type Renderable = RenderableOverlay | RenderablePane;

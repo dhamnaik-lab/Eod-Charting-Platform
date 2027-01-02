@@ -5,6 +5,7 @@ import {
   getPlotColor,
   getPlotLineStyle,
   getPlotLineWidth,
+  getSourceRow,
   getSourceValues,
   isPlotVisible,
   padSeries,
@@ -13,6 +14,7 @@ import {
 } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
 import { fastBollinger, fastEma, type BollingerValues } from '../../fastFormulas';
+import { listOf, valueAt } from '../../seriesValues';
 import type { ChartIndicator } from '@/engine/types';
 
 /**
@@ -34,27 +36,31 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   const { period, stdDev } = indicator;
-  const { middle: basisValues, upper: upperValues, lower: lowerValues } = indicator.sourceIndicatorId
-    ? bandsOfStudy(srcValues, period, stdDev)
-    : fastBollinger(srcValues, period, stdDev);
+  const source = indicator.source ?? 'close';
+  const prices = () => getSourceRow(bars, sources, source, indicator.sourceIndicatorId, sourceSeriesMap);
+  let { middle: basisValues, upper: upperValues, lower: lowerValues } = indicator.sourceIndicatorId
+    ? bandsOfStudy(getSourceValues(bars, source, indicator.sourceIndicatorId, sourceSeriesMap), period, stdDev)
+    : fastBollinger(prices(), period, stdDev);
   // Another average moves the middle; the distance to the bands stays the deviation of the period.
   const maType = indicator.maType ?? 'SMA';
   if (maType !== 'SMA') {
     const averages = maType === 'EMA'
-      ? fastEma(srcValues, period)
-      : padSeries(WMA.calculate({ values: srcValues, period }), srcValues.length);
-    averages.forEach((average, index) => {
-      const middle = basisValues[index];
-      const upper = upperValues[index];
-      const lower = lowerValues[index];
-      if (average === null || middle === null || upper === null || lower === null) return;
-      basisValues[index] = average;
-      upperValues[index] = average + (upper - middle);
-      lowerValues[index] = average - (middle - lower);
-    });
+      ? fastEma(prices(), period)
+      : padSeries(WMA.calculate({ values: Array.from(prices()), period }), bars.length);
+    const moved = { middle: [...listOf(basisValues)], upper: [...listOf(upperValues)], lower: [...listOf(lowerValues)] };
+    for (let index = 0; index < bars.length; index += 1) {
+      const average = valueAt(averages, index);
+      const middle = moved.middle[index];
+      const upper = moved.upper[index];
+      const lower = moved.lower[index];
+      if (average === null || middle === null || upper === null || lower === null) continue;
+      moved.middle[index] = average;
+      moved.upper[index] = average + (upper - middle);
+      moved.lower[index] = average - (middle - lower);
+    }
+    ({ middle: basisValues, upper: upperValues, lower: lowerValues } = moved);
   }
   const lineCandidates = [
     isPlotVisible(indicator, 'basis')
@@ -96,8 +102,8 @@ export const buildBOLL: IndicatorBuilder<Extract<ChartIndicator, { kind: 'BOLL' 
     title,
     lines: lineCandidates.filter((line): line is RenderableLineSeries => Boolean(line)),
     band: {
-      upper: padSeries(upperValues, bars.length),
-      lower: padSeries(lowerValues, bars.length),
+      upper: upperValues,
+      lower: lowerValues,
       color: getPlotColor(indicator, 'band', indicator.color),
       visible: isPlotVisible(indicator, 'band'),
     },
