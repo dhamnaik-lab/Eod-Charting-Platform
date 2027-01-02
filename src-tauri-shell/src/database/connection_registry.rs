@@ -25,6 +25,9 @@ pub(crate) use eod_core::database::database_folder::{
     prepare_database_folder, read_database_manifest, resolve_database_file_path,
 };
 
+#[cfg(all(windows, feature = "wp02-acceptance"))]
+pub(super) use eod_core::database::database_folder::open_wp02_acceptance_connection;
+
 /// Opens a database, and makes it with the tables of the app's plugins when it is missing.
 pub(crate) fn open_connection_for_folder(
     folder_path: &Path,
@@ -1188,41 +1191,6 @@ fn normalize_database_folder_path(value: PathBuf) -> AppResult<PathBuf> {
             .map(|cwd| cwd.join(value))
             .map_err(|error| error.to_string())
     }
-}
-
-#[cfg(all(windows, feature = "wp02-acceptance"))]
-pub(super) fn open_wp02_acceptance_connection(
-    folder_path: &Path,
-) -> AppResult<(fs::File, Connection)> {
-    use std::os::windows::fs::OpenOptionsExt;
-    use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
-
-    let (_, file) = load_database_file_info(folder_path)?;
-    // Holding this handle prevents SQLite writers and file replacement until the
-    // immutable reader is closed. A canonical read lease must already be held.
-    let guard = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ.0)
-        .open(&file)
-        .map_err(|error| format!("WP-02 needs a quiescent database: {error}"))?;
-    if database_use::CanonicalAccess::has_file_reparse_point(&file)? {
-        return Err("WP-02 requires the canonical SQLite filename.".into());
-    }
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let mut sidecar = file.as_os_str().to_owned();
-        sidecar.push(suffix);
-        match fs::symlink_metadata(PathBuf::from(sidecar)) {
-            Ok(_) => {
-                return Err(format!(
-                    "WP-02 needs a clean database with no {suffix} sidecar."
-                ));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("WP-02 could not inspect {suffix}: {error}")),
-        }
-    }
-    let connection = open_read_only_sqlite(&file, "&immutable=1")?;
-    Ok((guard, connection))
 }
 
 pub(super) fn with_connection_for_folder<T, F>(
