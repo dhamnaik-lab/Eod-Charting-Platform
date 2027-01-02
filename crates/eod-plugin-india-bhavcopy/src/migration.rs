@@ -1,6 +1,6 @@
 use eod_plugin_sdk::v1::{PluginDbTx, PluginResult};
 
-const SCHEMA: &str = r#"
+pub(crate) const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS download_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   trade_date TEXT NOT NULL,

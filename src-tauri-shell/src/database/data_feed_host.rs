@@ -10,6 +10,7 @@ use super::price_store_operation_lock::{
     try_acquire_price_store_operation, PriceStoreOperationKind,
 };
 use super::storage_paths::{eod_write_path, file, validate_component};
+use crate::feed_host::AppFeedHost;
 use crate::plugin_host::BackendPluginRegistry;
 use chrono::{Datelike, NaiveDate};
 use eod_plugin_sdk::v1::{
@@ -64,8 +65,9 @@ impl<'a> CoreDataFeedHost<'a> {
             return recover_feed_sessions(database);
         }
         if let Some(app) = self.app {
+            let app = AppFeedHost(app.clone());
             for hook in hooks {
-                (hook.recover)(app, database)?;
+                (hook.recover)(&app, database)?;
             }
         }
         Ok(())

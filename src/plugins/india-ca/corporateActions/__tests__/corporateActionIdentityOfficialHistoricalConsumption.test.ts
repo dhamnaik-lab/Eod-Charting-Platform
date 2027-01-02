@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 const DATABASE_TOOLS = resolve(process.cwd(), 'src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
 const DESKTOP_TYPES = resolve(process.cwd(), 'src/types/desktop.ts');
-const DATABASE_RS = resolve(process.cwd(), 'src-tauri-shell/src/database.rs');
-const NSE_BACKEND = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
+const IDENTITY_RECORDS = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/identity_records.rs');
+const NSE_COMMANDS = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
+const NSE_BACKEND = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/nse_identity_imports.rs');
 
 function read(path: string): string {
   return readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
@@ -22,7 +23,7 @@ function sliceBetween(source: string, startMarker: string, endMarker: string): s
 describe('Identity F2-R2 official historical consumption', () => {
   it('makes historical archiveRootPath optional while preserving reviewed apply SHA', () => {
     const desktop = read(DESKTOP_TYPES);
-    const databaseRs = read(DATABASE_RS);
+    const identityRecords = read(IDENTITY_RECORDS);
 
     const desktopHistorical = sliceBetween(
       desktop,
@@ -30,7 +31,7 @@ describe('Identity F2-R2 official historical consumption', () => {
       'export interface NseCurrentUniverseSyncInput',
     );
     const rustHistorical = sliceBetween(
-      databaseRs,
+      identityRecords,
       'pub struct NseHistoricalIdentityPreviewInput',
       'pub struct NseCurrentUniverseSyncInput',
     );
@@ -42,15 +43,16 @@ describe('Identity F2-R2 official historical consumption', () => {
   });
 
   it('resolves managed database source root for official historical preview and apply', () => {
+    const commands = read(NSE_COMMANDS);
     const backend = read(NSE_BACKEND);
 
     const previewCommand = sliceBetween(
-      backend,
+      commands,
       'pub async fn preview_nse_historical_identity_archive(',
       '#[tauri::command]\npub async fn apply_nse_historical_identity_archive(',
     );
     const applyCommand = sliceBetween(
-      backend,
+      commands,
       'pub async fn apply_nse_historical_identity_archive(',
       '#[tauri::command]\npub async fn preview_nse_current_universe_sync(',
     );

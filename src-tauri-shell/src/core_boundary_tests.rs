@@ -110,3 +110,45 @@ fn core_has_no_direct_link_to_the_code_of_one_market() {
     }
     assert!(links.is_empty(), "new direct links:\n{}", links.join("\n"));
 }
+
+/// The lines of a `Cargo.toml` that name `dependency`, each with its section.
+fn dependency_lines(manifest: &Path, dependency: &str) -> Vec<(String, String)> {
+    let source = fs::read_to_string(manifest).unwrap();
+    let mut section = String::new();
+    let mut found = Vec::new();
+    for line in source.lines() {
+        if line.starts_with('[') {
+            section = line.trim().to_string();
+        } else if line.starts_with(dependency) {
+            found.push((section.clone(), line.trim().to_string()));
+        }
+    }
+    found
+}
+
+/// The core crate has code that only tests may use, such as price-store locks that stay in
+/// the folder of a test. A build that ships may not switch it on.
+#[test]
+fn the_core_crate_knows_no_plugin_and_its_test_code_stays_in_tests() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crates = app.join("../crates");
+    let core = crates.join("eod-core/Cargo.toml");
+    assert!(dependency_lines(&core, "eod-plugin-india").is_empty());
+
+    let mut users = 0;
+    let mut manifests = vec![app.join("Cargo.toml")];
+    for entry in fs::read_dir(&crates).unwrap() {
+        manifests.push(entry.unwrap().path().join("Cargo.toml"));
+    }
+    for manifest in manifests.into_iter().filter(|path| path.is_file()) {
+        for (section, line) in dependency_lines(&manifest, "eod-core") {
+            users += 1;
+            assert!(
+                section == "[dev-dependencies]" || !line.contains("testing"),
+                "{}: {section} {line}",
+                manifest.display()
+            );
+        }
+    }
+    assert!(users >= 2, "the app no longer names the core crate");
+}

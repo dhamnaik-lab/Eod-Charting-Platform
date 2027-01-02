@@ -1,6 +1,9 @@
 //! Database coverage for the India CA symbol provider.
 use super::*;
+use crate::database::binary_eod::{BinaryEodFile, EodRecord};
+use crate::database::PriceRow;
 use crate::database::{prepare_database_connection, PriceStorageMode};
+use rusqlite::Connection;
 
 fn fixture() -> Connection {
     let c = Connection::open_in_memory().unwrap();

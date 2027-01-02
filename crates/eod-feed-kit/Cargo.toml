@@ -1,0 +1,13 @@
+[package]
+name = "eod-feed-kit"
+version = "0.1.0"
+description = "What a plugin with a daily price feed shares with TickAnvil: downloads, the run of a batch, and what the app does for it"
+authors = ["TickAnvil"]
+edition = "2021"
+
+# The same versions and parts as the app, so that nothing is built twice. No dev-dependencies:
+# Cargo then also tests this crate from the folder of the app, with its lock file.
+[dependencies]
+reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "cookies", "rustls-tls"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive"] }

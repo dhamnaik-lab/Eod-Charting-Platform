@@ -6,7 +6,7 @@
 // week and the market's offset from UTC are all values of `IntradaySettings`,
 // and a neutral setting shows 24 hours with no session.
 //
-// The same rules live in Rust in src-tauri-shell/src/database/intraday_time.rs.
+// The same rules live in Rust in crates/eod-core/src/database/intraday_time.rs.
 // Nothing in the app uses this module yet, and nothing is stored yet.
 
 export const MINUTES_PER_DAY = 1_440;

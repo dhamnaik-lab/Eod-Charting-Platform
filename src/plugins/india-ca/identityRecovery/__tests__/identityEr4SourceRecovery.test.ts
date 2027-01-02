@@ -12,12 +12,13 @@ const MAIN_RS = resolve(process.cwd(), 'src-tauri-shell/src/india_plugins/legacy
 const SETTINGS_RS = resolve(process.cwd(), 'src-tauri-shell/src/database/settings.rs');
 const VERSION_HISTORY_RS = resolve(
   process.cwd(),
-  'src-tauri-shell/src/database/official_source_version_history.rs',
+  'crates/eod-plugin-india-ca/src/database/official_source_version_history.rs',
 );
-const CANDIDATE_REVIEW_RS = resolve(
-  process.cwd(),
+// The commands in the app and the work of the plugin behind them.
+const CANDIDATE_REVIEW_RS = [
   'src-tauri-shell/src/database/official_source_candidate_review.rs',
-);
+  'crates/eod-plugin-india-ca/src/database/official_source_candidate_review.rs',
+].map((path) => resolve(process.cwd(), path));
 
 function read(path: string): string {
   return readFileSync(path, 'utf8');
@@ -208,7 +209,7 @@ describe('Identity ER4-D explicit stale-fenced promotion', () => {
     const tauri = read(TAURI_DESKTOP);
     const database = read(DATABASE_RS);
     const main = read(MAIN_RS);
-    const review = read(CANDIDATE_REVIEW_RS);
+    const review = CANDIDATE_REVIEW_RS.map(read).join('\n');
 
     expect(database).toContain('promote_official_source_candidate_reviewed');
     expect(main).toContain('promote_official_source_candidate_reviewed');

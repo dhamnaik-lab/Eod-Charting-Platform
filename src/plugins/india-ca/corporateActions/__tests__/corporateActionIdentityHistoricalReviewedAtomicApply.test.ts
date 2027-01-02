@@ -6,9 +6,10 @@ const DATABASE_TOOLS = resolve(process.cwd(), 'src/plugins/india-ca/components/C
 const DESKTOP_TYPES = resolve(process.cwd(), 'src/types/desktop.ts');
 const PLATFORM_TYPES = resolve(process.cwd(), 'src/platform/types.ts');
 const TAURI_DESKTOP = resolve(process.cwd(), 'src/platform/tauriDesktop.ts');
-const DATABASE_RS = resolve(process.cwd(), 'src-tauri-shell/src/database.rs');
-const NSE_BACKEND = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
-const INSTRUMENT_MUTATIONS = resolve(process.cwd(), 'src-tauri-shell/src/database/instrument_mutations.rs');
+const IDENTITY_RECORDS = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/identity_records.rs');
+const NSE_COMMANDS = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
+const NSE_BACKEND = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/nse_identity_imports.rs');
+const INSTRUMENT_MUTATIONS = resolve(process.cwd(), 'crates/eod-core/src/database/instrument_mutations.rs');
 const MAIN_RS = resolve(process.cwd(), 'src-tauri-shell/src/india_plugins/legacy_ca_commands.rs');
 
 function read(path: string): string {
@@ -28,7 +29,7 @@ describe('Identity I4 NSE historical reviewed atomic apply', () => {
     const desktopTypes = read(DESKTOP_TYPES);
     const platformTypes = read(PLATFORM_TYPES);
     const tauriDesktop = read(TAURI_DESKTOP);
-    const databaseRs = read(DATABASE_RS);
+    const identityRecords = read(IDENTITY_RECORDS);
     const mainRs = read(MAIN_RS);
 
     expect(desktopTypes).toContain('export interface NseHistoricalIdentityPreviewInput');
@@ -39,10 +40,10 @@ describe('Identity I4 NSE historical reviewed atomic apply', () => {
     expect(desktopTypes).toContain('canApply: boolean');
     expect(platformTypes).toContain('NseHistoricalIdentityResult');
 
-    expect(databaseRs).toContain('pub struct NseHistoricalIdentityPreviewInput');
-    expect(databaseRs).toContain('pub struct NseHistoricalIdentityApplyInput');
-    expect(databaseRs).toContain('pub expected_plan_sha256: String');
-    expect(databaseRs).toContain('pub struct NseHistoricalIdentityResult');
+    expect(identityRecords).toContain('pub struct NseHistoricalIdentityPreviewInput');
+    expect(identityRecords).toContain('pub struct NseHistoricalIdentityApplyInput');
+    expect(identityRecords).toContain('pub expected_plan_sha256: String');
+    expect(identityRecords).toContain('pub struct NseHistoricalIdentityResult');
 
     expect(tauriDesktop).toContain("tauriInvoke('preview_nse_historical_identity_archive', { input })");
     expect(tauriDesktop).toContain("tauriInvoke('apply_nse_historical_identity_archive', { input, operationId, expectedDatabasePath: input.expectedDatabasePath })");
@@ -52,12 +53,13 @@ describe('Identity I4 NSE historical reviewed atomic apply', () => {
   });
 
   it('uses a deterministic historical plan fingerprint and reviewed atomic apply path', () => {
+    const commands = read(NSE_COMMANDS);
     const backend = read(NSE_BACKEND);
 
     expect(backend).toContain('NSE_HISTORICAL_IDENTITY_PLAN_V3_REVIEWED_CURRENT_EFFECTS');
     expect(backend).toContain('fn nse_historical_identity_plan_sha256(');
-    expect(backend).toContain('pub async fn preview_nse_historical_identity_archive(');
-    expect(backend).toContain('pub async fn apply_nse_historical_identity_archive(');
+    expect(commands).toContain('pub async fn preview_nse_historical_identity_archive(');
+    expect(commands).toContain('pub async fn apply_nse_historical_identity_archive(');
     expect(backend).toContain('NSE historical identity preview is stale because the source or database state changed. Preview Historical Identity again before applying.');
     expect(backend).toContain('BEGIN IMMEDIATE TRANSACTION');
     expect(backend).toContain('ROLLBACK');
