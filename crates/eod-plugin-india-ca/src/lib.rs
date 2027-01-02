@@ -20,6 +20,7 @@ pub mod import_decision;
 pub mod index_aliases;
 pub mod informational_closure;
 pub mod manifest;
+pub mod market_rules;
 pub mod migration;
 pub mod mixed_history;
 pub mod nse_identity_parsing;
@@ -71,6 +72,10 @@ impl EodBackendPlugin for IndiaCaPlugin {
 
     fn symbol_resolver(&self) -> Option<&dyn eod_plugin_sdk::v1::SymbolResolutionProvider> {
         Some(self)
+    }
+
+    fn market_rules(&self) -> &[eod_plugin_sdk::v1::MarketRulesV1] {
+        market_rules::MARKET_RULES
     }
 
     fn setting_write_refusal(&self, key: &str) -> Option<&'static str> {

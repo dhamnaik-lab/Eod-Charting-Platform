@@ -850,6 +850,7 @@ where
         ));
     }
     let import_exchange = manual_import_exchange(options.exchange.as_deref())?;
+    let default_series = registry.import_series(&import_exchange);
     let batch_source_files: Vec<String> = normalized_file_paths
         .iter()
         .map(|path| path.to_string_lossy().to_string())
@@ -916,6 +917,7 @@ where
             &mut connection,
             options,
             file_path,
+            default_series,
             |bytes_read, message| {
                 let progress =
                     map_parse_progress(completed_bytes + bytes_read.min(file_size), total_bytes);
@@ -1080,6 +1082,7 @@ where
         if let Err(error) = insert_binary_import_instruments(
             &mut connection,
             &import_exchange,
+            default_series,
             binary_instrument_symbols.iter(),
         ) {
             if let Some(handle) = recovery_handle.as_mut() {
@@ -1248,18 +1251,11 @@ fn manual_import_exchange(value: Option<&str>) -> AppResult<String> {
         .ok_or_else(|| "Select an exchange before importing prices.".to_string())
 }
 
-fn default_series_for_exchange(exchange: &str) -> Option<&'static str> {
-    if exchange.eq_ignore_ascii_case("NSE") {
-        Some("EQ")
-    } else {
-        None
-    }
-}
-
 fn import_single_file<F>(
     connection: &mut Connection,
     options: &ImportOptionsInput,
     file_path: &Path,
+    default_series: Option<&str>,
     on_progress: F,
 ) -> AppResult<SingleFileResult>
 where
@@ -1276,7 +1272,6 @@ where
         .filter(|value| [',', '\t', ';'].contains(value))
         .unwrap_or_else(|| detect_delimiter(&first_line));
     let exchange = manual_import_exchange(options.exchange.as_deref())?;
-    let default_series = default_series_for_exchange(&exchange);
     let duplicate_mode = parse_duplicate_mode(options.on_duplicate.as_deref());
     let trim_whitespace = options.trim_whitespace.unwrap_or(true);
     let file_handle = File::open(file_path).map_err(|error| error.to_string())?;
@@ -1537,12 +1532,12 @@ where
 fn insert_binary_import_instruments<'a, I>(
     connection: &mut Connection,
     exchange: &str,
+    default_series: Option<&str>,
     symbols: I,
 ) -> AppResult<()>
 where
     I: IntoIterator<Item = &'a String>,
 {
-    let default_series = default_series_for_exchange(exchange);
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
@@ -2632,7 +2627,7 @@ mod tests {
                 allow_exchange_mismatch: Some(false),
             };
 
-            let result = import_single_file(&mut conn, &options, &csv_path, |_, _| {});
+            let result = import_single_file(&mut conn, &options, &csv_path, None, |_, _| {});
             let overwrite = mode == Some("overwrite");
             if mode == Some("error") {
                 assert!(result.err().unwrap().contains("UNIQUE constraint failed"));
@@ -2718,7 +2713,7 @@ mod tests {
             allow_exchange_mismatch: Some(false),
         };
 
-        let result = import_single_file(&mut conn, &options, &csv_path, |_, _| {}).unwrap();
+        let result = import_single_file(&mut conn, &options, &csv_path, None, |_, _| {}).unwrap();
 
         assert_eq!(result.rows_inserted, 1);
 

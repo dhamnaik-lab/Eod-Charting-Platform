@@ -5,13 +5,13 @@ use super::calendar::{
     get_special_trading_day_name, parse_trade_date,
 };
 use super::ingestion::{connection_database_folder, storage_mode_get_latest_imported_trade_date};
+use super::nse_index_alias_family;
 use super::parsers::{ParsedBhavcopyFile, ParsedBhavcopyRow};
 use super::types::{AppResult, ImportedTradeDates};
 use crate::database::binary_eod::{
     date_to_u32, u32_to_date, BinaryEodFile, EodRecord, DEFAULT_SCALE, HEADER_SIZE, RECORD_SIZE,
 };
 use crate::database::database_use::CanonicalAccess;
-use crate::database::index_aliases::nse_index_alias_family;
 use crate::database::{get_price_storage_mode, PriceStorageMode};
 use chrono::{Datelike, Duration, NaiveDate, Utc, Weekday};
 use rusqlite::{params, Connection};

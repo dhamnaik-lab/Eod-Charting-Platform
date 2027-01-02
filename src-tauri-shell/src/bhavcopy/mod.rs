@@ -8,8 +8,9 @@ pub use crate::database::binary_eod::*;
 pub use crate::database::eod_binary_state::*;
 use crate::database::{
     configure_database_connection, emit_database_changed, explain_price_store_busy,
-    get_active_database_file_path, get_app_snapshot_internal, invalidate_cached_db_stats,
-    try_acquire_price_store_operation, PriceStorageMode, PriceStoreOperationKind, SnapshotOptions,
+    get_active_database_file_path, get_app_snapshot_internal, index_aliases,
+    invalidate_cached_db_stats, try_acquire_price_store_operation, PriceStorageMode,
+    PriceStoreOperationKind, SnapshotOptions,
 };
 use crate::runtime::log_runtime_event;
 use batch_runtime::{BatchCancellation, BatchStop};
@@ -51,6 +52,11 @@ mod batch_runtime;
 mod bse_browser_fallback;
 mod coverage;
 mod index_fallback;
+
+/// The accepted spellings of one NSE index.
+fn nse_index_alias_family(symbol: &str) -> Option<index_aliases::IndexAliasFamily> {
+    index_aliases::resolve_index_alias_family("NSE_INDEX", symbol)
+}
 
 #[tauri::command]
 pub async fn download_bhavcopy(app: AppHandle, date: Option<String>) -> AppResult<DownloadResult> {

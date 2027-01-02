@@ -7,15 +7,10 @@
 pub(crate) use eod_plugin_sdk::v1::IndexAliasFamilyV1 as IndexAliasFamily;
 
 pub(crate) fn resolve_index_alias_family(exchange: &str, symbol: &str) -> Option<IndexAliasFamily> {
-    crate::india_plugins::register_builtin_plugins();
-    let plugin = crate::plugin_host::global_registry().symbol_resolution_plugin(exchange)?;
+    let plugin = crate::plugin_host::installed_plugins().symbol_resolution_plugin(exchange)?;
     plugin
         .symbol_resolver()?
         .resolve_index_alias_family(exchange, symbol)
-}
-
-pub(crate) fn nse_index_alias_family(symbol: &str) -> Option<IndexAliasFamily> {
-    resolve_index_alias_family("NSE_INDEX", symbol)
 }
 
 #[cfg(test)]
@@ -37,10 +32,6 @@ mod tests {
                         .canonical,
                     family.canonical
                 );
-                assert_eq!(
-                    nse_index_alias_family(symbol).unwrap().canonical,
-                    family.canonical
-                );
             }
         }
         for unrelated in [
@@ -50,7 +41,7 @@ mod tests {
             "NIFTYBEES",
             "SENSEX",
         ] {
-            assert!(nse_index_alias_family(unrelated).is_none());
+            assert!(resolve_index_alias_family("NSE_INDEX", unrelated).is_none());
         }
         assert!(resolve_index_alias_family("US_INDEX", "NIFTY50").is_none());
         assert!(resolve_index_alias_family("CRYPTO_INDEX", "NIFTY50").is_none());

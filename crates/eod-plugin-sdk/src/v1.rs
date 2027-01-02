@@ -362,6 +362,44 @@ pub struct IndexAliasFamilyV1 {
     pub symbols: Vec<String>,
 }
 
+/// A named choice of the instruments of one exchange, by their stored series.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeriesChoiceV1 {
+    /// The name in requests and saved settings, such as `nseEquity`.
+    pub name: &'static str,
+    /// Stored series, in capitals. Empty for every series.
+    pub series: &'static [&'static str],
+}
+
+/// What a plugin knows of an exchange. The Core assumes none of it for an exchange that
+/// no plugin gives rules for.
+///
+/// Write the rules that apply and take the others from [`MarketRulesV1::new`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarketRulesV1 {
+    /// Normalized name, such as `NSE`.
+    pub exchange: &'static str,
+    /// The series of an instrument that a price import creates. `None` leaves it empty.
+    pub import_series: Option<&'static str>,
+    /// Choices that a symbol list can be asked for by name. Such a choice hides the other
+    /// series of this exchange, and leaves other exchanges as they are.
+    pub series_filters: &'static [SeriesChoiceV1],
+    /// Which of these a market snapshot takes when it was asked for none.
+    pub snapshot_series_filter: Option<&'static str>,
+}
+
+impl MarketRulesV1 {
+    /// An exchange without any rule of its own.
+    pub const fn new(exchange: &'static str) -> Self {
+        Self {
+            exchange,
+            import_series: None,
+            series_filters: &[],
+            snapshot_series_filter: None,
+        }
+    }
+}
+
 /// Context provided to `PreImportHook` before Core commits a manual CSV import.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -793,6 +831,11 @@ pub trait EodBackendPlugin: Send + Sync {
         &[]
     }
 
+    /// What this plugin knows of its exchanges. Read once, at registration.
+    fn market_rules(&self) -> &[MarketRulesV1] {
+        &[]
+    }
+
     /// Why the Core's general settings command must not write this key, as an error code.
     /// For a setting that may be saved only through the plugin's own review.
     fn setting_write_refusal(&self, _key: &str) -> Option<&'static str> {
@@ -885,6 +928,7 @@ mod tests {
             .is_none());
         assert!(plugin.fail_closed_import_exchanges().is_empty());
         assert!(plugin.official_watchlist_exchanges().is_empty());
+        assert!(plugin.market_rules().is_empty());
         assert!(plugin.setting_write_refusal("any.key").is_none());
 
         let reply = plugin

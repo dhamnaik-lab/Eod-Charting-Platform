@@ -1927,14 +1927,23 @@ pub struct PathInput {
     pub file_path: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// `all`, or the name of a choice of series that the plugin of a market gives, such as
+/// `nseEquity`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(from = "String")]
 pub enum SymbolSeriesFilter {
     All,
-    NseEquity,
-    NseEq,
-    NseEqTradeForTrade,
-    NseSme,
+    Named(String),
+}
+
+impl From<String> for SymbolSeriesFilter {
+    fn from(name: String) -> Self {
+        if name == "all" {
+            Self::All
+        } else {
+            Self::Named(name)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

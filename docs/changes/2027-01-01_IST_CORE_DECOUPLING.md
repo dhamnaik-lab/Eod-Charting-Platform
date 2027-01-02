@@ -67,8 +67,7 @@ On purpose: the texts of `browser_collector.rs` (F-13), the names of the recover
 Not done, and not in the roadmap:
 
 - **Tables and SQL:** the column `instruments.bse_security_code` and its copy into the external ids (`bootstrap.rs`), `download_log` (`quotes.rs`, `connection_registry.rs`), the ISIN rule for NSE and BSE in the writer (`bar_batch_ingestion.rs`), the ISIN inserts of the identity work (`instrument_mutations.rs`).
-- **Rules:** the series of NSE in `imports.rs`, `symbol_search.rs` and `daily_market_snapshot.rs`, the names of NSE indices in `index_aliases.rs`, the targets "NSE equity" and "BSE" of the native scanner, the rule for short trades of NSE and BSE in the backtester.
-- **Renderer:** NSE as the first choice in the quote editor and the backtester, the markets with two decimals in `priceDecimals.ts`, the holidays in `marketHolidaysService.ts`, and the exchange profiles for a page without the app. No file of the renderer core imports an India plugin, a test checks that.
+- **Rules** of NSE and BSE in the core and in the windows: see [the leftover rules](2027-01-01_IST_MARKET_RULES.md), written after this.
 - **Steps 4 and 5:** the Bhavcopy code (about 16,000 lines) and the Corporate Actions and identity code (about 68,000 lines) still compile inside the app crate. The core no longer names them, so a move should need few changes in the core. What they still take from the core, such as the database connection, has to come through the plugin SDK first.
 
 ## Checks

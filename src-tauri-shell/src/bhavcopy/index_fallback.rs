@@ -3,7 +3,7 @@
 //! NIFTY500 evidence: https://www.niftyindices.com/Press_Release/ind_prs16122009.pdf
 //! NIFTYIT evidence: https://www.niftyindices.com/Press_Release/ind_prs23112009.pdf
 use super::*;
-use crate::database::{get_price_storage_mode, index_aliases::nse_index_alias_family};
+use crate::database::get_price_storage_mode;
 use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
