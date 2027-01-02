@@ -136,7 +136,7 @@ Now the Bhavcopy code in the app is the commands of the windows, what the app an
 
 ## What comes next
 
-The Bhavcopy code is done. Last comes the Corporate Actions code, step 5 of the [record above](2027-01-01_IST_CORE_DECOUPLING.md): about 68,000 lines in `src-tauri-shell/src/database/`. The owner has not decided on it yet.
+The Bhavcopy code is done. Last comes the Corporate Actions code, step 5 of the [record above](2027-01-01_IST_CORE_DECOUPLING.md): about 81,000 lines with its tests, in `src-tauri-shell/src/database/`. It has [a record of its own](2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md).
 
 ## Checks
 

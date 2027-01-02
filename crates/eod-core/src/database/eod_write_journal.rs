@@ -35,7 +35,7 @@ fn checkpoint_lifecycle_lock() -> &'static Mutex<()> {
 }
 
 /// Acquire the Core write-journal checkpoint lifecycle lock, recovering from poison.
-pub(crate) fn lock_checkpoint_lifecycle() -> MutexGuard<'static, ()> {
+pub fn lock_checkpoint_lifecycle() -> MutexGuard<'static, ()> {
     checkpoint_lifecycle_lock()
         .lock()
         .unwrap_or_else(|poisoned| {
@@ -327,7 +327,7 @@ fn load_session_manifest(
 }
 
 // Called under the canonical lease. Only recovery may remove completed sessions.
-pub(crate) fn has_pending_sessions(database_folder: &Path) -> AppResult<bool> {
+pub fn has_pending_sessions(database_folder: &Path) -> AppResult<bool> {
     let directories = recovery_session_directories(database_folder)?;
     if directories.is_empty() {
         return Ok(false);
@@ -427,7 +427,7 @@ pub fn handle_from_loaded(session: &LoadedRecoverySession) -> RecoverySessionHan
     }
 }
 
-pub(crate) fn check_recovery_sqlite_binding(
+pub fn check_recovery_sqlite_binding(
     session: &LoadedRecoverySession,
     sqlite_file: &Path,
 ) -> AppResult<()> {

@@ -16,10 +16,3 @@ pub use eod_plugin_india_bhavcopy::config::{
 pub struct OperationResult {
     pub success: bool,
 }
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProgressPayload {
-    pub progress: u32,
-    pub message: String,
-}

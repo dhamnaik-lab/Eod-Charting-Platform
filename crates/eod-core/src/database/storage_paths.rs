@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::AppResult;
-pub(crate) use eod_feed_kit::price_file::validate_component;
+pub use eod_feed_kit::price_file::validate_component;
 
 fn check_entry(path: &Path, directory: bool) -> AppResult<()> {
     let metadata = match fs::symlink_metadata(path) {
@@ -36,7 +36,7 @@ fn check_entry(path: &Path, directory: bool) -> AppResult<()> {
     Ok(())
 }
 
-pub(crate) fn directory(root: &Path, components: &[&str]) -> AppResult<PathBuf> {
+pub fn directory(root: &Path, components: &[&str]) -> AppResult<PathBuf> {
     let mut path = root.to_path_buf();
     for name in components {
         validate_component(name)?;
@@ -46,49 +46,45 @@ pub(crate) fn directory(root: &Path, components: &[&str]) -> AppResult<PathBuf> 
     Ok(path)
 }
 
-pub(crate) fn file(parent: &Path, name: &str) -> AppResult<PathBuf> {
+pub fn file(parent: &Path, name: &str) -> AppResult<PathBuf> {
     validate_component(name)?;
     let path = parent.join(name);
     check_entry(&path, false)?;
     Ok(path)
 }
 
-pub(crate) fn eod_directory(root: &Path, exchange: &str) -> AppResult<PathBuf> {
+pub fn eod_directory(root: &Path, exchange: &str) -> AppResult<PathBuf> {
     directory(root, &["eod_data", exchange])
 }
 
-pub(crate) fn eod_file(parent: &Path, symbol: &str) -> AppResult<PathBuf> {
+pub fn eod_file(parent: &Path, symbol: &str) -> AppResult<PathBuf> {
     validate_component(symbol)?;
     file(parent, &format!("{symbol}.eod"))
 }
 
-pub(crate) fn eod_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
+pub fn eod_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
     eod_file(&eod_directory(root, exchange)?, symbol)
 }
 
-pub(crate) fn eod_write_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
+pub fn eod_write_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
     let path = eod_path(root, exchange, symbol)?;
     check_sibling(&path.with_extension("tmp"))?;
     Ok(path)
 }
 
-pub(crate) fn adjusted_eod_root(root: &Path) -> AppResult<PathBuf> {
+pub fn adjusted_eod_root(root: &Path) -> AppResult<PathBuf> {
     directory(root, &["eod_adjusted"])
 }
 
-pub(crate) fn adjusted_eod_directory(root: &Path, exchange: &str) -> AppResult<PathBuf> {
+pub fn adjusted_eod_directory(root: &Path, exchange: &str) -> AppResult<PathBuf> {
     directory(root, &["eod_adjusted", exchange])
 }
 
-pub(crate) fn adjusted_eod_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
+pub fn adjusted_eod_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
     eod_file(&adjusted_eod_directory(root, exchange)?, symbol)
 }
 
-pub(crate) fn adjusted_eod_write_path(
-    root: &Path,
-    exchange: &str,
-    symbol: &str,
-) -> AppResult<PathBuf> {
+pub fn adjusted_eod_write_path(root: &Path, exchange: &str, symbol: &str) -> AppResult<PathBuf> {
     let path = adjusted_eod_path(root, exchange, symbol)?;
     check_sibling(&path.with_extension("tmp"))?;
     Ok(path)
@@ -96,12 +92,12 @@ pub(crate) fn adjusted_eod_write_path(
 
 /// Sidecar SQLite file for saved backtest runs: `<database>/backtests/backtest_runs.sqlite`.
 /// Never placed inside `cache/`, which may be deleted at any time (Phase B6).
-pub(crate) fn backtests_runs_path(root: &Path) -> AppResult<PathBuf> {
+pub fn backtests_runs_path(root: &Path) -> AppResult<PathBuf> {
     let dir = directory(root, &["backtests"])?;
     file(&dir, "backtest_runs.sqlite")
 }
 
-pub(crate) fn check_sibling(path: &Path) -> AppResult<()> {
+pub fn check_sibling(path: &Path) -> AppResult<()> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())

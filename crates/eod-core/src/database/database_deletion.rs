@@ -8,40 +8,40 @@ use serde::{Deserialize, Serialize};
 use super::{database_use, AppResult};
 
 #[cfg(windows)]
-mod windows;
+pub mod windows;
 #[cfg(windows)]
-pub(super) use self::windows::{has_redirect, identity, verify_file, PinnedTree};
+pub use self::windows::{has_redirect, identity, verify_file, PinnedTree};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(super) struct Identity {
+pub struct Identity {
     volume: u64,
     file: [u8; 16],
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(super) struct Marker {
-    pub(super) id: Identity,
-    pub(super) path: PathBuf,
+pub struct Marker {
+    pub id: Identity,
+    pub path: PathBuf,
 }
 
-pub(super) const REFUSED: &str = "DATABASE_DELETION_REFUSED";
-pub(super) const BLOCKED: &str = "DATABASE_DELETION_INTERRUPTED";
-pub(super) const FAILED: &str = "DATABASE_DELETION_FAILED";
-pub(super) const FAILED_MARKED: &str = "DATABASE_DELETION_FAILED_MARKED";
-pub(super) const PARTIAL: &str = "DATABASE_DELETION_PARTIAL";
-pub(super) const REGISTRY_FAILED: &str = "DATABASE_DELETION_REGISTRY_FAILED";
+pub(crate) const REFUSED: &str = "DATABASE_DELETION_REFUSED";
+pub(crate) const BLOCKED: &str = "DATABASE_DELETION_INTERRUPTED";
+pub const FAILED: &str = "DATABASE_DELETION_FAILED";
+pub const FAILED_MARKED: &str = "DATABASE_DELETION_FAILED_MARKED";
+pub const PARTIAL: &str = "DATABASE_DELETION_PARTIAL";
+pub const REGISTRY_FAILED: &str = "DATABASE_DELETION_REGISTRY_FAILED";
 
 #[derive(Debug)]
-pub(super) struct RemovalFailure {
-    pub(super) removed: usize,
-    pub(super) error: io::Error,
+pub struct RemovalFailure {
+    pub removed: usize,
+    pub error: io::Error,
 }
 
-pub(super) fn refuse(message: impl std::fmt::Display) -> String {
+pub fn refuse(message: impl std::fmt::Display) -> String {
     format!("{REFUSED}: {message}")
 }
 
-pub(super) fn validate_path(input: &str) -> AppResult<&Path> {
+pub fn validate_path(input: &str) -> AppResult<&Path> {
     if input.trim().is_empty() || input.chars().any(char::is_control) {
         return Err(refuse("A nonempty database folder path is required."));
     }
@@ -60,7 +60,7 @@ pub(super) fn validate_path(input: &str) -> AppResult<&Path> {
     Ok(path)
 }
 
-pub(super) fn safe_component(name: &OsStr) -> bool {
+pub fn safe_component(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
@@ -95,7 +95,7 @@ fn marker_path(state: &Path) -> PathBuf {
     state.join("interrupted-deletions.json")
 }
 
-pub(super) fn read_markers(state: &Path) -> AppResult<Vec<Marker>> {
+pub fn read_markers(state: &Path) -> AppResult<Vec<Marker>> {
     let path = marker_path(state);
     match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| {
@@ -112,16 +112,16 @@ pub(super) fn read_markers(state: &Path) -> AppResult<Vec<Marker>> {
     }
 }
 
-pub(super) fn write_markers(state: &Path, markers: &[Marker]) -> AppResult<()> {
+pub fn write_markers(state: &Path, markers: &[Marker]) -> AppResult<()> {
     let bytes = serde_json::to_vec_pretty(markers).map_err(|e| e.to_string())?;
     database_use::atomic_write(&marker_path(state), &bytes)
 }
 
-pub(super) fn blocked(path: &Path) -> AppResult<bool> {
+pub fn blocked(path: &Path) -> AppResult<bool> {
     blocked_in(&database_use::state_dir()?, path)
 }
 
-pub(super) fn blocked_in(state: &Path, path: &Path) -> AppResult<bool> {
+pub fn blocked_in(state: &Path, path: &Path) -> AppResult<bool> {
     let markers = read_markers(state)?;
     if markers.is_empty() {
         return Ok(false);
@@ -172,6 +172,3 @@ pub fn require_unblocked(path: &Path) -> AppResult<()> {
     }
     Ok(())
 }
-
-#[cfg(all(test, windows))]
-mod tests;

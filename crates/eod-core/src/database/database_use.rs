@@ -10,30 +10,28 @@ use std::sync::{
 use super::AppResult;
 
 mod canonical_access;
-pub(crate) use canonical_access::CanonicalLease;
-pub(super) use canonical_access::{
-    BinaryAfterDelete, BulkQuoteDeletion, QuoteContext, QuoteDeletion, QuoteDeletionContext,
-    QuoteIntent,
+pub use canonical_access::{
+    BinaryAfterDelete, BulkQuoteDeletion, CanonicalAccess, CanonicalLease, CanonicalWriterIntent,
+    CanonicalWriterLease, QuoteContext, QuoteDeletion, QuoteDeletionContext, QuoteIntent,
 };
-pub(crate) use canonical_access::{CanonicalAccess, CanonicalWriterIntent, CanonicalWriterLease};
 
-pub(crate) const BUSY: &str = "DATABASE_OPERATION_BUSY";
+pub const BUSY: &str = "DATABASE_OPERATION_BUSY";
 
 #[derive(Clone, Debug)]
-pub(crate) struct DatabasePath {
+pub struct DatabasePath {
     path: PathBuf,
     permit: Arc<File>,
 }
 
 impl DatabasePath {
-    pub(super) fn new(path: PathBuf, permit: File) -> Self {
+    pub fn new(path: PathBuf, permit: File) -> Self {
         Self {
             path,
             permit: Arc::new(permit),
         }
     }
 
-    pub(super) fn with_path(self, path: PathBuf) -> Self {
+    pub fn with_path(self, path: PathBuf) -> Self {
         Self {
             path,
             permit: self.permit,
@@ -67,7 +65,7 @@ impl serde::Serialize for DatabasePath {
     }
 }
 
-pub(super) fn state_dir() -> AppResult<PathBuf> {
+pub fn state_dir() -> AppResult<PathBuf> {
     #[cfg(windows)]
     let base = Some(windows_local_app_data()?);
     #[cfg(not(windows))]
@@ -108,10 +106,10 @@ fn windows_local_app_data() -> AppResult<PathBuf> {
 /// exclusively, and every lock attempt takes it shared. The return of `spawn` alone
 /// does not prove that the copies are gone: Linux can wake the parent inside `exec`,
 /// before it applies close-on-exec. `close_inherited_files_before_exec` covers that.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 static TEST_SPAWN_FENCE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn lock_attempt_fence() -> std::sync::RwLockReadGuard<'static, ()> {
     TEST_SPAWN_FENCE
         .read()
@@ -120,8 +118,8 @@ fn lock_attempt_fence() -> std::sync::RwLockReadGuard<'static, ()> {
 
 /// Spawns a child process for a test without leaking this process's lock
 /// descriptors into a concurrent lock attempt. Use this for every test child.
-#[cfg(test)]
-pub(crate) fn spawn_test_child(
+#[cfg(any(test, feature = "testing"))]
+pub fn spawn_test_child(
     command: &mut std::process::Command,
 ) -> std::io::Result<std::process::Child> {
     #[cfg(unix)]
@@ -136,7 +134,7 @@ pub(crate) fn spawn_test_child(
 ///
 /// With a `pre_exec` step the standard library forks and waits on a channel that the
 /// child holds until `exec`, so `spawn` cannot return before these closes are done.
-#[cfg(all(test, unix))]
+#[cfg(all(any(test, feature = "testing"), unix))]
 fn close_inherited_files_before_exec(command: &mut std::process::Command) {
     use std::io::Seek;
     use std::mem::ManuallyDrop;
@@ -180,13 +178,13 @@ pub fn acquire_use() -> AppResult<File> {
     acquire_in(&state_dir()?, false)
 }
 
-pub(super) fn acquire_deletion(dir: &Path) -> AppResult<File> {
+pub fn acquire_deletion(dir: &Path) -> AppResult<File> {
     acquire_in(dir, true)
 }
 
-pub(super) fn acquire_in(dir: &Path, exclusive: bool) -> AppResult<File> {
+pub fn acquire_in(dir: &Path, exclusive: bool) -> AppResult<File> {
     let lock = open_lock(dir, "database-use.lock")?;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     let _fence = lock_attempt_fence();
     let result = if exclusive {
         lock.try_lock()
@@ -201,14 +199,14 @@ pub(super) fn acquire_in(dir: &Path, exclusive: bool) -> AppResult<File> {
 }
 
 // Always taken after a database-use permit and before the cached connection lock.
-pub(crate) fn lock_registry() -> AppResult<File> {
+pub fn lock_registry() -> AppResult<File> {
     let file = open_lock(&state_dir()?, "registry.lock")?;
     file.lock()
         .map_err(|e| format!("Unable to serialize database registry access: {e}"))?;
     Ok(file)
 }
 
-pub(crate) fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
+pub fn atomic_write(path: &Path, content: &[u8]) -> AppResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let (temporary, mut file) = loop {
         let suffix = NEXT.fetch_add(1, Ordering::Relaxed);

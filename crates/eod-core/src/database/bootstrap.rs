@@ -5,15 +5,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::binary_eod::{get_all_binary_stats, u32_to_date};
-use super::connection_registry::load_database_file_info;
+use super::database_folder::load_database_file_info;
 use super::settings::{read_setting_value, write_setting_value};
 use super::{now_iso, AppResult, DbStats, LEGACY_DATA_MIGRATIONS_SETTING_KEY};
 
-pub(crate) const CORE_SCHEMA_USER_VERSION: u32 = 1;
+pub const CORE_SCHEMA_USER_VERSION: u32 = 1;
 const INSTRUMENT_EXTERNAL_IDS_BACKFILL_SETTING_KEY: &str =
     "migration.instrument_external_ids_backfill_v1";
 
-pub(crate) fn read_schema_user_version(connection: &Connection) -> AppResult<u32> {
+pub fn read_schema_user_version(connection: &Connection) -> AppResult<u32> {
     let version: i64 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|error| error.to_string())?;
@@ -66,7 +66,7 @@ pub(crate) fn upsert_instrument_external_id(
 }
 
 #[allow(dead_code)]
-pub(crate) fn lookup_instrument_external_id(
+pub fn lookup_instrument_external_id(
     connection: &Connection,
     exchange: &str,
     symbol: &str,
@@ -111,7 +111,7 @@ pub(crate) fn lookup_instrument_external_id(
         .map_err(|error| error.to_string())
 }
 
-pub(super) struct SqlitePluginDbTx<'a>(pub(super) &'a Connection);
+pub struct SqlitePluginDbTx<'a>(pub &'a Connection);
 
 impl eod_plugin_sdk::v1::PluginDbTx for SqlitePluginDbTx<'_> {
     fn execute_batch(&self, sql: &str) -> eod_plugin_sdk::v1::PluginResult<()> {
@@ -155,7 +155,7 @@ impl eod_plugin_sdk::v1::PluginDbTx for SqlitePluginDbTx<'_> {
     }
 }
 
-fn run_plugin_migrations_with_registry(
+pub fn run_plugin_migrations_with_registry(
     connection: &Connection,
     registry: &crate::plugin_host::BackendPluginRegistry,
 ) -> AppResult<()> {
@@ -166,7 +166,7 @@ fn run_plugin_migrations_with_registry(
     transaction.commit().map_err(|error| error.to_string())
 }
 
-pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
+pub fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
     connection
         .busy_timeout(Duration::from_secs(15))
         .map_err(|error| error.to_string())?;
@@ -179,7 +179,7 @@ pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<
     Ok(())
 }
 
-pub(crate) fn configure_database_connection(connection: &Connection) -> AppResult<()> {
+pub fn configure_database_connection(connection: &Connection) -> AppResult<()> {
     connection
         .busy_timeout(Duration::from_secs(15))
         .map_err(|error| error.to_string())?;
@@ -453,8 +453,7 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
     run_legacy_data_migrations_once(connection)?;
     run_instrument_external_ids_backfill_once(connection)?;
     ensure_core_schema_user_version(connection)?;
-    crate::india_plugins::register_builtin_plugins();
-    let registry = crate::plugin_host::global_registry();
+    let registry = crate::plugin_host::registry_with_built_in_plugins()?;
     run_plugin_migrations_with_registry(connection, registry)?;
     registry.run_after_migrations(connection)
 }
@@ -705,7 +704,7 @@ fn seed_defaults(connection: &Connection) -> AppResult<()> {
     Ok(())
 }
 
-pub(crate) fn load_db_stats(folder_path: &Path, connection: &Connection) -> AppResult<DbStats> {
+pub fn load_db_stats(folder_path: &Path, connection: &Connection) -> AppResult<DbStats> {
     // 1. Get per-symbol stats from SQLite
     // Using GROUP BY is efficient because of idx_eod_symbol_exchange_date
     let mut sqlite_symbol_stats = HashMap::<(String, String), (i64, String, String)>::new();
@@ -818,7 +817,7 @@ pub(crate) fn load_db_stats(folder_path: &Path, connection: &Connection) -> AppR
 mod tests {
     use super::*;
     use crate::database::storage_mode::get_price_storage_mode;
-    use crate::database::PriceStorageMode;
+    use crate::database::storage_mode::PriceStorageMode;
     use crate::plugin_host::BackendPluginRegistry;
     use eod_plugin_sdk::v1::{
         EodBackendPlugin, HostContext, PluginDbTx, PluginError, PluginManifestV1, PluginResult,
@@ -885,10 +884,6 @@ mod tests {
     fn p4b_fresh_schema_and_reopen_preserve_exchange_policy() {
         let conn = Connection::open_in_memory().unwrap();
         prepare_database_connection(&conn).unwrap();
-        let india = cfg!(any(
-            feature = "plugin-india-bhavcopy",
-            feature = "plugin-india-ca"
-        ));
         let default_setting = || {
             conn.query_row(
                 "SELECT (SELECT value FROM settings WHERE key='default_exchange')",
@@ -915,28 +910,26 @@ mod tests {
         assert!(conn
             .execute("INSERT INTO instruments(symbol) VALUES('AAPL')", [])
             .is_err());
-        if !india {
-            let tables = conn.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name").unwrap()
-                .query_map([], |row| row.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
-            assert_eq!(
-                tables,
-                [
-                    "adjusted_eod_sync_state",
-                    "corporate_action_revocations",
-                    "corporate_actions",
-                    "eod_prices",
-                    "instrument_external_ids",
-                    "instrument_identity_history",
-                    "instrument_isin_history",
-                    "instruments",
-                    "settings",
-                    "watchlist_items",
-                    "watchlists"
-                ]
-            );
-            let seeded: i64 = conn.query_row("SELECT COUNT(*) FROM settings WHERE upper(value) IN ('NSE','BSE') OR lower(value) LIKE '%http%'", [], |r| r.get(0)).unwrap();
-            assert_eq!(seeded, 0);
-        }
+        let tables = conn.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name").unwrap()
+            .query_map([], |row| row.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(
+            tables,
+            [
+                "adjusted_eod_sync_state",
+                "corporate_action_revocations",
+                "corporate_actions",
+                "eod_prices",
+                "instrument_external_ids",
+                "instrument_identity_history",
+                "instrument_isin_history",
+                "instruments",
+                "settings",
+                "watchlist_items",
+                "watchlists"
+            ]
+        );
+        let seeded: i64 = conn.query_row("SELECT COUNT(*) FROM settings WHERE upper(value) IN ('NSE','BSE') OR lower(value) LIKE '%http%'", [], |r| r.get(0)).unwrap();
+        assert_eq!(seeded, 0);
         conn.execute(
             "INSERT OR REPLACE INTO settings(key,value) VALUES('default_exchange','NASDAQ')",
             [],
@@ -1050,272 +1043,6 @@ mod tests {
     }
 
     #[test]
-    fn p2b_fresh_schema_contains_only_compiled_plugin_tables_and_indexes() {
-        let conn = Connection::open_in_memory().unwrap();
-        for _ in 0..2 {
-            prepare_database_connection(&conn).unwrap();
-            for (kind, name) in [
-                ("table", "download_log"),
-                ("table", "bhavcopy_download_attempts"),
-                ("table", "bhavcopy_coverage_v1"),
-                ("table", "market_holidays"),
-                ("table", "official_exchange_holiday_snapshots"),
-                ("table", "official_exchange_holidays"),
-                ("table", "holiday_source_registry"),
-                ("table", "special_trading_sessions"),
-                ("index", "idx_market_holidays_date"),
-                ("index", "idx_official_exchange_holiday_date"),
-                ("index", "idx_special_trading_sessions_date"),
-            ] {
-                let present: bool = conn
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?)",
-                        params![kind, name],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                assert_eq!(present, cfg!(feature = "plugin-india-bhavcopy"), "{name}");
-            }
-        }
-        assert_eq!(
-            read_schema_user_version(&conn).unwrap(),
-            CORE_SCHEMA_USER_VERSION
-        );
-    }
-
-    #[test]
-    fn p3b_fresh_schema_contains_india_ca_tables_only_when_compiled() {
-        let conn = Connection::open_in_memory().unwrap();
-        for _ in 0..2 {
-            prepare_database_connection(&conn).unwrap();
-            for name in [
-                "corporate_actions",
-                "corporate_action_revocations",
-                "instrument_identity_history",
-                "adjusted_eod_sync_state",
-            ] {
-                assert!(
-                    schema_table_exists(&conn, name),
-                    "missing Core table {name}"
-                );
-            }
-            for name in [
-                "corporate_action_imports",
-                "corporate_action_import_evidence",
-                "corporate_action_split_bonus_chain_proofs",
-                "corporate_action_import_decisions",
-                "corporate_action_import_closures",
-                "corporate_action_symbol_chain_sources",
-                "corporate_action_symbol_chain_proofs",
-                "corporate_action_event_identity_resolutions",
-                "corporate_action_fetch_coverage",
-                "historical_capital_action_backfill_runs",
-                "historical_capital_action_backfill_run_symbols",
-                "historical_capital_action_backfill_run_outcomes",
-                "scan_runs",
-                "corporate_action_scan_results",
-                "corporate_action_history_metadata",
-                "corporate_action_dividend_validation_checkpoints",
-                "corporate_action_dividend_validation_current",
-                "corporate_action_activity_runs",
-                "corporate_action_validation_report_items",
-                "official_source_url_versions",
-                "official_source_url_current",
-                "official_source_review_events",
-                "identity_apply_runs",
-                "historical_identity_apply_runs",
-                "historical_identity_apply_run_rows",
-                "bse_identity_apply_runs",
-                "bse_name_history_keys",
-                "bse_name_history_apply_runs",
-            ] {
-                assert_eq!(
-                    schema_table_exists(&conn, name),
-                    cfg!(feature = "plugin-india-ca"),
-                    "{name}"
-                );
-            }
-            assert_eq!(
-                read_setting_value(&conn, "officialSourceUrls.v1")
-                    .unwrap()
-                    .is_some(),
-                cfg!(feature = "plugin-india-ca")
-            );
-        }
-    }
-
-    fn schema_table_exists(conn: &Connection, name: &str) -> bool {
-        conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
-            [name],
-            |row| row.get(0),
-        )
-        .unwrap()
-    }
-
-    #[cfg(feature = "plugin-india-ca")]
-    #[test]
-    fn p3b_reopening_preserves_review_receipts_and_official_source_versions() {
-        let conn = Connection::open_in_memory().unwrap();
-        prepare_database_connection(&conn).unwrap();
-        conn.execute_batch(
-            "INSERT INTO bse_name_history_apply_runs VALUES ('kept', '2026-12-11', 1, '{}');",
-        )
-        .unwrap();
-        let count = |table| {
-            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                row.get::<_, usize>(0)
-            })
-            .unwrap()
-        };
-        let versions_before = count("official_source_url_versions");
-        assert!(versions_before > 0);
-        prepare_database_connection(&conn).unwrap();
-        assert_eq!(count("bse_name_history_apply_runs"), 1);
-        assert_eq!(count("official_source_url_versions"), versions_before);
-    }
-
-    #[cfg(feature = "plugin-india-bhavcopy")]
-    #[test]
-    fn p2b_plugin_migrates_legacy_download_log_and_preserves_edited_2026_seed() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE download_log (
-                trade_date TEXT NOT NULL, exchange TEXT NOT NULL, status TEXT NOT NULL,
-                rows_inserted INTEGER NOT NULL DEFAULT 0, downloaded_at TEXT,
-                PRIMARY KEY (trade_date, exchange)
-            );
-            INSERT INTO download_log (trade_date, exchange, status, rows_inserted)
-            VALUES ('2026-01-02', 'NSE', 'OK', 7);",
-        )
-        .unwrap();
-        let registry = BackendPluginRegistry::new();
-        registry
-            .register_plugin(Arc::new(
-                eod_plugin_india_bhavcopy::IndiaBhavcopyPlugin::new(),
-            ))
-            .unwrap();
-        run_plugin_migrations_with_registry(&conn, &registry).unwrap();
-        let seeds = || {
-            conn.prepare("SELECT exchange, document_index, parser, expected_rows FROM holiday_source_registry WHERE year=2026 ORDER BY exchange, document_index")
-                .unwrap()
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, i64>(3)?)))
-                .unwrap().collect::<Result<Vec<_>, _>>().unwrap()
-        };
-        let expected = vec![
-            ("BSE".into(), 0, "BSE_NOTICE_HTML".into(), 19),
-            ("BSE".into(), 1, "BSE_AMENDMENT_2026".into(), 1),
-            ("NSE".into(), 0, "NSE_JSON".into(), 20),
-        ];
-        assert_eq!(seeds(), expected);
-        conn.execute(
-            "UPDATE holiday_source_registry SET operator_note='Edited' WHERE exchange='NSE'",
-            [],
-        )
-        .unwrap();
-        conn.execute("UPDATE download_log SET note='Legacy', max_volume=9", [])
-            .unwrap();
-        run_plugin_migrations_with_registry(&conn, &registry).unwrap();
-        assert_eq!(seeds(), expected);
-        let operator_note: String = conn
-            .query_row(
-                "SELECT operator_note FROM holiday_source_registry WHERE exchange='NSE'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(operator_note, "Edited");
-        let legacy: (i64, Option<String>, i64) = conn
-            .query_row(
-                "SELECT rows_inserted, note, max_volume FROM download_log",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(legacy, (7, Some("Legacy".into()), 9));
-    }
-
-    fn bse_code_index_exists(conn: &Connection) -> bool {
-        conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?)",
-            ["idx_instruments_bse_security_code"],
-            |row| row.get(0),
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn wave4b3_bse_code_index_comes_only_from_a_compiled_india_ca_plugin() {
-        let conn = Connection::open_in_memory().unwrap();
-        for _ in 0..2 {
-            prepare_database_connection(&conn).unwrap();
-            assert_eq!(
-                bse_code_index_exists(&conn),
-                cfg!(feature = "plugin-india-ca")
-            );
-        }
-        // The Core schema alone must not create it.
-        conn.execute_batch("DROP INDEX IF EXISTS idx_instruments_bse_security_code")
-            .unwrap();
-        run_plugin_migrations_with_registry(&conn, &BackendPluginRegistry::new()).unwrap();
-        assert!(!bse_code_index_exists(&conn));
-    }
-
-    #[cfg(feature = "plugin-india-ca")]
-    #[test]
-    fn wave4b3_existing_india_database_keeps_its_rows_and_the_unique_bse_code() {
-        let conn = Connection::open_in_memory().unwrap();
-        // A database that an older build made: the Core created the index itself.
-        conn.execute_batch(
-            "CREATE TABLE instruments (
-                symbol TEXT NOT NULL, exchange TEXT NOT NULL, bse_security_code TEXT,
-                isin TEXT, name TEXT, series TEXT, series_as_of_date TEXT, sector TEXT,
-                industry TEXT, is_active INTEGER NOT NULL DEFAULT 1,
-                lifecycle_status TEXT NOT NULL DEFAULT 'CURRENT',
-                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-                PRIMARY KEY (symbol, exchange)
-             );
-             CREATE UNIQUE INDEX idx_instruments_bse_security_code
-               ON instruments(bse_security_code)
-               WHERE exchange = 'BSE' AND bse_security_code IS NOT NULL
-                 AND TRIM(bse_security_code) <> '';
-             INSERT INTO instruments (symbol, exchange, bse_security_code)
-             VALUES ('RELIANCE', 'BSE', '500325'), ('TCS', 'BSE', ''), ('INFY', 'BSE', NULL);",
-        )
-        .unwrap();
-        for _ in 0..2 {
-            prepare_database_connection(&conn).unwrap();
-            let codes: Vec<(String, Option<String>)> = conn
-                .prepare("SELECT symbol, bse_security_code FROM instruments ORDER BY symbol")
-                .unwrap()
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-                .unwrap()
-                .collect::<Result<_, _>>()
-                .unwrap();
-            assert_eq!(
-                codes,
-                vec![
-                    ("INFY".into(), None),
-                    ("RELIANCE".into(), Some("500325".into())),
-                    ("TCS".into(), Some(String::new())),
-                ]
-            );
-            assert!(bse_code_index_exists(&conn));
-        }
-
-        let add = |symbol: &str, exchange: &str, code: &str| {
-            conn.execute(
-                "INSERT INTO instruments (symbol, exchange, bse_security_code) VALUES (?, ?, ?)",
-                params![symbol, exchange, code],
-            )
-        };
-        assert!(add("RELIANCE#", "BSE", "500325").is_err());
-        // Blank codes and other exchanges stay outside the rule, as before.
-        add("WIPRO", "BSE", "").unwrap();
-        add("AAPL", "NASDAQ", "500325").unwrap();
-    }
-
-    #[test]
     fn hol04_new_database_has_no_hardcoded_holiday_rows() {
         let conn = setup_test_db();
         seed_defaults(&conn).unwrap();
@@ -1392,52 +1119,6 @@ mod tests {
         assert_eq!(
             get_price_storage_mode(&conn).unwrap(),
             PriceStorageMode::Binary
-        );
-    }
-
-    #[test]
-    fn phase6a_bootstrap_creates_backfill_provenance_schema() {
-        let conn = Connection::open_in_memory().unwrap();
-        prepare_database_connection(&conn).unwrap();
-
-        for table in [
-            "historical_capital_action_backfill_runs",
-            "historical_capital_action_backfill_run_symbols",
-        ] {
-            let mut statement = conn
-                .prepare(&format!("PRAGMA table_info({table})"))
-                .unwrap();
-            let columns = statement
-                .query_map([], |row| row.get::<_, String>(1))
-                .unwrap()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap();
-            let compiled = cfg!(feature = "plugin-india-ca");
-            assert_eq!(
-                columns.contains(&"parse_status_counts".to_string()),
-                compiled
-            );
-            assert_eq!(
-                columns.contains(&"review_status_counts".to_string()),
-                compiled
-            );
-        }
-
-        let outcome_table_exists: i64 = conn
-            .query_row(
-                "
-                  SELECT COUNT(*)
-                  FROM sqlite_master
-                  WHERE type = 'table'
-                    AND name = 'historical_capital_action_backfill_run_outcomes'
-                ",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            outcome_table_exists,
-            i64::from(cfg!(feature = "plugin-india-ca"))
         );
     }
 }

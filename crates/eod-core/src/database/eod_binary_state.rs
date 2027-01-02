@@ -3,7 +3,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -32,7 +32,7 @@ impl BinaryStateStatus {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum EodBinaryStorageMode {
@@ -41,7 +41,7 @@ pub enum EodBinaryStorageMode {
     FullVerify,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl EodBinaryStorageMode {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -108,7 +108,7 @@ pub struct CanonicalBinaryState {
 }
 
 impl CanonicalBinaryState {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn into_verified(self, state_generation: i64) -> VerifiedBinaryState {
         VerifiedBinaryState {
             key: self.key,
@@ -157,7 +157,7 @@ pub struct BinaryStateIndexStatus {
     pub sidecar_path: String,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Debug)]
 pub struct BinaryFileCensusEntry {
     pub key: BinaryStateKey,
@@ -166,7 +166,7 @@ pub struct BinaryFileCensusEntry {
     pub file_mtime_ns: i64,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Debug)]
 pub struct BinaryStateSnapshot {
     pub verified: HashMap<BinaryStateKey, VerifiedBinaryState>,
@@ -199,12 +199,12 @@ impl BinaryStateIndex {
         database_folder.join(SIDECAR_FILE_NAME)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn sidecar_path(&self) -> &Path {
         &self.sidecar_path
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn open(database_folder: &Path) -> Result<Self, String> {
         if !database_folder.is_dir() {
             return Err(format!(
@@ -461,7 +461,7 @@ impl BinaryStateIndex {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn rebuild(&mut self) -> Result<BinaryStateIndexStatus, String> {
         self.mark_bootstrap_incomplete()?;
 
@@ -805,7 +805,7 @@ impl BinaryStateIndex {
         Ok(removed)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn reconcile_census(&mut self) -> Result<BinaryStateSnapshot, String> {
         if self.read_metadata()?.bootstrap_status != BootstrapStatus::Complete {
             return Ok(BinaryStateSnapshot {
@@ -899,7 +899,7 @@ impl BinaryStateIndex {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn mark_bootstrap_incomplete(&mut self) -> Result<(), String> {
         let transaction = self
             .connection
@@ -1001,7 +1001,7 @@ fn sorted_unique_keys(keys: &[BinaryStateKey]) -> Vec<BinaryStateKey> {
     keys
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn inspect_canonical_file(
     database_folder: &Path,
     key: &BinaryStateKey,
@@ -1079,7 +1079,7 @@ fn inspect_canonical_file_at_path(
     })
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, PathBuf)>, String> {
     let eod_root = database_folder.join("eod_data");
     if !eod_root.exists() {
@@ -1163,7 +1163,7 @@ fn enumerate_eod_files(database_folder: &Path) -> Result<Vec<(BinaryStateKey, Pa
     Ok(rows)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn enumerate_eod_census(database_folder: &Path) -> Result<Vec<BinaryFileCensusEntry>, String> {
     let files = enumerate_eod_files(database_folder)?;
     let mut result = Vec::with_capacity(files.len());
@@ -1229,7 +1229,7 @@ fn read_date_at_offset(file: &mut File, offset: u64) -> Result<u32, String> {
     Ok(u32::from_le_bytes(date))
 }
 
-pub(crate) fn modified_time_ns(metadata: &fs::Metadata) -> Result<i64, String> {
+pub fn modified_time_ns(metadata: &fs::Metadata) -> Result<i64, String> {
     let modified = metadata
         .modified()
         .map_err(|error| format!("Failed to read EOD file modified time: {error}"))?;

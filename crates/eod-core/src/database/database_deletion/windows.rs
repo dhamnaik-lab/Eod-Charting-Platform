@@ -84,7 +84,7 @@ fn identity_from(file: &File) -> io::Result<Identity> {
     })
 }
 
-pub(in crate::database) fn identity(path: &Path) -> io::Result<Identity> {
+pub fn identity(path: &Path) -> io::Result<Identity> {
     let file = open(
         path,
         FILE_READ_ATTRIBUTES.0,
@@ -94,10 +94,7 @@ pub(in crate::database) fn identity(path: &Path) -> io::Result<Identity> {
     identity_from(&file)
 }
 
-pub(in crate::database) fn verify_file(
-    path: &Path,
-    deny_writes: bool,
-) -> io::Result<(File, Identity)> {
+pub fn verify_file(path: &Path, deny_writes: bool) -> io::Result<(File, Identity)> {
     let share = FILE_SHARE_READ.0
         | if deny_writes {
             FILE_SHARE_DELETE.0
@@ -112,7 +109,7 @@ pub(in crate::database) fn verify_file(
     Ok((file, id))
 }
 
-pub(in crate::database) fn has_redirect(path: &Path) -> io::Result<bool> {
+pub fn has_redirect(path: &Path) -> io::Result<bool> {
     for component in path.ancestors() {
         if fs::symlink_metadata(component)?.file_attributes() & REPARSE_POINT != 0 {
             return Ok(true);
@@ -203,19 +200,19 @@ fn pin_child(
     Ok(file)
 }
 
-pub(in crate::database) struct PinnedTree {
-    pub(in crate::database) path: PathBuf,
-    pub(in crate::database) id: Identity,
+pub struct PinnedTree {
+    pub path: PathBuf,
+    pub id: Identity,
     root: File,
     _ancestors: Vec<File>,
 }
 
 impl PinnedTree {
-    pub(in crate::database) fn open(path: &Path) -> io::Result<Self> {
+    pub fn open(path: &Path) -> io::Result<Self> {
         Self::open_with_root_access(path, true)
     }
 
-    pub(in crate::database) fn pin_marker_store(path: &Path) -> io::Result<Self> {
+    pub fn pin_marker_store(path: &Path) -> io::Result<Self> {
         // Deny delete sharing to pin the directory, but request no DELETE
         // access ourselves so Windows can atomically replace its marker file.
         Self::open_with_root_access(path, false)
@@ -321,7 +318,7 @@ impl PinnedTree {
         ))
     }
 
-    pub(in crate::database) fn preflight(&self, database: &Path) -> io::Result<()> {
+    pub fn preflight(&self, database: &Path) -> io::Result<()> {
         let (file, _) = verify_file(database, true)?;
         let actual = volume_path(&file)?;
         let name = actual
@@ -336,11 +333,7 @@ impl PinnedTree {
         )
     }
 
-    pub(in crate::database) fn pin_database(
-        &self,
-        path: &Path,
-        expected: Identity,
-    ) -> io::Result<File> {
+    pub fn pin_database(&self, path: &Path, expected: Identity) -> io::Result<File> {
         let name = path
             .file_name()
             .ok_or_else(|| io::Error::other("Missing SQLite filename"))?;
@@ -351,7 +344,7 @@ impl PinnedTree {
         Ok(db)
     }
 
-    pub(in crate::database) fn remove(
+    pub fn remove(
         self,
         database: (&Path, File),
         mut before_entry: impl FnMut(&Path) -> io::Result<()>,
@@ -448,14 +441,16 @@ fn inspect_tree(
     Ok(())
 }
 
-fn managed_root_entry(name: &std::ffi::OsStr, database: &std::ffi::OsStr, directory: bool) -> bool {
-    crate::india_plugins::register_builtin_plugins();
-    managed_root_entry_with_registry(
-        name,
-        database,
-        directory,
-        crate::plugin_host::global_registry(),
-    )
+pub fn managed_root_entry(
+    name: &std::ffi::OsStr,
+    database: &std::ffi::OsStr,
+    directory: bool,
+) -> bool {
+    // Without the plugins no folder of theirs is known, and then nothing may be deleted.
+    let Ok(registry) = crate::plugin_host::registry_with_built_in_plugins() else {
+        return false;
+    };
+    managed_root_entry_with_registry(name, database, directory, registry)
 }
 
 fn managed_root_entry_with_registry(
@@ -505,7 +500,7 @@ fn dispose(file: File) -> io::Result<()> {
 
 #[cfg(test)]
 mod p2a2_tests {
-    use super::{managed_root_entry, managed_root_entry_with_registry};
+    use super::managed_root_entry_with_registry;
     use crate::plugin_host::BackendPluginRegistry;
     use eod_plugin_sdk::v1::{
         EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult,
@@ -632,42 +627,5 @@ mod p2a2_tests {
             true,
             &registry
         ));
-    }
-
-    #[test]
-    fn p2a2_global_registry_managed_db_dirs_tracks_india_bhavcopy_feature() {
-        let db = OsStr::new("market-data.sqlite3");
-        let plugin_dirs = [
-            "bhavcopy_recovery",
-            "BHAVCOPY_ADMISSION",
-            "bhavcopy_index_evidence",
-            "historical_index_review",
-        ];
-
-        #[cfg(feature = "plugin-india-bhavcopy")]
-        {
-            for dir in plugin_dirs {
-                assert!(
-                    managed_root_entry(OsStr::new(dir), db, true),
-                    "india-bhavcopy manifest dir {dir} must be authorized"
-                );
-                assert!(
-                    !managed_root_entry(OsStr::new(dir), db, false),
-                    "file named {dir} must still be rejected"
-                );
-            }
-            assert!(!managed_root_entry(OsStr::new("undeclared_dir"), db, true));
-        }
-
-        #[cfg(not(feature = "plugin-india-bhavcopy"))]
-        {
-            assert!(managed_root_entry(OsStr::new("eod_data"), db, true));
-            for dir in plugin_dirs {
-                assert!(
-                    !managed_root_entry(OsStr::new(dir), db, true),
-                    "without plugin-india-bhavcopy, {dir} must not be authorized"
-                );
-            }
-        }
     }
 }

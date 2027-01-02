@@ -1,6 +1,5 @@
 //! The app, as the Bhavcopy plugin sees it.
-use super::types::{AppResult, DownloadResult, ProgressPayload};
-use crate::browser_collector::collect_official;
+use super::types::{AppResult, DownloadResult};
 use crate::database::database_use::DatabasePath;
 use crate::database::price_store::CorePriceStore;
 use crate::database::{
@@ -8,6 +7,7 @@ use crate::database::{
     get_app_snapshot_internal, invalidate_cached_db_stats, try_acquire_price_store_operation,
     PriceStoreOperationKind, SnapshotOptions,
 };
+use crate::feed_host::AppFeedHost;
 use crate::runtime::log_runtime_event;
 use eod_feed_kit::host::{BrowserRequest, FeedHost, PriceStore};
 use eod_plugin_india_bhavcopy::import_recovery;
@@ -17,39 +17,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Instant;
-use tauri::{AppHandle, Emitter, Manager};
-
-fn emit_progress(app: &AppHandle, progress: u32, message: String) {
-    let _ = app.emit("bhavcopy:progress", ProgressPayload { progress, message });
-}
-
-pub(crate) struct AppFeedHost(pub(crate) AppHandle);
-
-impl FeedHost for AppFeedHost {
-    fn progress(&self, percent: u32, message: String) {
-        emit_progress(&self.0, percent, message);
-    }
-
-    fn log(&self, level: &str, event: &str, detail: Option<&str>) {
-        log_runtime_event(&self.0, level, event, detail);
-    }
-
-    fn data_folder(&self) -> Result<PathBuf, String> {
-        self.0.path().app_data_dir().map_err(|e| e.to_string())
-    }
-
-    fn collect_in_browser(
-        &self,
-        request: Arc<dyn BrowserRequest>,
-        cancelled: Arc<AtomicBool>,
-    ) -> Result<Vec<u8>, String> {
-        collect_official(self.0.clone(), request, cancelled)
-    }
-}
+use tauri::{AppHandle, Emitter};
 
 /// Finishes earlier imports before prices are written, whoever writes them.
-pub(crate) fn recover_pending(app: &AppHandle, database: &Path) -> AppResult<()> {
-    import_recovery::recover_pending(&AppFeedHost(app.clone()), &CorePriceStore, database)
+pub(crate) fn recover_pending(app: &dyn FeedHost, database: &Path) -> AppResult<()> {
+    import_recovery::recover_pending(app, &CorePriceStore, database)
 }
 
 /// One run of a download. It keeps the database in use until the run is over.
@@ -191,6 +163,6 @@ fn refresh_after_import(app: &AppHandle, database_file_path: &DatabasePath) -> A
     let started = Instant::now();
     emit_database_changed(app, &snapshot)
         .map_err(|error| format!("database change notification: {error}"))?;
-    emit_progress(app, 99, format!("Bhavcopy refresh timings: invalidate stats {invalidate_ms} ms; snapshot {snapshot_ms} ms; emit change {} ms", started.elapsed().as_millis()));
+    AppFeedHost(app.clone()).progress(99, format!("Bhavcopy refresh timings: invalidate stats {invalidate_ms} ms; snapshot {snapshot_ms} ms; emit change {} ms", started.elapsed().as_millis()));
     Ok(())
 }

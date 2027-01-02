@@ -1,7 +1,7 @@
 //! Commands of the windows for the security-wise history of BSE. The download is in the
 //! plugin crate. It never imports anything and never changes a price database.
-use crate::bhavcopy::host::AppFeedHost;
 use crate::database::get_active_database_file_path;
+use crate::feed_host::AppFeedHost;
 use eod_plugin_india_bhavcopy::bse_price_history::{
     cancel_history_download, BseHistoryDownloadInput, BseHistoryDownloadSummary, HistoryDownload,
 };

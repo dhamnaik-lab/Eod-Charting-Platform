@@ -1,3 +1,13 @@
+## The Corporate Actions code moves into its own crate — 2 January 2027 IST
+
+- **Resume point:** draft pull requests, each on top of the one before, and on top of the eight drafts of the two sections below: step 1 `claude/ca-1-core-crate`. Written on the owner's "Start now" to "Should I start on the Corporate Actions code while you test?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md).
+- **What it does:** the core gets a crate of its own, `crates/eod-core`, because the Corporate Actions code uses it all over and a plugin cannot use the app. Schema, settings, locks, price files, journal and plugin host are there.
+- **To know:** the app of the owner does not change; the files moved as they are. The app must name its plugins with `set_built_in_plugins` before the core opens a database.
+- **Affected:** the new crate `eod-core`; `database.rs`, `database/`, `plugin_host/`, `runtime.rs`, `india_plugins.rs`, `feed_host.rs` and `bhavcopy/host.rs` in the app; `rust-cargo-ci.yml`.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
+- **Remaining:** the rest of the core that Corporate Actions use, then the Corporate Actions code itself.
+
 ## The Bhavcopy code moves into its own crate — 2 January 2027 IST
 
 - **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`, step 7 `claude/bhavcopy-7-nifty-history`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
@@ -6,7 +16,7 @@
 - **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`; the window test `BhavcopyOfficialHolidaySync.test.ts`; `calendar_store.rs`, `holiday_store.rs` and `settings_store.rs` in the plugin crate; `rust-cargo-ci.yml`, which now tests the two India crates too; the new crate `eod-feed-kit`, `http_transport.rs`, `browser_collector.rs` and `bhavcopy/host.rs`; `binary_eod.rs`, `storage_mode.rs`, `storage_paths.rs`, `bar_batch_ingestion.rs` and `settings.rs`, whose reading parts are in the kit; `price_store.rs`, `import_recovery.rs` and `bar_batch_report.rs` in `database/`.
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
-- **Remaining:** nothing of Bhavcopy. Next is the Corporate Actions code, step 5. The owner has not decided on it yet.
+- **Remaining:** nothing of Bhavcopy. Next is the Corporate Actions code, step 5, see the section above.
 
 ## The link of a holiday calendar can be saved — 2 January 2027 IST
 
@@ -2336,7 +2346,7 @@ PR #215 (`2cbcb87`) merged Phase 2. PR #216 (`210405d`) merged the India CA crat
 
 **Final GitHub CI.** All nine checks passed on `ef507a0` before merge, covering Renderer CI, Rustfmt, and the Rust compile/test matrix. Windows x64 passed 1,576 tests with 35 ignored. Linux x64 passed 1,546 tests with 28 ignored and one filtered out. Both full Rust suites had zero failures. [PR #218 checks](https://github.com/dhamnaik-lab/TickAnvil/pull/218/checks) · [Rust CI run](https://github.com/dhamnaik-lab/TickAnvil/actions/runs/48870714231)
 
-The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](src-tauri-shell/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
+The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](crates/eod-core/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
 
 Phase 3 adds the [domain rules and resolver](crates/eod-plugin-india-ca/src), [approved ledger host](src-tauri-shell/src/database/adjustment_ledger_host.rs), [schema](crates/eod-plugin-india-ca/src/migration.rs), [compatibility dispatcher](src-tauri-shell/src/india_plugins/legacy_ca_commands.rs), and [renderer bundle](src/plugins/india-ca/plugin.ts). The normal sequence remains Fetch from Officials → Load & Validate → explicitly Approve Ready, with the prepared Dividend R1 write stage and reviewed identity checks at their existing boundaries.
 

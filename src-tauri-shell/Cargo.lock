@@ -1035,6 +1035,7 @@ dependencies = [
  "chrono",
  "csv",
  "eod-broker-host",
+ "eod-core",
  "eod-feed-kit",
  "eod-plugin-india-bhavcopy",
  "eod-plugin-india-ca",
@@ -1053,6 +1054,21 @@ dependencies = [
  "webview2-com",
  "windows",
  "zip",
+]
+
+[[package]]
+name = "eod-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eod-feed-kit",
+ "eod-plugin-sdk",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "windows",
 ]
 
 [[package]]

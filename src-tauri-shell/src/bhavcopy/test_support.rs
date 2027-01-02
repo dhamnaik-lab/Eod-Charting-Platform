@@ -1,6 +1,6 @@
 //! What the tests of this folder share: the plugin's functions with the price store of the
 //! app, and ways to write a file of bars without a download.
-use super::host::{self, AppFeedHost};
+use super::host;
 use super::security_admission;
 pub(crate) use crate::database::bar_batch_ingestion::{
     binary_worker_count as bhavcopy_binary_worker_count,
@@ -30,6 +30,7 @@ pub(crate) use crate::database::eod_write_journal::{
 pub(crate) use crate::database::import_recovery::can_resume_buffered_checkpoint;
 use crate::database::price_store::CorePriceStore;
 pub(crate) use crate::database::{get_price_storage_mode, PriceStorageMode};
+use crate::feed_host::AppFeedHost;
 pub(crate) use chrono::{Datelike, NaiveDate};
 pub(crate) use eod_feed_kit::bars::{
     find_duplicate_symbol_date_rows, BarBatchFile as ParsedBhavcopyFile,
@@ -93,7 +94,7 @@ pub(crate) fn storage_mode_load_imported_trade_dates(
 }
 
 pub(crate) fn recover_pending_bhavcopy_sessions(app: &AppHandle, database: &Path) -> AppResult<()> {
-    host::recover_pending(app, database)
+    host::recover_pending(&AppFeedHost(app.clone()), database)
 }
 
 pub(crate) fn import_staged_csv_downloads(

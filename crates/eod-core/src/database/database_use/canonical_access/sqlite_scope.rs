@@ -9,20 +9,20 @@ use super::{acquire_lock, atomic_write, folder_identity, AppResult, MAX_STATE_BY
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct SqliteParticipant {
-    pub(super) folder: PathBuf,
-    pub(super) marker: String,
+pub(crate) struct SqliteParticipant {
+    pub(crate) folder: PathBuf,
+    pub(crate) marker: String,
 }
 
 #[derive(Debug)]
-pub(super) struct SqliteLease {
-    pub(super) key: String,
-    pub(super) participants: Vec<SqliteParticipant>,
+pub(crate) struct SqliteLease {
+    pub(crate) key: String,
+    pub(crate) participants: Vec<SqliteParticipant>,
     _lock: File,
 }
 
 impl SqliteLease {
-    pub(super) fn acquire(
+    pub(crate) fn acquire(
         sqlite_file: &Path,
         folder: &Path,
         namespace: &Path,
@@ -84,7 +84,7 @@ impl SqliteLease {
     }
 }
 
-pub(super) fn has_file_reparse_point(path: &Path) -> AppResult<bool> {
+pub(crate) fn has_file_reparse_point(path: &Path) -> AppResult<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
@@ -140,7 +140,7 @@ fn read_participants(registry: &Path) -> AppResult<Vec<SqliteParticipant>> {
     Ok(participants)
 }
 
-pub(super) fn is_folder_marker(name: &str) -> bool {
+pub(crate) fn is_folder_marker(name: &str) -> bool {
     name.strip_suffix(".state")
         .is_some_and(|key| key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }

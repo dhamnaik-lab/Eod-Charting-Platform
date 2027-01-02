@@ -13,6 +13,7 @@ pub mod browser_collector;
 mod core_boundary_tests;
 mod daily_csv_text;
 pub mod database;
+pub(crate) mod feed_host;
 pub mod http_transport;
 pub mod imports;
 pub mod india_plugins;

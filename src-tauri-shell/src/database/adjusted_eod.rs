@@ -2121,7 +2121,7 @@ mod ca03_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::bootstrap::prepare_database_connection;
+    use crate::database::prepare_database_connection;
     use crate::database::storage_paths::eod_write_path;
 
     struct TotalReturnPolicy;

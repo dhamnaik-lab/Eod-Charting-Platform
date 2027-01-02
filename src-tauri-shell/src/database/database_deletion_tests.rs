@@ -1,8 +1,15 @@
-use super::*;
+//! Deleting a whole database folder, with the plugins that the app is built with.
 use crate::database::{
     connection_registry::verify_deletion_ownership, prepare_database_connection,
 };
+use eod_core::database::database_deletion::windows::managed_root_entry;
+use eod_core::database::database_deletion::*;
+use eod_core::database::database_use;
 use rusqlite::Connection;
+use std::ffi::OsStr;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn fixture() -> tempfile::TempDir {
@@ -342,7 +349,7 @@ fn use_permit_survives_handoff_and_excludes_other_processes() {
     let second_reader = database_use::acquire_in(state, false).unwrap();
     drop(path);
     let child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "database::database_deletion::tests::use_permit_survives_handoff_and_excludes_other_processes"])
+        .args(["--exact", "database::database_deletion_tests::use_permit_survives_handoff_and_excludes_other_processes"])
         .env("EOD_DB_SAFE_LOCK_FIXTURE", state).output().unwrap();
     assert!(
         child.status.success(),
@@ -392,11 +399,53 @@ fn fresh_process_refuses_marked_roots_and_descendants() {
     )
     .unwrap();
     let child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "database::database_deletion::tests::fresh_process_refuses_marked_roots_and_descendants"])
-        .env("EOD_DB_SAFE_MARKER_FIXTURE", root).output().unwrap();
+        .args([
+            "--exact",
+            "database::database_deletion_tests::fresh_process_refuses_marked_roots_and_descendants",
+        ])
+        .env("EOD_DB_SAFE_MARKER_FIXTURE", root)
+        .output()
+        .unwrap();
     assert!(
         child.status.success(),
         "{}",
         String::from_utf8_lossy(&child.stdout)
     );
+}
+
+#[test]
+fn p2a2_global_registry_managed_db_dirs_tracks_india_bhavcopy_feature() {
+    let db = OsStr::new("market-data.sqlite3");
+    let plugin_dirs = [
+        "bhavcopy_recovery",
+        "BHAVCOPY_ADMISSION",
+        "bhavcopy_index_evidence",
+        "historical_index_review",
+    ];
+
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    {
+        for dir in plugin_dirs {
+            assert!(
+                managed_root_entry(OsStr::new(dir), db, true),
+                "india-bhavcopy manifest dir {dir} must be authorized"
+            );
+            assert!(
+                !managed_root_entry(OsStr::new(dir), db, false),
+                "file named {dir} must still be rejected"
+            );
+        }
+        assert!(!managed_root_entry(OsStr::new("undeclared_dir"), db, true));
+    }
+
+    #[cfg(not(feature = "plugin-india-bhavcopy"))]
+    {
+        assert!(managed_root_entry(OsStr::new("eod_data"), db, true));
+        for dir in plugin_dirs {
+            assert!(
+                !managed_root_entry(OsStr::new(dir), db, true),
+                "without plugin-india-bhavcopy, {dir} must not be authorized"
+            );
+        }
+    }
 }

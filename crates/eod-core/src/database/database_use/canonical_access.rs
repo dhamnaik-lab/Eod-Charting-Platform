@@ -23,7 +23,7 @@ const MAX_STATE_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) struct QuoteIntent {
+pub struct QuoteIntent {
     pub exchange: String,
     pub symbol: String,
     pub date: String,
@@ -35,13 +35,13 @@ pub(in crate::database) struct QuoteIntent {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) struct QuoteContext {
+pub struct QuoteContext {
     pub previous: Option<(String, u64)>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) struct QuoteDeletion {
+pub struct QuoteDeletion {
     pub exchange: String,
     pub symbol: String,
     pub date: String,
@@ -50,7 +50,7 @@ pub(in crate::database) struct QuoteDeletion {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) struct QuoteDeletionContext {
+pub struct QuoteDeletionContext {
     pub had_instrument: bool,
     pub previous: Option<(String, u64)>,
     pub binary: BinaryAfterDelete,
@@ -58,7 +58,7 @@ pub(in crate::database) struct QuoteDeletionContext {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) enum BinaryAfterDelete {
+pub enum BinaryAfterDelete {
     Absent,
     Present {
         scale: u32,
@@ -69,7 +69,7 @@ pub(in crate::database) enum BinaryAfterDelete {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::database) struct BulkQuoteDeletion {
+pub struct BulkQuoteDeletion {
     pub exchanges: Vec<String>,
     pub start_date: String,
     pub end_date: String,
@@ -166,7 +166,7 @@ impl PendingMutations {
     }
 }
 
-pub(crate) struct CanonicalAccess {
+pub struct CanonicalAccess {
     folder: PathBuf,
     sqlite_file: PathBuf,
     namespace: PathBuf,
@@ -175,23 +175,23 @@ pub(crate) struct CanonicalAccess {
 }
 
 impl CanonicalAccess {
-    pub(crate) fn sqlite_key_for_file(sqlite_file: &Path) -> AppResult<String> {
+    pub fn sqlite_key_for_file(sqlite_file: &Path) -> AppResult<String> {
         Ok(format!(
             "{:x}",
             Sha256::digest(folder_identity(sqlite_file)?)
         ))
     }
 
-    pub(in crate::database) fn has_file_reparse_point(sqlite_file: &Path) -> AppResult<bool> {
+    pub fn has_file_reparse_point(sqlite_file: &Path) -> AppResult<bool> {
         sqlite_scope::has_file_reparse_point(sqlite_file)
     }
 
-    pub(in crate::database) fn for_database(folder: &Path) -> AppResult<Self> {
+    pub fn for_database(folder: &Path) -> AppResult<Self> {
         Self::in_namespace(folder, &state_dir()?)
     }
 
-    pub(in crate::database) fn in_namespace(folder: &Path, namespace: &Path) -> AppResult<Self> {
-        let (_, sqlite_file) = super::super::connection_registry::load_database_file_info(folder)?;
+    pub fn in_namespace(folder: &Path, namespace: &Path) -> AppResult<Self> {
+        let (_, sqlite_file) = super::super::database_folder::load_database_file_info(folder)?;
         Self::in_namespace_for_file(folder, sqlite_file, namespace)
     }
 
@@ -218,22 +218,16 @@ impl CanonicalAccess {
         })
     }
 
-    pub(in crate::database) fn begin_quote_mutation(
-        &self,
-        quote: QuoteIntent,
-    ) -> AppResult<MutationLease> {
+    pub fn begin_quote_mutation(&self, quote: QuoteIntent) -> AppResult<MutationLease> {
         self.begin_mutation(|pending| pending.quotes.push(quote))
     }
 
-    pub(in crate::database) fn begin_quote_deletion(
-        &self,
-        deletion: QuoteDeletion,
-    ) -> AppResult<QuoteDeletionLease> {
+    pub fn begin_quote_deletion(&self, deletion: QuoteDeletion) -> AppResult<QuoteDeletionLease> {
         self.begin_mutation(|pending| pending.deletions.push(deletion))
             .map(QuoteDeletionLease)
     }
 
-    pub(in crate::database) fn begin_bulk_quote_deletion(
+    pub fn begin_bulk_quote_deletion(
         &self,
         deletion: BulkQuoteDeletion,
     ) -> AppResult<BulkQuoteDeletionLease> {
@@ -241,7 +235,7 @@ impl CanonicalAccess {
             .map(BulkQuoteDeletionLease)
     }
 
-    pub(in crate::database) fn begin_writer_apply(
+    pub fn begin_writer_apply(
         &self,
         intent: CanonicalWriterIntent,
     ) -> AppResult<CanonicalWriterApply> {
@@ -260,9 +254,9 @@ impl CanonicalAccess {
     }
 
     fn writer_access(folder: &Path) -> AppResult<Self> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         return Self::in_namespace(folder, folder);
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "testing")))]
         Self::for_database(folder)
     }
 
@@ -270,14 +264,14 @@ impl CanonicalAccess {
         let folder = sqlite_file
             .parent()
             .ok_or("Database file has no parent folder.")?;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         let namespace = folder.to_owned();
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "testing")))]
         let namespace = state_dir()?;
         Self::in_namespace_for_file(folder, sqlite_file.to_owned(), &namespace)
     }
 
-    pub(crate) fn lock_journal_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
+    pub fn lock_journal_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
         let access = Self::journal_access(sqlite_file)?;
         let lock = access.acquire(true)?;
         access.require_other_migrations_complete(&lock)?;
@@ -285,17 +279,15 @@ impl CanonicalAccess {
         Ok(lock)
     }
 
-    pub(crate) fn lock_journal_apply(sqlite_file: &Path) -> AppResult<CanonicalWriterLease> {
+    pub fn lock_journal_apply(sqlite_file: &Path) -> AppResult<CanonicalWriterLease> {
         Self::journal_access(sqlite_file)?.lock_writer(false)
     }
 
-    pub(crate) fn lock_writer_for_database(folder: &Path) -> AppResult<CanonicalWriterLease> {
+    pub fn lock_writer_for_database(folder: &Path) -> AppResult<CanonicalWriterLease> {
         Self::writer_access(folder)?.lock_writer(false)
     }
 
-    pub(in crate::database) fn lock_binary_migration(
-        folder: &Path,
-    ) -> AppResult<CanonicalWriterLease> {
+    pub(crate) fn lock_binary_migration(folder: &Path) -> AppResult<CanonicalWriterLease> {
         Self::writer_access(folder)?.lock_writer(true)
     }
 
@@ -326,7 +318,7 @@ impl CanonicalAccess {
         }))
     }
 
-    pub(in crate::database) fn run_schema_preparation<C, T>(
+    pub fn run_schema_preparation<C, T>(
         &self,
         open: impl FnOnce() -> AppResult<C>,
         prepare: impl FnOnce(C) -> AppResult<T>,
@@ -376,7 +368,7 @@ impl CanonicalAccess {
         })
     }
 
-    pub(in crate::database) fn begin_read(&self) -> AppResult<CanonicalLease> {
+    pub fn begin_read(&self) -> AppResult<CanonicalLease> {
         self.begin_read_with_registry(crate::plugin_host::global_registry())
     }
 
@@ -524,8 +516,8 @@ impl CanonicalAccess {
     }
 
     // This proof path will be called by an explicit recovery workflow when exposed.
-    #[cfg(test)]
-    pub(in crate::database) fn verify_pending_quote(
+    #[cfg(any(test, feature = "testing"))]
+    pub fn verify_pending_quote(
         &self,
         mut verify: impl FnMut(&QuoteIntent) -> AppResult<bool>,
     ) -> AppResult<usize> {
@@ -549,14 +541,14 @@ impl CanonicalAccess {
 }
 
 #[derive(Debug)]
-pub(crate) struct CanonicalLease {
+pub struct CanonicalLease {
     sqlite: Option<SqliteLease>,
     _folder: File,
 }
 
 fn acquire_lock(namespace: &Path, name: &str, exclusive: bool) -> AppResult<File> {
     let lock = open_lock(namespace, name)?;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     let _fence = super::lock_attempt_fence();
     let result = if exclusive {
         lock.try_lock()
@@ -572,14 +564,14 @@ fn acquire_lock(namespace: &Path, name: &str, exclusive: bool) -> AppResult<File
     Ok(lock)
 }
 
-pub(in crate::database) struct MutationLease {
+pub struct MutationLease {
     _lock: CanonicalLease,
     marker: PathBuf,
     pending: PendingMutations,
 }
 
 impl MutationLease {
-    pub(in crate::database) fn prepare_quote(&mut self, context: QuoteContext) -> AppResult<()> {
+    pub fn prepare_quote(&mut self, context: QuoteContext) -> AppResult<()> {
         self.pending
             .quotes
             .last_mut()
@@ -588,7 +580,7 @@ impl MutationLease {
         self.pending.persist(&self.marker)
     }
 
-    pub(in crate::database) fn verify_quote(
+    pub fn verify_quote(
         mut self,
         verify: impl FnOnce(&QuoteIntent) -> AppResult<bool>,
     ) -> AppResult<bool> {
@@ -605,10 +597,10 @@ impl MutationLease {
     }
 }
 
-pub(in crate::database) struct QuoteDeletionLease(MutationLease);
+pub struct QuoteDeletionLease(MutationLease);
 
 impl QuoteDeletionLease {
-    pub(in crate::database) fn prepare(&mut self, context: QuoteDeletionContext) -> AppResult<()> {
+    pub fn prepare(&mut self, context: QuoteDeletionContext) -> AppResult<()> {
         self.0
             .pending
             .deletions
@@ -618,7 +610,7 @@ impl QuoteDeletionLease {
         self.0.pending.persist(&self.0.marker)
     }
 
-    pub(in crate::database) fn verify(
+    pub fn verify(
         mut self,
         verify: impl FnOnce(&QuoteDeletion) -> AppResult<bool>,
     ) -> AppResult<bool> {
@@ -635,10 +627,10 @@ impl QuoteDeletionLease {
     }
 }
 
-pub(in crate::database) struct BulkQuoteDeletionLease(MutationLease);
+pub struct BulkQuoteDeletionLease(MutationLease);
 
 impl BulkQuoteDeletionLease {
-    pub(in crate::database) fn prepare(&mut self, digest: String) -> AppResult<()> {
+    pub fn prepare(&mut self, digest: String) -> AppResult<()> {
         self.0
             .pending
             .bulk_deletions
@@ -648,7 +640,7 @@ impl BulkQuoteDeletionLease {
         self.0.pending.persist(&self.0.marker)
     }
 
-    pub(in crate::database) fn verify(
+    pub fn verify(
         mut self,
         verify: impl FnOnce(&BulkQuoteDeletion) -> AppResult<bool>,
     ) -> AppResult<bool> {
@@ -665,7 +657,7 @@ impl BulkQuoteDeletionLease {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) enum CanonicalWriterIntent {
+pub enum CanonicalWriterIntent {
     ManualCsv,
     ManualUndo {
         session_id: String,
@@ -683,13 +675,10 @@ pub(crate) enum CanonicalWriterIntent {
     },
 }
 
-pub(crate) struct CanonicalWriterLease(MutationLease);
+pub struct CanonicalWriterLease(MutationLease);
 
 impl CanonicalWriterLease {
-    pub(crate) fn begin_apply(
-        mut self,
-        intent: CanonicalWriterIntent,
-    ) -> AppResult<CanonicalWriterApply> {
+    pub fn begin_apply(mut self, intent: CanonicalWriterIntent) -> AppResult<CanonicalWriterApply> {
         if matches!(intent, CanonicalWriterIntent::BinaryMigration) {
             if let Some(index) = self.0.pending.migration_intent() {
                 return Ok(CanonicalWriterApply(self.0, index));
@@ -705,10 +694,10 @@ impl CanonicalWriterLease {
     }
 }
 
-pub(crate) struct CanonicalWriterApply(MutationLease, usize);
+pub struct CanonicalWriterApply(MutationLease, usize);
 
 impl CanonicalWriterApply {
-    pub(crate) fn finish_known_consistent(mut self) -> AppResult<()> {
+    pub fn finish_known_consistent(mut self) -> AppResult<()> {
         self.0.pending.writers.remove(self.1);
         self.0.pending.persist(&self.0.marker)
     }

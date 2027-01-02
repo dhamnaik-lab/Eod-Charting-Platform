@@ -83,6 +83,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
 
 /// Idempotently register all compiled-in backend plugins into the process-wide host registry.
 pub fn register_builtin_plugins() {
+    crate::plugin_host::set_built_in_plugins(register_builtin_plugins);
     BUILTIN_PLUGINS_REGISTERED.call_once(|| {
         if let Err(error) = register_builtin_plugins_into(global_registry()) {
             crate::runtime::log_data_path_event(

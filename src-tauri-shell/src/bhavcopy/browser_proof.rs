@@ -3,8 +3,8 @@
 #[test]
 #[ignore = "Explicit isolated native official-source fallback proof, no database setup or access"]
 fn native_daily_source_fallback_proof() {
-    use super::host::AppFeedHost;
     use super::{parse_bhavcopy_csv, DownloadTask, StagedDownloadContent};
+    use crate::feed_host::AppFeedHost;
     use eod_plugin_india_bhavcopy::bse_browser_fallback::{browser_response, BrowserFallback};
     use serde_json::Value;
     use sha2::{Digest, Sha256};

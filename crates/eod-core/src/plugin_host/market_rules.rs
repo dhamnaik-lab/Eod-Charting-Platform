@@ -9,7 +9,7 @@ use eod_plugin_sdk::v1::{MarketRulesV1, SeriesChoiceV1};
 
 /// The choice of series that a name stands for, and the exchange it is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct NamedSeries {
+pub struct NamedSeries {
     pub exchange: &'static str,
     pub series: &'static [&'static str],
 }
@@ -45,18 +45,18 @@ impl BackendPluginRegistry {
     }
 
     /// The series of an instrument that a price import creates on `exchange`.
-    pub(crate) fn import_series(&self, exchange: &str) -> Option<&'static str> {
+    pub fn import_series(&self, exchange: &str) -> Option<&'static str> {
         self.rule_of(exchange, |rules| rules.import_series)
     }
 
     /// The choice of series behind the name of a filter, such as `nseEquity`.
-    pub(crate) fn series_filter(&self, name: &str) -> Option<NamedSeries> {
+    pub fn series_filter(&self, name: &str) -> Option<NamedSeries> {
         self.named_series(name, |rules| rules.series_filters)
     }
 
     /// The filter of a market snapshot that asked for none. `ALL` takes the first one
     /// there is, since a search takes only one named choice.
-    pub(crate) fn snapshot_series_filter(&self, exchange: &str) -> Option<&'static str> {
+    pub fn snapshot_series_filter(&self, exchange: &str) -> Option<&'static str> {
         if exchange == "ALL" {
             self.first_market_rule(|rules| rules.snapshot_series_filter)
         } else {
@@ -65,11 +65,11 @@ impl BackendPluginRegistry {
     }
 
     /// What the targets of a scan stand for that are given by a name, such as `activeNseEq`.
-    pub(crate) fn scan_universe(&self, name: &str) -> Option<NamedSeries> {
+    pub fn scan_universe(&self, name: &str) -> Option<NamedSeries> {
         self.named_series(name, |rules| rules.scan_universes)
     }
 
-    pub(crate) fn scan_universe_names(&self) -> Vec<&'static str> {
+    pub fn scan_universe_names(&self) -> Vec<&'static str> {
         self.read_state()
             .market_rules
             .iter()
@@ -79,12 +79,12 @@ impl BackendPluginRegistry {
     }
 
     /// The mark at the end of a symbol with settlement prices, where an exchange has them.
-    pub(crate) fn settlement_suffix(&self, exchange: &str) -> Option<char> {
+    pub fn settlement_suffix(&self, exchange: &str) -> Option<char> {
         self.rule_of(exchange, |rules| rules.settlement_suffix)
     }
 
     /// Why a share of this exchange is not sold short for longer than a day, if it is not.
-    pub(crate) fn daily_short_refusal(&self, exchange: &str) -> Option<&'static str> {
+    pub fn daily_short_refusal(&self, exchange: &str) -> Option<&'static str> {
         self.rule_of(exchange, |rules| rules.daily_short_refusal)
     }
 }
@@ -204,74 +204,6 @@ mod tests {
             // A rule that it did not give does not exist.
             assert_eq!(registry.settlement_suffix("NASDAQ"), None);
             assert_eq!(registry.daily_short_refusal("NASDAQ"), None);
-        }
-    }
-
-    #[cfg(feature = "plugin-india-ca")]
-    #[test]
-    fn the_india_rules_are_those_the_core_had() {
-        let registry = BackendPluginRegistry::new();
-        crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
-        assert_eq!(
-            registry
-                .runtime_capabilities("debug", "system")
-                .offered_exchanges,
-            ["NSE", "BSE"]
-        );
-        assert_eq!(registry.import_series("NSE"), Some("EQ"));
-        for exchange in ["BSE", "NSE_INDEX", "BSE_INDEX", "NASDAQ"] {
-            assert_eq!(registry.import_series(exchange), None, "{exchange}");
-            assert_eq!(
-                registry.snapshot_series_filter(exchange),
-                None,
-                "{exchange}"
-            );
-        }
-        assert_eq!(registry.snapshot_series_filter("NSE"), Some("nseEquity"));
-        assert_eq!(registry.snapshot_series_filter("ALL"), Some("nseEquity"));
-        assert_eq!(registry.scan_universe_names(), ["activeNseEq", "activeBse"]);
-        const UNIVERSES: [(&str, &str, &[&str]); 2] =
-            [("activeNseEq", "NSE", &["EQ"]), ("activeBse", "BSE", &[])];
-        for (name, exchange, series) in UNIVERSES {
-            assert_eq!(
-                registry.scan_universe(name),
-                Some(NamedSeries { exchange, series }),
-                "{name}"
-            );
-        }
-        for (exchange, suffix, refused) in [
-            ("NSE", None, true),
-            ("bse", Some('#'), true),
-            ("NSE_INDEX", None, false),
-            ("BSE_INDEX", None, false),
-            ("NASDAQ", None, false),
-        ] {
-            assert_eq!(registry.settlement_suffix(exchange), suffix, "{exchange}");
-            assert_eq!(
-                registry.daily_short_refusal(exchange),
-                refused.then_some(
-                    "Daily shorting of NSE/BSE cash equities is blocked by default. \
-                     Use an intraday timeframe or explicitly acknowledge theoretical/F&O \
-                     proxy shorting."
-                ),
-                "{exchange}"
-            );
-        }
-        const FILTERS: [(&str, &[&str]); 4] = [
-            ("nseEquity", &["EQ", "BE", "BZ", "SM", "ST", "SZ"]),
-            ("nseEq", &["EQ"]),
-            ("nseEqTradeForTrade", &["EQ", "BE", "BZ"]),
-            ("nseSme", &["SM", "ST", "SZ"]),
-        ];
-        for (name, series) in FILTERS {
-            assert_eq!(
-                registry.series_filter(name),
-                Some(NamedSeries {
-                    exchange: "NSE",
-                    series
-                }),
-                "{name}"
-            );
         }
     }
 }
