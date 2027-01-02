@@ -1,3 +1,13 @@
+## The Bhavcopy code moves into its own crate — 2 January 2027 IST
+
+- **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
+- **What it does:** the build without the India plugins no longer compiles any Bhavcopy code, and the second copies that it needed are deleted, about 2,460 lines.
+- **To know:** the app of the owner does not change. None of the removed lines was compiled into it.
+- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
+- **Remaining:** calendar, holidays and settings; then the downloads; then parser, admission, coverage and import. After that the Corporate Actions code, step 5.
+
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
 - **Resume point:** merged on 2 January 2027 after the four pull requests of the section below, on the owner's word "merge the eight drafts in order once checks are green", each after its checks passed: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501) (`74428431`); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502) (`aab56f88`); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503) (`04c9a028`); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504) (`main @ 27380576`). They were the branches `claude/decouple-4a-market-rules`, `claude/decouple-4b-scan-backtest-rules`, `claude/decouple-5a-window-first-choices` and `claude/decouple-5b-market-money`, written on the owner's word "The leftover NSE and BSE rules". Details: [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
