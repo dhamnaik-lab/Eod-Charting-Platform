@@ -35,6 +35,8 @@ app (windows, commands)  ->  plugins  ->  eod-core  ->  eod-feed-kit, eod-plugin
 - **Locks in tests.** The tests of the app keep the locks of the prices in the folder of the test. The app reached that with `cfg(test)`, which does not reach another crate. The core has a feature `testing` for it, and only `[dev-dependencies]` may switch it on. A new test reads all `Cargo.toml` files and fails if a build that ships does.
 - Tests that need the plugins or read the source of the app stay with the app, in `price_store_permit_tests.rs`, `india_schema_tests.rs`, `database_deletion_tests.rs` and `plugin_host/india_tests.rs`. One test of the schema is now two: the core alone, and the app with its plugins.
 - GitHub now runs the tests of the core crate. On Windows it ran only the tests of the app until now; it runs those of all five crates.
+- That showed a fault of the Bhavcopy drafts: one test of captured NSE answers failed on Windows. Git keeps those files as they came, by a rule with their path, and the path in `.gitattributes` was the old one. Only the tests read these files.
+- The app has an acceptance build, `wp02-acceptance`, that no check of GitHub compiles. Its way to open a database moved too, so the core has the feature of the same name.
 
 ## What comes next
 
@@ -49,6 +51,8 @@ app (windows, commands)  ->  plugins  ->  eod-core  ->  eod-feed-kit, eod-plugin
 | Step 1: the full Rust tests, on Linux | PASS. App 2,112 passed, 41 ignored; core crate 118 and 2 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. Before, the app had 2,228 and 43. 118 tests moved with their code, 2 are new |
 | Step 1: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 1: type check for Windows of both builds, and of builds with only one of the two India plugins, tests included | PASS, no new warning |
+| Step 1: type check of the acceptance build for Windows, library and tests | PASS. Its program did not compile before this step and does not now: `launch` is private |
+| Step 1: the hash of the NSE answer that failed on Windows | The failure comes back with Windows line ends, and goes with the corrected rule |
 | Step 1: the parts of a build that ships, from `cargo tree` | The feature `testing` is not in it |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 

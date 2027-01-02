@@ -23,6 +23,8 @@ tempfile = "3.10"
 # For the tests of the crates above this one: locks stay in the folder of the test database,
 # and the helpers of this crate's own tests can be used.
 testing = []
+# For the acceptance build of the same name.
+wp02-acceptance = []
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61.3", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_IO", "Win32_UI_Shell"] }
