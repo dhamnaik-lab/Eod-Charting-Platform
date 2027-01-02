@@ -1,11 +1,8 @@
-//! Commands of the windows for holidays and special sessions, and the date window of a
-//! batch. The calendar itself is in the plugin crate.
-use chrono::Duration;
-use rusqlite::Connection;
+//! Commands of the windows for holidays and special sessions. The calendar itself is in the
+//! plugin crate.
 use tauri::AppHandle;
 
-use super::storage_mode_get_latest_imported_trade_date;
-use crate::bhavcopy::types::{AppResult, DownloadMode, MarketHoliday, SpecialTradingSession};
+use crate::bhavcopy::types::{AppResult, MarketHoliday, SpecialTradingSession};
 
 pub use eod_plugin_india_bhavcopy::batch_types::summarize_source_categories;
 pub use eod_plugin_india_bhavcopy::calendar_pure::{
@@ -126,73 +123,4 @@ pub(crate) fn delete_special_trading_session_blocking(app: AppHandle, id: i64) -
         .ok_or_else(|| "Open a database before managing special trading sessions.".to_string())?;
     let connection = crate::database::open_connection_for_folder(&folder_path, false)?;
     delete_special_trading_session_from_connection(&connection, id)
-}
-
-pub fn resolve_exchange_date_window(
-    connection: &Connection,
-    mode: &DownloadMode,
-    exchange: &str,
-    requested_start_date: &str,
-    requested_end_date: &str,
-    info_messages: &mut Vec<String>,
-) -> AppResult<Option<(String, String)>> {
-    let exchange_label = format_exchange_log_label(exchange);
-    match mode {
-        DownloadMode::Range => Ok(Some((
-            requested_start_date.to_string(),
-            requested_end_date.to_string(),
-        ))),
-        DownloadMode::FullHistory => {
-            let start_date = full_history_start_for_exchange(exchange).to_string();
-            let end_date = today_trade_date();
-            info_messages.push(format!(
-                "[{exchange_label}] Full history range: {start_date} to {end_date}"
-            ));
-            if exchange == "BSE_INDEX" {
-                info_messages.push(
-                    "[BSE Index] Older index coverage varies by archive availability; missing dates will be skipped."
-                        .to_string(),
-                );
-            }
-            Ok(Some((start_date, end_date)))
-        }
-        DownloadMode::Update => {
-            let end_date = update_end_trade_date();
-            match storage_mode_get_latest_imported_trade_date(connection, exchange)? {
-                Some(latest_imported_date) => {
-                    let next_date = parse_trade_date(&latest_imported_date)? + Duration::days(1);
-                    if next_date.format("%Y-%m-%d").to_string() > end_date {
-                        info_messages.push(format!(
-                            "[{exchange_label}] Already up to date through {latest_imported_date}"
-                        ));
-                        return Ok(None);
-                    }
-                    let start_date = next_date.format("%Y-%m-%d").to_string();
-                    info_messages.push(format!(
-                        "[{exchange_label}] Latest imported date: {latest_imported_date}"
-                    ));
-                    info_messages.push(format!(
-                        "[{exchange_label}] Update range: {start_date} to {end_date}"
-                    ));
-                    Ok(Some((start_date, end_date)))
-                }
-                None => {
-                    let start_date = full_history_start_for_exchange(exchange).to_string();
-                    info_messages.push(format!(
-                        "[{exchange_label}] No imported history found. Using full history start: {start_date}"
-                    ));
-                    info_messages.push(format!(
-                        "[{exchange_label}] Update range: {start_date} to {end_date}"
-                    ));
-                    if exchange == "BSE_INDEX" {
-                        info_messages.push(
-                            "[BSE Index] Older index coverage varies by archive availability; missing dates will be skipped."
-                                .to_string(),
-                        );
-                    }
-                    Ok(Some((start_date, end_date)))
-                }
-            }
-        }
-    }
 }

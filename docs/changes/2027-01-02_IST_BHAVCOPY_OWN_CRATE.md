@@ -10,6 +10,7 @@ Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECO
 | Step 2 | Calendar, holidays and settings are in the plugin crate | `claude/bhavcopy-2-calendar-and-holidays` |
 | Step 3 | The downloads are in the plugin crate | `claude/bhavcopy-3-downloads` |
 | Step 4 | The reader of the daily files and its checks are in the plugin crate | `claude/bhavcopy-4-reader-and-checks` |
+| Step 5 | The plan of a batch and the download of a daily file are in the plugin crate | `claude/bhavcopy-5-plan-and-downloads` |
 
 ## Step 1: one copy of the code
 
@@ -86,6 +87,20 @@ These parts look at prices that are stored already, and they never write one. So
 - The tests that need a real database stay in the app and run the code of the plugin with the price store. The others moved with their code.
 - The proof run of the BSE browser recovery needs the real browser, so it stays in the app, in `bhavcopy/browser_proof.rs`. It runs only by hand, on Windows.
 
+## Step 5: the plan of a batch and the download of a daily file
+
+Everything that a batch does before it writes a price, and the report after it.
+
+| New in the plugin crate | What it does | Came from |
+| --- | --- | --- |
+| `batch_plan.rs` | Which days of each exchange a batch has to download, and in which windows of 90 days | `bhavcopy/mod.rs` and `bhavcopy/calendar.rs` |
+| `stored_dates.rs` | Whether the price files hold a bar of a date. The plan asks for it when the calendar calls a day a holiday | `bhavcopy/ingestion.rs` |
+| `daily_download.rs` | Gets one daily file from the official addresses, and with the browser when they fail | `bhavcopy/mod.rs` |
+| `batch_results.rs` | One final result for each planned file | `bhavcopy/mod.rs` |
+
+- The code is moved, not changed. The search for stored dates opens a price file through the kit, which reads the same bytes.
+- Its tests write price files with the writer of the app, so they stay in the app, in `bhavcopy/stored_dates_tests.rs`. The two tests of the windows moved.
+
 ## What comes next
 
 What the code still takes from the app, in the order in which it can move:
@@ -106,6 +121,8 @@ What the code still takes from the app, in the order in which it can move:
 | Step 3: type check for Windows of both builds, tests included | PASS, no new warning |
 | Step 4: the full Rust tests, on Linux | PASS. App 2,233 passed, 43 ignored; feed kit 14; Bhavcopy crate 74; Corporate Actions crate 166. 21 tests moved out of the app, and 2 are new |
 | Step 4: type check for Windows of both builds, tests included | PASS, no new warning |
+| Step 5: the full Rust tests, on Linux | PASS. App 2,231 passed, 43 ignored; feed kit 14; Bhavcopy crate 76; Corporate Actions crate 166. 2 tests moved out of the app |
+| Step 5: type check for Windows of both builds, tests included | PASS, no new warning |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -117,3 +134,4 @@ On copies of a database and of the profile.
 - **Step 2:** in the Market Holiday tab add a holiday and a special session and delete both again; press Sync Official Holidays for 2026 and accept; read a CSV file of holidays; change a Bhavcopy setting, close the window and open it again. Then the daily download of a date, and of a weekend, which is skipped.
 - **Step 3:** the daily download again, with a stop in the middle; the security-wise history of BSE for one code and one month, which opens the browser; the download of Corporate Actions, whose HTTP helpers moved.
 - **Step 4:** the daily download of a date that is complete already, which must write nothing; of a date that is missing; and a repair of one date with the switch for it. Then compare the price files with those of the present app, as in the last test.
+- **Step 5:** an update of all four exchanges with nothing new; a date range over a weekend and a holiday, which are skipped; and a stop in the middle.

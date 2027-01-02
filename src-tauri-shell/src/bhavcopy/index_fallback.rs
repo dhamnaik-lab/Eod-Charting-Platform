@@ -2,7 +2,7 @@
 #[cfg(test)]
 pub(super) use eod_plugin_india_bhavcopy::index_fallback::existing_rows;
 pub(super) use eod_plugin_india_bhavcopy::index_fallback::{
-    guard_additive, save_evidence, stage_fallback, SUPPORTED,
+    guard_additive, save_evidence, stage_fallback,
 };
 
 #[cfg(test)]

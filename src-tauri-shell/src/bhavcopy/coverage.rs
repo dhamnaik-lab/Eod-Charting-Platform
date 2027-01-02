@@ -4,11 +4,12 @@ use super::types::{AppResult, ImportedTradeDates};
 use crate::database::price_store::CorePriceStore;
 use eod_plugin_india_bhavcopy::coverage;
 pub(super) use eod_plugin_india_bhavcopy::coverage::{
-    check_receipts, digest, guard_missing_only, now_timestamp, retry_window_start, save_receipts,
-    update_retries, Receipt, RetryPlan, SourceEvidence,
+    check_receipts, digest, guard_missing_only, save_receipts, Receipt, SourceEvidence,
 };
 #[cfg(test)]
-pub(super) use eod_plugin_india_bhavcopy::coverage::{RETRY_CAP, RETRY_COOLDOWN_SECS};
+pub(super) use eod_plugin_india_bhavcopy::coverage::{
+    update_retries, RETRY_CAP, RETRY_COOLDOWN_SECS,
+};
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 use std::path::Path;

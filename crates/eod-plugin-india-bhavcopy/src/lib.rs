@@ -10,6 +10,8 @@
 
 pub mod activity_pure;
 pub mod activity_report;
+pub mod batch_plan;
+pub mod batch_results;
 pub mod batch_types;
 pub mod bse_browser_fallback;
 pub mod bse_price_history;
@@ -19,6 +21,7 @@ pub mod config;
 pub mod coverage;
 pub mod csv_helpers;
 pub mod daily_csv;
+pub mod daily_download;
 pub mod download_log;
 pub mod helpers;
 pub mod holiday_parsers;
@@ -31,6 +34,7 @@ pub mod nifty_history_pure;
 pub mod pre_import;
 pub mod security_admission;
 pub mod settings_store;
+pub mod stored_dates;
 pub mod transport;
 pub mod url_templates;
 pub mod zip_extract;
