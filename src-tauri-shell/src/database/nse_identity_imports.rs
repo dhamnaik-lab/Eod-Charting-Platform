@@ -13,14 +13,6 @@ pub use historical_reporting::{
     get_nse_historical_identity_apply_report, list_nse_historical_identity_apply_history,
 };
 
-/// The tests of the app stay off the network, as the plugin's own tests do.
-#[cfg(test)]
-pub(crate) fn download_ca_symbol_change_source(
-    _connection: &rusqlite::Connection,
-) -> AppResult<(String, Vec<u8>)> {
-    Err("NSE current master CSV download is not available in tests.".to_string())
-}
-
 #[tauri::command]
 pub async fn preview_nse_historical_identity_archive(
     app: AppHandle,

@@ -1,6 +1,6 @@
 # The Corporate Actions code moves into its own crate — 2 January 2027 IST
 
-Step 5, the last, of the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The owner said "Start now" to "Should I start on the Corporate Actions code while you test?" on 2 January 2027. The plugin crate `crates/eod-plugin-india-ca` has had the pure parts since December 2026. The code that reads the database, downloads and applies is still in the app crate, in `src-tauri-shell/src/database/`: about 43,000 lines of product code and 38,000 lines of tests. It moves in small steps, each on top of the one before, and on top of the [Bhavcopy drafts](2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
+Step 5, the last, of the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The owner said "Start now" to "Should I start on the Corporate Actions code while you test?" on 2 January 2027. The plugin crate `crates/eod-plugin-india-ca` has had the pure parts since December 2026. The code that reads the database, downloads and applies was still in the app crate, in `src-tauri-shell/src/database/`: about 43,000 lines of product code and 38,000 lines of tests. It moves in small steps, each on top of the one before, and on top of the [Bhavcopy drafts](2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
 
 **State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
 
@@ -10,6 +10,7 @@ Step 5, the last, of the [core without direct links to India code](2027-01-01_IS
 | Step 2 | Quotes and the files of the minute prices are in the core crate | `claude/ca-2-core-quotes-and-minutes` |
 | Step 3 | Price reading, instrument changes and adjusted prices are in the core crate | `claude/ca-3-core-prices` |
 | Step 4 | Names and ISINs of NSE and BSE, the official sources and the repair of double dates are in the plugin crate | `claude/ca-4-identities-and-sources` |
+| Step 5 | The actions themselves are in the plugin crate: fetching, checking, approving, taking back and repairing | `claude/ca-5-actions` |
 
 ## Why the core moves first
 
@@ -90,9 +91,35 @@ The first part of the Corporate Actions code itself, about 19,000 lines with its
 - The captured file of NSE name changes moved with its test, and its rule in `.gitattributes` too.
 - Five window tests read the source of these files by their path and now read both places.
 
-## What comes next
+## Step 5: the actions themselves
 
-1. **The actions themselves:** fetching, checking, approving and taking back, their history, and the repair of old prices. About 35,000 lines of product code. Only the commands of the windows stay in the app.
+The last and largest part, about 60,000 lines with its tests.
+
+| In `crates/eod-plugin-india-ca/src/database/` | What it does |
+| --- | --- |
+| `corporate_action_imports.rs`, `corporate_action_imports/` | Fetching the official notices, matching them with the symbols, checking them against the prices, the approval and its way back, the history of a whole symbol, and the one-time repairs of the maintenance program |
+| `corporate_action_history.rs` | The kept reports of the checks |
+| `corporate_action_isin_evidence.rs` | What happens to waiting notices when an ISIN is saved |
+| `corporate_action_records.rs` | What the windows ask, and what they get: 73 types that were in `database.rs` |
+
+- The files moved as they are. The commands of the windows stay in the app, in files of the same names, with the same names and answers. What approves an action still starts there: the command makes the approval grant, takes the lock of the prices and opens the database, in the same order as before.
+- **An interface for the fetches, `ActionHost`.** The fetch shows its progress in the window of the Corporate Actions, and for dated BSE actions it uses a hidden browser window with a profile of its own. That window stays in the app, in `bse_browser.rs`, with the same name, profile folder and limits. The exact address it may open and the check of its answer are in the plugin.
+- **The version and the details of the build come from the app.** The kept reports, the report over the whole history and the comparison of splits with prices store them. The app now gives them, because the plugin crate has a version of its own.
+- The plugin says itself what the core runs for it, in `database_hooks`. The app no longer names these functions.
+- The maintenance program switches on `maintenance-cli` in the plugin crate too. A build that ships has neither.
+- 15 tests read the source of the commands and of the code behind them. They now read both places. One window test pins the text of the dividend policy by its hash. That hash is new, because two paths in the policy now start with `crate::`. Nothing else in it changed.
+- A new test checks that neither India plugin names the window toolkit or the app.
+- `scripts/validate-change.ps1` runs the Corporate Actions tests in the plugin crate too, and checks the format of all crates.
+
+## What is where now
+
+| | Lines of Rust, with tests |
+| --- | --- |
+| The app, `src-tauri-shell/src` | 146,000 |
+| The core, `crates/eod-core` | 37,000 |
+| Corporate Actions, `crates/eod-plugin-india-ca` | 96,000 |
+
+The app without its India plugins is a build of its own, as before, and GitHub checks it.
 
 ## Checks
 
@@ -118,6 +145,10 @@ The first part of the Corporate Actions code itself, about 19,000 lines with its
 | Step 4: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 4: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
 | Step 4: the 13 window tests that only read source files | PASS, 85 cases, with a small stand-in for the test program. GitHub runs all window tests |
+| Step 5: the full Rust tests, on Linux | PASS. App 1,028 passed, 18 ignored; core crate 304 and 4 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 1,069 and 21 ignored. 667 tests moved with their code. 4 of them ran on Windows only before, and 1 is new |
+| Step 5: every Rust line and the name of every test, old against new | Only the differences named above |
+| Step 5: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
+| Step 5: the window tests that only read source files | PASS with a small stand-in for the test program. GitHub runs all window tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
 ## To look at in the application
@@ -128,3 +159,4 @@ On copies of a database and of the profile.
 - **Step 2:** change, add and delete a quote in the Quote Editor, a minute chart and a daily chart of a symbol with minute prices only; a change in the Intraday settings and back.
 - **Step 3:** daily charts with and without adjustment, of a share, a renamed company, a BSE code and an index; the scanner and a backtest; the watchlist; merging two symbols and applying a split on a copy, then the adjusted prices.
 - **Step 4:** Corporate Actions, the tab for names and ISINs: download, preview and apply for NSE and for BSE, and the reports; the former names of BSE companies; Check Source Health; saving an address of a source and putting it back.
+- **Step 5:** Corporate Actions on a copy of a database: Fetch Official for NSE and for BSE, also a week that needs the hidden browser; Load & Validate; approving a dividend, a split and a rights issue on the copy, then the adjusted chart; taking one approval back; the report over the whole history and its build details; cancelling a fetch. Then compare the price files with those before: raw `.eod` files must be the same.

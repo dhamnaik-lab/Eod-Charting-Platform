@@ -9,7 +9,7 @@ pub mod database_hooks;
 pub mod market_rules;
 
 use chrono::Utc;
-use database_hooks::DatabaseHooks;
+pub use database_hooks::DatabaseHooks;
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MarketRulesV1,
     MenuContributionV1, PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext,

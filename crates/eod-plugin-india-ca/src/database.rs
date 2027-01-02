@@ -1,6 +1,10 @@
 //! The work of this plugin on an open database. The core gives the database, its prices and
 //! its locks; the app has the windows and their commands.
 pub mod bse_identity_imports;
+pub mod corporate_action_history;
+pub mod corporate_action_imports;
+pub mod corporate_action_isin_evidence;
+pub mod corporate_action_records;
 pub mod duplicate_date_repair;
 pub mod identity_records;
 pub mod nse_identity_imports;
@@ -10,6 +14,7 @@ pub mod official_source_health;
 pub mod official_source_urls;
 pub mod official_source_version_history;
 
+pub use self::corporate_action_records::*;
 pub use self::identity_records::*;
 pub use crate::{identity_evidence_resolver, official_source_discovery};
 pub use eod_core::database::database_folder::{
@@ -20,6 +25,18 @@ pub use eod_core::database::price_store_operation_lock::{
     PriceStoreOperationKind,
 };
 pub use eod_core::database::*;
+pub use eod_core::plugin_host::DatabaseHooks;
+
+/// What the core runs for this plugin when it opens a database or saves an ISIN.
+pub fn database_hooks() -> DatabaseHooks {
+    DatabaseHooks {
+        after_migrations: Some(corporate_action_imports::startup_backfills::run_all),
+        after_isin_evidence: Some(
+            corporate_action_isin_evidence::promote_matching_pending_isin_mismatch_imports,
+        ),
+        ..DatabaseHooks::default()
+    }
+}
 
 /// Makes the tables of a database, with those of this plugin. The app does the same with all
 /// its plugins.
@@ -38,5 +55,8 @@ fn register_this_plugin() {
         eod_core::plugin_host::global_registry()
             .register_plugin(std::sync::Arc::new(crate::IndiaCaPlugin::new()))
             .expect("the plugin registers");
+        eod_core::plugin_host::global_registry()
+            .register_database_hooks(crate::manifest::PLUGIN_ID, database_hooks())
+            .expect("its hooks register");
     });
 }

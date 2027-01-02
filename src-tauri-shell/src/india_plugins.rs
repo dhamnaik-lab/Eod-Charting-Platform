@@ -1,9 +1,7 @@
 //! Feature-gated registration of built-in Tier 1 India backend plugins.
 
-#[cfg(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
-use crate::plugin_host::database_hooks::DatabaseHooks;
 #[cfg(feature = "plugin-india-bhavcopy")]
-use crate::plugin_host::database_hooks::{DailyBarHook, SavedCalendarHook};
+use crate::plugin_host::database_hooks::{DailyBarHook, DatabaseHooks, SavedCalendarHook};
 use crate::plugin_host::{global_registry, BackendPluginRegistry};
 use std::sync::Once;
 
@@ -62,18 +60,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                 .register_plugin(Arc::new(IndiaCaPlugin::new()))
                 .map_err(|error| error.to_string())?;
             registry
-                .register_database_hooks(
-                    PLUGIN_ID,
-                    DatabaseHooks {
-                        after_migrations: Some(
-                            crate::database::corporate_action_imports::startup_backfills::run_all,
-                        ),
-                        after_isin_evidence: Some(
-                            crate::database::corporate_action_isin_evidence::promote_matching_pending_isin_mismatch_imports,
-                        ),
-                        ..DatabaseHooks::default()
-                    },
-                )
+                .register_database_hooks(PLUGIN_ID, eod_plugin_india_ca::database::database_hooks())
                 .map_err(|error| error.to_string())?;
         }
     }

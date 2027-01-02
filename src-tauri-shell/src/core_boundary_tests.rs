@@ -152,3 +152,20 @@ fn the_core_crate_knows_no_plugin_and_its_test_code_stays_in_tests() {
     }
     assert!(users >= 2, "the app no longer names the core crate");
 }
+
+/// The windows and their commands are in the app. The plugins ask for what they need of the
+/// app through the feed kit.
+#[test]
+fn the_india_plugin_crates_know_no_window() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates");
+    for name in ["eod-plugin-india-bhavcopy", "eod-plugin-india-ca"] {
+        let manifest = crates.join(name).join("Cargo.toml");
+        assert!(manifest.is_file(), "{}", manifest.display());
+        for other in ["tauri", "eod-charting-platform-shell", "webview2"] {
+            assert!(
+                dependency_lines(&manifest, other).is_empty(),
+                "{name} names {other}"
+            );
+        }
+    }
+}

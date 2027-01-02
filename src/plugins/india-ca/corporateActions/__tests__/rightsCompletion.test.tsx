@@ -324,7 +324,7 @@ describe('one answer in Details', () => {
   it('recognises the notes about the price gap and no other note', () => {
     // The backend still writes this refusal. The other note exists only as stored text.
     const refusal = 'Awaiting official Rights ratio and issue price; EOD price movement is not a verified adjustment factor.';
-    expect(readFileSync('src-tauri-shell/src/database/corporate_action_imports.rs', 'utf8')).toContain(`"${refusal}"`);
+    expect(readFileSync('crates/eod-plugin-india-ca/src/database/corporate_action_imports.rs', 'utf8')).toContain(`"${refusal}"`);
     expect(isRightsPriceGapNote(refusal)).toBe(true);
     expect(isRightsPriceGapNote('Verified EOD-implied rights adjustment factor ×1.056244 from cum-close 23.85 (2025-09-25) to ex-open 22.58 (2025-09-26).')).toBe(true);
     for (const other of [null, 'Rights terms saved by the owner: 3 new for every 10 held at Rs 60. Not approved.', 'read failed']) {
@@ -374,7 +374,7 @@ describe('the form', () => {
       busy={false} onChange={() => undefined} onSave={() => undefined} onClose={() => undefined} />);
 
   it('shows no result for a wrong issue price', () => {
-    const rust = readFileSync('src-tauri-shell/src/database/corporate_action_imports/rights_completion.rs', 'utf8');
+    const rust = readFileSync('crates/eod-plugin-india-ca/src/database/corporate_action_imports/rights_completion.rs', 'utf8');
     for (const problem of ['The issue price {price} is not the face value plus the premium ({sum}).',
       'This is the premium in the notice. Enter the full issue price: face value plus premium.', 'The issue price must be more than zero.']) {
       expect(rust).toContain(`"${problem}"`);
@@ -425,12 +425,15 @@ describe('rights completion wiring', () => {
 
   it('takes the price-store permit before any write and keeps approval out', () => {
     const rust = read('src-tauri-shell/src/database/corporate_action_imports/rights_completion.rs');
+    const plugin = read('crates/eod-plugin-india-ca/src/database/corporate_action_imports/rights_completion.rs');
     const write = rust.slice(rust.indexOf('fn write_and_read_back('), rust.indexOf('pub async fn preview_corporate_action_rights_terms('));
     expect(write.indexOf('try_acquire_corporate_action_manual_operation()')).toBeGreaterThan(-1);
     expect(write.indexOf('resolve_reviewed_corporate_action_database(')).toBeGreaterThan(write.indexOf('try_acquire_corporate_action_manual_operation()'));
     expect(write).toContain('run_connection_transaction(');
-    expect(rust).not.toContain('mark_import_approved');
-    expect(rust).not.toContain('approve_corporate_action_import');
+    for (const source of [rust, plugin]) {
+      expect(source).not.toContain('mark_import_approved');
+      expect(source).not.toContain('approve_corporate_action_import');
+    }
     const host = read('src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
     expect(host).toContain('onRightsChanged: recheckRightsNotice');
     expect(host).toContain('rightsDrafts: rightsDraftsRef.current');

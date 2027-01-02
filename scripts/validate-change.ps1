@@ -48,14 +48,14 @@ switch ($Profile) {
         }
     }
     "tauri" {
-        Add-Step "Rust format check" "cargo" @("fmt", "--manifest-path", "src-tauri-shell/Cargo.toml", "--check")
+        Add-Step "Rust format check" "cargo" @("fmt", "--manifest-path", "src-tauri-shell/Cargo.toml", "--all", "--check")
         Add-Step "Renderer typecheck" "npm" @("run", "typecheck:renderer")
         Add-Step "Tauri compile check" "npm" @("run", "tauri:check")
         if ($Full) { Add-Step "Unit tests" "npm" @("run", "test") }
     }
     "corporate-actions" {
-        Add-Step "Rust format check" "cargo" @("fmt", "--manifest-path", "src-tauri-shell/Cargo.toml", "--check")
-        Add-Step "Corporate-action tests" "cargo" @("test", "--manifest-path", "src-tauri-shell/Cargo.toml", "corporate_action_imports", "--", "--nocapture")
+        Add-Step "Rust format check" "cargo" @("fmt", "--manifest-path", "src-tauri-shell/Cargo.toml", "--all", "--check")
+        Add-Step "Corporate-action tests" "cargo" @("test", "--manifest-path", "src-tauri-shell/Cargo.toml", "-p", "eod-charting-platform-shell", "-p", "eod-plugin-india-ca", "corporate_action_imports", "--", "--nocapture")
         Add-Step "Renderer typecheck" "npm" @("run", "typecheck:renderer")
         Add-Step "Tauri compile check" "npm" @("run", "tauri:check")
         if ($Full) { Add-Step "Unit tests" "npm" @("run", "test") }

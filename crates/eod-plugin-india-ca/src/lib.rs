@@ -6,7 +6,8 @@
 //! conflict validation, official-source URL provenance validation, and read-only
 //! IPC actions.
 //!
-//! `database` has the work on an open database: names and ISINs, and the official sources.
+//! `database` has the work on an open database: names and ISINs, the
+//! official sources, and the actions from their download to their approval.
 //! It uses the core (`eod-core`), but no window. The commands of the windows are in the app.
 
 pub mod bse_code;
@@ -40,6 +41,8 @@ pub mod split_bonus_terms;
 mod symbol_resolution;
 pub mod validation_dependencies;
 
+#[cfg(test)]
+use eod_core::plugin_host;
 use eod_core::runtime;
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult, HOST_API_VERSION_V1,
@@ -50,6 +53,12 @@ use serde_json::{json, Value};
 /// Backend plugin implementation for India Corporate Actions and NSE/BSE identity workflows.
 pub struct IndiaCaPlugin {
     manifest: PluginManifestV1,
+}
+
+/// The download helpers of the feed kit, under one name.
+mod http_transport {
+    pub use eod_feed_kit::http::*;
+    pub use eod_feed_kit::official_india::*;
 }
 
 impl Default for IndiaCaPlugin {

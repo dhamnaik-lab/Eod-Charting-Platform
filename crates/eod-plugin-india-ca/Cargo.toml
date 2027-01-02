@@ -21,6 +21,10 @@ sha2 = "0.10"
 csv = "1"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+[features]
+# The maintenance program of the app: one-time repairs of identities, never in a build that ships.
+maintenance-cli = []
+
 [dev-dependencies]
 eod-core = { path = "../eod-core", features = ["testing"] }
 tempfile = "3.10"

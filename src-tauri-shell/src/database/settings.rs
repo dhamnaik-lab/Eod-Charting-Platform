@@ -225,7 +225,7 @@ mod er4b_settings_tests {
     fn er4b_generic_official_source_setting_write_is_rejected_before_write() {
         assert_eq!(
             validate_setting_write_key(
-                super::super::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY
+                eod_plugin_india_ca::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY
             )
             .unwrap_err(),
             "OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE"

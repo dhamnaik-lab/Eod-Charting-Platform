@@ -18,8 +18,9 @@ describe('Official Imports FIX2 active wiring', () => {
     // backend no longer registers the command, so any call fails closed.
     assert.match(read('src/platform/tauriDesktop.ts'),/tauriInvoke\('auto_approve_corporate_action_imports', \{ input \}\)/);
     assert.doesNotMatch(read('src-tauri-shell/src/india_plugins/legacy_ca_commands.rs'),/auto_approve_corporate_action_imports/);
-    const source=read('src-tauri-shell/src/database/corporate_action_imports.rs');
-    assert.equal(source.indexOf('pub async fn auto_approve_corporate_action_imports('),-1);
+    for (const path of ['src-tauri-shell/src/database/corporate_action_imports.rs','crates/eod-plugin-india-ca/src/database/corporate_action_imports.rs']) {
+      assert.equal(read(path).indexOf('pub async fn auto_approve_corporate_action_imports('),-1);
+    }
   });
   it('uses the existing read-only connection owner for lookup without schema or notification writes', () => {
     const source=read('src-tauri-shell/src/database/corporate_action_imports.rs');
