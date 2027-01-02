@@ -1,37 +1,6 @@
 use super::*;
 use crate::database::set_price_storage_mode;
-use rusqlite::Connection;
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-#[test]
-fn p4b7_standalone_has_no_india_transport_or_operational_tables() {
-    let (_dir, path) = create_temp_bhavcopy_db();
-    let db = open_prepared_fixture_connection(&path).unwrap();
-    for table in [
-        "download_log",
-        "market_holidays",
-        "holiday_source_registry",
-        "official_exchange_holidays",
-        "official_exchange_holiday_snapshots",
-    ] {
-        let count: i64 = db
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name=?",
-                [table],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 0, "{table}");
-    }
-    assert!(transport::parse_bse_api_filename(br#"{"ds":[]}"#, "ds")
-        .unwrap_err()
-        .contains("disabled"));
-    assert!(
-        normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-01-02")
-            .unwrap_err()
-            .contains("disabled")
-    );
-}
+use std::time::Instant;
 
 fn create_temp_bhavcopy_db() -> (tempfile::TempDir, std::path::PathBuf) {
     let temp_dir = tempfile::tempdir().unwrap();
@@ -938,7 +907,6 @@ fn test_parse_bse_index_summary_bhavcopy() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_bse_index_archive_json_normalizes_to_existing_csv_import_contract() {
     let payload = r#"{"Table":[
         {"I_name":"BSE SENSEX","date":"2023-12-05T00:00:00","I_open":"69000.00","I_high":"69500.00","I_low":"68800.00","I_close":"69296.14","Prev_Close":"68865.12","Volume":"1.93","Flag":1},
@@ -1134,7 +1102,8 @@ fn db_safe_03_bhavcopy_journal_replay_write_preserves_delivery() {
         force_redownload: true,
     };
     prepare_bhavcopy_recovery_session(&db_path, &config, &[parsed]).unwrap();
-    let sessions = crate::bhavcopy_recovery::load_pending_sessions(temp_dir.path()).unwrap();
+    let sessions =
+        crate::database::eod_write_journal::load_pending_sessions(temp_dir.path()).unwrap();
     assert_eq!(sessions.len(), 1);
     let replay = parsed_files_from_recovery_session(&sessions[0]).unwrap();
     let (_, timing) = insert_parsed_bhavcopy_files_with_durability(
@@ -1214,7 +1183,8 @@ fn assert_recovery01a_checkpoint_matches(supply_previous_close: bool) {
         force_redownload: false,
     };
     let (session, _, _) = prepare_bhavcopy_recovery_session(&db_path, &config, &batch).unwrap();
-    let sessions = crate::bhavcopy_recovery::load_pending_sessions(temp_dir.path()).unwrap();
+    let sessions =
+        crate::database::eod_write_journal::load_pending_sessions(temp_dir.path()).unwrap();
     assert_eq!(sessions.len(), 1);
     let loaded = &sessions[0];
     assert_eq!(loaded.rows.len(), 3);
@@ -1238,12 +1208,13 @@ fn assert_recovery01a_checkpoint_matches(supply_previous_close: bool) {
     assert_eq!(timing.binary_errors, 0);
     assert_eq!(timing.binary_diagnostics.deferred_sync_calls, 1);
     for _ in 0..2 {
-        let checkpoint = crate::bhavcopy_recovery::checkpoint_buffered_append_newest_files(
-            temp_dir.path(),
-            &loaded.manifest.binary_baselines,
-            &loaded.rows,
-        )
-        .unwrap();
+        let checkpoint =
+            crate::database::eod_write_journal::checkpoint_buffered_append_newest_files(
+                temp_dir.path(),
+                &loaded.manifest.binary_baselines,
+                &loaded.rows,
+            )
+            .unwrap();
         assert_eq!(checkpoint.files, 1);
     }
     let path = temp_dir
@@ -1256,7 +1227,7 @@ fn assert_recovery01a_checkpoint_matches(supply_previous_close: bool) {
     assert_eq!(records[1].prev_close, 0);
     assert_eq!(records[2].prev_close, expected_middle);
     assert_eq!(records[3].prev_close, records[2].close);
-    crate::bhavcopy_recovery::restore_buffered_binary_baselines(
+    crate::database::eod_write_journal::restore_buffered_binary_baselines(
         temp_dir.path(),
         &loaded.manifest.binary_baselines,
         &loaded.rows,
@@ -2061,7 +2032,7 @@ fn test_invalid_binary_baseline_is_rejected_before_single_download_writes() {
         .query_row("SELECT count(*) FROM instruments", [], |row| row.get(0))
         .unwrap();
     assert_eq!(instruments, 0);
-    assert!(!crate::bhavcopy_recovery::has_pending_sessions(temp_dir.path()).unwrap());
+    assert!(!crate::database::eod_write_journal::has_pending_sessions(temp_dir.path()).unwrap());
 }
 
 #[test]
@@ -2077,7 +2048,7 @@ fn nsr7_single_download_retains_replay_rows_after_binary_write_failure() {
         .unwrap();
     assert!(error.contains("Binary store write failed"), "{error}");
     assert!(!folder.join("eod_data/NSE/AAA.eod").exists());
-    let sessions = crate::bhavcopy_recovery::load_pending_sessions(folder).unwrap();
+    let sessions = crate::database::eod_write_journal::load_pending_sessions(folder).unwrap();
     let [session] = sessions.as_slice() else {
         panic!("expected one durable recovery session");
     };
@@ -2091,7 +2062,6 @@ fn nsr7_single_download_retains_replay_rows_after_binary_write_failure() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_staged_replacement_only_import_is_truthful_and_idempotent() {
     let (temp_dir, db_path) = create_temp_bhavcopy_db();
     fs::create_dir_all(temp_dir.path().join("eod_data").join("NSE")).unwrap();
@@ -2176,7 +2146,6 @@ fn test_binary_reimport_reports_replaced_rows_as_work() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_range_mode_refreshes_metadata_only_binary_dates() {
     let (temp_dir, db_path) = create_temp_bhavcopy_db();
     fs::create_dir_all(temp_dir.path().join("eod_data").join("NSE")).unwrap();
@@ -2442,7 +2411,7 @@ fn binary_coverage_requires_exact_record_not_only_index_bounds() {
         ("2026-08-04", false),
     ] {
         assert_eq!(
-            super::ingestion::binary_store_has_imported_rows_for_date(&connection, date, "NSE")
+            super::test_support::binary_store_has_imported_rows_for_date(&connection, date, "NSE")
                 .unwrap(),
             expected,
             "{date}"
@@ -2451,12 +2420,14 @@ fn binary_coverage_requires_exact_record_not_only_index_bounds() {
     index
         .execute("UPDATE eod_binary_state SET symbol='MISSING'", [])
         .unwrap();
-    assert!(!super::ingestion::binary_store_has_imported_rows_for_date(
-        &connection,
-        "2026-08-05",
-        "NSE"
-    )
-    .unwrap());
+    assert!(
+        !super::test_support::binary_store_has_imported_rows_for_date(
+            &connection,
+            "2026-08-05",
+            "NSE"
+        )
+        .unwrap()
+    );
 }
 
 fn baseline_fast_path_test_record(date: u32, close: i64) -> EodRecord {
@@ -2763,7 +2734,7 @@ fn fill_missing_prev_close_uses_the_previous_batch_close() {
         rec(20240102, 110, 105),
         rec(20240103, 120, 0),
     ];
-    let filled = super::ingestion::fill_missing_prev_close(&mut records);
+    let filled = super::test_support::fill_missing_prev_close(&mut records);
     assert_eq!(filled, 1, "only the trailing record had a gap");
     assert_eq!(records[0].record.prev_close, 0, "first record keeps 0");
     assert_eq!(records[1].record.prev_close, 105, "source value preserved");
@@ -2774,13 +2745,13 @@ fn fill_missing_prev_close_uses_the_previous_batch_close() {
 
     // A single record cannot be filled, and a zero previous close chains.
     let mut single = vec![rec(20240101, 100, 0)];
-    assert_eq!(super::ingestion::fill_missing_prev_close(&mut single), 0);
+    assert_eq!(super::test_support::fill_missing_prev_close(&mut single), 0);
     let mut chain = vec![
         rec(20240101, 100, 0),
         rec(20240102, 0, 0),
         rec(20240103, 120, 0),
     ];
-    super::ingestion::fill_missing_prev_close(&mut chain);
+    super::test_support::fill_missing_prev_close(&mut chain);
     assert_eq!(
         chain[1].record.prev_close, 100,
         "filled from the first close"
@@ -2822,7 +2793,7 @@ fn wave4b_a08_binary_batches_keep_the_last_row_per_date_before_the_fill() {
                 rec(2, 20240102, 210, 0),
             ],
         );
-    let sorted = super::ingestion::sort_bhavcopy_binary_records(batch);
+    let sorted = super::test_support::sort_bhavcopy_binary_records(batch);
     let records = &sorted["NSE"]["DUP"];
     assert_eq!(records.len(), 2);
     assert_eq!(records[1].file_index, 2, "the last row of a date wins");
@@ -2834,7 +2805,6 @@ fn wave4b_a08_binary_batches_keep_the_last_row_per_date_before_the_fill() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_bse_filename_absence_requires_expected_empty_array() {
     assert_eq!(
         transport::parse_bse_api_filename(br#"{"ds":[]}"#, "ds").unwrap(),
@@ -2870,7 +2840,6 @@ fn bhav01_candidate_decoder_rejects_bad_zip_and_wrong_session() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_attempts_do_not_replace_coverage() {
     let temp = tempfile::tempdir().unwrap();
     let conn = open_prepared_fixture_connection(&temp.path().join("fixture.db")).unwrap();
@@ -2997,7 +2966,6 @@ fn bhav01_malformed_candidate_does_not_prevent_later_valid_candidate() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_bse_index_structure_and_empty_response_are_distinct() {
     assert!(normalize_bse_index_archive_json(br#"{}"#, "2026-01-02").is_err());
     assert!(normalize_bse_index_archive_json(br#"{"Table":[{}]}"#, "2026-01-02").is_err());
@@ -3012,7 +2980,6 @@ fn bhav01_bse_index_structure_and_empty_response_are_distinct() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_holiday_annotation_never_explains_source_failure() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("fixture.db");
@@ -3051,10 +3018,9 @@ fn bhav02_r1_no_write_status_requires_backend_control_flow_evidence() {
     let source_error = failed_download_result("BSE", "2026-11-24", "HTTP 403")
         .with_outcome(DownloadOutcome::SourceError);
     let clean = [partial.clone(), source_error];
-    assert!(can_report_no_new_quotation_writes(true, 0, false, &clean));
-    assert!(!can_report_no_new_quotation_writes(false, 0, false, &clean));
-    assert!(!can_report_no_new_quotation_writes(true, 1, false, &clean));
-    assert!(!can_report_no_new_quotation_writes(true, 0, true, &clean));
+    assert!(can_report_no_new_quotation_writes(true, false, &clean));
+    assert!(!can_report_no_new_quotation_writes(false, false, &clean));
+    assert!(!can_report_no_new_quotation_writes(true, true, &clean));
     for outcome in [
         DownloadOutcome::Imported,
         DownloadOutcome::ImportError,
@@ -3062,18 +3028,12 @@ fn bhav02_r1_no_write_status_requires_backend_control_flow_evidence() {
         DownloadOutcome::Cancelled,
     ] {
         let result = partial.clone().with_outcome(outcome);
-        assert!(!can_report_no_new_quotation_writes(
-            true,
-            0,
-            false,
-            &[result]
-        ));
+        assert!(!can_report_no_new_quotation_writes(true, false, &[result]));
     }
     let mut inserted = partial;
     inserted.rows_inserted = 1;
     assert!(!can_report_no_new_quotation_writes(
         true,
-        0,
         false,
         &[inserted]
     ));
@@ -3118,13 +3078,17 @@ fn bhavperf01_calendar_batch_preserves_single_date_presence() {
         let expected = dates
             .iter()
             .filter(|date| {
-                super::ingestion::binary_store_has_imported_rows_for_date(&connection, date, "NSE")
-                    .unwrap()
+                super::test_support::binary_store_has_imported_rows_for_date(
+                    &connection,
+                    date,
+                    "NSE",
+                )
+                .unwrap()
             })
             .cloned()
             .collect::<std::collections::HashSet<_>>();
         let actual =
-            super::ingestion::calendar_contradiction_dates(&connection, "NSE", &dates).unwrap();
+            super::test_support::calendar_contradiction_dates(&connection, "NSE", &dates).unwrap();
         assert_eq!(actual, expected);
         actual
     };
@@ -3142,4 +3106,40 @@ fn bhavperf01_calendar_batch_preserves_single_date_presence() {
     )
     .unwrap();
     assert!(!assert_equivalent().contains("2026-08-05"));
+}
+
+#[test]
+fn failed_source_result_is_logged_without_running_schema_bootstrap() {
+    let connection = Connection::open_in_memory().unwrap();
+    connection.execute_batch("CREATE TABLE download_log (id INTEGER PRIMARY KEY,trade_date TEXT,exchange TEXT,rows_inserted INTEGER,max_volume INTEGER,status TEXT,note TEXT,downloaded_at TEXT,UNIQUE(trade_date,exchange)); CREATE TABLE protected(value TEXT); INSERT INTO protected VALUES('unchanged')").unwrap();
+    let result = crate::bhavcopy::calendar::failed_download_result(
+        "BSE",
+        "1991-02-14",
+        "source transport error",
+    );
+    crate::bhavcopy::test_support::upsert_download_log_entry(&connection, &result).unwrap();
+    let row: (String, String, i64) = connection
+        .query_row(
+            "SELECT status,note,rows_inserted FROM download_log",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, ("error".into(), "source transport error".into(), 0));
+    assert_eq!(
+        connection
+            .query_row("SELECT value FROM protected", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "unchanged"
+    );
+    assert_eq!(
+        connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
 }

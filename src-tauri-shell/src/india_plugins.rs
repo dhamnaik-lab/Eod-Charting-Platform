@@ -14,7 +14,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
     #[cfg(feature = "plugin-india-bhavcopy")]
     {
         use eod_plugin_india_bhavcopy::manifest::PLUGIN_ID;
-        use eod_plugin_india_bhavcopy::IndiaBhavcopyPlugin;
+        use eod_plugin_india_bhavcopy::{daily_import, IndiaBhavcopyPlugin};
         use std::sync::Arc;
 
         let already_registered = registry
@@ -23,7 +23,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
             .any(|manifest| manifest.id == PLUGIN_ID);
         if !already_registered {
             let plugin = IndiaBhavcopyPlugin::new().with_background_work_probe(Arc::new(
-                crate::bhavcopy::ingestion::bhavcopy_checkpoint_in_progress,
+                crate::database::eod_write_journal::checkpoint_in_progress,
             ));
             registry
                 .register_plugin(Arc::new(plugin))
@@ -37,9 +37,9 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                             holiday_name: crate::bhavcopy::calendar::get_exchange_holiday_name,
                         }),
                         daily_bars: Some(DailyBarHook {
-                            owns_exchange: crate::bhavcopy::ingestion::owns_feed_exchange,
-                            admit: crate::bhavcopy::ingestion::admit_feed_files,
-                            recover: crate::bhavcopy::ingestion::recover_pending_bhavcopy_sessions,
+                            owns_exchange: daily_import::owns_feed_exchange,
+                            admit: daily_import::admit_feed_files,
+                            recover: crate::bhavcopy::host::recover_pending,
                         }),
                         ..DatabaseHooks::default()
                     },
@@ -83,6 +83,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
 
 /// Idempotently register all compiled-in backend plugins into the process-wide host registry.
 pub fn register_builtin_plugins() {
+    crate::plugin_host::set_built_in_plugins(register_builtin_plugins);
     BUILTIN_PLUGINS_REGISTERED.call_once(|| {
         if let Err(error) = register_builtin_plugins_into(global_registry()) {
             crate::runtime::log_data_path_event(
@@ -124,6 +125,40 @@ mod tests {
     #[cfg(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
     use serde_json::json;
     use serde_json::Value;
+
+    /// Each of the two crates has its own table, so that neither needs the other.
+    #[cfg(all(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
+    #[test]
+    fn both_india_plugins_know_the_same_names_of_an_index() {
+        use eod_plugin_india_bhavcopy::csv_helpers::NSE_INDEX_FAMILIES;
+        let registry = BackendPluginRegistry::new();
+        register_builtin_plugins_into(&registry).unwrap();
+        let plugin = registry.symbol_resolution_plugin("NSE_INDEX").unwrap();
+        let names = |exchange, symbol| {
+            plugin
+                .symbol_resolver()
+                .unwrap()
+                .resolve_index_alias_family(exchange, symbol)
+        };
+        let mut seen = std::collections::HashSet::new();
+        for family in NSE_INDEX_FAMILIES {
+            assert!(family.symbols.contains(&family.canonical));
+            for symbol in family.symbols {
+                assert!(seen.insert(symbol), "ambiguous alias: {symbol}");
+                let known = names("NSE_INDEX", symbol).unwrap();
+                assert_eq!(known.canonical, family.canonical);
+                assert_eq!(known.symbols, family.symbols);
+            }
+        }
+        let theirs = eod_plugin_india_ca::index_aliases::NSE_INDEX_FAMILIES;
+        assert_eq!(theirs.len(), NSE_INDEX_FAMILIES.len());
+        for unrelated in ["NIFTY50TR", "NIFTY50PR1XINVERSE", "CNXUNKNOWN", "NIFTYBEES"] {
+            assert!(names("NSE_INDEX", unrelated).is_none(), "{unrelated}");
+        }
+        assert!(names("NSE_INDEX", "SENSEX").is_none());
+        assert!(names("US_INDEX", "NIFTY50").is_none());
+        assert!(names("CRYPTO_INDEX", "NIFTY50").is_none());
+    }
 
     #[cfg(feature = "plugin-india-bhavcopy")]
     #[test]
@@ -275,7 +310,7 @@ mod tests {
         let registry = BackendPluginRegistry::new();
         register_builtin_plugins_into(&registry).unwrap();
 
-        let guard = crate::bhavcopy::ingestion::lock_bhavcopy_checkpoint_lifecycle().unwrap();
+        let guard = crate::database::eod_write_journal::lock_checkpoint_lifecycle();
         assert!(registry.has_active_background_work());
         drop(guard);
         assert!(!registry.has_active_background_work());

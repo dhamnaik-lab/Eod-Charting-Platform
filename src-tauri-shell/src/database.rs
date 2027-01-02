@@ -1,3 +1,18 @@
+pub(crate) use eod_core::database::bootstrap::{configure_database_connection, load_db_stats};
+pub(crate) use eod_core::database::{
+    database_deletion, now_iso, path_to_string, price_store_operation_lock,
+    run_connection_transaction, storage_mode, storage_paths, AppResult, DATABASE_FILE_NAME,
+    DATABASE_MANIFEST_FILE,
+};
+pub use eod_core::database::{database_use, eod_binary_state, eod_write_journal, DbStats};
+
+/// Makes the tables of a database, with those of the app's plugins.
+#[cfg(test)]
+pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
+    crate::india_plugins::register_builtin_plugins();
+    eod_core::database::bootstrap::prepare_database_connection(connection)
+}
+
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) use self::connection_registry::peek_active_database_folder_read_only;
 pub(crate) use self::connection_registry::{
@@ -15,22 +30,22 @@ pub mod adjusted_eod;
 #[cfg(feature = "plugin-india-ca")]
 mod adjustment_ledger_host;
 pub(crate) mod bar_batch_ingestion;
+mod bar_batch_report;
 pub mod binary_eod;
-mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_history_repair_acceptance;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod bse_identity_imports;
 mod connection_registry;
 pub(crate) mod data_feed_host;
+#[cfg(all(test, windows))]
+mod database_deletion_tests;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod duplicate_date_repair;
 /// ACP-10: disposable per-database EOD pattern scan cache (sidecar SQLite file).
 pub mod pattern_scan_cache;
-pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
-mod database_deletion;
 pub use self::database_deletion::require_unblocked as require_database_not_marked;
 mod broker_backfill;
 mod broker_backfill_command;
@@ -43,11 +58,9 @@ pub(crate) mod corporate_action_history;
 pub(crate) mod corporate_action_imports;
 mod daily_market_snapshot;
 mod data_source;
-pub mod database_use;
 mod dnn_research_export;
-pub mod eod_binary_state;
 mod eod_data;
-pub mod eod_write_journal;
+pub(crate) mod import_recovery;
 pub mod market_movers;
 pub mod market_movers_cache;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
@@ -56,7 +69,8 @@ mod exchanges;
 pub(crate) mod identity_evidence_resolver;
 pub mod import_kind;
 mod import_kind_command;
-pub(crate) mod index_aliases;
+#[cfg(test)]
+mod india_schema_tests;
 mod instrument_mutations;
 pub mod intraday_bar_build;
 pub mod intraday_bar_csv;
@@ -112,13 +126,14 @@ pub(crate) mod official_source_health;
 mod official_source_urls;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_version_history;
-mod price_store_operation_lock;
+pub(crate) mod price_store;
+#[cfg(test)]
+mod price_store_permit_tests;
 pub mod quote_anomalies;
 pub mod quote_export;
 mod quotes;
 mod rename_chain;
 mod settings;
-mod storage_mode;
 pub mod symbol_delete;
 mod symbol_delete_command;
 mod symbol_manager;
@@ -126,10 +141,11 @@ mod symbol_search;
 mod watchlists;
 
 use crate::runtime::log_runtime_event;
-use chrono::Utc;
+#[cfg(test)]
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+#[cfg(feature = "plugin-india-ca")]
 use std::path::Path;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
@@ -141,9 +157,6 @@ pub use self::adjusted_eod::{
 };
 #[allow(unused_imports)]
 pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validate_binary_parity};
-pub(crate) use self::bootstrap::{
-    configure_database_connection, load_db_stats, prepare_database_connection,
-};
 pub use self::broker_backfill_command::load_past_prices;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::bse_identity_imports::{
@@ -326,13 +339,8 @@ pub use self::watchlists::{
     get_watchlists, remove_from_watchlist, rename_watchlist, replace_source_linked_watchlist,
 };
 
-const DATABASE_FILE_NAME: &str = "market-data.sqlite3";
-const DATABASE_MANIFEST_FILE: &str = "database.json";
 pub(crate) const DATABASE_REGISTRY_FILE: &str = "database-registry.json";
 const LAYOUTS_SETTING_KEY: &str = "chart_layouts";
-const LEGACY_DATA_MIGRATIONS_SETTING_KEY: &str = "migration.legacy_data_v1";
-
-type AppResult<T> = Result<T, String>;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -489,17 +497,6 @@ pub struct KnownDatabase {
     pub path: String,
     pub label: String,
     pub last_opened_at: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DbStats {
-    pub db_name: String,
-    pub db_size_mb: f64,
-    pub symbol_count: i64,
-    pub bar_count: i64,
-    pub date_from: Option<String>,
-    pub date_to: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -3017,28 +3014,6 @@ pub(crate) fn emit_database_changed(app: &AppHandle, snapshot: &AppSnapshot) -> 
         .map_err(|error| error.to_string())
 }
 
-fn run_connection_transaction<T, F>(connection: &Connection, callback: F) -> AppResult<T>
-where
-    F: FnOnce(&Connection) -> AppResult<T>,
-{
-    connection
-        .execute_batch("BEGIN IMMEDIATE TRANSACTION")
-        .map_err(|error| error.to_string())?;
-
-    match callback(connection) {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|error| error.to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
-}
-
 fn map_identity_history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<IdentityHistoryRow> {
     Ok(IdentityHistoryRow {
         id: row.get(0)?,
@@ -3059,14 +3034,6 @@ fn question_marks(count: usize) -> String {
     std::iter::repeat_n("?", count.max(1))
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-pub(crate) fn path_to_string(path: &Path) -> String {
-    path.to_string_lossy().to_string()
-}
-
-pub(crate) fn now_iso() -> String {
-    Utc::now().to_rfc3339()
 }
 
 fn round_price(value: f64) -> f64 {

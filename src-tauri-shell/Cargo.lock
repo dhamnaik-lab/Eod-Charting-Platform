@@ -1035,6 +1035,8 @@ dependencies = [
  "chrono",
  "csv",
  "eod-broker-host",
+ "eod-core",
+ "eod-feed-kit",
  "eod-plugin-india-bhavcopy",
  "eod-plugin-india-ca",
  "eod-plugin-sdk",
@@ -1055,14 +1057,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "eod-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eod-feed-kit",
+ "eod-plugin-sdk",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "windows",
+]
+
+[[package]]
+name = "eod-feed-kit"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+]
+
+[[package]]
 name = "eod-plugin-india-bhavcopy"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "csv",
+ "eod-feed-kit",
  "eod-plugin-sdk",
+ "reqwest 0.12.28",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "zip",
 ]
 

@@ -1,3 +1,33 @@
+## The Corporate Actions code moves into its own crate — 2 January 2027 IST
+
+- **Resume point:** draft pull requests, each on top of the one before, and on top of the eight drafts of the two sections below: step 1 `claude/ca-1-core-crate`. Written on the owner's "Start now" to "Should I start on the Corporate Actions code while you test?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md).
+- **What it does:** the core gets a crate of its own, `crates/eod-core`, because the Corporate Actions code uses it all over and a plugin cannot use the app. Schema, settings, locks, price files, journal and plugin host are there.
+- **To know:** the app of the owner does not change; the files moved as they are. The app must name its plugins with `set_built_in_plugins` before the core opens a database.
+- **Affected:** the new crate `eod-core`; `database.rs`, `database/`, `plugin_host/`, `runtime.rs`, `india_plugins.rs`, `feed_host.rs` and `bhavcopy/host.rs` in the app; `rust-cargo-ci.yml`.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
+- **Remaining:** the rest of the core that Corporate Actions use, then the Corporate Actions code itself.
+
+## The Bhavcopy code moves into its own crate — 2 January 2027 IST
+
+- **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`, step 7 `claude/bhavcopy-7-nifty-history`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
+- **What it does:** the build without the India plugins no longer compiles any Bhavcopy code, and the second copies that it needed are deleted, about 2,460 lines. Calendar, holidays and settings are in the plugin crate; the app opens the database and hands it over. The downloads are there too, and a small crate, `eod-feed-kit`, holds what the app does for them. So are the reader of the daily files, the security check, both recoveries and the coverage proof. The kit can read a price file; only the app can write one. The plan of a batch and the download of each file followed. The plugin now runs the whole download and import; the app writes the prices behind an interface that allows no step to be left out. The review of the NIFTY history moved last. With it the Bhavcopy code is out of the app, apart from the commands of the windows.
+- **To know:** the app of the owner does not change. None of the removed lines was compiled into it, and the moved lines are the same.
+- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`; the window test `BhavcopyOfficialHolidaySync.test.ts`; `calendar_store.rs`, `holiday_store.rs` and `settings_store.rs` in the plugin crate; `rust-cargo-ci.yml`, which now tests the two India crates too; the new crate `eod-feed-kit`, `http_transport.rs`, `browser_collector.rs` and `bhavcopy/host.rs`; `binary_eod.rs`, `storage_mode.rs`, `storage_paths.rs`, `bar_batch_ingestion.rs` and `settings.rs`, whose reading parts are in the kit; `price_store.rs`, `import_recovery.rs` and `bar_batch_report.rs` in `database/`.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
+- **Remaining:** nothing of Bhavcopy. Next is the Corporate Actions code, step 5, see the section above.
+
+## The link of a holiday calendar can be saved — 2 January 2027 IST
+
+- **Resume point:** draft on `claude/holiday-source-save`, from `main @ 005dcdf1`. Found during the move of the Bhavcopy code, and older than it. No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_HOLIDAY_SOURCE_LINK.md).
+- **Why:** saving the source link of a holiday calendar always failed, because the command did not name the whole key of its table. So no year after 2026 could be added for "Sync Official Holidays".
+- **What it does:** the command names the whole key. Nothing else changes, and no link is added by itself.
+- **Affected:** `bhavcopy/holiday_sync.rs`, with a new test.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: `rustfmt --check`. The full Rust tests run on GitHub. NOT RUN: a Windows build and the application.
+- **Remaining:** the merge, and a look in the Market Holiday tab with the next build.
+
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
 - **Resume point:** merged on 2 January 2027 after the four pull requests of the section below, on the owner's word "merge the eight drafts in order once checks are green", each after its checks passed: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501) (`74428431`); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502) (`aab56f88`); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503) (`04c9a028`); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504) (`main @ 27380576`). They were the branches `claude/decouple-4a-market-rules`, `claude/decouple-4b-scan-backtest-rules`, `claude/decouple-5a-window-first-choices` and `claude/decouple-5b-market-money`, written on the owner's word "The leftover NSE and BSE rules". Details: [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
@@ -2316,7 +2346,7 @@ PR #215 (`2cbcb87`) merged Phase 2. PR #216 (`210405d`) merged the India CA crat
 
 **Final GitHub CI.** All nine checks passed on `ef507a0` before merge, covering Renderer CI, Rustfmt, and the Rust compile/test matrix. Windows x64 passed 1,576 tests with 35 ignored. Linux x64 passed 1,546 tests with 28 ignored and one filtered out. Both full Rust suites had zero failures. [PR #218 checks](https://github.com/dhamnaik-lab/TickAnvil/pull/218/checks) · [Rust CI run](https://github.com/dhamnaik-lab/TickAnvil/actions/runs/48870714231)
 
-The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](src-tauri-shell/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
+The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](crates/eod-core/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
 
 Phase 3 adds the [domain rules and resolver](crates/eod-plugin-india-ca/src), [approved ledger host](src-tauri-shell/src/database/adjustment_ledger_host.rs), [schema](crates/eod-plugin-india-ca/src/migration.rs), [compatibility dispatcher](src-tauri-shell/src/india_plugins/legacy_ca_commands.rs), and [renderer bundle](src/plugins/india-ca/plugin.ts). The normal sequence remains Fetch from Officials → Load & Validate → explicitly Approve Ready, with the prepared Dividend R1 write stage and reviewed identity checks at their existing boundaries.
 
