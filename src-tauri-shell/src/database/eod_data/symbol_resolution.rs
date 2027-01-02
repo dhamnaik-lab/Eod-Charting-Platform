@@ -38,7 +38,7 @@ impl ReadOnlyDb for SqliteSymbolMetadata<'_> {
             "ISIN" => "isin",
             "BSE_SECURITY_CODE" => "bse_security_code",
             _ => {
-                return super::super::bootstrap::lookup_instrument_external_id(
+                return eod_core::database::bootstrap::lookup_instrument_external_id(
                     self.0, exchange, symbol, id_kind,
                 )
                 .map_err(PluginError::internal)

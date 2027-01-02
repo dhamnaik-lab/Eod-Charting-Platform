@@ -217,9 +217,9 @@ pub(crate) fn ensure_official_source_baseline(connection: &Connection) -> AppRes
     let tx = connection
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
-    eod_plugin_india_ca::migration::migrate_official_sources(&super::bootstrap::SqlitePluginDbTx(
-        &tx,
-    ))
+    eod_plugin_india_ca::migration::migrate_official_sources(
+        &eod_core::database::bootstrap::SqlitePluginDbTx(&tx),
+    )
     .map_err(|error| error.to_string())?;
     tx.commit().map_err(|error| error.to_string())
 }
@@ -1337,7 +1337,7 @@ mod tests {
     #[test]
     fn er4b_bootstrap_installs_ledger_and_preserves_default_seeding() {
         let connection = Connection::open_in_memory().unwrap();
-        super::super::bootstrap::prepare_database_connection(&connection).unwrap();
+        super::super::prepare_database_connection(&connection).unwrap();
 
         validate_official_source_ledger_integrity(&connection).unwrap();
         let authority = read_official_source_configuration_authority(&connection).unwrap();

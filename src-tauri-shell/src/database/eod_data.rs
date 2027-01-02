@@ -2940,7 +2940,7 @@ mod tests {
     fn setup_phase2_db(folder: &Path) -> Connection {
         let db_file = folder.join(crate::database::DATABASE_FILE_NAME);
         let conn = Connection::open(&db_file).unwrap();
-        crate::database::bootstrap::prepare_database_connection(&conn).unwrap();
+        crate::database::prepare_database_connection(&conn).unwrap();
         conn
     }
 

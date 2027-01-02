@@ -1,12 +1,18 @@
 use super::*;
+use crate::bhavcopy::calendar::generate_calendar_days;
 use crate::bhavcopy::{
-    ingestion::{
+    test_support::{
         open_prepared_fixture_connection, parse_and_insert, parse_and_insert_normal_download,
+        parse_bhavcopy_csv, parse_download_csv,
     },
-    parsers::{parse_bhavcopy_csv, parse_download_csv},
     Candidate,
 };
-use crate::database::set_price_storage_mode;
+use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE, HEADER_SIZE, RECORD_SIZE};
+use crate::database::{set_price_storage_mode, PriceStorageMode};
+use rusqlite::params;
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
+use std::path::PathBuf;
 
 const DATE: &str = "2026-11-02";
 const CSV_HEADER: &str = "SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,PREVCLOSE,TOTTRDQTY,TIMESTAMP\n";
@@ -57,7 +63,7 @@ fn bhav03bcd_checkpointed_exact_identity_receipts_across_40_dates() {
     BinaryEodFile::write_all(&binary, "AAA", "NSE", DEFAULT_SCALE, &mut records).unwrap();
     let mut receipts = prepare_receipts(&path, &files, &sources).unwrap();
     check_receipts(&db, path.parent().unwrap(), &mut receipts);
-    assert!(receipts.values().all(Receipt::complete_scope));
+    assert!(receipts.values().all(Receipt::is_complete_scope));
     save_receipts(&db, &receipts, Some("fixture-pending-session")).unwrap();
     let verify = || verified_dates(&db, "NSE", "2026-09-01", "2026-10-10").unwrap();
     assert!(verify().dates.is_empty());
@@ -127,7 +133,6 @@ fn bhav03bcd_missing_only_single_download_binary_and_hybrid() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav03bcd_exact_rerun_reconciles_legacy_error_without_price_write() {
     let (_dir, path) = fixture(PriceStorageMode::Binary);
     let csv = equity("AAA", DATE, 100);
@@ -201,7 +206,6 @@ fn bhav03bcd_prior_close_inference_preserved_after_filtering() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav03bcd_update_missed_date_cooldown_and_fair_cap() {
     let (_dir, path) = fixture(PriceStorageMode::Binary);
     let db = open_prepared_fixture_connection(&path).unwrap();
@@ -302,7 +306,7 @@ fn bhav03bcd_historical_fallback_receipt_never_certifies_whole_archive() {
         prepare_receipts(&path, &[file], &BTreeMap::from([(key.clone(), source)])).unwrap();
     check_receipts(&db, path.parent().unwrap(), &mut receipts);
     save_receipts(&db, &receipts, None).unwrap();
-    assert!(!receipts[&key].complete_scope());
+    assert!(!receipts[&key].is_complete_scope());
     assert!(verified_dates(&db, "NSE_INDEX", DATE, DATE)
         .unwrap()
         .dates

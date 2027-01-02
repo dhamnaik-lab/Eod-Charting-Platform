@@ -1,3 +1,19 @@
+## The Corporate Actions code moves into its own crate — 2 January 2027 IST
+
+- **Open drafts:** step 1 `claude/ca-1-core-crate`, step 2 `claude/ca-2-core-quotes-and-minutes`, on top of the eight drafts of the two sections below. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Next:** price reading, instrument changes and adjusted prices move into `crates/eod-core`; then the Corporate Actions code moves into `crates/eod-plugin-india-ca`. The merge is the owner's decision.
+
+## The Bhavcopy code moves into its own crate — 2 January 2027 IST
+
+- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`, step 7 `claude/bhavcopy-7-nifty-history`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Next:** the PC test of these drafts, then the merge. The merge is the owner's decision.
+
+## The link of a holiday calendar can be saved — 2 January 2027 IST
+
+- **Waiting for the owner, draft:** `claude/holiday-source-save`. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_HOLIDAY_SOURCE_LINK.md).
+- **Running:** nothing.
+- **Next:** the owner's word on the merge, and a look in the application with the next build.
+
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
 - **Completed and merged on 2 January 2027** (`main @ 27380576`), after the four pull requests of the section below: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
@@ -1204,7 +1220,7 @@ PR #215 (`2cbcb87`) merged Phase 2. PR #216 (`210405d`) merged the India CA crat
 
 **Final GitHub CI.** All nine checks passed on `ef507a0` before merge, covering Renderer CI, Rustfmt, and the Rust compile/test matrix. Windows x64 passed 1,576 tests with 35 ignored. Linux x64 passed 1,546 tests with 28 ignored and one filtered out. Both full Rust suites had zero failures. [PR #218 checks](https://github.com/dhamnaik-lab/TickAnvil/pull/218/checks) · [Rust CI run](https://github.com/dhamnaik-lab/TickAnvil/actions/runs/48870714231)
 
-The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](src-tauri-shell/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
+The first CI run failed the Bhavcopy legacy-download-log test on Windows and Linux because its minimal fixture registered India CA without the Core `settings` table. The fixture in [bootstrap.rs](crates/eod-core/src/database/bootstrap.rs) now registers only India Bhavcopy. Normal bootstrap runs all registered migrations after creating the Core schema. Rustfmt and all 17 local default bootstrap tests passed after the fix, and both full CI suites confirmed it. Pre-edit backup `backups/pre_opencode_changes_20261212_020156_pr218-bhavcopy-test-fixture`.
 
 Phase 3 adds the [domain rules and resolver](crates/eod-plugin-india-ca/src), [approved ledger host](src-tauri-shell/src/database/adjustment_ledger_host.rs), [schema](crates/eod-plugin-india-ca/src/migration.rs), [compatibility dispatcher](src-tauri-shell/src/india_plugins/legacy_ca_commands.rs), and [renderer bundle](src/plugins/india-ca/plugin.ts). The normal sequence remains Fetch from Officials → Load & Validate → explicitly Approve Ready, with the prepared Dividend R1 write stage and reviewed identity checks at their existing boundaries.
 
