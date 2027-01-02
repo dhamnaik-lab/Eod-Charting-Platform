@@ -2,7 +2,7 @@
 
 The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The core assumed things of every market that are true for India only. The India Corporate Actions plugin, which knows the identity of NSE and BSE, says them now. Each part stands on top of the one before, and the first one on `claude/decouple-3b-core-daily-writer`.
 
-**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). The whole of `main @ 27380576` has not been looked at in the application yet.**
+**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). After the merge the whole was tested too, with #505 and #506: build `20270102.152605` from `main @ 8688dc35`, on copies, nothing found that the merge broke, see the [second test report](../testing/2027-01-02_IST_MERGED_MAIN_APP_TEST.md).**
 
 | | What | Branch | Merged as |
 | --- | --- | --- | --- |
