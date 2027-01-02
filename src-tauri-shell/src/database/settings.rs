@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use rusqlite::{params, Connection, OptionalExtension};
+pub(crate) use eod_core::database::settings::{read_setting_value, write_setting_value};
+use rusqlite::Connection;
 use tauri::AppHandle;
 
 use super::{
@@ -203,41 +204,6 @@ pub(crate) fn set_setting_blocking(
     .ok_or_else(|| "Open a database before changing settings.".to_string())
 }
 
-pub(crate) fn read_setting_value(connection: &Connection, key: &str) -> AppResult<Option<String>> {
-    connection
-        .query_row(
-            "
-              SELECT value
-              FROM settings
-              WHERE key = ?
-            ",
-            params![key],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(|error| error.to_string())
-}
-
-pub(super) fn write_setting_value(
-    connection: &Connection,
-    key: &str,
-    value: &str,
-) -> AppResult<()> {
-    connection
-        .execute(
-            "
-              INSERT INTO settings (key, value, updated_at)
-              VALUES (?, ?, datetime('now'))
-              ON CONFLICT(key) DO UPDATE SET
-                value = excluded.value,
-                updated_at = excluded.updated_at
-            ",
-            params![key, value],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
 fn read_saved_layouts(connection: &Connection) -> AppResult<Vec<SavedLayoutRecord>> {
     let raw = read_setting_value(connection, LAYOUTS_SETTING_KEY)?;
     Ok(raw
@@ -259,7 +225,7 @@ mod er4b_settings_tests {
     fn er4b_generic_official_source_setting_write_is_rejected_before_write() {
         assert_eq!(
             validate_setting_write_key(
-                super::super::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY
+                eod_plugin_india_ca::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY
             )
             .unwrap_err(),
             "OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE"

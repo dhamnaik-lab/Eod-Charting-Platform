@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 
 const ui = readFileSync(resolve(process.cwd(), 'src/plugins/india-ca/components/CorporateActionHostDialog.tsx'), 'utf8');
 const rust = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/corporate_action_imports.rs'), 'utf8');
-const policy = readFileSync(resolve(process.cwd(), 'src-tauri-shell/src/database/corporate_action_imports/auto_approval.rs'), 'utf8');
+const policy = readFileSync(resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/corporate_action_imports/auto_approval.rs'), 'utf8');
 
 describe('CA explicit Dividend approval integration — preservation', () => {
   it('keeps Load/Validate read-only and requires user confirmation for one guarded writer', () => {

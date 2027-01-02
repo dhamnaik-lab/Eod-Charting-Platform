@@ -1,4 +1,29 @@
 #[cfg(feature = "plugin-india-ca")]
+pub(crate) use eod_core::database::adjustment_ledger_host;
+pub(crate) use eod_core::database::bootstrap::{configure_database_connection, load_db_stats};
+pub use eod_core::database::records::*;
+pub(crate) use eod_core::database::text_values::*;
+pub(crate) use eod_core::database::{
+    database_deletion, now_iso, path_to_string, price_store_operation_lock,
+    run_connection_transaction, storage_mode, storage_paths, AppResult,
+};
+pub use eod_core::database::{
+    database_use, eod_binary_state, eod_write_journal, intraday_bar_store, intraday_daily_build,
+    intraday_format, intraday_store, intraday_time, quotes, rename_chain, DbStats,
+};
+#[cfg(any(test, windows))]
+pub(crate) use eod_core::database::{DATABASE_FILE_NAME, DATABASE_MANIFEST_FILE};
+#[cfg(feature = "plugin-india-ca")]
+pub use eod_plugin_india_ca::database::{corporate_action_records::*, identity_records::*};
+
+/// Makes the tables of a database, with those of the app's plugins.
+#[cfg(test)]
+pub(crate) fn prepare_database_connection(connection: &Connection) -> AppResult<()> {
+    crate::india_plugins::register_builtin_plugins();
+    eod_core::database::bootstrap::prepare_database_connection(connection)
+}
+
+#[cfg(feature = "plugin-india-ca")]
 pub(crate) use self::connection_registry::peek_active_database_folder_read_only;
 pub(crate) use self::connection_registry::{
     read_native_scan_selection, require_native_history_wal_family, with_native_scan_selection,
@@ -12,25 +37,23 @@ pub use self::corporate_action_imports::{
     CorporateActionReconciliationPreflightRow,
 };
 pub mod adjusted_eod;
-#[cfg(feature = "plugin-india-ca")]
-mod adjustment_ledger_host;
 pub(crate) mod bar_batch_ingestion;
+mod bar_batch_report;
 pub mod binary_eod;
-mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]
 mod bse_history_repair_acceptance;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod bse_identity_imports;
 mod connection_registry;
 pub(crate) mod data_feed_host;
+#[cfg(all(test, windows))]
+mod database_deletion_tests;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod duplicate_date_repair;
 /// ACP-10: disposable per-database EOD pattern scan cache (sidecar SQLite file).
 pub mod pattern_scan_cache;
-pub(crate) mod storage_paths;
 #[cfg(all(windows, feature = "wp02-acceptance"))]
 pub(crate) use self::connection_registry::wp02_acceptance::{AcceptanceRegistry, AcceptanceSlot};
-mod database_deletion;
 pub use self::database_deletion::require_unblocked as require_database_not_marked;
 mod broker_backfill;
 mod broker_backfill_command;
@@ -43,28 +66,22 @@ pub(crate) mod corporate_action_history;
 pub(crate) mod corporate_action_imports;
 mod daily_market_snapshot;
 mod data_source;
-pub mod database_use;
 mod dnn_research_export;
-pub mod eod_binary_state;
 mod eod_data;
-pub mod eod_write_journal;
+pub(crate) mod import_recovery;
 pub mod market_movers;
 pub mod market_movers_cache;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
 mod exchanges;
-#[cfg(feature = "plugin-india-ca")]
-pub(crate) mod identity_evidence_resolver;
 pub mod import_kind;
 mod import_kind_command;
-pub(crate) mod index_aliases;
+#[cfg(test)]
+mod india_schema_tests;
 mod instrument_mutations;
 pub mod intraday_bar_build;
 pub mod intraday_bar_csv;
 pub mod intraday_bar_import;
 pub mod intraday_bar_refresh;
-pub mod intraday_bar_store;
-pub mod intraday_daily_build;
-pub mod intraday_format;
 pub mod intraday_history;
 mod intraday_history_command;
 pub mod intraday_import_api;
@@ -82,12 +99,10 @@ pub mod intraday_scan_rules;
 pub mod intraday_scan_signals;
 mod intraday_settings_command;
 pub mod intraday_settings_store;
-pub mod intraday_store;
 pub mod intraday_symbols;
 pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
-pub mod intraday_time;
 pub mod live_chart_bars;
 mod live_feed_broker;
 mod live_feed_command;
@@ -103,22 +118,15 @@ pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_candidate_review;
 #[cfg(feature = "plugin-india-ca")]
-mod official_source_candidate_validation;
-#[cfg(feature = "plugin-india-ca")]
-mod official_source_discovery;
-#[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_health;
 #[cfg(feature = "plugin-india-ca")]
-mod official_source_urls;
-#[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_version_history;
-mod price_store_operation_lock;
+pub(crate) mod price_store;
+#[cfg(test)]
+mod price_store_permit_tests;
 pub mod quote_anomalies;
 pub mod quote_export;
-mod quotes;
-mod rename_chain;
 mod settings;
-mod storage_mode;
 pub mod symbol_delete;
 mod symbol_delete_command;
 mod symbol_manager;
@@ -126,11 +134,9 @@ mod symbol_search;
 mod watchlists;
 
 use crate::runtime::log_runtime_event;
-use chrono::Utc;
+#[cfg(test)]
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::path::Path;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
@@ -141,9 +147,6 @@ pub use self::adjusted_eod::{
 };
 #[allow(unused_imports)]
 pub use self::binary_eod::{get_binary_eod_status, migrate_to_binary_eod, validate_binary_parity};
-pub(crate) use self::bootstrap::{
-    configure_database_connection, load_db_stats, prepare_database_connection,
-};
 pub use self::broker_backfill_command::load_past_prices;
 #[cfg(feature = "plugin-india-ca")]
 pub use self::bse_identity_imports::{
@@ -188,8 +191,7 @@ pub use self::corporate_action_imports::{
     revoke_corporate_action_approval, run_corporate_action_scan,
     sync_corporate_action_informational_closures,
 };
-#[cfg(any(test, feature = "maintenance-cli"))]
-#[cfg(feature = "plugin-india-ca")]
+#[cfg(feature = "maintenance-cli")]
 pub use self::corporate_action_imports::{
     try_run_controlled_identity_repair_maintenance, try_run_event_identity_resolution_maintenance,
     try_run_five_pair_consolidation_apply_maintenance, try_run_five_pair_consolidation_maintenance,
@@ -213,7 +215,6 @@ pub(crate) use self::eod_data::backtest_facts::{
 pub use self::eod_data::daily_source::list_built_daily_symbols;
 pub use self::eod_data::latest_closes::get_latest_closes;
 pub use self::eod_data::ScanPriceBar;
-use self::eod_data::{find_instrument_record, resolve_instrument_context};
 pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
 pub use self::eod_data::{read_adjusted_scan_bars_for_folder, read_scan_bars_for_folder};
 pub use self::exchanges::list_exchanges;
@@ -290,7 +291,7 @@ pub use self::price_store_operation_lock::price_store_operation_in_progress;
 pub(crate) use self::price_store_operation_lock::{
     explain_price_store_busy, lock_recovering_poison,
     try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
-    wait_for_price_store_operation, PriceStoreOperationKind,
+    PriceStoreOperationKind,
 };
 pub use self::quote_anomalies::{
     scan_quote_anomalies, QuoteAnomalyItem, QuoteAnomalyKind, QuoteAnomalySeverity,
@@ -304,8 +305,7 @@ pub use self::quote_export::{
 use self::quotes::{
     batch_mutate_quotes_reporting, delete_quote_coordinated, delete_quote_date_scope_coordinated,
     delete_quote_range_coordinated, list_quotes_by_date_scope_internal, list_quotes_internal,
-    list_quotes_range_internal, recompute_prev_close_for_symbol, upsert_quote_reporting,
-    QuoteDeleteProgress,
+    list_quotes_range_internal, upsert_quote_reporting, QuoteDeleteProgress,
 };
 pub use self::quotes::{
     BatchQuoteMutationRequest, BatchQuoteMutationResult, BatchQuoteUpsertRow, EodQuoteRow,
@@ -326,13 +326,8 @@ pub use self::watchlists::{
     get_watchlists, remove_from_watchlist, rename_watchlist, replace_source_linked_watchlist,
 };
 
-const DATABASE_FILE_NAME: &str = "market-data.sqlite3";
-const DATABASE_MANIFEST_FILE: &str = "database.json";
 pub(crate) const DATABASE_REGISTRY_FILE: &str = "database-registry.json";
 const LAYOUTS_SETTING_KEY: &str = "chart_layouts";
-const LEGACY_DATA_MIGRATIONS_SETTING_KEY: &str = "migration.legacy_data_v1";
-
-type AppResult<T> = Result<T, String>;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -493,17 +488,6 @@ pub struct KnownDatabase {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DbStats {
-    pub db_name: String,
-    pub db_size_mb: f64,
-    pub symbol_count: i64,
-    pub bar_count: i64,
-    pub date_from: Option<String>,
-    pub date_to: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct WatchlistItem {
     pub symbol: String,
     pub exchange: String,
@@ -551,1290 +535,8 @@ pub struct SnapshotOptions {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstrumentSummary {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub is_active: bool,
-    pub lifecycle_status: Option<String>,
-    pub last_price_date: Option<String>,
-    pub exchange_latest_price_date: Option<String>,
-    pub resolved_from_alias: Option<bool>,
-    pub matched_symbol: Option<String>,
-    pub matched_name: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodRow {
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub open_interest: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChartEventRecord {
-    pub id: String,
-    pub effective_date: String,
-    #[serde(rename = "type")]
-    pub event_type: String,
-    pub label: String,
-    pub description: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodDataResult {
-    pub requested_symbol: String,
-    pub requested_exchange: String,
-    pub adjusted: bool,
-    pub include_dividend_adjustments: bool,
-    pub include_rights_adjustments: bool,
-    pub instrument: Option<InstrumentSummary>,
-    pub bars: Vec<EodRow>,
-    pub events: Vec<ChartEventRecord>,
-    /// Present when the bars are built from intraday data. They are not adjusted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub built_daily: Option<BuiltDaily>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub history_page: Option<EodHistoryPage>,
-}
-
-/// Daily bars built from intraday data, in place of a daily file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BuiltDaily {
-    /// The last day, when it was imported before its trading was over.
-    pub unfinished_date: Option<String>,
-    /// Whose days come before those from the intraday data. Missing for none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broker_days: Option<BrokerDaysInfo>,
-}
-
-/// The daily bars of a broker.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrokerDaysInfo {
-    pub broker_name: String,
-    /// Adjusted for splits and bonuses.
-    pub adjusted: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodHistoryPage {
-    pub version: u16,
-    pub next_before: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteRow {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub open_interest: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct OperationResult {
     pub success: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteResult {
-    pub success: bool,
-    pub deleted: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeSymbolsResult {
-    pub merged_rows: i64,
-    pub merged_watchlist_items: i64,
-    pub target_symbol: String,
-    pub target_exchange: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionResult {
-    pub stored_record_id: i64,
-    pub action_type: String,
-    pub exchange: String,
-    pub effective_date: String,
-    pub current_symbol: String,
-    pub current_name: Option<String>,
-    pub factor: Option<f64>,
-    pub affected_rows: i64,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionCsvImportInput {
-    pub file_path: String,
-    pub exchange: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionOfficialFetchInput {
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub force_refresh: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillInput {
-    pub exchange: String,
-    pub symbol: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub bse_scrip_code: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillBatchSymbolInput {
-    pub symbol: String,
-    pub bse_scrip_code: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillBatchInput {
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub symbols: Vec<HistoricalCapitalActionBackfillBatchSymbolInput>,
-    pub stop_on_error: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionSparseCandidateInput {
-    pub exchange: Option<String>,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionAliasCandidateInput {
-    pub exchange: Option<String>,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionMajorLiquidCandidateInput {
-    pub exchange: Option<String>,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportListInput {
-    pub review_status: Option<String>,
-    pub action_types: Option<Vec<String>>,
-    pub search_query: Option<String>,
-    pub exclude_approved: Option<bool>,
-    pub limit: Option<u32>,
-    pub offset: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportLookupInput {
-    pub import_ids: Vec<i64>,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportApprovalInput {
-    pub import_id: i64,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkApprovalInput {
-    pub import_ids: Vec<i64>,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionAutoApprovalInput {
-    pub import_ids: Vec<i64>,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendPreparedScopeEvaluationInput {
-    pub import_ids: Vec<i64>,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendWriteStageInput {
-    pub import_ids: Vec<i64>,
-    pub expected_database_path: String,
-    pub expected_policy_version: String,
-    pub expected_scope_version: String,
-    pub expected_write_stage_version: String,
-    pub expected_scope_fingerprint: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkRecheckInput {
-    pub import_ids: Vec<i64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionHintsInput {
-    pub import_ids: Vec<i64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionSuggestionsInput {
-    pub import_id: i64,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolveInput {
-    pub import_id: i64,
-    pub symbol: Option<String>,
-    pub exchange: Option<String>,
-    pub reason: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportExceptionalApprovalInput {
-    pub import_id: i64,
-    pub reason: String,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportQuickResolveInput {
-    pub import_id: i64,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionEventIdentityListInput {
-    pub import_ids: Vec<i64>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionEventIdentity {
-    pub import_id: i64,
-    pub exchange: String,
-    pub raw_symbol: Option<String>,
-    pub raw_isin: Option<String>,
-    pub event_symbol: Option<String>,
-    pub event_isin: Option<String>,
-    pub resolved: bool,
-    pub resolution_type: Option<String>,
-    pub resolution_authority: Option<String>,
-    pub chain_id: Option<String>,
-    pub transition_old_symbol: Option<String>,
-    pub transition_new_symbol: Option<String>,
-    pub transition_effective_date: Option<String>,
-    pub raw_identity_source_ref: Option<String>,
-    pub raw_identity_source_sha256: Option<String>,
-    pub raw_identity_source_line_number: Option<i64>,
-    pub resolution_fingerprint: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionEventIdentityListResult {
-    pub requested: u32,
-    pub identities: Vec<CorporateActionEventIdentity>,
-    pub existing_dividends: Vec<CorporateActionExistingDividend>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionExistingDividend {
-    pub import_id: i64,
-    pub corporate_action_id: i64,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairPreviewInput {
-    pub import_ids: Vec<i64>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairSourceIdentity {
-    pub exchange: String,
-    pub source: String,
-    pub source_file: Option<String>,
-    pub symbol: Option<String>,
-    pub isin: Option<String>,
-    pub bse_scrip_code: Option<String>,
-    pub company_name: Option<String>,
-    pub ex_date: Option<String>,
-    pub record_date: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairImportValues {
-    pub import_id: i64,
-    pub dedupe_key: String,
-    pub purpose_raw: String,
-    pub action_type: String,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub factor: Option<f64>,
-    pub price_factor: Option<f64>,
-    pub parse_status: String,
-    pub review_status: String,
-    pub message: Option<String>,
-    pub approved_corporate_action_id: Option<i64>,
-    pub imported_at: String,
-    pub approved_at: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairCanonicalValues {
-    pub id: i64,
-    pub symbol: String,
-    pub exchange: String,
-    pub isin: Option<String>,
-    pub effective_date: String,
-    pub record_date: Option<String>,
-    pub action_type: String,
-    pub factor: f64,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub adjust_volume: bool,
-    pub note: Option<String>,
-    pub source: Option<String>,
-    pub source_ref: Option<String>,
-    pub applied_at: String,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairEvidenceRecord {
-    pub id: i64,
-    pub source_code: String,
-    pub source_locator: Option<String>,
-    pub captured_at: String,
-    pub symbol_seen: Option<String>,
-    pub isin_seen: Option<String>,
-    pub company_name_seen: Option<String>,
-    pub action_type_seen: Option<String>,
-    pub event_date_seen: Option<String>,
-    pub factor_seen: Option<f64>,
-    pub raw_reference: Option<String>,
-    pub note: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairProposalRow {
-    pub action_type: String,
-    pub disposition: String,
-    pub current_canonical_id: Option<i64>,
-    pub factor: Option<f64>,
-    pub factor_derivation: Option<String>,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub confidence: String,
-    pub manual_review_required: bool,
-    pub blocking_reasons: Vec<String>,
-    pub message: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairPreviewRow {
-    pub import_id: i64,
-    pub row_fingerprint: String,
-    pub evidence_grade: String,
-    pub source_identity: CorporateActionRepairSourceIdentity,
-    pub current_import: CorporateActionRepairImportValues,
-    pub current_canonical: Option<CorporateActionRepairCanonicalValues>,
-    pub current_same_date_canonical_actions: Vec<CorporateActionRepairCanonicalValues>,
-    pub evidence: Vec<CorporateActionRepairEvidenceRecord>,
-    pub proposed_outcomes: Vec<CorporateActionRepairProposalRow>,
-    pub confidence: String,
-    pub manual_review_required: bool,
-    pub repair_blocked: bool,
-    pub blocking_reasons: Vec<String>,
-    pub previewable: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionRepairPreviewResult {
-    pub requested: u32,
-    pub unique_requested: u32,
-    pub missing_import_ids: Vec<i64>,
-    pub previewable: u32,
-    pub blocked: u32,
-    pub database_query_only: bool,
-    pub fingerprint_version: String,
-    pub fingerprint_fields: Vec<String>,
-    pub rows: Vec<CorporateActionRepairPreviewRow>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionHint {
-    pub import_id: i64,
-    pub status: String,
-    pub quick_resolvable: bool,
-    pub active_suggestion_count: u32,
-    pub total_suggestion_count: u32,
-    pub top_suggestion_symbol: Option<String>,
-    pub top_suggestion_exchange: Option<String>,
-    pub recommended_isin_exception: bool,
-    pub recommendation_reason: Option<String>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionHintsResult {
-    pub requested: u32,
-    pub hints: Vec<CorporateActionImportResolutionHint>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionSuggestion {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub is_active: bool,
-    pub has_event_date_isin_evidence: bool,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolutionSuggestionsResult {
-    pub import_record: CorporateActionImportRow,
-    pub suggestions: Vec<CorporateActionImportResolutionSuggestion>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportResolveResult {
-    pub import_record: CorporateActionImportRow,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkRecheckError {
-    pub import_id: i64,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkRecheckResult {
-    pub requested: u32,
-    pub rechecked: u32,
-    pub reviewable: u32,
-    pub still_unresolved: u32,
-    pub failed: u32,
-    pub results: Vec<CorporateActionImportResolveResult>,
-    pub errors: Vec<CorporateActionImportBulkRecheckError>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseHistoricalIdentityPreviewInput {
-    pub archive_root_path: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseHistoricalIdentityApplyInput {
-    pub archive_root_path: Option<String>,
-    pub expected_plan_sha256: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseHistoricalIdentityPreviewRow {
-    pub disposition: String,
-    pub change_type: String,
-    pub effective_date: Option<String>,
-    pub old_symbol: Option<String>,
-    pub new_symbol: Option<String>,
-    pub current_symbol: Option<String>,
-    pub old_name: Option<String>,
-    pub new_name: Option<String>,
-    pub source_file: String,
-    pub detail: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseCurrentUniverseSyncInput {
-    pub archive_root_path: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseCurrentUniverseApplyInput {
-    pub archive_root_path: Option<String>,
-    pub expected_plan_sha256: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseDelistedWorkbookDownloadResult {
-    pub file_path: String,
-    pub source_url: String,
-    pub symbols_read: u32,
-    pub bytes_written: u64,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseCurrentUniverseMasterDownloadResult {
-    pub equity_file_path: String,
-    pub sme_file_path: String,
-    pub symbol_change_file_path: String,
-    pub company_name_change_file_path: String,
-    pub equity_rows_read: u32,
-    pub sme_rows_read: u32,
-    pub symbol_change_rows_read: u32,
-    pub company_name_change_rows_read: u32,
-    pub bytes_written: u64,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BseCurrentUniverseSyncInput {
-    pub master_file_path: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BseCurrentUniverseApplyInput {
-    pub master_file_path: String,
-    pub expected_plan_sha256: String,
-    pub expected_database_path: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IdentityApplyProgress {
-    pub stage: &'static str,
-    pub processed: usize,
-    pub total: usize,
-    pub percent: Option<u32>,
-}
-
-#[cfg(feature = "plugin-india-ca")]
-fn check_identity_reviewed_database_path(folder: &Path, expected: &str) -> AppResult<()> {
-    let expected = std::fs::canonicalize(expected).map_err(|_| {
-        "IDENTITY_REVIEWED_DATABASE_STALE: Preview the active database again.".to_string()
-    })?;
-    let actual = std::fs::canonicalize(folder).map_err(|error| error.to_string())?;
-    if actual != expected {
-        return Err(
-            "IDENTITY_REVIEWED_DATABASE_STALE: Active database changed; preview again.".into(),
-        );
-    }
-    Ok(())
-}
-
-#[cfg(feature = "plugin-india-ca")]
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseHistoricalIdentityResult {
-    pub run_id: Option<String>,
-    pub completed_at: Option<String>,
-    pub refresh_warning: Option<String>,
-    pub category_evidence: Option<
-        std::collections::BTreeMap<
-            String,
-            nse_identity_imports::historical_categories::CategoryEvidence,
-        >,
-    >,
-    pub archive_root_path: String,
-    pub applied: bool,
-    pub can_apply: bool,
-    pub plan_sha256: String,
-    pub securities_available_sha256: String,
-    pub symbol_changes_sha256: String,
-    pub company_name_changes_sha256: String,
-    pub master_rows_read: u32,
-    pub master_rows_planned: u32,
-    pub current_equity_symbols: u32,
-    pub symbol_change_rows_read: u32,
-    pub name_change_rows_read: u32,
-    pub new_symbol_changes: u32,
-    pub new_name_changes: u32,
-    pub new_combined_changes: u32,
-    pub duplicate_rows: u32,
-    pub skipped_rows: u32,
-    pub error_rows: u32,
-    pub current_universe_plan_sha256: Option<String>,
-    pub active_sync_activate_count: u32,
-    pub active_sync_update_count: u32,
-    pub active_sync_deactivate_count: u32,
-    pub active_sync_unchanged_count: u32,
-    pub history_rows: Vec<NseHistoricalIdentityPreviewRow>,
-    pub current_universe_preview_rows: Vec<NseCurrentUniverseSyncPreviewRow>,
-    pub errors: Vec<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseCurrentUniverseSyncPreviewRow {
-    pub action: String,
-    pub symbol: String,
-    pub company_name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub current_status: String,
-    pub proposed_status: String,
-    pub matched_symbol: Option<String>,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NseCurrentUniverseSyncResult {
-    pub run_id: Option<String>,
-    pub completed_at: Option<String>,
-    pub refresh_warning: Option<String>,
-    pub archive_root_path: String,
-    pub applied: bool,
-    pub master_rows_read: u32,
-    pub current_universe_symbols: u32,
-    pub matched_by_symbol: u32,
-    pub matched_by_isin: u32,
-    pub matched_by_identity: u32,
-    pub new_symbols: u32,
-    pub activate_count: u32,
-    pub update_count: u32,
-    pub deactivate_count: u32,
-    pub unchanged_active: u32,
-    pub identity_history_rows: u32,
-    pub official_delisted_symbols: u32,
-    pub preview_rows: Vec<NseCurrentUniverseSyncPreviewRow>,
-    pub plan_sha256: String,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BseCurrentUniverseSyncPreviewRow {
-    pub action: String,
-    pub symbol: String,
-    pub security_code: Option<String>,
-    pub company_name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub current_status: String,
-    pub proposed_status: String,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BseCurrentUniverseSyncResult {
-    pub run_id: Option<String>,
-    pub completed_at: Option<String>,
-    pub refresh_warning: Option<String>,
-    pub plan_sha256: String,
-    pub master_sha256: String,
-    pub new_symbols: u32,
-    pub master_file_path: String,
-    pub applied: bool,
-    pub master_rows_read: u32,
-    pub current_universe_symbols: u32,
-    pub activate_count: u32,
-    pub update_count: u32,
-    pub deactivate_count: u32,
-    pub unchanged_active: u32,
-    pub preview_rows: Vec<BseCurrentUniverseSyncPreviewRow>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BseCurrentUniverseMasterDownloadResult {
-    pub file_path: String,
-    pub source_url: String,
-    pub rows_read: u32,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionScanInput {
-    pub scope: Option<String>,
-    pub import_ids: Option<Vec<i64>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionScanListInput {
-    pub scan_run_id: Option<i64>,
-    pub import_ids: Option<Vec<i64>>,
-    pub search_query: Option<String>,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportRow {
-    /// Fresh verified target only; raw identity and its activity remain unchanged.
-    pub verified_adjustment_target: Option<String>,
-    /// Presentation metadata only; no financial authority or persisted status.
-    pub instrument_is_active: Option<bool>,
-    pub id: i64,
-    pub exchange: String,
-    pub source: String,
-    pub source_file: Option<String>,
-    pub symbol: Option<String>,
-    pub isin: Option<String>,
-    pub bse_scrip_code: Option<String>,
-    pub company_name: Option<String>,
-    pub purpose_raw: String,
-    pub ex_date: Option<String>,
-    pub record_date: Option<String>,
-    pub action_type: String,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub factor: Option<f64>,
-    pub price_factor: Option<f64>,
-    pub parse_status: String,
-    pub review_status: String,
-    pub message: Option<String>,
-    pub approved_corporate_action_id: Option<i64>,
-    pub imported_at: String,
-    pub approved_at: Option<String>,
-    pub evidence_count: u32,
-    pub evidence_sources: Vec<String>,
-    pub latest_evidence_captured_at: Option<String>,
-    pub latest_evidence_source_locator: Option<String>,
-    pub latest_evidence_note: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionCsvImportResult {
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub imports: Vec<CorporateActionImportRow>,
-    pub errors: Vec<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionOfficialFetchResult {
-    pub exchange: String,
-    pub source: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub requested_days: u32,
-    pub cached_days: u32,
-    pub fetched_days: u32,
-    pub fetched_ranges: u32,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub imports: Vec<CorporateActionImportRow>,
-    pub errors: Vec<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillSourceAttempt {
-    pub source: String,
-    pub requested_symbol: Option<String>,
-    pub source_locator: Option<String>,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_evidence_attached: u32,
-    pub rows_error: u32,
-    pub earliest_ex_date: Option<String>,
-    pub latest_ex_date: Option<String>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillResult {
-    pub exchange: String,
-    pub requested_symbol: String,
-    pub canonical_symbol: Option<String>,
-    pub from_date: String,
-    pub to_date: String,
-    pub searched_symbols: Vec<String>,
-    pub bse_scrip_code: Option<String>,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_evidence_attached: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub parse_status_counts: HashMap<String, u32>,
-    pub review_status_counts: HashMap<String, u32>,
-    pub imports: Vec<CorporateActionImportRow>,
-    pub source_attempts: Vec<HistoricalCapitalActionBackfillSourceAttempt>,
-    pub warnings: Vec<String>,
-    pub errors: Vec<String>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillBatchSymbolResult {
-    pub run_symbol_id: Option<i64>,
-    pub symbol: String,
-    pub status: String,
-    pub bse_scrip_code: Option<String>,
-    pub result: Option<HistoricalCapitalActionBackfillResult>,
-    pub error: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillBatchResult {
-    pub run_id: Option<i64>,
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub requested_symbols: Vec<String>,
-    pub total_symbols: u32,
-    pub completed_symbols: u32,
-    pub failed_symbols: u32,
-    pub stopped_on_error: bool,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_evidence_attached: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub parse_status_counts: HashMap<String, u32>,
-    pub review_status_counts: HashMap<String, u32>,
-    pub symbol_results: Vec<HistoricalCapitalActionBackfillBatchSymbolResult>,
-    pub errors: Vec<String>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillRunListInput {
-    pub status: Option<String>,
-    pub search_query: Option<String>,
-    pub limit: Option<u32>,
-    pub offset: Option<u32>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillRunSymbolRow {
-    pub id: i64,
-    pub run_id: i64,
-    pub symbol: String,
-    pub canonical_symbol: Option<String>,
-    pub bse_scrip_code: Option<String>,
-    pub status: String,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_evidence_attached: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub parse_status_counts: HashMap<String, u32>,
-    pub review_status_counts: HashMap<String, u32>,
-    pub warning_count: u32,
-    pub error_message: Option<String>,
-    pub started_at: String,
-    pub completed_at: Option<String>,
-    pub message: Option<String>,
-    pub outcomes: Vec<HistoricalCapitalActionBackfillRunOutcomeRow>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillRunOutcomeRow {
-    pub id: i64,
-    pub run_symbol_id: i64,
-    pub source: String,
-    pub requested_symbol: Option<String>,
-    pub source_locator: Option<String>,
-    pub outcome: String,
-    pub import_id: Option<i64>,
-    pub evidence_id: Option<i64>,
-    pub action_type: Option<String>,
-    pub parse_status: Option<String>,
-    pub review_status: Option<String>,
-    pub message: Option<String>,
-    pub evidence_symbol_seen: Option<String>,
-    pub evidence_isin_seen: Option<String>,
-    pub evidence_company_name_seen: Option<String>,
-    pub evidence_raw_reference: Option<String>,
-    pub evidence_note: Option<String>,
-    pub created_at: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillRunRow {
-    pub id: i64,
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-    pub requested_symbols: Vec<String>,
-    pub stop_on_error: bool,
-    pub status: String,
-    pub total_symbols: u32,
-    pub completed_symbols: u32,
-    pub failed_symbols: u32,
-    pub rows_read: u32,
-    pub rows_inserted: u32,
-    pub rows_duplicate: u32,
-    pub rows_evidence_attached: u32,
-    pub rows_error: u32,
-    pub rows_unresolved: u32,
-    pub rows_parsed: u32,
-    pub rows_unsupported: u32,
-    pub parse_status_counts: HashMap<String, u32>,
-    pub review_status_counts: HashMap<String, u32>,
-    pub started_at: String,
-    pub completed_at: Option<String>,
-    pub message: Option<String>,
-    pub symbols: Vec<HistoricalCapitalActionBackfillRunSymbolRow>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionBackfillRunListResult {
-    pub runs: Vec<HistoricalCapitalActionBackfillRunRow>,
-    pub total: u32,
-    pub offset: u32,
-    pub limit: u32,
-    pub has_more: bool,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionSparseCandidate {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub first_price_date: Option<String>,
-    pub approved_capital_actions: u32,
-    pub imported_capital_actions: u32,
-    pub unresolved_import_rows: u32,
-    pub first_known_capital_action_date: Option<String>,
-    pub last_known_capital_action_date: Option<String>,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionSparseCandidateResult {
-    pub candidates: Vec<HistoricalCapitalActionSparseCandidate>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionAliasCandidate {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub old_symbols: Vec<String>,
-    pub alias_count: u32,
-    pub earliest_alias_date: Option<String>,
-    pub latest_alias_date: Option<String>,
-    pub first_price_date: Option<String>,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionAliasCandidateResult {
-    pub candidates: Vec<HistoricalCapitalActionAliasCandidate>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionMajorLiquidCandidate {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub first_price_date: Option<String>,
-    pub last_price_date: Option<String>,
-    pub bar_count: u32,
-    pub recent_bar_count: u32,
-    pub average_recent_turnover: f64,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoricalCapitalActionMajorLiquidCandidateResult {
-    pub candidates: Vec<HistoricalCapitalActionMajorLiquidCandidate>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportApprovalResult {
-    pub import_record: CorporateActionImportRow,
-    pub approved_record: Option<CorporateActionResult>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkApprovalError {
-    pub import_id: i64,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionImportBulkApprovalResult {
-    pub requested: u32,
-    pub approved: u32,
-    pub linked_existing: u32,
-    pub already_approved: u32,
-    pub failed: u32,
-    pub results: Vec<CorporateActionImportApprovalResult>,
-    pub errors: Vec<CorporateActionImportBulkApprovalError>,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionAutoApprovalDisposition {
-    pub import_id: i64,
-    pub disposition: String,
-    pub reason: String,
-    pub import_record: Option<CorporateActionImportRow>,
-    pub approved_record: Option<CorporateActionResult>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionAutoApprovalResult {
-    pub requested: u32,
-    pub eligible: u32,
-    pub auto_approved: u32,
-    pub linked_existing: u32,
-    pub already_approved: u32,
-    pub skipped: u32,
-    pub failed: u32,
-    pub dispositions: Vec<CorporateActionAutoApprovalDisposition>,
-    pub policy_version: String,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendPreparedScopeEvaluationEvidence {
-    pub identity_proof: String,
-    pub official_evidence_id: i64,
-    pub evidence_captured_at: String,
-    pub source_locator: Option<String>,
-    pub cash_amount: f64,
-    pub previous_trade_date: String,
-    pub previous_close: f64,
-    pub computed_factor: f64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendPreparedScopeEvaluationDisposition {
-    pub import_id: i64,
-    pub disposition: String,
-    pub reason: String,
-    pub current_action_type: Option<String>,
-    pub current_parse_status: Option<String>,
-    pub current_review_status: Option<String>,
-    pub evidence: Option<CorporateActionDividendPreparedScopeEvaluationEvidence>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendPreparedScopeEvaluationResult {
-    pub requested: u32,
-    pub reused_count: u32,
-    pub eligible: u32,
-    pub ineligible: u32,
-    pub already_approved: u32,
-    pub stale_scope: u32,
-    pub missing: u32,
-    pub failed: u32,
-    pub dispositions: Vec<CorporateActionDividendPreparedScopeEvaluationDisposition>,
-    pub policy_version: String,
-    pub scope_version: String,
-    pub scope_fingerprint: String,
-    pub complete: bool,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendWriteStageDisposition {
-    pub import_id: i64,
-    pub disposition: String,
-    pub reason: String,
-    pub corporate_action_id: Option<i64>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionDividendWriteStageResult {
-    pub requested: u32,
-    pub revalidated_eligible: u32,
-    pub auto_approved: u32,
-    pub ineligible: u32,
-    pub already_approved: u32,
-    pub stale_scope: u32,
-    pub missing: u32,
-    pub failed: u32,
-    pub dispositions: Vec<CorporateActionDividendWriteStageDisposition>,
-    pub policy_version: String,
-    pub scope_version: String,
-    pub write_stage_version: String,
-    pub scope_fingerprint: String,
-    pub complete: bool,
-    pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionScanRun {
-    pub id: i64,
-    pub scope: String,
-    pub action_types: String,
-    pub started_at: String,
-    pub completed_at: Option<String>,
-    pub status: String,
-    pub message: Option<String>,
-    pub total_results: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionScanResultRow {
-    pub id: i64,
-    pub scan_run_id: i64,
-    pub corporate_action_import_id: Option<i64>,
-    pub corporate_action_id: Option<i64>,
-    pub symbol: Option<String>,
-    pub exchange: String,
-    pub scan_status: String,
-    pub prev_trade_date: Option<String>,
-    pub ex_trade_date: Option<String>,
-    pub prev_close: Option<f64>,
-    pub ex_open: Option<f64>,
-    pub ex_close: Option<f64>,
-    pub expected_factor: Option<f64>,
-    pub actual_open_factor: Option<f64>,
-    pub actual_close_factor: Option<f64>,
-    pub confidence: Option<f64>,
-    pub message: Option<String>,
-    pub scanned_at: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionScanResult {
-    pub scan_run: Option<CorporateActionScanRun>,
-    pub results: Vec<CorporateActionScanResultRow>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1850,73 +552,6 @@ struct SavedLayoutRecord {
     name: String,
     timestamp: String,
     data: String,
-}
-
-#[derive(Clone, Debug)]
-struct InstrumentRecord {
-    symbol: String,
-    exchange: String,
-    isin: Option<String>,
-    name: Option<String>,
-    series: Option<String>,
-    is_active: bool,
-    lifecycle_status: Option<String>,
-    last_price_date: Option<String>,
-    exchange_latest_price_date: Option<String>,
-    sector: Option<String>,
-    industry: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct IdentityHistoryRow {
-    id: i64,
-    exchange: String,
-    isin: Option<String>,
-    current_symbol: Option<String>,
-    current_name: Option<String>,
-    old_symbol: Option<String>,
-    old_name: Option<String>,
-    new_symbol: Option<String>,
-    new_name: Option<String>,
-    effective_date: String,
-    change_type: String,
-}
-
-#[derive(Clone, Debug)]
-struct CorporateActionRow {
-    id: i64,
-    effective_date: String,
-    action_type: String,
-    factor: f64,
-    adjust_volume: i64,
-    ratio_num: Option<f64>,
-    ratio_den: Option<f64>,
-    old_face_value: Option<f64>,
-    new_face_value: Option<f64>,
-    cash_amount: Option<f64>,
-    source: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct SymbolTransition {
-    effective_date: String,
-    old_symbol: Option<String>,
-    new_symbol: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct ResolvedInstrumentContext {
-    requested_symbol: String,
-    exchange: String,
-    current_symbol: String,
-    current_name: Option<String>,
-    isin: Option<String>,
-    current_instrument: Option<InstrumentRecord>,
-    related_symbols: Vec<String>,
-    identity_history: Vec<IdentityHistoryRow>,
-    symbol_transitions: Vec<SymbolTransition>,
-    corporate_actions: Vec<CorporateActionRow>,
-    resolved_from_alias: bool,
 }
 
 use eod_plugin_sdk::v1::PriceRow;
@@ -1973,122 +608,6 @@ pub struct ListSymbolsInput {
     /// IEOD-01 I6: also return stored intraday symbols that have no instrument row.
     #[serde(default)]
     pub include_intraday_only: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodDataInputPayload {
-    pub symbol: String,
-    pub exchange: String,
-    pub from: Option<String>,
-    pub to: Option<String>,
-    pub adjusted: Option<bool>,
-    pub include_dividend_adjustments: Option<bool>,
-    pub include_rights_adjustments: Option<bool>,
-    pub resolve_identity: Option<bool>,
-    pub history_page: Option<EodHistoryPageInput>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EodHistoryPageInput {
-    pub version: u16,
-    pub limit: usize,
-    pub before: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteListInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteDateListInput {
-    pub exchange: String,
-    pub date: String,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteInputPayload {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub volume: f64,
-    pub open_interest: Option<f64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteRangeInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteDateInput {
-    pub exchange: String,
-    pub date: String,
-    pub to_date: Option<String>,
-    pub symbols: Option<Vec<String>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeSymbolsInput {
-    pub source_symbol: String,
-    pub source_exchange: String,
-    pub target_symbol: String,
-    pub target_exchange: String,
-    pub target_name: Option<String>,
-    pub overwrite_duplicates: Option<bool>,
-    pub delete_source_after_merge: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionInputPayload {
-    pub action_type: String,
-    pub exchange: String,
-    pub effective_date: String,
-    pub symbol: Option<String>,
-    pub isin: Option<String>,
-    pub record_date: Option<String>,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub adjust_volume: Option<bool>,
-    pub old_symbol: Option<String>,
-    pub old_name: Option<String>,
-    pub new_symbol: Option<String>,
-    pub new_name: Option<String>,
-    pub current_symbol: Option<String>,
-    pub current_name: Option<String>,
-    pub note: Option<String>,
-    pub source: Option<String>,
-    pub source_ref: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -3015,109 +1534,4 @@ pub async fn delete_quote_date(
 pub(crate) fn emit_database_changed(app: &AppHandle, snapshot: &AppSnapshot) -> AppResult<()> {
     app.emit("db:changed", snapshot.clone())
         .map_err(|error| error.to_string())
-}
-
-fn run_connection_transaction<T, F>(connection: &Connection, callback: F) -> AppResult<T>
-where
-    F: FnOnce(&Connection) -> AppResult<T>,
-{
-    connection
-        .execute_batch("BEGIN IMMEDIATE TRANSACTION")
-        .map_err(|error| error.to_string())?;
-
-    match callback(connection) {
-        Ok(value) => {
-            connection
-                .execute_batch("COMMIT")
-                .map_err(|error| error.to_string())?;
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            Err(error)
-        }
-    }
-}
-
-fn map_identity_history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<IdentityHistoryRow> {
-    Ok(IdentityHistoryRow {
-        id: row.get(0)?,
-        exchange: row.get(1)?,
-        isin: row.get(2)?,
-        current_symbol: row.get(3)?,
-        current_name: row.get(4)?,
-        old_symbol: row.get(5)?,
-        old_name: row.get(6)?,
-        new_symbol: row.get(7)?,
-        new_name: row.get(8)?,
-        effective_date: row.get(9)?,
-        change_type: row.get(10)?,
-    })
-}
-
-fn question_marks(count: usize) -> String {
-    std::iter::repeat_n("?", count.max(1))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-pub(crate) fn path_to_string(path: &Path) -> String {
-    path.to_string_lossy().to_string()
-}
-
-pub(crate) fn now_iso() -> String {
-    Utc::now().to_rfc3339()
-}
-
-fn round_price(value: f64) -> f64 {
-    (value * 10000.0).round() / 10000.0
-}
-
-fn trim_numeric_string(value: f64) -> String {
-    let mut text = format!("{value:.6}");
-    while text.contains('.') && text.ends_with('0') {
-        text.pop();
-    }
-    if text.ends_with('.') {
-        text.pop();
-    }
-    text
-}
-
-fn normalize_symbol(value: &str) -> AppResult<String> {
-    let normalized = value.trim().to_uppercase();
-    if normalized.is_empty() {
-        return Err("Symbol is required.".to_string());
-    }
-    Ok(normalized)
-}
-
-fn normalize_exchange(value: &str) -> AppResult<String> {
-    let normalized = value.trim().to_uppercase();
-    if normalized.is_empty() {
-        return Err("Exchange is required.".to_string());
-    }
-    Ok(normalized)
-}
-
-fn normalize_trade_date(value: &str) -> AppResult<String> {
-    let normalized = value.trim();
-    if normalized.len() != 10 {
-        return Err(format!("Invalid trade date: {value}"));
-    }
-    Ok(normalized.to_string())
-}
-
-fn normalize_optional_trade_date(value: Option<&str>) -> AppResult<Option<String>> {
-    match value {
-        Some(raw) if !raw.trim().is_empty() => Ok(Some(normalize_trade_date(raw)?)),
-        _ => Ok(None),
-    }
-}
-
-fn normalize_optional_text(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|raw| !raw.is_empty())
-        .map(|raw| raw.to_string())
 }

@@ -10,6 +10,8 @@ use eod_charting_platform_shell::database::{
 };
 
 fn main() {
+    // The core asks the plugins about symbols and ISINs, so it has to know them.
+    eod_charting_platform_shell::india_plugins::register_builtin_plugins();
     let args: Vec<_> = std::env::args_os().collect();
 
     let _maintenance_database_use = if args.iter().any(|arg| {

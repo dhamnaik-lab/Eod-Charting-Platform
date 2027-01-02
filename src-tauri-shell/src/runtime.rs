@@ -1,10 +1,10 @@
 use chrono::Local;
+use eod_core::runtime::append_runtime_log_line;
+pub(crate) use eod_core::runtime::log_data_path_event;
 use serde::Serialize;
 use std::env;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
@@ -15,11 +15,6 @@ const APP_PROFILE_DIRECTORY_NAME: &str = "EOD Chart Profile";
 const STATE_DIR_NAME: &str = "state";
 const LOG_DIR_NAME: &str = "logs";
 const RUNTIME_LOG_FILE_NAME: &str = "app-runtime.log";
-
-// AUD-L-02: data paths run without an `AppHandle`. The first resolved runtime
-// context records the log file so their warnings reach the runtime log instead
-// of only stderr, which the release (windows-subsystem) build discards.
-static RUNTIME_LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Clone, Debug)]
 pub struct RuntimeContext {
@@ -60,7 +55,7 @@ impl RuntimeContext {
 
 pub fn resolve_runtime_context(app: &AppHandle) -> AppResult<RuntimeContext> {
     let context = build_runtime_context(app)?;
-    let _ = RUNTIME_LOG_FILE.set(context.log_file.clone());
+    eod_core::runtime::record_log_file(&context.log_file);
     Ok(context)
 }
 
@@ -125,35 +120,11 @@ pub fn log_runtime_event(app: &AppHandle, level: &str, message: &str, details: O
     append_runtime_log_line(&context.log_file, level, message, details);
 }
 
-/// AUD-L-02: runtime-log entry for data paths that have no `AppHandle`. It
-/// still prints to stderr for debug runs and tests, and appends to the runtime
-/// log once the app has resolved its runtime context.
 /// The PC's offset from UTC right now, in minutes. Intraday settings use it
 /// for "local time" daily bars (IEOD-01, design section 5.2).
 pub(crate) fn pc_utc_offset_minutes() -> i16 {
     let seconds = Local::now().offset().local_minus_utc();
     (seconds / 60).clamp(-720, 840) as i16
-}
-
-pub(crate) fn log_data_path_event(level: &str, message: &str) {
-    eprintln!("[{level}] {message}");
-    if let Some(log_file) = RUNTIME_LOG_FILE.get() {
-        append_runtime_log_line(log_file, level, message, None);
-    }
-}
-
-fn append_runtime_log_line(log_file: &Path, level: &str, message: &str, details: Option<&str>) {
-    let timestamp = Local::now().format("%Y-%m-%dT%H:%M:%S%.3f%:z");
-    let mut line = format!("[{timestamp}] [{level}] {message}");
-    if let Some(details) = details.filter(|value| !value.trim().is_empty()) {
-        line.push_str(" | ");
-        line.push_str(details.trim());
-    }
-    line.push('\n');
-
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_file) {
-        let _ = file.write_all(line.as_bytes());
-    }
 }
 
 pub fn format_startup_error(error: &str) -> String {

@@ -25,7 +25,7 @@ function preparedScopeCommand(source: string): string {
 
 describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
   it('defines camelCase public input, evidence, disposition and result DTOs', () => {
-    const rust = read('src-tauri-shell/src/database.rs');
+    const rust = read('crates/eod-plugin-india-ca/src/database/corporate_action_records.rs');
     assert.match(rust, /struct CorporateActionDividendPreparedScopeEvaluationInput/);
     assert.match(rust, /struct CorporateActionDividendPreparedScopeEvaluationEvidence/);
     assert.match(rust, /struct CorporateActionDividendPreparedScopeEvaluationDisposition/);
@@ -91,7 +91,7 @@ describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
     const body = preparedScopeCommand(source);
     assert.match(body, /dividend_validation_cache::open_connection\(&folder_path\)/);
     assert.match(body, /dividend_validation_cache::evaluate/);
-    const cache = read('src-tauri-shell/src/database/corporate_action_imports/dividend_validation_cache.rs');
+    const cache = read('crates/eod-plugin-india-ca/src/database/corporate_action_imports/dividend_validation_cache.rs');
     assert.match(cache, /evaluate_simple_cash_dividend_prepared_scope_in_connection/);
     assert.doesNotMatch(cache, /approve_corporate_action_import_without_transaction\(/);
     assert.doesNotMatch(body, /run_connection_transaction\(/);
@@ -102,9 +102,9 @@ describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
   });
 
   it('maps every P2 field explicitly and injects the exact scope version', () => {
-    const source = read('src-tauri-shell/src/database/corporate_action_imports.rs');
+    const source = read('crates/eod-plugin-india-ca/src/database/corporate_action_imports.rs');
     const start = source.indexOf('fn map_simple_cash_dividend_prepared_scope_result(');
-    const end = source.indexOf('/// Diagnostic checkpoint owner;', start);
+    const end = source.indexOf('fn validate_simple_cash_dividend_write_stage_transaction_owner(', start);
     const body = source.slice(start, end);
     for (const field of [
       'requested',
@@ -142,11 +142,13 @@ describe('Dividend prepared-scope P3A read-only Tauri bridge', () => {
     // Re-pinned on 25 December 2026: the owner lifted B1 for NSE dividends and left
     // out other share classes, so the body now also requires an ordinary equity ISIN
     // and a rename history that names the same current symbol as the notice.
-    const source = read('src-tauri-shell/src/database/corporate_action_imports/auto_approval.rs').replace(/\r\n/g, '\n');
+    // Re-pinned on 2 January 2027: the file moved into the plugin crate, so two paths
+    // start with `crate::` and no longer with the name of the crate. Nothing else changed.
+    const source = read('crates/eod-plugin-india-ca/src/database/corporate_action_imports/auto_approval.rs').replace(/\r\n/g, '\n');
     const policy = /^pub\(super\) fn evaluate_simple_cash_dividend_policy_r1\([\s\S]*?(?=^pub\(super\) fn evaluate_simple_cash_dividend_prepared_scope_in_connection)/m.exec(source)?.[0];
     assert.ok(policy);
     assert.equal(createHash('sha256').update(policy).digest('hex').toUpperCase(),
-      '39EC673A658504639EBC11B204037B93F9581017A14D69A199053262867F2B47');
+      '08A7358AC7882386F279F4996E7B3C507551B2324A22A3B98EAF44A30A329961');
   });
 
   it('does not add a frontend orchestration caller in P3A', () => {

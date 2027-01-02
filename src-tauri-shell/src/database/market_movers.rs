@@ -2228,10 +2228,10 @@ mod tests {
     use super::*;
     use crate::database::adjusted_eod::sync_adjusted_eod_for_folder;
     use crate::database::binary_eod::{EodRecord, DEFAULT_SCALE};
-    use crate::database::bootstrap::prepare_database_connection;
     use crate::database::intraday_daily_build::{
         DAILY_BUILT_PARTITION, INTRADAY_DAILY_BUILT_DIR, PARTITION_STORE_DAILY_BUILT,
     };
+    use crate::database::prepare_database_connection;
     use crate::database::storage_mode::set_price_storage_mode;
     use crate::database::storage_paths;
     use crate::database::{EodDataInputPayload, PriceStorageMode};
