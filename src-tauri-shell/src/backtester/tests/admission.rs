@@ -618,6 +618,12 @@ fn v6_short_side_admission_and_scanner_refusal() {
         "daily-cash-short-not-allowed",
     );
 
+    // A market whose plugin gives no such rule has none.
+    admitted(with(|request| {
+        request["rules"]["side"] = json!("short");
+        request["targets"] = json!([{ "exchange": "NASDAQ", "symbol": "AAPL" }]);
+    }));
+
     // Admitted when explicitly acknowledged.
     let daily_short = admitted(with(|request| {
         request["rules"]["side"] = json!("short");

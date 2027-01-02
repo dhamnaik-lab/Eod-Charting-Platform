@@ -4,14 +4,11 @@
 //! filenames, and the projection is deliberately minimal and read-only.
 //!
 //! Universe semantics are exact:
-//! - `activeNseEq` selects NSE instruments whose stored series is exactly `EQ`. It is
-//!   *not* the existing UI `nseEquity` universe (EQ/BE/BZ/SM/ST/SZ) and never replaces
-//!   it; the narrower universe exists only because it is a distinct, explicit choice.
-//! - `activeBse` selects active BSE instruments; BSE security-code identity is preserved
-//!   by keeping the stored symbol untouched.
 //! - `exchangeFilter` selects instruments dynamically for any validated exchange
 //!   identifier (e.g. `NASDAQ`, `CRYPTO`, `NSE`, `BSE`), with optional `series_in` and
-//!   `active_only` filtering.
+//!   `active_only` filtering. The stored symbol stays untouched.
+//! - A name that a market's plugin gives (`activeNseEq`, `activeBse`) is such a filter
+//!   already when it gets here; `ast` reads it.
 //! - `explicitTargets` preserves caller order and removes case-insensitive duplicates.
 
 use super::ast::{UniverseSourceV1, UniverseV1};
@@ -44,8 +41,6 @@ pub fn enumerate_targets(
                 symbol: symbol.clone(),
             })
             .collect()),
-        UniverseSourceV1::ActiveNseEq => enumerate_active(connection, "NSE", Some("EQ")),
-        UniverseSourceV1::ActiveBse => enumerate_active(connection, "BSE", None),
         UniverseSourceV1::ExchangeFilter {
             exchange,
             series_in,
@@ -57,15 +52,6 @@ pub fn enumerate_targets(
             active_only.unwrap_or(true),
         ),
     }
-}
-
-fn enumerate_active(
-    connection: &Connection,
-    exchange: &str,
-    exact_series: Option<&str>,
-) -> Result<Vec<ReservedTarget>, String> {
-    let series_list = exact_series.map(|s| vec![s.to_string()]);
-    enumerate_exchange_filter(connection, exchange, series_list.as_deref(), true)
 }
 
 fn normalize_exchange_identifier(raw: &str) -> Result<String, String> {
@@ -212,10 +198,38 @@ mod tests {
         }
     }
 
+    fn named_universe(name: &str) -> Result<UniverseV1, String> {
+        parse_native_scan_request_v1(&json!({
+            "schemaVersion": 1,
+            "requestedRunId": "named-universe",
+            "universe": { "source": name },
+            "evaluation": { "evaluateHistory": false, "priceBasis": "raw" },
+            "rules": [
+                { "id": "r1", "expression": { "kind": "field", "field": "close", "lookback": 0 } }
+            ]
+        }))
+        .map(|request| request.universe)
+        .map_err(|issues| issues[0].message.clone())
+    }
+
+    #[test]
+    fn a_universe_that_no_plugin_names_is_refused_with_the_names_there_are() {
+        let names = if cfg!(feature = "plugin-india-ca") {
+            "explicitTargets, activeNseEq, activeBse"
+        } else {
+            "explicitTargets"
+        };
+        assert_eq!(
+            named_universe("activeNasdaq").unwrap_err(),
+            format!("request.universe.source must be {names} or exchangeFilter.")
+        );
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn ns01_active_nse_eq_universe_is_series_eq_only() {
         let connection = fixture_database();
-        let targets = enumerate_targets(&connection, &universe(UniverseSourceV1::ActiveNseEq))
+        let targets = enumerate_targets(&connection, &named_universe("activeNseEq").unwrap())
             .expect("enumerate");
         let symbols: Vec<&str> = targets
             .iter()
@@ -225,10 +239,11 @@ mod tests {
         assert!(targets.iter().all(|target| target.exchange == "NSE"));
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn ns01_narrow_nse_eq_universe_does_not_replace_the_broad_equity_universe() {
         let connection = fixture_database();
-        let narrow = enumerate_targets(&connection, &universe(UniverseSourceV1::ActiveNseEq))
+        let narrow = enumerate_targets(&connection, &named_universe("activeNseEq").unwrap())
             .expect("narrow");
         // The broad UI universe would also include SM/BE; the narrow one must not.
         assert!(!narrow.iter().any(|target| target.symbol == "SMALLCAP"));
@@ -246,11 +261,12 @@ mod tests {
         assert_eq!(broad, 4);
     }
 
+    #[cfg(feature = "plugin-india-ca")]
     #[test]
     fn ns01_active_bse_universe_preserves_security_codes() {
         let connection = fixture_database();
         let targets =
-            enumerate_targets(&connection, &universe(UniverseSourceV1::ActiveBse)).expect("bse");
+            enumerate_targets(&connection, &named_universe("activeBse").unwrap()).expect("bse");
         let symbols: Vec<&str> = targets
             .iter()
             .map(|target| target.symbol.as_str())

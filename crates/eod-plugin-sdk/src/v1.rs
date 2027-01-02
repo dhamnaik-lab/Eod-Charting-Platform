@@ -386,6 +386,15 @@ pub struct MarketRulesV1 {
     pub series_filters: &'static [SeriesChoiceV1],
     /// Which of these a market snapshot takes when it was asked for none.
     pub snapshot_series_filter: Option<&'static str>,
+    /// Targets that a saved scan can name, such as `activeNseEq`: the active instruments
+    /// of this exchange that have one of the series, and no others.
+    pub scan_universes: &'static [SeriesChoiceV1],
+    /// The mark at the end of a symbol that holds a second price series of an instrument,
+    /// such as `#` for the settlement prices of BSE.
+    pub settlement_suffix: Option<char>,
+    /// What a backtest tells the user who sells a share of this exchange short for longer
+    /// than a day, where that is not allowed. The user can then confirm that it is meant.
+    pub daily_short_refusal: Option<&'static str>,
 }
 
 impl MarketRulesV1 {
@@ -396,6 +405,9 @@ impl MarketRulesV1 {
             import_series: None,
             series_filters: &[],
             snapshot_series_filter: None,
+            scan_universes: &[],
+            settlement_suffix: None,
+            daily_short_refusal: None,
         }
     }
 }
