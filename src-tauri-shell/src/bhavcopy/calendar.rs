@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
 use chrono::{Duration, Weekday};
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-use chrono::{Local, NaiveDate, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::AppHandle;
 
@@ -11,10 +9,7 @@ use crate::bhavcopy::transport::normalize_exchange_key;
 use crate::bhavcopy::types::{
     AppResult, DownloadMode, DownloadResult, DownloadTask, MarketHoliday, SpecialTradingSession,
 };
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-use crate::bhavcopy::types::{DownloadOutcome, ExchangeSelection};
 
-#[cfg(feature = "plugin-india-bhavcopy")]
 pub use eod_plugin_india_bhavcopy::calendar_pure::{
     calendar_date_key, format_exchange_log_label, format_source_category_label,
     full_history_start_for_exchange, generate_calendar_days,
@@ -24,67 +19,10 @@ pub use eod_plugin_india_bhavcopy::calendar_pure::{
     BSE_INDEX_FULL_HISTORY_START, BSE_SPECIAL_TRADING_DAYS, NSE_FULL_HISTORY_START,
     NSE_INDEX_FULL_HISTORY_START, NSE_SPECIAL_TRADING_DAYS, UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR,
 };
-#[cfg(feature = "plugin-india-bhavcopy")]
 pub use eod_plugin_india_bhavcopy::config::{
     create_weekend_skip_result, failed_download_result, is_calendar_skip_contradicted,
     is_calendar_skip_result, selected_exchanges, skipped_download_result,
 };
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const NSE_FULL_HISTORY_START: &str = "1994-11-03";
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const NSE_INDEX_FULL_HISTORY_START: &str = "1990-07-03";
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const BSE_FULL_HISTORY_START: &str = "1990-01-01";
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const BSE_INDEX_FULL_HISTORY_START: &str = "1990-01-01";
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const NSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
-    ("2019-10-27", "Muhurat Trading"),
-    ("2020-02-01", "Union Budget live trading session"),
-    ("2020-11-14", "Muhurat Trading"),
-    ("2023-11-12", "Muhurat Trading"),
-    ("2024-01-20", "Special live trading session"),
-    (
-        "2024-03-02",
-        "Disaster-recovery special live trading session",
-    ),
-    (
-        "2024-05-18",
-        "Disaster-recovery special live trading session",
-    ),
-    ("2024-11-01", "Muhurat Trading"),
-    ("2025-02-01", "Union Budget live trading session"),
-    ("2025-10-21", "Muhurat Trading"),
-    ("2026-02-01", "Union Budget live trading session"),
-    ("2026-11-08", "Muhurat Trading"),
-];
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const BSE_SPECIAL_TRADING_DAYS: &[(&str, &str)] = &[
-    ("2019-10-27", "Muhurat Trading"),
-    ("2020-02-01", "Union Budget live trading session"),
-    ("2020-11-14", "Muhurat Trading"),
-    ("2023-11-12", "Muhurat Trading"),
-    ("2024-01-20", "Special live trading session"),
-    (
-        "2024-03-02",
-        "Disaster-recovery special live trading session",
-    ),
-    (
-        "2024-05-18",
-        "Disaster-recovery special live trading session",
-    ),
-    ("2024-11-01", "Muhurat Trading"),
-    ("2025-02-01", "Union Budget live trading session"),
-    ("2025-10-21", "Muhurat Trading"),
-    ("2026-02-01", "Union Budget live trading session"),
-    ("2026-11-08", "Muhurat Trading"),
-];
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub const UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR: u32 = 18;
 
 #[tauri::command]
 pub async fn list_market_holidays(app: AppHandle) -> AppResult<Vec<MarketHoliday>> {
@@ -322,63 +260,6 @@ pub fn delete_special_trading_session_from_connection(
     Ok(())
 }
 
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn skipped_download_result(
-    exchange: &str,
-    trade_date: &str,
-    message: impl Into<String>,
-) -> DownloadResult {
-    DownloadResult {
-        outcome: DownloadOutcome::CalendarSkip,
-        diagnostic: false,
-        follow_up_warning: None,
-        success: true,
-        trade_date: trade_date.to_string(),
-        exchange: exchange.to_string(),
-        rows_inserted: 0,
-        max_volume: 0,
-        message: message.into(),
-    }
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn failed_download_result(
-    exchange: &str,
-    trade_date: &str,
-    message: impl Into<String>,
-) -> DownloadResult {
-    DownloadResult {
-        outcome: DownloadOutcome::WorkerError,
-        diagnostic: false,
-        follow_up_warning: None,
-        success: false,
-        trade_date: trade_date.to_string(),
-        exchange: exchange.to_string(),
-        rows_inserted: 0,
-        max_volume: 0,
-        message: message.into(),
-    }
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn create_weekend_skip_result(
-    exchange: &str,
-    trade_date: &str,
-    weekday: Weekday,
-) -> DownloadResult {
-    skipped_download_result(
-        exchange,
-        trade_date,
-        format!("Weekend ({})", weekday_name(weekday)),
-    )
-}
-
-/// Index diagnostics can carry a suffix; calendar lookup uses the bare date.
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn calendar_date_key(trade_date: &str) -> &str {
-    trade_date.split_whitespace().next().unwrap_or(trade_date)
-}
-
 pub fn create_calendar_skip_result(
     connection: &Connection,
     exchange: &str,
@@ -417,20 +298,6 @@ pub fn create_calendar_skip_result(
     // real session. The download is attempted and the calendar is used to explain
     // the outcome instead (see the no-data annotation in the batch summary).
     None
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn is_calendar_skip_result(result: &DownloadResult) -> bool {
-    result.outcome == DownloadOutcome::CalendarSkip
-}
-
-/// PHASE-1 guard: stored evidence outranks the calendar. A date about to be
-/// skipped as a holiday or weekend must not already hold bars, because a
-/// calendar row can be wrong (the `2023-09-28` Id-E-Milad row suppressed a real
-/// NSE and BSE session) while stored bars are observed market data.
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn is_calendar_skip_contradicted(skip_result: &DownloadResult, has_stored_bars: bool) -> bool {
-    has_stored_bars && is_calendar_skip_result(skip_result)
 }
 
 pub fn get_exchange_holiday_name(
@@ -514,7 +381,6 @@ pub fn get_exchange_holiday_name(
 }
 
 /// Whether the open database has holiday tables of this plugin.
-#[cfg(feature = "plugin-india-bhavcopy")]
 pub(crate) fn has_saved_calendar(connection: &Connection) -> bool {
     connection
         .query_row(
@@ -564,33 +430,6 @@ pub fn get_special_trading_day_name(
         special_trading_day_name_for_normalized_exchange(&normalized_exchange, trade_date)
             .map(str::to_owned),
     )
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn special_trading_day_name(exchange: &str, trade_date: &str) -> Option<&'static str> {
-    let normalized_exchange = normalize_exchange_key(exchange);
-    special_trading_day_name_for_normalized_exchange(&normalized_exchange, trade_date)
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn special_trading_day_name_for_normalized_exchange(
-    normalized_exchange: &str,
-    trade_date: &str,
-) -> Option<&'static str> {
-    let calendar = match normalized_exchange {
-        "NSE" | "NSEINDEX" => NSE_SPECIAL_TRADING_DAYS,
-        "BSE" | "BSEINDEX" => BSE_SPECIAL_TRADING_DAYS,
-        _ => return None,
-    };
-
-    calendar
-        .iter()
-        .find_map(|(date, name)| (*date == trade_date).then_some(*name))
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn is_shared_cash_market_holiday_exchange(normalized_exchange: &str) -> bool {
-    matches!(normalized_exchange, "NSE" | "NSEINDEX" | "BSE" | "BSEINDEX")
 }
 
 pub fn load_holiday_name_for_date(
@@ -667,106 +506,6 @@ pub fn has_official_holiday_snapshot(
         .map_err(|e| e.to_string())
 }
 
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn weekday_name(weekday: Weekday) -> &'static str {
-    match weekday {
-        Weekday::Mon => "Monday",
-        Weekday::Tue => "Tuesday",
-        Weekday::Wed => "Wednesday",
-        Weekday::Thu => "Thursday",
-        Weekday::Fri => "Friday",
-        Weekday::Sat => "Saturday",
-        Weekday::Sun => "Sunday",
-    }
-}
-
-/// AUD-C-14: a user holiday must be a real calendar date in YYYY-MM-DD form.
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn validate_holiday_date(date: &str) -> AppResult<()> {
-    if date.len() != 10
-        || date.as_bytes()[4] != b'-'
-        || date.as_bytes()[7] != b'-'
-        || parse_trade_date(date).is_err()
-    {
-        return Err("Holiday date must be a real date in YYYY-MM-DD format.".to_string());
-    }
-    Ok(())
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn parse_trade_date(value: &str) -> AppResult<NaiveDate> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| format!("Invalid trade date: {value}"))
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn generate_calendar_days(start_date: &str, end_date: &str) -> AppResult<Vec<String>> {
-    let start = parse_trade_date(start_date)?;
-    let end = parse_trade_date(end_date)?;
-    let mut current = start;
-    let mut days = Vec::new();
-
-    while current <= end {
-        days.push(current.format("%Y-%m-%d").to_string());
-        current += Duration::days(1);
-    }
-
-    Ok(days)
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn today_trade_date() -> String {
-    Local::now().date_naive().format("%Y-%m-%d").to_string()
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn update_end_trade_date() -> String {
-    let now = Local::now();
-    update_end_trade_date_for(now.date_naive(), now.hour())
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn update_end_trade_date_for(local_date: NaiveDate, local_hour: u32) -> String {
-    let end_date = if local_hour >= UPDATE_SAME_DAY_PROBE_AFTER_LOCAL_HOUR {
-        local_date
-    } else {
-        local_date - Duration::days(1)
-    };
-    end_date.format("%Y-%m-%d").to_string()
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn full_history_start_for_exchange(exchange: &str) -> &'static str {
-    match normalize_exchange_key(exchange).as_str() {
-        "NSE" => NSE_FULL_HISTORY_START,
-        "NSEINDEX" => NSE_INDEX_FULL_HISTORY_START,
-        "BSE" => BSE_FULL_HISTORY_START,
-        "BSEINDEX" => BSE_INDEX_FULL_HISTORY_START,
-        _ => BSE_FULL_HISTORY_START,
-    }
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn format_exchange_log_label(exchange: &str) -> &'static str {
-    match normalize_exchange_key(exchange).as_str() {
-        "NSE" => "NSE",
-        "BSE" => "BSE",
-        "NSEINDEX" => "NSE Index",
-        "BSEINDEX" => "BSE Index",
-        _ => "Unknown",
-    }
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn format_source_category_label(exchange: &str) -> &'static str {
-    match normalize_exchange_key(exchange).as_str() {
-        "NSE" => "NSE Equity",
-        "BSE" => "BSE Equity",
-        "NSEINDEX" => "NSE Indices",
-        "BSEINDEX" => "BSE Index",
-        _ => "Unknown",
-    }
-}
-
 pub fn summarize_source_categories(tasks: &[DownloadTask]) -> String {
     let mut seen = HashSet::<&'static str>::new();
     let mut categories = Vec::<&'static str>::new();
@@ -777,24 +516,6 @@ pub fn summarize_source_categories(tasks: &[DownloadTask]) -> String {
         }
     }
     categories.join(", ")
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn selected_exchanges(exchanges: &ExchangeSelection) -> Vec<String> {
-    let mut selected = Vec::<String>::new();
-    if exchanges.nse {
-        selected.push("NSE".to_string());
-    }
-    if exchanges.bse {
-        selected.push("BSE".to_string());
-    }
-    if exchanges.nse_index {
-        selected.push("NSE_INDEX".to_string());
-    }
-    if exchanges.bse_index {
-        selected.push("BSE_INDEX".to_string());
-    }
-    selected
 }
 
 pub fn resolve_exchange_date_window(

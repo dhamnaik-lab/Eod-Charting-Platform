@@ -2,7 +2,9 @@
 pub mod app_profile;
 pub mod backtester;
 pub mod batch_runtime;
+#[cfg(feature = "plugin-india-bhavcopy")]
 pub mod bhavcopy;
+#[cfg(feature = "plugin-india-bhavcopy")]
 pub mod bhavcopy_recovery;
 pub mod brokers;
 pub mod browser_collector;
@@ -16,6 +18,7 @@ pub mod india_plugins;
 pub mod manual_import_recovery;
 #[allow(dead_code)]
 pub mod native_scanner;
+#[cfg(feature = "plugin-india-bhavcopy")]
 pub mod nifty_history;
 pub mod plugin_data;
 pub mod plugin_host;
