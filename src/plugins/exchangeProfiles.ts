@@ -34,6 +34,16 @@ export function normalizeExchangeCode(exchange: string | null | undefined): stri
     : '';
 }
 
+/** What a plugin says of an exchange, without the generic defaults. Undefined for one that none knows. */
+export function findExchangeProfile(
+  exchange: string | null | undefined,
+): ExchangeProfileContribution | undefined {
+  const normalized = normalizeExchangeCode(exchange);
+  if (!normalized) return undefined;
+  return pluginHost.getExchangeProfile(normalized)
+    ?? (hasDesktopApi() ? undefined : BUILT_IN_INDIA_EXCHANGE_PROFILES[normalized]);
+}
+
 export function resolveExchangeProfile(
   exchange: string | null | undefined,
 ): ExchangeProfileContribution {
@@ -41,29 +51,29 @@ export function resolveExchangeProfile(
   if (!normalized) {
     return DEFAULT_GENERIC_EXCHANGE_PROFILE;
   }
-
-  const pluginProfile = pluginHost.getExchangeProfile(normalized);
-  if (pluginProfile) {
-    return {
-      ...DEFAULT_GENERIC_EXCHANGE_PROFILE,
-      ...pluginProfile,
-      exchange: normalized,
-    };
-  }
-
-  const builtIn = hasDesktopApi() ? undefined : BUILT_IN_INDIA_EXCHANGE_PROFILES[normalized];
-  if (builtIn) {
-    return {
-      ...DEFAULT_GENERIC_EXCHANGE_PROFILE,
-      ...builtIn,
-      exchange: normalized,
-    };
-  }
-
   return {
     ...DEFAULT_GENERIC_EXCHANGE_PROFILE,
-    exchange: normalized,
     label: normalized,
+    ...findExchangeProfile(normalized),
+    exchange: normalized,
+  };
+}
+
+/** How amounts of money are written. Without a sign where no plugin knows the currency, or there are several. */
+export interface MoneyStyle {
+  sign: string;
+  locale: string;
+  volumeUnitScheme: VolumeUnitScheme;
+}
+
+/** The money of some exchanges together, such as those of a backtest. */
+export function moneyStyleOf(exchanges: readonly string[]): MoneyStyle {
+  const signs = new Set(exchanges.map((exchange) => findExchangeProfile(exchange)?.currencySymbol ?? ''));
+  const { numberLocale, volumeUnitScheme } = resolveExchangeProfile(exchanges[0]);
+  return {
+    sign: signs.size === 1 ? [...signs][0]! : '',
+    locale: numberLocale ?? 'en-US',
+    volumeUnitScheme: volumeUnitScheme ?? 'metric',
   };
 }
 

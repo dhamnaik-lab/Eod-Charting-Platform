@@ -139,6 +139,7 @@ import { buildAutoDrawPreviewDrawings, type AutoDrawItem } from '@/features/auto
 import { computeGannSetup, DEFAULT_GANN_OPTIONS } from '@/plugins/analysis/gannPriceTime/engine';
 import { renderGannOverlay } from '@/plugins/analysis/gannPriceTime/canvasOverlay';
 import { usePluginActive } from '@/plugins/hostRuntime';
+import { moneyStyleOf } from '@/plugins/exchangeProfiles';
 import { pluginHost } from '@/plugins/registry';
 import { isGannPriceTimeEnabled } from '@/plugins/analysis/gannPriceTime/gannPlugin';
 
@@ -2608,6 +2609,7 @@ export function ChartCanvas({
             }}
             onSave={applyDrawingProperties}
             barDates={drawingBarDates}
+            currency={moneyStyleOf([instrument?.exchange ?? '']).sign}
             subtitle={instrument ? [instrument.symbol, chartTab ? chartTabTimeframeLabel(chartTab) : null].filter(Boolean).join(', ') : undefined}
             openAt={settingsWindowPlace()}
           />

@@ -7,12 +7,13 @@ import { useActionConfirmation } from '@/components/common/useActionConfirmation
 import { readExchangeChoices } from '@/features/app/appSettingsService';
 import { focusTradeOnChart, markedChart, showRunOnChart } from '@/features/backtester/backtestActions';
 import { discardOnDatabaseChange, useBacktestRun, type SymbolQueryPatch, type TradeQueryPatch } from '@/features/backtester/backtestRun';
-import { countText, dateText, inPlainWords, minuteText, moneyText, parseMinuteInput } from '@/features/backtester/formatBacktest';
+import { countText, dateText, inPlainWords, minuteText, moneyLabel, moneyText, parseMinuteInput } from '@/features/backtester/formatBacktest';
 import { BACKTEST_BULLISH_PATTERNS, filterBacktestPatterns } from '@/features/backtester/patternCatalog';
 import {
   defaultSeriesForExchange,
   defaultSquareOffMinuteForExchange,
   describeScope,
+  exchangeOfScopeText,
   INTRADAY_TIMEFRAMES,
   parseSeriesInput,
   resolveWatchlistTargets,
@@ -56,7 +57,7 @@ import {
   type SavedBacktestRunSummary,
   type Watchlist,
 } from '@/platform';
-import { resolveExchangeProfile } from '@/plugins/exchangeProfiles';
+import { moneyStyleOf, resolveExchangeProfile, type MoneyStyle } from '@/plugins/exchangeProfiles';
 import { useChartStore } from '@/store/chartStore';
 import { useUiStore } from '@/store/uiStore';
 import { useWindowStore } from '@/store/windowStore';
@@ -227,6 +228,7 @@ export function BacktesterWindow() {
 
   const { exchange: regimeExchange, symbol: regimeSymbol } = ownBenchmark
     ?? resolveExchangeProfile(scopeExchanges(scope)[0] ?? exchange).benchmark ?? { exchange: '', symbol: '' };
+  const money = moneyOfScope(scope, exchange);
   const rules = useMemo(
     () => ownIntradayRules(signalRules, openChartIndicators({ chartTabs, activeChartTabId }), 'The Backtester'),
     [signalRules, chartTabs, activeChartTabId],
@@ -556,6 +558,7 @@ export function BacktesterWindow() {
         <div style={formColumnStyle}>
           <div style={formScrollStyle}>
             <StrategySection
+              money={money}
               strategy={strategy}
               strategies={strategies}
               rules={rules}
@@ -570,6 +573,7 @@ export function BacktesterWindow() {
               onDelete={() => void remove()}
             />
             <SavedRunsSection
+              homeExchange={exchange}
               runs={savedRuns}
               activeSavedRunId={run?.savedRun?.id ?? null}
               selectedCompareIds={selectedCompareIds}
@@ -663,7 +667,7 @@ export function BacktesterWindow() {
           onLoadSavedStrategy={() => void handleLoadSavedStrategy()}
         />
       </div>
-      {comparison ? <BacktesterCompareDialog comparison={comparison} onClose={() => setComparison(null)} /> : null}
+      {comparison ? <BacktesterCompareDialog comparison={comparison} homeExchange={exchange} onClose={() => setComparison(null)} /> : null}
       {dialog}
     </FloatingWindow>
   );
@@ -673,6 +677,7 @@ export function BacktesterWindow() {
 
 interface StrategySectionProps {
   strategy: BacktestStrategy;
+  money: MoneyStyle;
   strategies: readonly BacktestStrategy[];
   rules: readonly OwnIntradayRule[];
   refusals: readonly BacktestRefusal[];
@@ -687,7 +692,7 @@ interface StrategySectionProps {
   onDelete: () => void;
 }
 
-export function StrategySection({ strategy, strategies, rules, refusals, changed, isIntraday = false, message, onChange, onLoad, onLoadTemplate, onSave, onDelete }: StrategySectionProps) {
+export function StrategySection({ strategy, money, strategies, rules, refusals, changed, isIntraday = false, message, onChange, onLoad, onLoadTemplate, onSave, onDelete }: StrategySectionProps) {
   const isSaved = strategies.some(({ id }) => id === strategy.id);
   const side: BacktestTradeSide = strategy.side ?? 'long';
   return (
@@ -775,7 +780,7 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
         <NumberField key={`stop-${strategy.id}`} label="Stop, % below entry" value={strategy.stopLossPct} field="rules.stopLossPct" refusals={refusals} placeholder="None" onChange={(stopLossPct) => onChange({ stopLossPct })} />
         <NumberField key={`target-${strategy.id}`} label="Target, % above entry" value={strategy.targetPct} field="rules.targetPct" refusals={refusals} placeholder="None" onChange={(targetPct) => onChange({ targetPct })} />
         <NumberField key={`bars-${strategy.id}`} label="Maximum bars held" value={strategy.maxHoldingBars} field="rules.maxHoldingBars" refusals={refusals} placeholder="No limit" onChange={(maxHoldingBars) => onChange({ maxHoldingBars })} />
-        <NumberField key={`amount-${strategy.id}`} label="Amount for each trade, ₹" value={strategy.tradeAmount} field="rules.tradeAmount" refusals={refusals} onChange={(tradeAmount) => onChange({ tradeAmount })} />
+        <NumberField key={`amount-${strategy.id}`} label={moneyLabel('Amount for each trade', money)} value={strategy.tradeAmount} field="rules.tradeAmount" refusals={refusals} onChange={(tradeAmount) => onChange({ tradeAmount })} />
         <Field label="Cost model">
           <select
             style={inputStyle}
@@ -815,15 +820,15 @@ export function StrategySection({ strategy, strategies, rules, refusals, changed
           <summary style={{ ...legendStyle, cursor: 'pointer' }}>Itemized statutory rates (editable)</summary>
           <div style={{ ...gridStyle, marginTop: 6 }}>
             <NumberField key={`cm-bp-${strategy.id}-${strategy.costPreset}`} label="Brokerage, %" value={strategy.costModel.brokeragePct} field="rules.costModel.brokeragePct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), brokeragePct: v ?? 0 } })} />
-            <NumberField key={`cm-bf-${strategy.id}-${strategy.costPreset}`} label="Flat brokerage / order, ₹" value={strategy.costModel.brokerageFlatPerOrder} field="rules.costModel.brokerageFlatPerOrder" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), brokerageFlatPerOrder: v ?? 0 } })} />
-            <NumberField key={`cm-bc-${strategy.id}-${strategy.costPreset}`} label="Brokerage cap / order, ₹" value={strategy.costModel.brokerageCapPerOrder ?? null} field="rules.costModel.brokerageCapPerOrder" refusals={refusals} placeholder="None" onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), ...(v === null ? { brokerageCapPerOrder: undefined } : { brokerageCapPerOrder: v }) } })} />
+            <NumberField key={`cm-bf-${strategy.id}-${strategy.costPreset}`} label={moneyLabel('Flat brokerage / order', money)} value={strategy.costModel.brokerageFlatPerOrder} field="rules.costModel.brokerageFlatPerOrder" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), brokerageFlatPerOrder: v ?? 0 } })} />
+            <NumberField key={`cm-bc-${strategy.id}-${strategy.costPreset}`} label={moneyLabel('Brokerage cap / order', money)} value={strategy.costModel.brokerageCapPerOrder ?? null} field="rules.costModel.brokerageCapPerOrder" refusals={refusals} placeholder="None" onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), ...(v === null ? { brokerageCapPerOrder: undefined } : { brokerageCapPerOrder: v }) } })} />
             <NumberField key={`cm-sttb-${strategy.id}-${strategy.costPreset}`} label="STT buy, %" value={strategy.costModel.sttBuyPct} field="rules.costModel.sttBuyPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sttBuyPct: v ?? 0 } })} />
             <NumberField key={`cm-stts-${strategy.id}-${strategy.costPreset}`} label="STT sell, %" value={strategy.costModel.sttSellPct} field="rules.costModel.sttSellPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sttSellPct: v ?? 0 } })} />
             <NumberField key={`cm-txn-${strategy.id}-${strategy.costPreset}`} label="Exchange txn, %" value={strategy.costModel.exchangeTxnPct} field="rules.costModel.exchangeTxnPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), exchangeTxnPct: v ?? 0 } })} />
             <NumberField key={`cm-sebi-${strategy.id}-${strategy.costPreset}`} label="SEBI, %" value={strategy.costModel.sebiPct} field="rules.costModel.sebiPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), sebiPct: v ?? 0 } })} />
             <NumberField key={`cm-stamp-${strategy.id}-${strategy.costPreset}`} label="Stamp duty buy, %" value={strategy.costModel.stampBuyPct} field="rules.costModel.stampBuyPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), stampBuyPct: v ?? 0 } })} />
             <NumberField key={`cm-gst-${strategy.id}-${strategy.costPreset}`} label="GST, % (brok+txn+SEBI)" value={strategy.costModel.gstPct} field="rules.costModel.gstPct" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), gstPct: v ?? 0 } })} />
-            <NumberField key={`cm-dp-${strategy.id}-${strategy.costPreset}`} label="DP charge / sell, ₹" value={strategy.costModel.dpChargePerSell} field="rules.costModel.dpChargePerSell" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), dpChargePerSell: v ?? 0 } })} />
+            <NumberField key={`cm-dp-${strategy.id}-${strategy.costPreset}`} label={moneyLabel('DP charge / sell', money)} value={strategy.costModel.dpChargePerSell} field="rules.costModel.dpChargePerSell" refusals={refusals} onChange={(v) => onChange({ costPreset: 'custom', costModel: { ...(strategy.costModel as BacktestItemizedCostModel), dpChargePerSell: v ?? 0 } })} />
           </div>
           <div style={{ ...hintStyle, marginTop: 4 }}>Editable preset — confirm rates against your broker contract note.</div>
         </details>
@@ -1027,6 +1032,8 @@ function FormulaFields({ title, source, onChange }: {
 
 interface SavedRunsSectionProps {
   runs: readonly SavedBacktestRunSummary[];
+  /** For the money of a run over watchlists, whose text names no exchange. */
+  homeExchange?: string;
   activeSavedRunId: string | null;
   selectedCompareIds?: readonly string[];
   canCompareWithCurrent?: boolean;
@@ -1042,7 +1049,7 @@ interface SavedRunsSectionProps {
 }
 
 export function SavedRunsSection({
-  runs, activeSavedRunId, selectedCompareIds = [], canCompareWithCurrent = false,
+  runs, homeExchange = '', activeSavedRunId, selectedCompareIds = [], canCompareWithCurrent = false,
   errorText, loading, disabled, onOpen, onRename, onDelete,
   onToggleCompare, onCompareSelected, onCompareWithCurrent,
 }: SavedRunsSectionProps) {
@@ -1128,7 +1135,7 @@ export function SavedRunsSection({
                       <span style={hintStyle}>{item.savedAtUtc.slice(0, 10)}</span>
                     </div>
                     <div style={hintStyle}>
-                      {`${item.scopeText} · ${item.timeFrame ?? 'D'} · ${countText(item.closedTrades)} closed · ${moneyText(item.totalProfit)}`}
+                      {`${item.scopeText} · ${item.timeFrame ?? 'D'} · ${countText(item.closedTrades)} closed · ${moneyText(item.totalProfit, moneyStyleOf([exchangeOfScopeText(item.scopeText) ?? homeExchange]))}`}
                     </div>
                     <div style={buttonRowStyle}>
                       <button type="button" style={smallSavedButtonStyle} disabled={disabled} onClick={() => onOpen(item.id)}>Open</button>
@@ -1197,6 +1204,12 @@ interface RunSectionProps {
   onCancel: () => void;
 }
 
+/** The money of what is tested, or of the chosen exchange while nothing is. */
+function moneyOfScope(scope: BacktestScope, exchange: string): MoneyStyle {
+  const exchanges = scopeExchanges(scope);
+  return moneyStyleOf(exchanges.length > 0 ? exchanges : [exchange]);
+}
+
 /** The fields that say themselves what is refused. A reason for anything else stands beside the button. */
 const FIELDS_WITH_REASONS = ['entry', 'exit', 'shortEntry', 'shortExit', 'rules', 'fromDate', 'toDate', 'filters', 'universe', 'timeFrame', 'squareOffMinute', 'secondarySymbol'];
 
@@ -1211,6 +1224,7 @@ export function RunSection({
   onSecondaryExchange, onSecondarySymbol,
   onTimeFrame, onSquareOffText, onDates, onRun, onCancel,
 }: RunSectionProps) {
+  const money = moneyOfScope(scope, exchange);
   const others = refusals.filter(({ field }) => !FIELDS_WITH_REASONS.some((own) => isField(field, own)));
   const isIntraday = timeFrame !== 'D';
   return (
@@ -1305,7 +1319,7 @@ export function RunSection({
         ) : null}
         <NumberField
           key={`turnover-${turnoverFieldVersion}`}
-          label="Min 20-bar average turnover, ₹ (about)"
+          label={`${moneyLabel('Min 20-bar average turnover', money)} (about)`}
           value={minAverageTurnover}
           field="filters.minAverageTurnover"
           refusals={refusals}
@@ -1317,7 +1331,7 @@ export function RunSection({
           <div style={gridStyle}>
             <NumberField
               key={`minclose-${turnoverFieldVersion}`}
-              label="Min close, ₹"
+              label={moneyLabel('Min close', money)}
               value={minClosePrice}
               field="filters.minClosePrice"
               refusals={refusals}
@@ -1326,7 +1340,7 @@ export function RunSection({
             />
             <NumberField
               key={`maxclose-${turnoverFieldVersion}`}
-              label="Max close, ₹"
+              label={moneyLabel('Max close', money)}
               value={maxClosePrice}
               field="filters.maxClosePrice"
               refusals={refusals}

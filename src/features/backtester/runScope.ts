@@ -75,6 +75,14 @@ export function scopeExchanges(scope: BacktestScope): string[] {
   return [...new Set(names.map(normalizeExchangeCode).filter(Boolean))];
 }
 
+/**
+ * The exchange in the text of a saved run's scope, as `describeScope` wrote it. None for watchlists,
+ * whose text names the lists only.
+ */
+export function exchangeOfScopeText(text: string): string | undefined {
+  return /^([A-Z0-9_]+)(?::| \()/.exec(text)?.[1];
+}
+
 /** Default series filters for an exchange from its exchange profile (decision E2). */
 export function defaultSeriesForExchange(exchange: string): string[] {
   const normalized = normalizeExchangeCode(exchange);

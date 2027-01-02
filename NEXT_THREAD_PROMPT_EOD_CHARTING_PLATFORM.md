@@ -1,14 +1,15 @@
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
-- **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
+- **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`; part 4 `claude/decouple-5b-market-money`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
 - **Running:** nothing.
-- **Next:** a build from `claude/decouple-5a-window-first-choices`, which holds all drafts, tested on copies of both databases and of the profile, with the lists in both change records.
+- **Tested** on 2 January 2027 with build `20270102.123453`: [report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
+- **Next:** the owner's word on the merge. All eight branches hold `main @ 50e05043` since 2 January 2027. Open question to the owner: correct the undo of an import, which keeps the empty symbol in a database with adjusted price files.
 
 ## The core without direct links to India code — 1 January 2027 IST
 
 - **Waiting for the owner, drafts:** step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`; step 3, part 1 `claude/decouple-3a-bar-batch-move`; step 3, part 2 `claude/decouple-3b-core-daily-writer`. Merge them in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
 - **Running:** nothing.
-- **Next:** a build from `claude/decouple-3b-core-daily-writer`, tested on copies of both databases and of the profile, with the list in the change record.
+- **Next:** the same as in the section above. The test covered these four drafts too.
 
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 

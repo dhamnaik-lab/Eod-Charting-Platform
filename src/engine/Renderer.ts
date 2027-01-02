@@ -3083,7 +3083,7 @@ function drawPositionTool(
   const direction = drawing.kind === 'longPosition' ? 'LONG' : 'SHORT';
   const labelFontSize = getDrawingLabelFontSize(drawing);
   const size = calculatePositionSize(metrics, drawing.toolSettings?.position);
-  const inMoney = (sign: string, amount: number) => (size ? ` · ${sign}${formatMoney(amount)}` : '');
+  const inMoney = (sign: string, amount: number) => (size ? ` · ${sign}${formatMoney(amount, scaleY.currency)}` : '');
   if (isDrawingLabelVisible(drawing)) {
     const centerX = (geometry.left + geometry.right) / 2;
     const rewardInset = Math.min(Math.max(rewardHeight / 2, 11), 18);
@@ -5257,10 +5257,10 @@ export function priceText(price: number, scaleY: ScaleY | undefined): string {
   return formatPrice(price, scaleY?.decimals, scaleY?.decimals);
 }
 
-/** An amount in rupees. From a thousand on without its paise. */
-export function formatMoney(amount: number): string {
+/** An amount of money with its sign. From a thousand on without its paise or cents. */
+export function formatMoney(amount: number, sign = ''): string {
   const decimals = Math.abs(amount) >= 1000 ? 0 : 2;
-  return `₹${formatPrice(amount, decimals, decimals)}`;
+  return `${sign}${formatPrice(amount, decimals, decimals)}`;
 }
 
 /** An indicator's value with the decimals that were chosen for it, or with automatic ones. */

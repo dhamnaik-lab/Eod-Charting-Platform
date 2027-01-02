@@ -101,7 +101,10 @@ describe('Renko from the bars of an intraday chart', () => {
       for (const boxSize of [5, 12.35, 25, 0.35]) {
         const bricks = bricksOf(bars, { boxSizeMode: 'traditional', boxSize });
         const pairs = bricks.map((brick) => [Number(brick.open.toFixed(4)), Number(brick.close.toFixed(4))]);
-        expect(pairs).toEqual(plainBricks(bars, () => boxSize));
+        // Half a million bricks in all: toEqual on the lists took more than half of the time limit.
+        const plain = plainBricks(bars, () => boxSize);
+        expect(pairs.length).toBe(plain.length);
+        expect(pairs.findIndex(([open, close], index) => open !== plain[index]![0] || close !== plain[index]![1])).toBe(-1);
         expect(bricks.every((brick) => brick.renkoComplete === true)).toBe(true);
       }
     }

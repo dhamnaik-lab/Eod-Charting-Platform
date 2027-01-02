@@ -1,16 +1,21 @@
 import React, { memo, useMemo } from 'react';
 import {
   averageText,
+  compactMoneyText,
   countText,
   dateText,
   moneyText,
   NOTHING,
   percentText,
 } from '@/features/backtester/formatBacktest';
+import { exchangeOfScopeText } from '@/features/backtester/runScope';
 import type { BacktestComparison, BacktestCurvePoint } from '@/platform';
+import { moneyStyleOf, type MoneyStyle } from '@/plugins/exchangeProfiles';
 
 export interface BacktesterCompareDialogProps {
   comparison: BacktestComparison;
+  /** For the money of a run over watchlists, whose text names no exchange. */
+  homeExchange?: string;
   onClose: () => void;
 }
 
@@ -20,11 +25,17 @@ const COLOR_B = 'var(--yellow-text, #f59e0b)';
 /** Side-by-side Saved-Run A/B comparison modal rendering Rust `BacktestComparison` verbatim. */
 export const BacktesterCompareDialog = memo(function BacktesterCompareDialog({
   comparison,
+  homeExchange = '',
   onClose,
 }: BacktesterCompareDialogProps) {
   const { runA, runB, deltas, compatibilityWarnings } = comparison;
   const ra = runA.figures.rates;
   const rb = runB.figures.rates;
+  const exchangeA = exchangeOfScopeText(runA.scopeText) ?? homeExchange;
+  const exchangeB = exchangeOfScopeText(runB.scopeText) ?? homeExchange;
+  const moneyA = moneyStyleOf([exchangeA]);
+  const moneyB = moneyStyleOf([exchangeB]);
+  const money = moneyStyleOf([exchangeA, exchangeB]);
 
   const rows: Array<[string, string, string, string]> = [
     [
@@ -35,9 +46,9 @@ export const BacktesterCompareDialog = memo(function BacktesterCompareDialog({
     ],
     [
       'Total profit',
-      moneyText(runA.figures.totalProfit),
-      moneyText(runB.figures.totalProfit),
-      signedMoney(deltas.totalProfitDelta),
+      moneyText(runA.figures.totalProfit, moneyA),
+      moneyText(runB.figures.totalProfit, moneyB),
+      signedMoney(deltas.totalProfitDelta, money),
     ],
     [
       'Win rate',
@@ -52,10 +63,10 @@ export const BacktesterCompareDialog = memo(function BacktesterCompareDialog({
       signedPercent(deltas.expectancyPctDelta ?? null),
     ],
     [
-      'Max drawdown (₹)',
-      ra ? moneyText(ra.largestFall) : NOTHING,
-      rb ? moneyText(rb.largestFall) : NOTHING,
-      signedMoney(deltas.largestFallDelta ?? null),
+      money.sign ? `Max drawdown (${money.sign})` : 'Max drawdown',
+      ra ? moneyText(ra.largestFall, moneyA) : NOTHING,
+      rb ? moneyText(rb.largestFall, moneyB) : NOTHING,
+      signedMoney(deltas.largestFallDelta ?? null, money),
     ],
     [
       'Profit factor',
@@ -113,6 +124,7 @@ export const BacktesterCompareDialog = memo(function BacktesterCompareDialog({
           equityB={runB.analytics.equityCurve}
           drawdownA={runA.analytics.drawdownCurve}
           drawdownB={runB.analytics.drawdownCurve}
+          money={money}
         />
 
         <div style={tableWrapStyle}>
@@ -150,11 +162,13 @@ function OverlaidCurves({
   equityB,
   drawdownA,
   drawdownB,
+  money,
 }: {
   equityA: BacktestCurvePoint[];
   equityB: BacktestCurvePoint[];
   drawdownA: BacktestCurvePoint[];
   drawdownB: BacktestCurvePoint[];
+  money: MoneyStyle;
 }) {
   const width = 720;
   const eqHeight = 160;
@@ -204,8 +218,8 @@ function OverlaidCurves({
     <div style={cardStyle}>
       <svg viewBox={`0 0 ${width} ${eqHeight + ddHeight}`} style={svgStyle} role="img" aria-label="Overlaid running profit and drawdown curves">
         <line x1={pad.left} x2={width - pad.right} y1={eqY(0)} y2={eqY(0)} stroke="var(--border2)" strokeDasharray="3 3" />
-        <text x={pad.left - 6} y={eqY(bounds.maxE) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.maxE)}</text>
-        <text x={pad.left - 6} y={eqY(bounds.minE) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.minE)}</text>
+        <text x={pad.left - 6} y={eqY(bounds.maxE) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.maxE, money)}</text>
+        <text x={pad.left - 6} y={eqY(bounds.minE) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.minE, money)}</text>
         {equityA.length > 0 ? <path d={line(equityA, eqY)} fill="none" stroke={COLOR_A} strokeWidth="1.75" /> : null}
         {equityB.length > 0 ? <path d={line(equityB, eqY)} fill="none" stroke={COLOR_B} strokeWidth="1.75" strokeDasharray="4 2" /> : null}
         <text x={pad.left} y={eqHeight - 4} fontSize="10" fill="var(--text-dim)">{dateText(bounds.minDate)}</text>
@@ -213,8 +227,8 @@ function OverlaidCurves({
 
         <g transform={`translate(0, ${eqHeight})`}>
           <line x1={pad.left} x2={width - pad.right} y1={ddY(0)} y2={ddY(0)} stroke="var(--border2)" />
-          <text x={pad.left - 6} y={ddY(0) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">₹0</text>
-          <text x={pad.left - 6} y={ddY(bounds.minD) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.minD)}</text>
+          <text x={pad.left - 6} y={ddY(0) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{compactMoneyText(0, money)}</text>
+          <text x={pad.left - 6} y={ddY(bounds.minD) + 4} textAnchor="end" fontSize="10" fill="var(--text-dim)">{moneyText(bounds.minD, money)}</text>
           {drawdownA.length > 0 ? <path d={line(drawdownA, ddY)} fill="none" stroke={COLOR_A} strokeWidth="1.35" /> : null}
           {drawdownB.length > 0 ? <path d={line(drawdownB, ddY)} fill="none" stroke={COLOR_B} strokeWidth="1.35" strokeDasharray="4 2" /> : null}
           <text x={pad.left + 4} y={ddHeight - 4} fontSize="10" fill="var(--text-dim)">Drawdown from peak</text>
@@ -231,10 +245,10 @@ function signedWhole(value: number): string {
   return '0';
 }
 
-function signedMoney(value: number | null): string {
+function signedMoney(value: number | null, money: MoneyStyle): string {
   if (value === null) return NOTHING;
-  if (value > 0) return `+${moneyText(value)}`;
-  return moneyText(value);
+  if (value > 0) return `+${moneyText(value, money)}`;
+  return moneyText(value, money);
 }
 
 function signedPercent(value: number | null): string {

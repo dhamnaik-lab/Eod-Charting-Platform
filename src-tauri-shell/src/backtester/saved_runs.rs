@@ -1135,7 +1135,7 @@ pub(crate) fn compare_runs(
         || (req_a.rules.cost_pct_per_side - req_b.rules.cost_pct_per_side).abs() > 1e-12
     {
         warnings.push(format!(
-            "Different sizing/costs: Run A (₹{:.2}, {:.4}%/side) vs Run B (₹{:.2}, {:.4}%/side).",
+            "Different sizing/costs: Run A ({:.2} a trade, {:.4}%/side) vs Run B ({:.2} a trade, {:.4}%/side).",
             req_a.rules.trade_amount,
             req_a.rules.cost_pct_per_side,
             req_b.rules.trade_amount,

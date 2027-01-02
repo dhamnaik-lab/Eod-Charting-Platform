@@ -14,7 +14,8 @@ import {
   priceText,
 } from '@/features/backtester/formatBacktest';
 import { intradaySettingsForExchange } from '@/features/intraday/intradayViewSettings';
-import { describeScope, scopeWarnings } from '@/features/backtester/runScope';
+import { describeScope, scopeExchanges, scopeWarnings } from '@/features/backtester/runScope';
+import { moneyStyleOf, type MoneyStyle } from '@/plugins/exchangeProfiles';
 import { ENTRY_COLOR, EXIT_COLOR, tradeIdentityKey } from '@/features/backtester/tradeMarks';
 import type {
   BacktestBaselines,
@@ -84,6 +85,7 @@ export const BacktesterResults = memo(function BacktesterResults({
   const singleTarget = run.scope.kind === 'chart' ? run.scope.target : null;
   const canShowSingle = singleTarget !== null && complete.keptTrades > 0;
   const warnings = scopeWarnings(run.scope);
+  const money = moneyStyleOf(scopeExchanges(run.scope));
   const isIntraday = Boolean(complete.timeFrame);
   const tradeYears = [...new Set((run.analytics?.monthlyReturns ?? []).map((row) => row.year))].sort((a, b) => a - b);
   const tradeFilterValue = encodeTradeFilter(run.tradeFilter);
@@ -207,7 +209,7 @@ export const BacktesterResults = memo(function BacktesterResults({
       ) : null}
       {complete.unclosedDayTrades > 0 ? (
         <div style={warningStyle} data-testid="backtest-unclosed-day-note">
-          {`Day trades that could not be closed on their day (not in figures): ${countText(complete.unclosedDayTrades)} (value at day's last close: ${moneyText(complete.unclosedDayValue)}).`}
+          {`Day trades that could not be closed on their day (not in figures): ${countText(complete.unclosedDayTrades)} (value at day's last close: ${moneyText(complete.unclosedDayValue, money)}).`}
         </div>
       ) : null}
       {complete.tradesWithDividend > 0 ? (
@@ -228,7 +230,7 @@ export const BacktesterResults = memo(function BacktesterResults({
       ) : null}
       {complete.stoppedTradingTrades > 0 ? (
         <div style={warningStyle} data-testid="backtest-stopped-trading-note">
-          {`Trades that ended because the share stopped trading: ${countText(complete.stoppedTradingTrades)} (profit at last close: ${moneyText(complete.stoppedTradingProfit)}; total profit if those shares became worthless: ${moneyText(complete.totalProfitIfStoppedWorthless ?? null)}). A share that stopped trading can often not be sold at its last price.`}
+          {`Trades that ended because the share stopped trading: ${countText(complete.stoppedTradingTrades)} (profit at last close: ${moneyText(complete.stoppedTradingProfit, money)}; total profit if those shares became worthless: ${moneyText(complete.totalProfitIfStoppedWorthless ?? null, money)}). A share that stopped trading can often not be sold at its last price.`}
         </div>
       ) : null}
       {complete.cutSymbols > 0 ? (
@@ -244,6 +246,7 @@ export const BacktesterResults = memo(function BacktesterResults({
 
       <Figures
         figures={complete.figures}
+        money={money}
         buyAndHold={singleTarget && run.symbols.length === 1 ? run.symbols[0]!.buyAndHold : null}
         baselines={complete.cancelled ? null : complete.baselines}
         priceOnlyAverageReturnPct={complete.priceOnlyAverageReturnPct}
@@ -254,6 +257,7 @@ export const BacktesterResults = memo(function BacktesterResults({
 
       <BacktesterCharts
         analytics={run.analytics}
+        money={money}
         loading={run.analyticsLoading}
         errorText={run.analyticsError}
         exitBreakdown={complete.figures.exitBreakdown ?? []}
@@ -317,7 +321,7 @@ export const BacktesterResults = memo(function BacktesterResults({
                   {symbol.figures === null ? NOTHING
                     : symbol.figures.rates ? percentText(symbol.figures.rates.winRatePct) : (symbol.figures.note ?? 'too few to judge')}
                 </td>
-                <td style={numberCellStyle}>{moneyText(symbol.figures?.totalProfit ?? null)}</td>
+                <td style={numberCellStyle}>{moneyText(symbol.figures?.totalProfit ?? null, moneyStyleOf([symbol.exchange]))}</td>
                 <td style={numberCellStyle}>{percentText(symbol.buyAndHold?.returnPct ?? null)}</td>
                 <td style={tdStyle}>
                   <button
@@ -433,10 +437,11 @@ export const BacktesterResults = memo(function BacktesterResults({
 });
 
 function Figures({
-  figures, buyAndHold, baselines, priceOnlyAverageReturnPct,
+  figures, money, buyAndHold, baselines, priceOnlyAverageReturnPct,
   totalGrossProfit, totalChargesPaid, totalSlippageCost,
 }: {
   figures: BacktestFigures;
+  money: MoneyStyle;
   buyAndHold: BacktestBuyAndHold | null;
   baselines: BacktestBaselines | null;
   priceOnlyAverageReturnPct?: number;
@@ -451,7 +456,7 @@ function Figures({
     ['Losses', countText(figures.losses)],
     ['Neither', countText(figures.unchanged)],
     ['Still open at the end', countText(figures.openAtEnd)],
-    ['Total profit', moneyText(figures.totalProfit)],
+    ['Total profit', moneyText(figures.totalProfit, money)],
     ['Average bars held', averageText(figures.averageBarsHeld)],
     ['Bars in a position', percentText(figures.barsInPositionPct)],
     ['Entries not filled, one price all day', countText(figures.entriesWithoutRange)],
@@ -472,7 +477,7 @@ function Figures({
             <Figure name="Average win" text={percentText(rates.averageWinPct)} />
             <Figure name="Average loss" text={percentText(rates.averageLossPct)} />
             <Figure name="Expected for each trade" text={percentText(rates.expectancyPct)} />
-            <Figure name="Largest fall of the running profit" text={moneyText(rates.largestFall)} />
+            <Figure name="Largest fall of the running profit" text={moneyText(rates.largestFall, money)} />
             <Figure name="Profit factor" text={averageText(rates.profitFactor ?? null)} />
             <Figure name="Payoff ratio" text={averageText(rates.payoffRatio ?? null)} />
             <Figure name="Median return" text={percentText(rates.medianReturnPct ?? null)} />
@@ -493,14 +498,14 @@ function Figures({
       {totalChargesPaid !== undefined || totalSlippageCost !== undefined ? (
         <div style={baselinesBoxStyle} data-testid="backtest-cost-breakdown">
           <div style={noteStyle}>
-            {`Gross P&L: ${moneyText(totalGrossProfit ?? null)} | Charges & brokerage: ${moneyText(totalChargesPaid ?? null)} | Slippage drag: ${moneyText(totalSlippageCost ?? null)} | Net P&L: ${moneyText(figures.totalProfit)}`}
+            {`Gross P&L: ${moneyText(totalGrossProfit ?? null, money)} | Charges & brokerage: ${moneyText(totalChargesPaid ?? null, money)} | Slippage drag: ${moneyText(totalSlippageCost ?? null, money)} | Net P&L: ${moneyText(figures.totalProfit, money)}`}
           </div>
         </div>
       ) : null}
       {buyAndHold ? (
         <div style={noteStyle} data-testid="backtest-buy-and-hold">
-          {`Buy and hold, after the same costs: ${percentText(buyAndHold.returnPct)}, ${moneyText(buyAndHold.profit)}. `
-            + `Bought ${dateText(buyAndHold.entryDate)} at ${priceText(buyAndHold.entryPrice)}, last close ${dateText(buyAndHold.lastDate)} at ${priceText(buyAndHold.lastClose)}.`}
+          {`Buy and hold, after the same costs: ${percentText(buyAndHold.returnPct)}, ${moneyText(buyAndHold.profit, money)}. `
+            + `Bought ${dateText(buyAndHold.entryDate)} at ${priceText(buyAndHold.entryPrice, money)}, last close ${dateText(buyAndHold.lastDate)} at ${priceText(buyAndHold.lastClose, money)}.`}
         </div>
       ) : null}
       {bhBaseline || sameDays ? (
@@ -590,6 +595,7 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
         <tbody>
           {run.trades.map((trade, index) => {
             const open = trade.reason === 'open-at-end';
+            const money = moneyStyleOf([trade.exchange]);
             const offset = isIntraday ? offsetOf(trade.exchange, trade.symbol) : 0;
             const entryWhen = isIntraday ? dateTimeText(trade.entryDate, trade.entryTimeUs, offset) : dateText(trade.entryDate);
             const exitWhen = isIntraday ? dateTimeText(trade.exitDate, trade.exitTimeUs, offset) : dateText(trade.exitDate);
@@ -615,13 +621,13 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
                 <td style={tdStyle}>{`${trade.exchange}:${trade.symbol}`}</td>
                 {showSide ? <td style={tdStyle}>{trade.side === 'short' ? 'Short' : 'Long'}</td> : null}
                 <td style={tdStyle}>{entryWhen}</td>
-                <td style={numberCellStyle}>{priceText(trade.entryPrice)}</td>
-                {!isIntraday ? <td style={numberCellStyle}>{priceText(trade.entryRawPrice)}</td> : null}
+                <td style={numberCellStyle}>{priceText(trade.entryPrice, money)}</td>
+                {!isIntraday ? <td style={numberCellStyle}>{priceText(trade.entryRawPrice, money)}</td> : null}
                 <td style={tdStyle}>{open ? `${exitWhen}, last bar` : exitWhen}</td>
-                <td style={numberCellStyle}>{priceText(trade.exitPrice)}</td>
+                <td style={numberCellStyle}>{priceText(trade.exitPrice, money)}</td>
                 {!isIntraday ? (
                   <td style={numberCellStyle}>
-                    {trade.exitRawPrice !== null && trade.exitRawPriceOf === 'close' ? `${priceText(trade.exitRawPrice)} (close)` : priceText(trade.exitRawPrice)}
+                    {trade.exitRawPrice !== null && trade.exitRawPriceOf === 'close' ? `${priceText(trade.exitRawPrice, money)} (close)` : priceText(trade.exitRawPrice, money)}
                   </td>
                 ) : null}
                 <td style={tdStyle}>{EXIT_REASON_NAMES[trade.reason]}</td>
@@ -629,11 +635,11 @@ function TradeList({ run, onFocusTrade }: { run: BacktestRun; onFocusTrade?: (tr
                 <td style={numberCellStyle} title="Before costs, from entry fill price">{percentText(trade.maePct ?? null)}</td>
                 <td style={numberCellStyle} title="Before costs, from entry fill price">{percentText(trade.mfePct ?? null)}</td>
                 <td style={numberCellStyle}>{percentText(trade.returnPct)}</td>
-                <td style={numberCellStyle}>{moneyText(trade.profit)}</td>
+                <td style={numberCellStyle}>{moneyText(trade.profit, money)}</td>
                 <td style={tdStyle}>
                   {[
                     trade.dividendCash !== null
-                      ? `Dividend cash included: ${priceText(trade.dividendCash)}/share.`
+                      ? `Dividend cash included: ${priceText(trade.dividendCash, money)}/share.`
                       : trade.dividendDuringTrade
                         ? 'A dividend was paid during this trade and is not in the return.'
                         : '',
