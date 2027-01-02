@@ -212,6 +212,12 @@ mod tests {
     fn the_india_rules_are_those_the_core_had() {
         let registry = BackendPluginRegistry::new();
         crate::india_plugins::register_builtin_plugins_into(&registry).unwrap();
+        assert_eq!(
+            registry
+                .runtime_capabilities("debug", "system")
+                .offered_exchanges,
+            ["NSE", "BSE"]
+        );
         assert_eq!(registry.import_series("NSE"), Some("EQ"));
         for exchange in ["BSE", "NSE_INDEX", "BSE_INDEX", "NASDAQ"] {
             assert_eq!(registry.import_series(exchange), None, "{exchange}");

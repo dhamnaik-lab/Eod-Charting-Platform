@@ -67,6 +67,14 @@ export function resolveWatchlistTargets(
   return { targets, names };
 }
 
+/** The exchanges that a scope has symbols of, in capitals, each once. */
+export function scopeExchanges(scope: BacktestScope): string[] {
+  const names = scope.kind === 'exchange' ? [scope.exchange]
+    : scope.kind === 'watchlists' ? scope.targets.map((target) => target.exchange)
+      : scope.target ? [scope.target.exchange] : [];
+  return [...new Set(names.map(normalizeExchangeCode).filter(Boolean))];
+}
+
 /** Default series filters for an exchange from its exchange profile (decision E2). */
 export function defaultSeriesForExchange(exchange: string): string[] {
   const normalized = normalizeExchangeCode(exchange);

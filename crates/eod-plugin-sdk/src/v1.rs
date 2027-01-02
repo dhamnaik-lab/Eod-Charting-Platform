@@ -379,6 +379,9 @@ pub struct SeriesChoiceV1 {
 pub struct MarketRulesV1 {
     /// Normalized name, such as `NSE`.
     pub exchange: &'static str,
+    /// Offered for the first prices of a database that has none. Among the exchanges of a
+    /// database, the first one offered is chosen when the user has set none.
+    pub offered: bool,
     /// The series of an instrument that a price import creates. `None` leaves it empty.
     pub import_series: Option<&'static str>,
     /// Choices that a symbol list can be asked for by name. Such a choice hides the other
@@ -402,6 +405,7 @@ impl MarketRulesV1 {
     pub const fn new(exchange: &'static str) -> Self {
         Self {
             exchange,
+            offered: false,
             import_series: None,
             series_filters: &[],
             snapshot_series_filter: None,
