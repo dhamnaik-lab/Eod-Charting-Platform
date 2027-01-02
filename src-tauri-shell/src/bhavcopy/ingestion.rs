@@ -1739,12 +1739,6 @@ fn insert_admitted_bhavcopy_files(
 pub(crate) fn open_prepared_fixture_connection(database_file_path: &Path) -> AppResult<Connection> {
     let connection = Connection::open(database_file_path).map_err(|error| error.to_string())?;
     crate::database::prepare_database_connection(&connection)?;
-    #[cfg(not(feature = "plugin-india-bhavcopy"))]
-    connection
-        .execute_batch(include_str!(
-            "../../../crates/eod-plugin-india-bhavcopy/src/coverage_schema.sql"
-        ))
-        .map_err(|error| error.to_string())?;
     Ok(connection)
 }
 

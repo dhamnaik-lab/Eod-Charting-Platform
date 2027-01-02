@@ -6,8 +6,9 @@ const root = process.cwd();
 const component = readFileSync(resolve(root, 'src/plugins/india-bhavcopy/components/OfficialHolidays.tsx'), 'utf8');
 const types = readFileSync(resolve(root, 'src/types/desktop.ts'), 'utf8');
 const api = readFileSync(resolve(root, 'src/platform/tauriDesktop.ts'), 'utf8');
-const backend = readFileSync(resolve(root, 'src-tauri-shell/src/bhavcopy/holiday_sync.rs'), 'utf8');
-const calendar = readFileSync(resolve(root, 'src-tauri-shell/src/bhavcopy/calendar.rs'), 'utf8');
+const backend = readFileSync(resolve(root, 'crates/eod-plugin-india-bhavcopy/src/holiday_store.rs'), 'utf8');
+const calendar = readFileSync(resolve(root, 'crates/eod-plugin-india-bhavcopy/src/calendar_store.rs'), 'utf8');
+const parsers = readFileSync(resolve(root, 'crates/eod-plugin-india-bhavcopy/src/holiday_parsers.rs'), 'utf8');
 const migration = readFileSync(resolve(root, 'crates/eod-plugin-india-bhavcopy/src/migration.rs'), 'utf8');
 
 describe('HOL-03 official equity holiday sync contract', () => {
@@ -54,10 +55,10 @@ describe('HOL-03 official equity holiday sync contract', () => {
     expect(backend).not.toContain('UPDATE market_holidays');
   });
   it('fetches only pinned official NSE CM and BSE base plus amendment', () => {
-    expect(backend).toContain('api/holiday-master?type=trading');
-    expect(backend).toContain('.get("CM")');
-    expect(backend).toContain('20251212-8');
-    expect(backend).toContain('20260112-8');
+    expect(parsers).toContain('api/holiday-master?type=trading');
+    expect(parsers).toContain('.get("CM")');
+    expect(parsers).toContain('20251212-8');
+    expect(parsers).toContain('20260112-8');
     expect(backend).toContain('validate_bse_2026_amendment');
     expect(backend).toContain('redirect(reqwest::redirect::Policy::none())');
   });
