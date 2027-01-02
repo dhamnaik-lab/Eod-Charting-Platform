@@ -227,40 +227,63 @@ pub(crate) fn upsert_holiday_source_url_blocking(
     required_fragments: Option<Vec<String>>,
     operator_note: Option<String>,
 ) -> AppResult<HolidaySourceRow> {
+    let folder = active_folder(&app)?;
+    let db = crate::database::open_connection_for_folder(&folder, false)?;
+    upsert_holiday_source_url_to_connection(
+        &db,
+        &exchange,
+        year,
+        &url,
+        required_fragments.unwrap_or_default(),
+        operator_note.as_deref(),
+    )
+}
+
+/// Saves the link of the first document of an exchange and year. Later documents, such as
+/// the amendment of BSE for 2026, stay as they are.
+pub fn upsert_holiday_source_url_to_connection(
+    connection: &Connection,
+    exchange: &str,
+    year: i32,
+    url: &str,
+    fragments: Vec<String>,
+    operator_note: Option<&str>,
+) -> AppResult<HolidaySourceRow> {
     if !(1990..=2100).contains(&year) {
         return Err("Holiday source year is out of range.".into());
     }
-    let parser = parser_for_exchange(&exchange)?;
-    let url = url.trim().to_string();
-    validate_holiday_source_url(&url)?;
-    let fragments = required_fragments.unwrap_or_default();
+    let parser = parser_for_exchange(exchange)?;
+    let url = url.trim();
+    validate_holiday_source_url(url)?;
     if fragments.iter().any(|fragment| fragment.trim().is_empty()) {
         return Err("Holiday source fragments must not be empty.".into());
     }
     let fragments_json = serde_json::to_string(&fragments).map_err(|e| e.to_string())?;
-    let folder = active_folder(&app)?;
-    let db = crate::database::open_connection_for_folder(&folder, false)?;
-    db.execute(
-        "INSERT INTO holiday_source_registry
-           (exchange,year,url,parser,required_fragments,operator_note,updated_at)
-         VALUES (?1,?2,?3,?4,?5,?6,datetime('now'))
-         ON CONFLICT(exchange,year) DO UPDATE SET
-           url = excluded.url,
-           parser = excluded.parser,
-           required_fragments = excluded.required_fragments,
-           operator_note = excluded.operator_note,
-           updated_at = datetime('now')",
-        params![exchange, year, url, parser, fragments_json, operator_note],
-    )
-    .map_err(|e| e.to_string())?;
-    db.query_row(
-        &format!(
-            "SELECT {SOURCE_COLUMNS} FROM holiday_source_registry\n             WHERE exchange=?1 AND year=?2 ORDER BY document_index LIMIT 1"
-        ),
-        params![exchange, year],
-        read_source_row,
-    )
-    .map_err(|e| e.to_string())
+    // The conflict target has to name the whole primary key of the table, or SQLite refuses
+    // the statement.
+    connection
+        .execute(
+            "INSERT INTO holiday_source_registry
+               (exchange,year,document_index,url,parser,required_fragments,operator_note,updated_at)
+             VALUES (?1,?2,0,?3,?4,?5,?6,datetime('now'))
+             ON CONFLICT(exchange,year,document_index) DO UPDATE SET
+               url = excluded.url,
+               parser = excluded.parser,
+               required_fragments = excluded.required_fragments,
+               operator_note = excluded.operator_note,
+               updated_at = datetime('now')",
+            params![exchange, year, url, parser, fragments_json, operator_note],
+        )
+        .map_err(|e| e.to_string())?;
+    connection
+        .query_row(
+            &format!(
+                "SELECT {SOURCE_COLUMNS} FROM holiday_source_registry\n             WHERE exchange=?1 AND year=?2 ORDER BY document_index LIMIT 1"
+            ),
+            params![exchange, year],
+            read_source_row,
+        )
+        .map_err(|e| e.to_string())
 }
 
 /// Every registered document for one exchange/year, in fetch order.
@@ -877,6 +900,66 @@ mod hol06_tests {
         // 2026 is registered for both exchanges, so it must not fail on registry.
         assert!(registry_documents(&db, "NSE", 2026).unwrap().len() == 1);
         assert!(registry_documents(&db, "BSE", 2026).unwrap().len() == 2);
+    }
+
+    /// A new year is added as data: the window saves its link, and the sync then finds it.
+    #[cfg(feature = "plugin-india-bhavcopy")]
+    #[test]
+    fn a_saved_source_link_adds_a_year_and_a_second_save_replaces_it() {
+        let db = Connection::open_in_memory().unwrap();
+        crate::database::prepare_database_connection(&db).unwrap();
+        let link = "https://www.nseindia.com/api/holiday-master?type=trading";
+        let saved =
+            upsert_holiday_source_url_to_connection(&db, "NSE", 2027, link, Vec::new(), None)
+                .unwrap();
+        assert_eq!((saved.year, saved.document_index), (2027, 0));
+        assert_eq!(saved.url, link);
+        assert_eq!(saved.parser, "NSE_JSON");
+        assert_eq!(registry_documents(&db, "NSE", 2027).unwrap().len(), 1);
+
+        let notice = "https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20251212-9";
+        let fragments = vec!["Notice No. 20251212-9".to_string()];
+        let saved = upsert_holiday_source_url_to_connection(
+            &db,
+            "BSE",
+            2026,
+            notice,
+            fragments.clone(),
+            Some("Corrected"),
+        )
+        .unwrap();
+        assert_eq!((saved.url.as_str(), saved.document_index), (notice, 0));
+        assert_eq!(saved.required_fragments, fragments);
+        assert_eq!(saved.operator_note.as_deref(), Some("Corrected"));
+        // The amendment, a second document of the same year, is not touched.
+        let documents = registry_documents(&db, "BSE", 2026).unwrap();
+        assert_eq!(documents.len(), 2);
+        assert_eq!(documents[1].parser, "BSE_AMENDMENT_2026");
+
+        for (exchange, year, url) in [
+            ("NSE", 1980, link),
+            ("NFO", 2027, link),
+            ("NSE", 2027, "https://example.com/holidays"),
+        ] {
+            assert!(upsert_holiday_source_url_to_connection(
+                &db,
+                exchange,
+                year,
+                url,
+                Vec::new(),
+                None
+            )
+            .is_err());
+        }
+        assert!(upsert_holiday_source_url_to_connection(
+            &db,
+            "NSE",
+            2027,
+            link,
+            vec![" ".to_string()],
+            None
+        )
+        .is_err());
     }
 }
 
