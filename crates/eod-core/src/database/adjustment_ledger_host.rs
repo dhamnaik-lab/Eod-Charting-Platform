@@ -15,14 +15,14 @@ use super::{run_connection_transaction, AppResult, CorporateActionInputPayload};
 
 /// A revocation that the user has confirmed on its preview. The owner of the review
 /// does the work, inside the transaction and under the lease of this host.
-pub(super) trait ReviewedRevocation {
+pub trait ReviewedRevocation {
     fn corporate_action_id(&self) -> i64;
     fn reason(&self) -> &str;
     /// Returns the id of the saved `corporate_action_revocations` row.
     fn revoke(&self, connection: &Connection) -> AppResult<i64>;
 }
 
-pub(super) struct AdjustmentLedgerHost<'a> {
+pub struct AdjustmentLedgerHost<'a> {
     folder: &'a Path,
     connection: &'a Connection,
     _permit: &'a PriceStoreOperationPermit,
@@ -32,7 +32,7 @@ pub(super) struct AdjustmentLedgerHost<'a> {
 }
 
 impl<'a> AdjustmentLedgerHost<'a> {
-    pub(super) fn new(
+    pub fn new(
         folder: &'a Path,
         connection: &'a Connection,
         permit: &'a PriceStoreOperationPermit,
@@ -49,12 +49,12 @@ impl<'a> AdjustmentLedgerHost<'a> {
         }
     }
 
-    pub(super) fn with_revocation(mut self, revocation: &'a dyn ReviewedRevocation) -> Self {
+    pub fn with_revocation(mut self, revocation: &'a dyn ReviewedRevocation) -> Self {
         self.revocation = Some(revocation);
         self
     }
 
-    pub(super) fn execute<T>(
+    pub fn execute<T>(
         &self,
         grant: &ExplicitApprovalGrant,
         run: impl FnOnce() -> AppResult<T>,
@@ -73,7 +73,7 @@ impl<'a> AdjustmentLedgerHost<'a> {
     }
 
     /// Returns the id of the saved revocation.
-    pub(super) fn revoke_reviewed(&self, grant: &ExplicitApprovalGrant) -> AppResult<i64> {
+    pub fn revoke_reviewed(&self, grant: &ExplicitApprovalGrant) -> AppResult<i64> {
         let revocation = self
             .revocation
             .ok_or("The reviewed revocation preview is required.")?;

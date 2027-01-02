@@ -3,7 +3,7 @@ use super::{
     list_resolution_suggestions_for_import_row, load_latest_official_split_bonus_validation,
     quick_resolve_corporate_action_import_internal, record_corporate_action_import_decision,
 };
-use crate::database::instrument_mutations::{
+use crate::database::corporate_action_isin_evidence::{
     insert_historical_isin_evidence_strict_no_promotion, StrictHistoricalIsinInsertOutcome,
 };
 use crate::database::{

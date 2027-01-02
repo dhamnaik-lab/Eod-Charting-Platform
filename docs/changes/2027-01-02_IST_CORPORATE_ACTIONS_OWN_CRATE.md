@@ -8,6 +8,7 @@ Step 5, the last, of the [core without direct links to India code](2027-01-01_IS
 | --- | --- | --- |
 | Step 1 | The core has a crate of its own: schema, settings, locks, price files, journal and plugin host | `claude/ca-1-core-crate` |
 | Step 2 | Quotes and the files of the minute prices are in the core crate | `claude/ca-2-core-quotes-and-minutes` |
+| Step 3 | Price reading, instrument changes and adjusted prices are in the core crate | `claude/ca-3-core-prices` |
 
 ## Why the core moves first
 
@@ -55,10 +56,23 @@ The price reader of step 3 needs both: a daily chart can read days that were bui
 - The files moved as they are. Three were split: saving the settings refreshes the minute bars, and storing the days of a broker needs the broker interface, so both stay in the app; and the check of a symbol's name moved from the tick reader to `intraday_store.rs`.
 - The test cases that the windows and the Rust code share, `intraday_time_vectors.txt`, moved with `intraday_time.rs`. The window test reads them there.
 
+## Step 3: reading prices, changing instruments, adjusted prices
+
+| In `crates/eod-core/src/database/` | What it does |
+| --- | --- |
+| `eod_data.rs`, `eod_data/` | The daily prices of a chart, a scan, a backtest or a watchlist, over all names that a symbol had |
+| `rename_chain.rs`, `instrument_mutations.rs` | The names of a company over time; merging symbols; applying a split, bonus, dividend, rights issue, new name or ISIN |
+| `adjusted_eod.rs`, `adjusted_eod/` | The adjusted price files, and when they have to be made anew |
+| `adjustment_ledger_host.rs` | How a plugin writes an approved action and takes one back |
+
+- The commands of the windows stay in the app, in files of the same names. They pass the core's functions on, so the rest of the app did not change.
+- **The core no longer writes to the table of the Corporate Actions imports.** When the ISIN of a symbol is saved, an import that waited for it goes back to the review. The core did that itself, in a build with the plugin. Now the plugin adds it as a hook, `after_isin_evidence`, and the core runs it at the same place, on the same connection. The strict inserts for the maintenance program moved out of the core too, to `corporate_action_isin_evidence.rs`.
+- The rules for the symbols of an exchange come from the plugins, as before. A program that reads prices has to name the plugins first. The app did already; the maintenance program and the acceptance build now do too.
+- 17 tests need the symbol rules of India or the tables of its plugins, so they stay with the app. One test of a rights issue now makes its own table of imports and runs without the plugin too.
+
 ## What comes next
 
-1. **The rest of the core that Corporate Actions use:** reading prices, changing instruments, the adjusted files and the ledger of adjustments.
-2. **The Corporate Actions code itself,** in several steps: names and ISINs, official sources, the actions, history and repair. Only the commands of the windows stay in the app.
+1. **The Corporate Actions code itself,** in several steps: names and ISINs, official sources, the actions, history and repair. Only the commands of the windows stay in the app.
 
 ## Checks
 
@@ -75,6 +89,9 @@ The price reader of step 3 needs both: a daily chart can read days that were bui
 | Step 2: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 2: type check for Windows of both builds, and of builds with only one of the two India plugins, tests included | PASS, no new warning |
 | Step 2: the window tests | NOT RUN here, GitHub runs them |
+| Step 3: the full Rust tests, on Linux | PASS. App 1,926 passed, 39 ignored; core crate 304 and 4 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. 84 tests moved with their code |
+| Step 3: every Rust line and the name of every test, old against new | Only the differences named above |
+| Step 3: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
 ## To look at in the application
@@ -83,3 +100,4 @@ On copies of a database and of the profile.
 
 - **Step 1:** open the app and a second database; make a new one and delete it again; a daily download with new days, then compare the price files with those of the present app; a price change by hand in the Quote Editor.
 - **Step 2:** change, add and delete a quote in the Quote Editor, a minute chart and a daily chart of a symbol with minute prices only; a change in the Intraday settings and back.
+- **Step 3:** daily charts with and without adjustment, of a share, a renamed company, a BSE code and an index; the scanner and a backtest; the watchlist; merging two symbols and applying a split on a copy, then the adjusted prices.

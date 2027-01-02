@@ -9,7 +9,7 @@ const ACRYSIL_ISIN: &str = "INE482D01024";
 const VENTURES_ISIN: &str = "INE477B01010";
 const TEA_ISIN: &str = "INE341R01014";
 
-fn database() -> Connection {
+pub fn database() -> Connection {
     let connection = Connection::open_in_memory().unwrap();
     prepare_database_connection(&connection).unwrap();
     connection

@@ -121,7 +121,7 @@ impl SharedGuard {
         // The expected file comes from the same manifest-aware resolver that
         // opens the database. The check applies only when both paths can be
         // resolved, so an unusual path never blocks a correct database.
-        let expected = super::super::connection_registry::load_database_file_info(folder)
+        let expected = super::super::database_folder::load_database_file_info(folder)
             .ok()
             .and_then(|(_, file)| std::fs::canonicalize(file).ok());
         let database_file = match main_file.filter(|file: &String| !file.is_empty()) {

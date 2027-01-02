@@ -7,21 +7,10 @@ use std::sync::Arc;
 
 use super::*;
 
-pub(crate) fn provider_plugin(exchange: &str) -> Option<Arc<dyn EodBackendPlugin>> {
-    crate::india_plugins::register_builtin_plugins();
-    crate::plugin_host::global_registry().symbol_resolution_plugin(exchange)
-}
-
-#[cfg(test)]
-#[test]
-fn p3a2b_exchange_policy_is_loaded_only_from_a_compiled_provider() {
-    assert!(provider_plugin("NASDAQ").is_none());
-    for exchange in ["BSE", "NSE_INDEX"] {
-        assert_eq!(
-            provider_plugin(exchange).is_some(),
-            cfg!(feature = "plugin-india-ca")
-        );
-    }
+pub fn provider_plugin(exchange: &str) -> Option<Arc<dyn EodBackendPlugin>> {
+    // A database cannot be opened without the plugins, so they are there.
+    let registry = crate::plugin_host::registry_with_built_in_plugins().ok()?;
+    registry.symbol_resolution_plugin(exchange)
 }
 
 struct SqliteSymbolMetadata<'a>(&'a Connection);
@@ -38,7 +27,7 @@ impl ReadOnlyDb for SqliteSymbolMetadata<'_> {
             "ISIN" => "isin",
             "BSE_SECURITY_CODE" => "bse_security_code",
             _ => {
-                return eod_core::database::bootstrap::lookup_instrument_external_id(
+                return crate::database::bootstrap::lookup_instrument_external_id(
                     self.0, exchange, symbol, id_kind,
                 )
                 .map_err(PluginError::internal)
@@ -100,7 +89,7 @@ fn read_symbol(row: &rusqlite::Row<'_>) -> rusqlite::Result<String> {
     row.get(0)
 }
 
-pub(crate) fn plugin_context(context: &ResolvedInstrumentContext) -> PluginSymbolContext {
+pub fn plugin_context(context: &ResolvedInstrumentContext) -> PluginSymbolContext {
     PluginSymbolContext {
         requested_symbol: context.requested_symbol.clone(),
         exchange: context.exchange.clone(),
@@ -114,7 +103,7 @@ pub(crate) fn plugin_context(context: &ResolvedInstrumentContext) -> PluginSymbo
     }
 }
 
-pub(super) fn augment_context(
+pub fn augment_context(
     connection: &Connection,
     mut context: ResolvedInstrumentContext,
 ) -> AppResult<ResolvedInstrumentContext> {
@@ -150,7 +139,7 @@ pub(super) fn augment_context(
     Ok(context)
 }
 
-pub(super) fn resolve_provider_alias(
+pub fn resolve_provider_alias(
     connection: &Connection,
     requested_symbol: &str,
     exchange: &str,
@@ -192,7 +181,7 @@ pub(super) fn resolve_provider_alias(
     Ok(None)
 }
 
-pub(crate) fn validate_merged_rows(
+pub fn validate_merged_rows(
     resolver: Option<&dyn SymbolResolutionProvider>,
     date: &str,
     rows: &[PriceRow],
@@ -206,7 +195,7 @@ pub(crate) fn validate_merged_rows(
     Ok(())
 }
 
-pub(crate) fn guard_previous_close(
+pub fn guard_previous_close(
     exchange: &str,
     symbol: &str,
     mut rows: Vec<PriceRow>,

@@ -12,16 +12,12 @@ use super::*;
 use eod_plugin_sdk::v1::{ReadTimeDateMapV1, ReadTimeDecisionV1};
 use std::sync::Arc;
 
-pub(in crate::database) fn key(exchange: &str, symbol: &str) -> String {
+pub fn key(exchange: &str, symbol: &str) -> String {
     format!("read_time_date_map_v1:{exchange}:{symbol}")
 }
 
 /// The saved text of a mapping, usable or not.
-pub(in crate::database) fn saved_text(
-    connection: &Connection,
-    exchange: &str,
-    symbol: &str,
-) -> Option<String> {
+pub fn saved_text(connection: &Connection, exchange: &str, symbol: &str) -> Option<String> {
     connection
         .query_row(
             "SELECT value FROM settings WHERE key = ?",
@@ -40,7 +36,7 @@ fn read_saved(exchange: &str, symbol: &str, saved: &str) -> Option<Arc<dyn ReadT
 /// Load a usable mapping. A missing table, missing row, unreadable JSON or a
 /// row in any other shape is no mapping, which keeps the existing fail-closed
 /// conflict check in force.
-pub(in crate::database) fn load(
+pub fn load(
     connection: &Connection,
     exchange: &str,
     symbol: &str,
@@ -49,7 +45,7 @@ pub(in crate::database) fn load(
 }
 
 #[derive(Default)]
-pub(crate) struct ReadTimeMappingsBundle {
+pub struct ReadTimeMappingsBundle {
     pub routing_versions: HashMap<(String, String), String>,
     pub maps: HashMap<(String, String), Arc<dyn ReadTimeDateMapV1>>,
 }
@@ -57,7 +53,7 @@ pub(crate) struct ReadTimeMappingsBundle {
 /// Bulk-load all reviewed read-time date mappings and their raw routing SHA-256
 /// hashes (matching `adjusted_eod::resilience::routing_version`).
 /// Missing table or unreadable JSON degrades gracefully without aborting.
-pub(crate) fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
+pub fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
     use sha2::{Digest, Sha256};
 
     const PREFIX: &str = "read_time_date_map_v1:";
@@ -92,7 +88,7 @@ pub(crate) fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
 
 /// Rows to merge for one date, or `None` when the date is quarantined or the
 /// mapped history has no bar for it.
-pub(crate) fn apply(
+pub fn apply(
     map: Option<&dyn ReadTimeDateMapV1>,
     date: &str,
     rows: Vec<PriceRow>,

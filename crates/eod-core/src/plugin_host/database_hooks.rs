@@ -34,10 +34,20 @@ pub struct DailyBarHook {
     pub recover: fn(&dyn FeedHost, &Path) -> Result<(), String>,
 }
 
+/// The ISIN that a symbol had from a date on, as it was just saved.
+pub struct IsinEvidence<'a> {
+    pub exchange: &'a str,
+    pub symbol: &'a str,
+    pub isin: &'a str,
+    pub effective_date: Option<&'a str>,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct DatabaseHooks {
     /// Runs each time a database is opened, after the migrations of all plugins.
     pub after_migrations: Option<fn(&Connection) -> Result<(), String>>,
+    /// Runs each time the ISIN history of a symbol is written, on the same connection.
+    pub after_isin_evidence: Option<fn(&Connection, &IsinEvidence<'_>) -> Result<(), String>>,
     pub calendar: Option<SavedCalendarHook>,
     pub daily_bars: Option<DailyBarHook>,
 }
@@ -67,6 +77,18 @@ impl BackendPluginRegistry {
     pub fn run_after_migrations(&self, connection: &Connection) -> Result<(), String> {
         for run in self.hooks(|hooks| hooks.after_migrations) {
             run(connection)?;
+        }
+        Ok(())
+    }
+
+    /// Run the `after_isin_evidence` hooks in registration order. The first error is the caller's.
+    pub fn run_after_isin_evidence(
+        &self,
+        connection: &Connection,
+        evidence: &IsinEvidence<'_>,
+    ) -> Result<(), String> {
+        for run in self.hooks(|hooks| hooks.after_isin_evidence) {
+            run(connection, evidence)?;
         }
         Ok(())
     }

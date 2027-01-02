@@ -1,3 +1,5 @@
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) use eod_core::database::adjustment_ledger_host;
 pub(crate) use eod_core::database::bootstrap::{configure_database_connection, load_db_stats};
 pub use eod_core::database::records::*;
 pub(crate) use eod_core::database::text_values::*;
@@ -7,7 +9,7 @@ pub(crate) use eod_core::database::{
 };
 pub use eod_core::database::{
     database_use, eod_binary_state, eod_write_journal, intraday_bar_store, intraday_daily_build,
-    intraday_format, intraday_store, intraday_time, quotes, DbStats,
+    intraday_format, intraday_store, intraday_time, quotes, rename_chain, DbStats,
 };
 #[cfg(any(test, windows))]
 pub(crate) use eod_core::database::{DATABASE_FILE_NAME, DATABASE_MANIFEST_FILE};
@@ -33,8 +35,6 @@ pub use self::corporate_action_imports::{
     CorporateActionReconciliationPreflightRow,
 };
 pub mod adjusted_eod;
-#[cfg(feature = "plugin-india-ca")]
-mod adjustment_ledger_host;
 pub(crate) mod bar_batch_ingestion;
 mod bar_batch_report;
 pub mod binary_eod;
@@ -62,6 +62,8 @@ pub mod broker_seconds;
 pub(crate) mod corporate_action_history;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod corporate_action_imports;
+#[cfg(feature = "plugin-india-ca")]
+pub(crate) mod corporate_action_isin_evidence;
 mod daily_market_snapshot;
 mod data_source;
 mod dnn_research_export;
@@ -132,7 +134,6 @@ pub(crate) mod price_store;
 mod price_store_permit_tests;
 pub mod quote_anomalies;
 pub mod quote_export;
-mod rename_chain;
 mod settings;
 pub mod symbol_delete;
 mod symbol_delete_command;
@@ -224,9 +225,10 @@ pub(crate) use self::eod_data::backtest_facts::{
 };
 #[allow(unused_imports)]
 pub use self::eod_data::daily_source::list_built_daily_symbols;
+#[cfg(feature = "plugin-india-ca")]
+use self::eod_data::find_instrument_record;
 pub use self::eod_data::latest_closes::get_latest_closes;
 pub use self::eod_data::ScanPriceBar;
-use self::eod_data::{find_instrument_record, resolve_instrument_context};
 pub use self::eod_data::{get_eod_data, get_eod_data_binary, get_eod_data_raw};
 pub use self::eod_data::{read_adjusted_scan_bars_for_folder, read_scan_bars_for_folder};
 pub use self::exchanges::list_exchanges;
@@ -303,7 +305,7 @@ pub use self::price_store_operation_lock::price_store_operation_in_progress;
 pub(crate) use self::price_store_operation_lock::{
     explain_price_store_busy, lock_recovering_poison,
     try_acquire_corporate_action_manual_operation, try_acquire_price_store_operation,
-    wait_for_price_store_operation, PriceStoreOperationKind,
+    PriceStoreOperationKind,
 };
 pub use self::quote_anomalies::{
     scan_quote_anomalies, QuoteAnomalyItem, QuoteAnomalyKind, QuoteAnomalySeverity,
@@ -317,8 +319,7 @@ pub use self::quote_export::{
 use self::quotes::{
     batch_mutate_quotes_reporting, delete_quote_coordinated, delete_quote_date_scope_coordinated,
     delete_quote_range_coordinated, list_quotes_by_date_scope_internal, list_quotes_internal,
-    list_quotes_range_internal, recompute_prev_close_for_symbol, upsert_quote_reporting,
-    QuoteDeleteProgress,
+    list_quotes_range_internal, upsert_quote_reporting, QuoteDeleteProgress,
 };
 pub use self::quotes::{
     BatchQuoteMutationRequest, BatchQuoteMutationResult, BatchQuoteUpsertRow, EodQuoteRow,
@@ -548,117 +549,8 @@ pub struct SnapshotOptions {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstrumentSummary {
-    pub symbol: String,
-    pub exchange: String,
-    pub name: Option<String>,
-    pub series: Option<String>,
-    pub isin: Option<String>,
-    pub is_active: bool,
-    pub lifecycle_status: Option<String>,
-    pub last_price_date: Option<String>,
-    pub exchange_latest_price_date: Option<String>,
-    pub resolved_from_alias: Option<bool>,
-    pub matched_symbol: Option<String>,
-    pub matched_name: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodRow {
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub open_interest: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChartEventRecord {
-    pub id: String,
-    pub effective_date: String,
-    #[serde(rename = "type")]
-    pub event_type: String,
-    pub label: String,
-    pub description: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodDataResult {
-    pub requested_symbol: String,
-    pub requested_exchange: String,
-    pub adjusted: bool,
-    pub include_dividend_adjustments: bool,
-    pub include_rights_adjustments: bool,
-    pub instrument: Option<InstrumentSummary>,
-    pub bars: Vec<EodRow>,
-    pub events: Vec<ChartEventRecord>,
-    /// Present when the bars are built from intraday data. They are not adjusted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub built_daily: Option<BuiltDaily>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub history_page: Option<EodHistoryPage>,
-}
-
-/// Daily bars built from intraday data, in place of a daily file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BuiltDaily {
-    /// The last day, when it was imported before its trading was over.
-    pub unfinished_date: Option<String>,
-    /// Whose days come before those from the intraday data. Missing for none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broker_days: Option<BrokerDaysInfo>,
-}
-
-/// The daily bars of a broker.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrokerDaysInfo {
-    pub broker_name: String,
-    /// Adjusted for splits and bonuses.
-    pub adjusted: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodHistoryPage {
-    pub version: u16,
-    pub next_before: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct OperationResult {
     pub success: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeSymbolsResult {
-    pub merged_rows: i64,
-    pub merged_watchlist_items: i64,
-    pub target_symbol: String,
-    pub target_exchange: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionResult {
-    pub stored_record_id: i64,
-    pub action_type: String,
-    pub exchange: String,
-    pub effective_date: String,
-    pub current_symbol: String,
-    pub current_name: Option<String>,
-    pub factor: Option<f64>,
-    pub affected_rows: i64,
-    pub message: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1827,73 +1719,6 @@ struct SavedLayoutRecord {
     data: String,
 }
 
-#[derive(Clone, Debug)]
-struct InstrumentRecord {
-    symbol: String,
-    exchange: String,
-    isin: Option<String>,
-    name: Option<String>,
-    series: Option<String>,
-    is_active: bool,
-    lifecycle_status: Option<String>,
-    last_price_date: Option<String>,
-    exchange_latest_price_date: Option<String>,
-    sector: Option<String>,
-    industry: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct IdentityHistoryRow {
-    id: i64,
-    exchange: String,
-    isin: Option<String>,
-    current_symbol: Option<String>,
-    current_name: Option<String>,
-    old_symbol: Option<String>,
-    old_name: Option<String>,
-    new_symbol: Option<String>,
-    new_name: Option<String>,
-    effective_date: String,
-    change_type: String,
-}
-
-#[derive(Clone, Debug)]
-struct CorporateActionRow {
-    id: i64,
-    effective_date: String,
-    action_type: String,
-    factor: f64,
-    adjust_volume: i64,
-    ratio_num: Option<f64>,
-    ratio_den: Option<f64>,
-    old_face_value: Option<f64>,
-    new_face_value: Option<f64>,
-    cash_amount: Option<f64>,
-    source: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct SymbolTransition {
-    effective_date: String,
-    old_symbol: Option<String>,
-    new_symbol: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct ResolvedInstrumentContext {
-    requested_symbol: String,
-    exchange: String,
-    current_symbol: String,
-    current_name: Option<String>,
-    isin: Option<String>,
-    current_instrument: Option<InstrumentRecord>,
-    related_symbols: Vec<String>,
-    identity_history: Vec<IdentityHistoryRow>,
-    symbol_transitions: Vec<SymbolTransition>,
-    corporate_actions: Vec<CorporateActionRow>,
-    resolved_from_alias: bool,
-}
-
 use eod_plugin_sdk::v1::PriceRow;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1948,66 +1773,6 @@ pub struct ListSymbolsInput {
     /// IEOD-01 I6: also return stored intraday symbols that have no instrument row.
     #[serde(default)]
     pub include_intraday_only: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EodDataInputPayload {
-    pub symbol: String,
-    pub exchange: String,
-    pub from: Option<String>,
-    pub to: Option<String>,
-    pub adjusted: Option<bool>,
-    pub include_dividend_adjustments: Option<bool>,
-    pub include_rights_adjustments: Option<bool>,
-    pub resolve_identity: Option<bool>,
-    pub history_page: Option<EodHistoryPageInput>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct EodHistoryPageInput {
-    pub version: u16,
-    pub limit: usize,
-    pub before: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeSymbolsInput {
-    pub source_symbol: String,
-    pub source_exchange: String,
-    pub target_symbol: String,
-    pub target_exchange: String,
-    pub target_name: Option<String>,
-    pub overwrite_duplicates: Option<bool>,
-    pub delete_source_after_merge: Option<bool>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CorporateActionInputPayload {
-    pub action_type: String,
-    pub exchange: String,
-    pub effective_date: String,
-    pub symbol: Option<String>,
-    pub isin: Option<String>,
-    pub record_date: Option<String>,
-    pub ratio_num: Option<f64>,
-    pub ratio_den: Option<f64>,
-    pub old_face_value: Option<f64>,
-    pub new_face_value: Option<f64>,
-    pub cash_amount: Option<f64>,
-    pub adjust_volume: Option<bool>,
-    pub old_symbol: Option<String>,
-    pub old_name: Option<String>,
-    pub new_symbol: Option<String>,
-    pub new_name: Option<String>,
-    pub current_symbol: Option<String>,
-    pub current_name: Option<String>,
-    pub note: Option<String>,
-    pub source: Option<String>,
-    pub source_ref: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -2934,55 +2699,4 @@ pub async fn delete_quote_date(
 pub(crate) fn emit_database_changed(app: &AppHandle, snapshot: &AppSnapshot) -> AppResult<()> {
     app.emit("db:changed", snapshot.clone())
         .map_err(|error| error.to_string())
-}
-
-fn map_identity_history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<IdentityHistoryRow> {
-    Ok(IdentityHistoryRow {
-        id: row.get(0)?,
-        exchange: row.get(1)?,
-        isin: row.get(2)?,
-        current_symbol: row.get(3)?,
-        current_name: row.get(4)?,
-        old_symbol: row.get(5)?,
-        old_name: row.get(6)?,
-        new_symbol: row.get(7)?,
-        new_name: row.get(8)?,
-        effective_date: row.get(9)?,
-        change_type: row.get(10)?,
-    })
-}
-
-fn question_marks(count: usize) -> String {
-    std::iter::repeat_n("?", count.max(1))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn round_price(value: f64) -> f64 {
-    (value * 10000.0).round() / 10000.0
-}
-
-fn trim_numeric_string(value: f64) -> String {
-    let mut text = format!("{value:.6}");
-    while text.contains('.') && text.ends_with('0') {
-        text.pop();
-    }
-    if text.ends_with('.') {
-        text.pop();
-    }
-    text
-}
-
-fn normalize_optional_trade_date(value: Option<&str>) -> AppResult<Option<String>> {
-    match value {
-        Some(raw) if !raw.trim().is_empty() => Ok(Some(normalize_trade_date(raw)?)),
-        _ => Ok(None),
-    }
-}
-
-fn normalize_optional_text(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|raw| !raw.is_empty())
-        .map(|raw| raw.to_string())
 }

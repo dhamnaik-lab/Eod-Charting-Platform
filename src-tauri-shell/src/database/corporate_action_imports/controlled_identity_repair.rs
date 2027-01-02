@@ -1,4 +1,4 @@
-use crate::database::instrument_mutations::{
+use crate::database::corporate_action_isin_evidence::{
     insert_historical_isin_evidence_v113b1_strict_no_promotion,
     V113B1StrictHistoricalIsinInsertOutcome,
 };

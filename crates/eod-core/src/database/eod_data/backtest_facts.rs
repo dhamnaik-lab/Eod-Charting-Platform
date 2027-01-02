@@ -19,21 +19,21 @@ pub struct DividendFact {
     pub cash_amount: Option<f64>,
 }
 
-pub(crate) struct BacktestSymbolFacts {
+pub struct BacktestSymbolFacts {
     /// Its daily bars are the ones built from its intraday data, which are never adjusted.
     pub built_bars: bool,
     /// Dividend dates and cash amounts (per share, unadjusted), rising by date, also under older names.
     pub dividends: Vec<DividendFact>,
 }
 
-pub(crate) struct BacktestUniverseResolution {
+pub struct BacktestUniverseResolution {
     /// `(exchange, symbol)` sorted deterministically by symbol ascending.
     pub targets: Vec<(String, String)>,
     /// Inactive symbols skipped when `series_in` was chosen because they had no stored series.
     pub inactive_without_series_skipped: usize,
 }
 
-pub(crate) fn read_backtest_symbol_facts(
+pub fn read_backtest_symbol_facts(
     folder: &Path,
     connection: &Connection,
     symbol: &str,
@@ -89,7 +89,7 @@ pub(crate) fn read_backtest_symbol_facts(
 }
 
 /// The newest `last_trade_date` in `adjusted_eod_sync_state` for `exchange`, capped at `up_to`.
-pub(crate) fn read_exchange_last_trade_date(
+pub fn read_exchange_last_trade_date(
     connection: &Connection,
     exchange: &str,
     up_to: Option<u32>,
@@ -126,7 +126,7 @@ pub(crate) fn read_exchange_last_trade_date(
 /// Leaves out `lifecycle_status = 'OLD_SYMBOL'`, resolves each symbol through
 /// `resolve_instrument_context` so renamed companies count once under their current symbol,
 /// applies `series_in` when non-empty, and counts inactive symbols skipped for having no series.
-pub(crate) fn resolve_backtest_universe_with_inactive(
+pub fn resolve_backtest_universe_with_inactive(
     connection: &Connection,
     exchange: &str,
     series_in: &[String],

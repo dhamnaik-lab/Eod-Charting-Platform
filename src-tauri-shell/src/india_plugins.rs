@@ -68,6 +68,9 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                         after_migrations: Some(
                             crate::database::corporate_action_imports::startup_backfills::run_all,
                         ),
+                        after_isin_evidence: Some(
+                            crate::database::corporate_action_isin_evidence::promote_matching_pending_isin_mismatch_imports,
+                        ),
                         ..DatabaseHooks::default()
                     },
                 )
