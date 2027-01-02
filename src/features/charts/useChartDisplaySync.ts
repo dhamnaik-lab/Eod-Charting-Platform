@@ -25,6 +25,8 @@ export interface ChartDisplaySyncProps {
   magnetEnabled: boolean;
   magnetStrength: MagnetStrength;
   barCompression: boolean;
+  /** Whether the indicator formulas in Rust are in use. */
+  rustIndicators: boolean;
 }
 
 /**
@@ -82,4 +84,8 @@ export function useChartDisplaySync(
   useEffect(() => {
     engine?.setBarCompression(props.barCompression);
   }, [engine, props.barCompression]);
+
+  useEffect(() => {
+    engine?.setRustIndicators(props.rustIndicators);
+  }, [engine, props.rustIndicators]);
 }

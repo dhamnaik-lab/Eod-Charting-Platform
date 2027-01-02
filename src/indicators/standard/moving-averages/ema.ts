@@ -1,6 +1,6 @@
-import { EMA } from 'technicalindicators';
 import { buildLineSeries, getSourceValues, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastEma } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildEMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'EMA' }>> = (
@@ -18,7 +18,7 @@ export const buildEMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'EMA' }>
       buildLineSeries(
         'ema',
         title,
-        EMA.calculate({ values: srcValues, period: indicator.period }),
+        fastEma(srcValues, indicator.period),
         bars.length,
         indicator.color,
         1.8,

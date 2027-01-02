@@ -1,0 +1,19 @@
+[package]
+name = "eod-indicators-wasm"
+version = "0.1.0"
+description = "The indicator formulas of TickAnvil for the chart window, as WebAssembly"
+authors = ["TickAnvil"]
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eod-indicators = { path = "../eod-indicators" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

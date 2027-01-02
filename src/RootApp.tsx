@@ -13,6 +13,7 @@ import { getPresetTileGeometry } from '@/features/charts/chartLayoutPresets';
 import { chartsOnScreen, findChartGroup } from '@/features/workspace/chartGroups';
 import { restoreKeptArrangementButtons } from '@/features/app/chartArrangementActions';
 import { getUiPreferences, setUiPreferences, useUiPreference, whenUiPreferencesHydrated } from '@/features/app/uiPreferences';
+import { startRustIndicators } from '@/features/charts/rustIndicatorSwitch';
 import {
   WHATS_NEW_RELEASE_ID,
   getOnboardingCompletedSteps,
@@ -215,6 +216,9 @@ export default function RootApp() {
   useChartHistoryShortcuts();
   useReopenClosedTabShortcut();
   useEffect(() => startDrawingAlertLinks(), []);
+  useEffect(() => {
+    void startRustIndicators(useChartStore.getState().addToast);
+  }, []);
   useEffect(() => startSavingOnLeave(saveWaitingWorkspaceChange), []);
   // UX-26: an arrangement no longer changes the time frame buttons. Buttons that an older
   // version kept for "Back to My Arrangement" are put back once.

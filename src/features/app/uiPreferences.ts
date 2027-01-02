@@ -56,6 +56,8 @@ export interface UiPreferences {
   barCompression: boolean;
   /** Intraday charts of an index show the volume of its nearest future. On by default: an index has none of its own. */
   indexFuturesVolume: boolean;
+  /** Trial: six indicator formulas run in Rust. Off by default; the switch is in the Command Palette only. */
+  rustIndicators: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
@@ -70,6 +72,7 @@ export const DEFAULT_UI_PREFERENCES: Readonly<UiPreferences> = {
   symbolLink: false,
   barCompression: false,
   indexFuturesVolume: true,
+  rustIndicators: false,
 };
 
 /** Reads the UI preferences from a plugin-configurations map, falling back per field. */
@@ -90,6 +93,7 @@ export function readUiPreferencesFromConfigurations(
     symbolLink: bag.symbolLink === true,
     barCompression: bag.barCompression === true,
     indexFuturesVolume: bag.indexFuturesVolume !== false,
+    rustIndicators: bag.rustIndicators === true,
   };
 }
 
@@ -118,7 +122,8 @@ function publish(next: UiPreferences): void {
     next.crosshairSync === snapshot.crosshairSync &&
     next.symbolLink === snapshot.symbolLink &&
     next.barCompression === snapshot.barCompression &&
-    next.indexFuturesVolume === snapshot.indexFuturesVolume
+    next.indexFuturesVolume === snapshot.indexFuturesVolume &&
+    next.rustIndicators === snapshot.rustIndicators
   ) {
     return;
   }
