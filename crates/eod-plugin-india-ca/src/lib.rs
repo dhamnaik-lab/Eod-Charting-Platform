@@ -73,6 +73,11 @@ impl EodBackendPlugin for IndiaCaPlugin {
         Some(self)
     }
 
+    fn setting_write_refusal(&self, key: &str) -> Option<&'static str> {
+        (key == official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY)
+            .then_some("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE")
+    }
+
     fn handle_command(
         &self,
         ctx: &HostContext<'_>,
@@ -206,6 +211,11 @@ mod tests {
         );
         assert!(plugin.pre_import_hook().is_none());
         assert!(plugin.calendar_provider().is_none());
+        assert_eq!(
+            plugin.setting_write_refusal(OFFICIAL_SOURCE_URLS_SETTING_KEY),
+            Some("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE")
+        );
+        assert!(plugin.setting_write_refusal("unrelated.setting").is_none());
 
         let ctx_without_db = HostContext::new();
         let status = plugin

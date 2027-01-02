@@ -82,8 +82,10 @@ impl ExchangeCalendarProvider for IndiaExchangeCalendarProvider {
 }
 
 /// Official Indian watchlist constituent feeds are scoped to NSE and BSE cash equities.
+pub const OFFICIAL_WATCHLIST_EXCHANGES: &[&str] = &["NSE", "BSE"];
+
 pub fn is_supported_official_watchlist_exchange(exchange: &str) -> bool {
-    matches!(exchange, "NSE" | "BSE")
+    OFFICIAL_WATCHLIST_EXCHANGES.contains(&exchange)
 }
 
 /// Validate that an official Indian watchlist URL uses HTTPS and an allowlisted exchange host.

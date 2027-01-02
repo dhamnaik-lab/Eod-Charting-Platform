@@ -588,6 +588,24 @@ pub trait AdjustmentLedgerHostV1 {
     ) -> PluginResult<()>;
 }
 
+/// What a saved date mapping says about the stored bars of one trading date.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadTimeDecisionV1 {
+    /// Nothing is mapped. Every stored bar of the date is read.
+    Unmapped,
+    /// Only the bar stored under this symbol is read.
+    UseRoute(String),
+    /// The date is left out.
+    Quarantined,
+}
+
+/// A saved, removable choice of which stored bars of one instrument are read.
+/// It never changes a stored bar.
+pub trait ReadTimeDateMapV1: Send + Sync {
+    /// `date` is an ISO date.
+    fn decide(&self, date: &str) -> ReadTimeDecisionV1;
+}
+
 /// Exchange-specific symbol resolution, bar validation, and prev-close fallback hooks.
 pub trait SymbolResolutionProvider: Send + Sync {
     fn supported_exchanges(&self) -> &[&str];
@@ -631,6 +649,17 @@ pub trait SymbolResolutionProvider: Send + Sync {
         _exchange: &str,
         _symbol: &str,
     ) -> Option<IndexAliasFamilyV1> {
+        None
+    }
+
+    /// Read the saved text of a date mapping. `None` means that the text is not a
+    /// usable mapping of this instrument, and the Core then reads every stored bar.
+    fn read_time_date_map(
+        &self,
+        _exchange: &str,
+        _symbol: &str,
+        _saved: &str,
+    ) -> Option<Arc<dyn ReadTimeDateMapV1>> {
         None
     }
 }
@@ -757,6 +786,18 @@ pub trait EodBackendPlugin: Send + Sync {
     fn fail_closed_import_exchanges(&self) -> &[&str] {
         &[]
     }
+
+    /// Exchanges whose official watchlists this plugin supplies. The Core refuses to
+    /// write such a watchlist while the plugin is not working.
+    fn official_watchlist_exchanges(&self) -> &[&str] {
+        &[]
+    }
+
+    /// Why the Core's general settings command must not write this key, as an error code.
+    /// For a setting that may be saved only through the plugin's own review.
+    fn setting_write_refusal(&self, _key: &str) -> Option<&'static str> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -843,6 +884,8 @@ mod tests {
             .validate_watchlist_source_url("https://example.com/list.csv")
             .is_none());
         assert!(plugin.fail_closed_import_exchanges().is_empty());
+        assert!(plugin.official_watchlist_exchanges().is_empty());
+        assert!(plugin.setting_write_refusal("any.key").is_none());
 
         let reply = plugin
             .handle_command(&ctx, "ping", json!({ "n": 1 }))

@@ -5,60 +5,53 @@
 //! never changes a stored bar. Removing the row restores the previous
 //! reading exactly. With no mapping the reader behaves as before.
 //!
-//! The rules belong to the India Corporate Actions plugin. A build without it
-//! uses no mapping, so the fail-closed conflict check stays in force.
+//! The rules belong to the symbol plugin of the exchange, which reads the saved
+//! text. Without that plugin there is no mapping, so the fail-closed conflict
+//! check stays in force.
 use super::*;
-#[cfg(feature = "plugin-india-ca")]
-use eod_plugin_india_ca::mixed_history::{ReadDecision, ReadTimeMap};
+use eod_plugin_sdk::v1::{ReadTimeDateMapV1, ReadTimeDecisionV1};
+use std::sync::Arc;
 
 pub(in crate::database) fn key(exchange: &str, symbol: &str) -> String {
     format!("read_time_date_map_v1:{exchange}:{symbol}")
 }
 
-/// A build without the plugin has no mapping.
-#[cfg(not(feature = "plugin-india-ca"))]
-pub(in crate::database) enum ReadTimeMap {}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-pub(super) fn load(_: &Connection, _exchange: &str, _symbol: &str) -> Option<ReadTimeMap> {
-    None
-}
-
-#[cfg(not(feature = "plugin-india-ca"))]
-pub(crate) fn apply(
-    _map: Option<&ReadTimeMap>,
-    _date: &str,
-    rows: Vec<PriceRow>,
-) -> Option<Vec<PriceRow>> {
-    Some(rows)
-}
-
-/// Load a usable mapping. A missing table, missing row, unreadable JSON or a
-/// row in any other shape is no mapping, which keeps the existing fail-closed
-/// conflict check in force.
-#[cfg(feature = "plugin-india-ca")]
-pub(in crate::database) fn load(
+/// The saved text of a mapping, usable or not.
+pub(in crate::database) fn saved_text(
     connection: &Connection,
     exchange: &str,
     symbol: &str,
-) -> Option<ReadTimeMap> {
-    let raw: String = connection
+) -> Option<String> {
+    connection
         .query_row(
             "SELECT value FROM settings WHERE key = ?",
             [key(exchange, symbol)],
             |row| row.get(0),
         )
-        .ok()?;
-    serde_json::from_str::<ReadTimeMap>(&raw)
         .ok()
-        .filter(|map| map.valid_for(exchange, symbol))
+}
+
+fn read_saved(exchange: &str, symbol: &str, saved: &str) -> Option<Arc<dyn ReadTimeDateMapV1>> {
+    provider_plugin(exchange)?
+        .symbol_resolver()?
+        .read_time_date_map(exchange, symbol, saved)
+}
+
+/// Load a usable mapping. A missing table, missing row, unreadable JSON or a
+/// row in any other shape is no mapping, which keeps the existing fail-closed
+/// conflict check in force.
+pub(in crate::database) fn load(
+    connection: &Connection,
+    exchange: &str,
+    symbol: &str,
+) -> Option<Arc<dyn ReadTimeDateMapV1>> {
+    read_saved(exchange, symbol, &saved_text(connection, exchange, symbol)?)
 }
 
 #[derive(Default)]
 pub(crate) struct ReadTimeMappingsBundle {
     pub routing_versions: HashMap<(String, String), String>,
-    #[cfg(feature = "plugin-india-ca")]
-    pub maps: HashMap<(String, String), ReadTimeMap>,
+    pub maps: HashMap<(String, String), Arc<dyn ReadTimeDateMapV1>>,
 }
 
 /// Bulk-load all reviewed read-time date mappings and their raw routing SHA-256
@@ -90,11 +83,8 @@ pub(crate) fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
         let version = format!("{:x}", Sha256::digest(raw.as_bytes()));
         let map_key = (exchange.to_string(), symbol.to_string());
         bundle.routing_versions.insert(map_key.clone(), version);
-        #[cfg(feature = "plugin-india-ca")]
-        if let Ok(map) = serde_json::from_str::<ReadTimeMap>(&raw) {
-            if map.valid_for(exchange, symbol) {
-                bundle.maps.insert(map_key, map);
-            }
+        if let Some(map) = read_saved(exchange, symbol, &raw) {
+            bundle.maps.insert(map_key, map);
         }
     }
     bundle
@@ -102,15 +92,14 @@ pub(crate) fn load_all(connection: &Connection) -> ReadTimeMappingsBundle {
 
 /// Rows to merge for one date, or `None` when the date is quarantined or the
 /// mapped history has no bar for it.
-#[cfg(feature = "plugin-india-ca")]
 pub(crate) fn apply(
-    map: Option<&ReadTimeMap>,
+    map: Option<&dyn ReadTimeDateMapV1>,
     date: &str,
     rows: Vec<PriceRow>,
 ) -> Option<Vec<PriceRow>> {
     match map.map(|map| map.decide(date)) {
-        Some(ReadDecision::Quarantined) => None,
-        Some(ReadDecision::UseRoute(route)) => {
+        Some(ReadTimeDecisionV1::Quarantined) => None,
+        Some(ReadTimeDecisionV1::UseRoute(route)) => {
             let kept: Vec<PriceRow> = rows.into_iter().filter(|row| row.symbol == route).collect();
             (!kept.is_empty()).then_some(kept)
         }

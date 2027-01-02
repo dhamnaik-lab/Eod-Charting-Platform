@@ -5,7 +5,10 @@
 //! dispatch, manifest-driven dynamic menu lookup, runtime capability discovery,
 //! and Core-only minting of `ExplicitApprovalGrant` tokens.
 
+pub(crate) mod database_hooks;
+
 use chrono::Utc;
+use database_hooks::DatabaseHooks;
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, ExplicitApprovalGrant, HostApprovalMint, HostContext, MenuContributionV1,
     PluginDbTx, PluginError, PluginManifestV1, PluginResult, PreImportContext, PreImportDecision,
@@ -61,6 +64,7 @@ struct RegistryState {
     fail_closed_import_exchanges: HashMap<String, Vec<String>>,
     pending_recovery_verifiers: Vec<(String, PendingRecoveryVerifier)>,
     background_work_probes: Vec<(String, BackgroundWorkProbe)>,
+    database_hooks: Vec<(&'static str, DatabaseHooks)>,
 }
 
 impl RegistryState {
@@ -72,6 +76,7 @@ impl RegistryState {
             fail_closed_import_exchanges: HashMap::new(),
             pending_recovery_verifiers: Vec::new(),
             background_work_probes: Vec::new(),
+            database_hooks: Vec::new(),
         }
     }
 }
@@ -515,6 +520,38 @@ impl BackendPluginRegistry {
                 "No registered backend plugin supports official watchlist sources.",
             )
         }))
+    }
+
+    /// Refuse an official watchlist of `exchange` while the plugin that supplies it is
+    /// degraded. An exchange that no plugin supplies needs none.
+    pub(crate) fn require_official_watchlist_provider(&self, exchange: &str) -> Result<(), String> {
+        let state = self.read_state();
+        let mut unavailable = None;
+        for plugin in &state.plugins {
+            if !plugin.official_watchlist_exchanges().contains(&exchange) {
+                continue;
+            }
+            let manifest = plugin.manifest();
+            if !state.degraded_plugins.contains(manifest.id) {
+                return Ok(());
+            }
+            unavailable.get_or_insert(manifest.name);
+        }
+        match unavailable {
+            None => Ok(()),
+            Some(name) => Err(format!(
+                "{name} provider unavailable. Watchlists were not synced."
+            )),
+        }
+    }
+
+    /// The error code of the first plugin that keeps this setting for its own reviewed
+    /// save. A degraded plugin still protects its setting.
+    pub(crate) fn setting_write_refusal(&self, key: &str) -> Option<&'static str> {
+        self.read_state()
+            .plugins
+            .iter()
+            .find_map(|plugin| plugin.setting_write_refusal(key))
     }
 
     /// Evaluate all registered `PreImportHook` implementations in registration order.

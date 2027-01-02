@@ -513,6 +513,19 @@ pub fn get_exchange_holiday_name(
     Ok(None)
 }
 
+/// Whether the open database has holiday tables of this plugin.
+#[cfg(feature = "plugin-india-bhavcopy")]
+pub(crate) fn has_saved_calendar(connection: &Connection) -> bool {
+    connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table'
+               AND name IN ('market_holidays', 'official_exchange_holiday_snapshots'))",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false)
+}
+
 /// AUD-C-04: look up a special trading session in the database first so future
 /// Muhurat, Union Budget, or disaster-recovery sessions can be saved without a
 /// code release; fall back to the verified built-in list when absent.

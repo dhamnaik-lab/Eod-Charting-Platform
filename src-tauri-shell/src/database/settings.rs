@@ -122,9 +122,9 @@ const RETIRED_SPLIT_BONUS_AUTO_APPROVAL_SETTING_KEY: &str =
     "corporate_actions.auto_approval.split_bonus.enabled";
 
 fn validate_setting_write_key(key: &str) -> AppResult<()> {
-    #[cfg(feature = "plugin-india-ca")]
-    if key == super::official_source_urls::OFFICIAL_SOURCE_URLS_SETTING_KEY {
-        return Err("OFFICIAL_SOURCE_URLS_REQUIRES_REVIEWED_SAVE".to_string());
+    crate::india_plugins::register_builtin_plugins();
+    if let Some(code) = crate::plugin_host::global_registry().setting_write_refusal(key) {
+        return Err(code.to_string());
     }
     if key == RETIRED_SPLIT_BONUS_AUTO_APPROVAL_SETTING_KEY {
         return Err("CORPORATE_ACTION_AUTO_APPROVAL_RETIRED".to_string());

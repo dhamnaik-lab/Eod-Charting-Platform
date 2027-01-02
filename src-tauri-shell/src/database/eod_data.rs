@@ -1348,7 +1348,7 @@ pub(super) fn load_unified_price_rows_bounded(
         .into_iter()
         .map(|(date, rows)| {
             // CA-02C: a reviewed mapping may pick one history or quarantine the date.
-            let Some(rows) = read_time_mapping::apply(date_map.as_ref(), &date, rows) else {
+            let Some(rows) = read_time_mapping::apply(date_map.as_deref(), &date, rows) else {
                 return Ok(None);
             };
             if let Some(resolved) = &resolved {
@@ -1457,7 +1457,7 @@ pub(super) fn load_unified_price_rows_with_mode(
         .into_iter()
         .map(|(date, rows)| {
             // CA-02C: a reviewed mapping may pick one history or quarantine the date.
-            let Some(rows) = read_time_mapping::apply(date_map.as_ref(), &date, rows) else {
+            let Some(rows) = read_time_mapping::apply(date_map.as_deref(), &date, rows) else {
                 return Ok(None);
             };
             if let Some(resolved) = &resolved {
