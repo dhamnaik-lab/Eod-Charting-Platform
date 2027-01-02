@@ -9,6 +9,7 @@ The owner asked on 1 January 2027 for the "remaining de-coupling work". This is 
 | Step 1 | The BSE code index belongs to the Corporate Actions plugin | `claude/decouple-1-bse-code-index` |
 | Step 2 | The core asks the plugin host instead of naming India code | `claude/decouple-2-core-links` |
 | Step 3, part 1 | The writer for a batch of daily bars moves into the core | `claude/decouple-3a-bar-batch-move` |
+| Step 3, part 2 | The core writes the daily bars of any market itself | `claude/decouple-3b-core-daily-writer` |
 
 Nothing that a user sees changes, apart from the points under "To know". No `.eod` file, no journal and no table gets another format.
 
@@ -42,12 +43,33 @@ New: `core_boundary_tests.rs`. It reads the source and fails when a core file na
 
 **Part 1, a pure move.** The code that prepares the recovery journal and writes a batch of daily bars left `bhavcopy/ingestion.rs` for `database/bar_batch_ingestion.rs`, about 1,640 lines. The names lost their "Bhavcopy". The Bhavcopy import decides as before which rows may be written and hands that over as a mask.
 
+**Part 2, the change.** `database/normalized_feed_writer.rs` is the way for a plugin that hands daily bars to the core.
+
+| Before | Now |
+| --- | --- |
+| The bars of every plugin went through the Bhavcopy code | The plugin that owns an exchange checks its bars. The India plugin does so for NSE, BSE, NSE_INDEX and BSE_INDEX, with the same checks in the same order, also when another plugin sends the bars |
+| A batch of another exchange that may only fill missing dates was refused ("Unsafe coverage identity") | A date that the price file or the database holds is kept, a missing one is written |
+| After an interruption only the Bhavcopy code could finish a write | With the India plugin it still does, for all sessions. In a build without it, the core finishes its own, and stops at a session of another kind without touching it |
+
+The journal keeps its folder `bhavcopy_recovery`, its schema `eod-bhavcopy-recovery-v1` and its mode `NormalizedFeed`. Two writers at most, as before. Only an append of the newest bars may wait for its sync, under the journal, as before.
+
 ## To know
 
 - When the Bhavcopy plugin has failed, an official watchlist says "India Bhavcopy & Exchange Feeds provider unavailable. Watchlists were not synced." It said "India Bhavcopy provider unavailable." before.
 - When the Corporate Actions plugin has failed, mapped dates are not used and the check for conflicts still blocks such a price file.
 - A build without the India plugins knows no holidays when it opens an Indian database, so the quote check can report a holiday as a gap.
-- The daily download and the recovery run through the moved code.
+- The daily download does not use the new path of part 2. In the app only the plugin action `ingest_normalized_bars` does, and no window calls it yet. Part 1 does touch the daily download: it runs through the moved code.
+
+## What is still of one market in the core
+
+On purpose: the texts of `browser_collector.rs` (F-13), the names of the recovery journal on disk (F-14), and the rule for a "#" at the end of a BSE symbol in `eod_data.rs`.
+
+Not done, and not in the roadmap:
+
+- **Tables and SQL:** the column `instruments.bse_security_code` and its copy into the external ids (`bootstrap.rs`), `download_log` (`quotes.rs`, `connection_registry.rs`), the ISIN rule for NSE and BSE in the writer (`bar_batch_ingestion.rs`), the ISIN inserts of the identity work (`instrument_mutations.rs`).
+- **Rules:** the series of NSE in `imports.rs`, `symbol_search.rs` and `daily_market_snapshot.rs`, the names of NSE indices in `index_aliases.rs`, the targets "NSE equity" and "BSE" of the native scanner, the rule for short trades of NSE and BSE in the backtester.
+- **Renderer:** NSE as the first choice in the quote editor and the backtester, the markets with two decimals in `priceDecimals.ts`, the holidays in `marketHolidaysService.ts`, and the exchange profiles for a page without the app. No file of the renderer core imports an India plugin, a test checks that.
+- **Steps 4 and 5:** the Bhavcopy code (about 16,000 lines) and the Corporate Actions and identity code (about 68,000 lines) still compile inside the app crate. The core no longer names them, so a move should need few changes in the core. What they still take from the core, such as the database connection, has to come through the plugin SDK first.
 
 ## Checks
 
@@ -57,6 +79,7 @@ New: `core_boundary_tests.rs`. It reads the source and fails when a core file na
 | Step 1: the full Rust tests on GitHub at `07c38763` (2,286 passed, 43 ignored as before), and the compile of the build without the India plugins | PASS |
 | Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. One test was added after that | PASS |
 | Step 3, part 1: the full Rust tests on GitHub at `9c810a3d` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. Two imports were corrected and a test was added after that | PASS |
+| Step 3, part 2: the full Rust tests on GitHub at `e7979f74` (2,296 passed, 43 ignored as before), the compile of the build without the India plugins, and all renderer tests, the type check and the renderer build | PASS |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -74,3 +97,4 @@ On copies of both databases and of the profile.
 8. Daily download of a missing date for NSE, BSE and the indices. Compare the new price files and the table `eod_prices` with a second copy that the app of before has filled for the same date: they are the same.
 9. Kill the app during such a download. At the next download it recovers, and the result is the same as in point 8.
 10. A repair of an old date that exists.
+11. A batch of another exchange through the plugin action, on a new empty database: the tests do this, so it only needs a look if a tool for it is at hand.

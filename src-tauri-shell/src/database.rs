@@ -97,6 +97,7 @@ pub mod live_scan;
 pub mod live_tick_join;
 pub mod live_tick_log;
 pub mod live_ticks_recent;
+pub(crate) mod normalized_feed_writer;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod nse_identity_imports;
 #[cfg(feature = "plugin-india-ca")]

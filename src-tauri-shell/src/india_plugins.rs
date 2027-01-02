@@ -3,7 +3,7 @@
 #[cfg(any(feature = "plugin-india-bhavcopy", feature = "plugin-india-ca"))]
 use crate::plugin_host::database_hooks::DatabaseHooks;
 #[cfg(feature = "plugin-india-bhavcopy")]
-use crate::plugin_host::database_hooks::SavedCalendarHook;
+use crate::plugin_host::database_hooks::{DailyBarHook, SavedCalendarHook};
 use crate::plugin_host::{global_registry, BackendPluginRegistry};
 use std::sync::Once;
 
@@ -35,6 +35,11 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                         calendar: Some(SavedCalendarHook {
                             is_present: crate::bhavcopy::calendar::has_saved_calendar,
                             holiday_name: crate::bhavcopy::calendar::get_exchange_holiday_name,
+                        }),
+                        daily_bars: Some(DailyBarHook {
+                            owns_exchange: crate::bhavcopy::ingestion::owns_feed_exchange,
+                            admit: crate::bhavcopy::ingestion::admit_feed_files,
+                            recover: crate::bhavcopy::ingestion::recover_pending_bhavcopy_sessions,
                         }),
                         ..DatabaseHooks::default()
                     },
