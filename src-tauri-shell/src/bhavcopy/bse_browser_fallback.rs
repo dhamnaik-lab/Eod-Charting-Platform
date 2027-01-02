@@ -2,8 +2,8 @@
 //! converts security-wise history into Bhavcopy or guesses an instrument name.
 use super::{
     calendar::parse_trade_date,
+    generate_bse_candidates, generate_bse_index_candidates,
     parsers::{extract_first_csv_from_zip, normalize_bse_index_archive_json},
-    sources::{generate_bse_candidates, generate_bse_index_candidates},
     transport::{is_html_response, parse_bse_api_filename},
     types::*,
 };
@@ -621,7 +621,6 @@ mod tests {
             .is_ok());
     }
     #[test]
-    #[cfg(feature = "plugin-india-bhavcopy")]
     fn filename_indirection_is_bounded_to_official_csv_or_zip() {
         let candidate = generate_bse_candidates(parse_trade_date("2026-10-23").unwrap(), None)
             .into_iter()

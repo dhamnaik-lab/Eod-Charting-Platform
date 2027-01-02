@@ -2,37 +2,6 @@ use super::*;
 use crate::database::set_price_storage_mode;
 use rusqlite::Connection;
 
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-#[test]
-fn p4b7_standalone_has_no_india_transport_or_operational_tables() {
-    let (_dir, path) = create_temp_bhavcopy_db();
-    let db = open_prepared_fixture_connection(&path).unwrap();
-    for table in [
-        "download_log",
-        "market_holidays",
-        "holiday_source_registry",
-        "official_exchange_holidays",
-        "official_exchange_holiday_snapshots",
-    ] {
-        let count: i64 = db
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name=?",
-                [table],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 0, "{table}");
-    }
-    assert!(transport::parse_bse_api_filename(br#"{"ds":[]}"#, "ds")
-        .unwrap_err()
-        .contains("disabled"));
-    assert!(
-        normalize_bse_index_archive_json(br#"{"Table":[]}"#, "2026-01-02")
-            .unwrap_err()
-            .contains("disabled")
-    );
-}
-
 fn create_temp_bhavcopy_db() -> (tempfile::TempDir, std::path::PathBuf) {
     let temp_dir = tempfile::tempdir().unwrap();
     let db_path = temp_dir.path().join("test.db");
@@ -938,7 +907,6 @@ fn test_parse_bse_index_summary_bhavcopy() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_bse_index_archive_json_normalizes_to_existing_csv_import_contract() {
     let payload = r#"{"Table":[
         {"I_name":"BSE SENSEX","date":"2023-12-05T00:00:00","I_open":"69000.00","I_high":"69500.00","I_low":"68800.00","I_close":"69296.14","Prev_Close":"68865.12","Volume":"1.93","Flag":1},
@@ -2091,7 +2059,6 @@ fn nsr7_single_download_retains_replay_rows_after_binary_write_failure() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_staged_replacement_only_import_is_truthful_and_idempotent() {
     let (temp_dir, db_path) = create_temp_bhavcopy_db();
     fs::create_dir_all(temp_dir.path().join("eod_data").join("NSE")).unwrap();
@@ -2176,7 +2143,6 @@ fn test_binary_reimport_reports_replaced_rows_as_work() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn test_range_mode_refreshes_metadata_only_binary_dates() {
     let (temp_dir, db_path) = create_temp_bhavcopy_db();
     fs::create_dir_all(temp_dir.path().join("eod_data").join("NSE")).unwrap();
@@ -2834,7 +2800,6 @@ fn wave4b_a08_binary_batches_keep_the_last_row_per_date_before_the_fill() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_bse_filename_absence_requires_expected_empty_array() {
     assert_eq!(
         transport::parse_bse_api_filename(br#"{"ds":[]}"#, "ds").unwrap(),
@@ -2870,7 +2835,6 @@ fn bhav01_candidate_decoder_rejects_bad_zip_and_wrong_session() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_attempts_do_not_replace_coverage() {
     let temp = tempfile::tempdir().unwrap();
     let conn = open_prepared_fixture_connection(&temp.path().join("fixture.db")).unwrap();
@@ -2997,7 +2961,6 @@ fn bhav01_malformed_candidate_does_not_prevent_later_valid_candidate() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_bse_index_structure_and_empty_response_are_distinct() {
     assert!(normalize_bse_index_archive_json(br#"{}"#, "2026-01-02").is_err());
     assert!(normalize_bse_index_archive_json(br#"{"Table":[{}]}"#, "2026-01-02").is_err());
@@ -3012,7 +2975,6 @@ fn bhav01_bse_index_structure_and_empty_response_are_distinct() {
 }
 
 #[test]
-#[cfg(feature = "plugin-india-bhavcopy")]
 fn bhav01_holiday_annotation_never_explains_source_failure() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("fixture.db");
@@ -3142,4 +3104,40 @@ fn bhavperf01_calendar_batch_preserves_single_date_presence() {
     )
     .unwrap();
     assert!(!assert_equivalent().contains("2026-08-05"));
+}
+
+#[test]
+fn failed_source_result_is_logged_without_running_schema_bootstrap() {
+    let connection = Connection::open_in_memory().unwrap();
+    connection.execute_batch("CREATE TABLE download_log (id INTEGER PRIMARY KEY,trade_date TEXT,exchange TEXT,rows_inserted INTEGER,max_volume INTEGER,status TEXT,note TEXT,downloaded_at TEXT,UNIQUE(trade_date,exchange)); CREATE TABLE protected(value TEXT); INSERT INTO protected VALUES('unchanged')").unwrap();
+    let result = crate::bhavcopy::calendar::failed_download_result(
+        "BSE",
+        "1991-02-14",
+        "source transport error",
+    );
+    crate::bhavcopy::ingestion::upsert_download_log_entry(&connection, &result).unwrap();
+    let row: (String, String, i64) = connection
+        .query_row(
+            "SELECT status,note,rows_inserted FROM download_log",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, ("error".into(), "source transport error".into(), 0));
+    assert_eq!(
+        connection
+            .query_row("SELECT value FROM protected", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "unchanged"
+    );
+    assert_eq!(
+        connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
 }

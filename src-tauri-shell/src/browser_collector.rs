@@ -1,10 +1,8 @@
 //! Shared WebView2 browser collector for official NSE/BSE sources.
 //!
 //! Serializes browser sessions and captures one scoped response at a time.
-//! Bhavcopy-independent: the bse_price_history module re-exports these
-//! items, while feature modules (BSE master transport, name history) import
-//! them from here so database never depends on the Bhavcopy module (P0-D3).
-//! This module imports nothing from the Bhavcopy module.
+//! It knows no source: a request says which page to open and which answer to keep. The
+//! plugins reach it through the feed host, and the code of Corporate Actions directly.
 use std::fs;
 use std::sync::atomic::AtomicBool;
 #[cfg(windows)]
@@ -18,6 +16,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+pub(crate) use eod_feed_kit::host::BrowserRequest;
+
 #[cfg(windows)]
 const LABEL: &str = "bse-price-history-source";
 #[cfg(windows)]
@@ -26,21 +26,7 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
 static BROWSER_SESSION: OnceLock<Mutex<()>> = OnceLock::new();
 
-pub(crate) trait BrowserRequest: Clone + Send + Sync + 'static {
-    fn validate_download(&self, _bytes: &[u8]) -> Result<usize, String> {
-        Err("This source does not allow native downloads.".into())
-    }
-    fn download_body_capture(&self) -> bool {
-        false
-    }
-    fn page_url(&self) -> &'static str;
-    fn request_url(&self) -> &str;
-    fn matches(&self, raw: &str) -> bool;
-    fn permits_resource(&self, raw: &str) -> bool;
-    fn validate(&self, status: i32, bytes: &[u8]) -> Result<usize, String>;
-}
-
-pub(crate) fn collect_official<S: BrowserRequest>(
+pub(crate) fn collect_official<S: BrowserRequest + Clone>(
     app: AppHandle,
     scope: S,
     cancelled: Arc<AtomicBool>,
@@ -67,7 +53,7 @@ pub(crate) fn collect_official<S: BrowserRequest>(
 }
 
 #[cfg(all(test, windows))]
-pub(crate) fn collect_proof<S: BrowserRequest>(
+pub(crate) fn collect_proof<S: BrowserRequest + Clone>(
     app: AppHandle,
     scope: S,
     profile: PathBuf,
@@ -140,7 +126,7 @@ mod native {
         static DOWNLOAD_OPERATIONS: std::cell::RefCell<Vec<(ICoreWebView2DownloadOperation,i64)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    unsafe fn install_download_limit<S: BrowserRequest>(
+    unsafe fn install_download_limit<S: BrowserRequest + Clone>(
         core: &ICoreWebView2,
         scope: S,
         done: Arc<Completion>,
@@ -262,7 +248,7 @@ mod native {
         }
     }
 
-    unsafe fn install<S: BrowserRequest>(
+    unsafe fn install<S: BrowserRequest + Clone>(
         platform: tauri::webview::PlatformWebview,
         scope: S,
         completion: Arc<Completion>,
@@ -462,7 +448,7 @@ mod native {
         assert_eq!(lock_tokens(&tokens).request, Some(42));
     }
 
-    pub(crate) fn collect<S: BrowserRequest>(
+    pub(crate) fn collect<S: BrowserRequest + Clone>(
         app: AppHandle,
         scope: S,
         profile: PathBuf,

@@ -9,16 +9,23 @@
 //! history validation/parsing, official watchlist exchange rules, and plugin IPC actions.
 
 pub mod activity_pure;
+pub mod activity_report;
+pub mod batch_types;
+pub mod bse_price_history;
 pub mod calendar_pure;
+pub mod calendar_store;
 pub mod config;
 pub mod csv_helpers;
 pub mod helpers;
 pub mod holiday_parsers;
+pub mod holiday_store;
 pub mod json_archive;
 pub mod manifest;
 mod migration;
 pub mod nifty_history_pure;
 pub mod pre_import;
+pub mod settings_store;
+pub mod transport;
 pub mod url_templates;
 pub mod zip_extract;
 
