@@ -289,14 +289,6 @@ impl CanonicalAccess {
         Self::journal_access(sqlite_file)?.lock_writer(false)
     }
 
-    pub(crate) fn lock_bhavcopy_recovery(sqlite_file: &Path) -> AppResult<CanonicalLease> {
-        Self::lock_journal_recovery(sqlite_file)
-    }
-
-    pub(crate) fn lock_bhavcopy_apply(sqlite_file: &Path) -> AppResult<CanonicalWriterLease> {
-        Self::lock_journal_apply(sqlite_file)
-    }
-
     pub(crate) fn lock_writer_for_database(folder: &Path) -> AppResult<CanonicalWriterLease> {
         Self::writer_access(folder)?.lock_writer(false)
     }

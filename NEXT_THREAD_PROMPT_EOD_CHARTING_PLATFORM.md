@@ -1,3 +1,14 @@
+## The Bhavcopy code moves into its own crate — 2 January 2027 IST
+
+- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Next:** the NIFTY history moves into `crates/eod-plugin-india-bhavcopy`. The merge is the owner's decision.
+
+## The link of a holiday calendar can be saved — 2 January 2027 IST
+
+- **Waiting for the owner, draft:** `claude/holiday-source-save`. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_HOLIDAY_SOURCE_LINK.md).
+- **Running:** nothing.
+- **Next:** the owner's word on the merge, and a look in the application with the next build.
+
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
 - **Completed and merged on 2 January 2027** (`main @ 27380576`), after the four pull requests of the section below: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).

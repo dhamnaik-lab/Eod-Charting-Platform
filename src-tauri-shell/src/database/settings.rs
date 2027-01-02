@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use rusqlite::{params, Connection, OptionalExtension};
+pub(crate) use eod_feed_kit::storage_mode::read_setting_value;
+use rusqlite::{params, Connection};
 use tauri::AppHandle;
 
 use super::{
@@ -201,21 +202,6 @@ pub(crate) fn set_setting_blocking(
         Ok(OperationResult { success: true })
     })?
     .ok_or_else(|| "Open a database before changing settings.".to_string())
-}
-
-pub(crate) fn read_setting_value(connection: &Connection, key: &str) -> AppResult<Option<String>> {
-    connection
-        .query_row(
-            "
-              SELECT value
-              FROM settings
-              WHERE key = ?
-            ",
-            params![key],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(|error| error.to_string())
 }
 
 pub(super) fn write_setting_value(
