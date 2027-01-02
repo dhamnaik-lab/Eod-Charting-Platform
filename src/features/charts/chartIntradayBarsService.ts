@@ -397,7 +397,11 @@ function drawingsOnBars(tab: ChartTabState, displayBars: OHLCBar[]): Partial<Cha
 /** The bars that a chart draws, or why its bricks cannot be made: then another chart type can still draw the bars. */
 function tryDisplayBars(tab: ChartTabState, bars: OHLCBar[]): { displayBars: OHLCBar[]; displayError?: string } {
   try {
-    return { displayBars: buildChartDisplayBars(bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings) };
+    return {
+      displayBars: buildChartDisplayBars(
+        bars, tab.timeframe, tab.chartType, tab.renkoBrickSize, tab.renkoSettings, weekStartsOnForExchange(tab.instrument?.exchange),
+      ),
+    };
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return { displayBars: [], displayError: error.message };
@@ -406,6 +410,29 @@ function tryDisplayBars(tab: ChartTabState, bars: OHLCBar[]): { displayBars: OHL
 
 function isCurrent(tab: ChartTabState, key: string): boolean {
   return isIntradayChartTimeframe(tab.timeframe) && intradayKeyOfChart(tab) === key;
+}
+
+/**
+ * The chart with its bars made from the daily and intraday bars it holds, after a sheet gave it another time frame or
+ * chart type. It has no bars while those of its time frame are not read yet. The view and the drawings are the caller's.
+ */
+export function withBarsOfHeldData(tab: ChartTabState): ChartTabState {
+  const { displayBars, displayError } = tryDisplayBars(tab, chartSourceBars(tab, tab.timeframe));
+  const held = tab.intraday;
+  if (!held || !isCurrent(tab, held.key) || held.displayError === displayError) return { ...tab, displayBars };
+  const { displayError: _before, ...intraday } = held;
+  return { ...tab, displayBars, intraday: { ...intraday, ...(displayError ? { displayError } : {}) } };
+}
+
+/**
+ * The end of a read whose chart shows something else by now: its page is dropped. The chart no longer waits for it, so
+ * that it asks again when it comes back to this time frame or chart type.
+ */
+function withoutDroppedRead(tab: ChartTabState, key: string): ChartTabState {
+  const held = tab.intraday;
+  if (held?.key !== key) return tab;
+  if (held.status === 'loading') return { ...tab, intraday: null };
+  return held.loadingOlder ? { ...tab, intraday: { ...held, loadingOlder: false } } : tab;
 }
 
 /** Marks the start of a first load. Bars of another symbol or time frame are dropped. */
@@ -437,7 +464,7 @@ export function applyIntradayPageToTab(
   page: IntradayChartPage,
   mode: 'first' | 'older',
 ): ChartTabState {
-  if (!isCurrent(tab, key) || !tab.instrument) return tab;
+  if (!isCurrent(tab, key) || !tab.instrument) return withoutDroppedRead(tab, key);
   const heldBars = mode === 'older' && tab.intraday?.key === key ? tab.intraday.bars : [];
   const joined = heldBars.length > 0
     ? [...page.bars, withoutOlderBarsMark(heldBars[0]), ...heldBars.slice(1)]
@@ -697,7 +724,7 @@ function markOlderBars(bars: OHLCBar[], olderBarsExist: boolean): OHLCBar[] {
 }
 
 export function applyIntradayErrorToTab(tab: ChartTabState, key: string, message: string): ChartTabState {
-  if (!isCurrent(tab, key)) return tab;
+  if (!isCurrent(tab, key)) return withoutDroppedRead(tab, key);
   const held = tab.intraday?.key === key ? tab.intraday : null;
   return {
     ...tab,
