@@ -146,6 +146,7 @@ The app without its India plugins is a build of its own, as before, and GitHub c
 | Step 4: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
 | Step 4: the 13 window tests that only read source files | PASS, 85 cases, with a small stand-in for the test program. GitHub runs all window tests |
 | Step 5: the full Rust tests, on Linux | PASS. App 1,028 passed, 18 ignored; core crate 304 and 4 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 1,069 and 21 ignored. 667 tests moved with their code. 4 of them ran on Windows only before, and 1 is new |
+| Step 5: the same tests on a copy with Windows line ends, on Linux | PASS, the same numbers |
 | Step 5: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 5: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
 | Step 5: the window tests that only read source files | PASS with a small stand-in for the test program. GitHub runs all window tests |
