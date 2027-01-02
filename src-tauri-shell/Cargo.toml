@@ -27,6 +27,7 @@ base64 = "0.22"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 csv = "1.4.0"
 eod-broker-host = { path = "../crates/eod-broker-host" }
+eod-feed-kit = { path = "../crates/eod-feed-kit" }
 eod-plugin-india-bhavcopy = { path = "../crates/eod-plugin-india-bhavcopy", optional = true }
 eod-plugin-india-ca = { path = "../crates/eod-plugin-india-ca", optional = true }
 eod-plugin-sdk = { path = "../crates/eod-plugin-sdk" }

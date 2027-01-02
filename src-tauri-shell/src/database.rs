@@ -15,6 +15,7 @@ pub mod adjusted_eod;
 #[cfg(feature = "plugin-india-ca")]
 mod adjustment_ledger_host;
 pub(crate) mod bar_batch_ingestion;
+mod bar_batch_report;
 pub mod binary_eod;
 mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]
@@ -48,6 +49,7 @@ mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
 pub mod eod_write_journal;
+pub(crate) mod import_recovery;
 pub mod market_movers;
 pub mod market_movers_cache;
 pub(crate) use eod_data::forward_cursor::ForwardSource;
@@ -56,7 +58,6 @@ mod exchanges;
 pub(crate) mod identity_evidence_resolver;
 pub mod import_kind;
 mod import_kind_command;
-pub(crate) mod index_aliases;
 mod instrument_mutations;
 pub mod intraday_bar_build;
 pub mod intraday_bar_csv;
@@ -112,6 +113,7 @@ pub(crate) mod official_source_health;
 mod official_source_urls;
 #[cfg(feature = "plugin-india-ca")]
 pub(crate) mod official_source_version_history;
+pub(crate) mod price_store;
 mod price_store_operation_lock;
 pub mod quote_anomalies;
 pub mod quote_export;

@@ -15,7 +15,7 @@ pub(super) use canonical_access::{
     BinaryAfterDelete, BulkQuoteDeletion, QuoteContext, QuoteDeletion, QuoteDeletionContext,
     QuoteIntent,
 };
-pub(crate) use canonical_access::{CanonicalAccess, CanonicalWriterIntent};
+pub(crate) use canonical_access::{CanonicalAccess, CanonicalWriterIntent, CanonicalWriterLease};
 
 pub(crate) const BUSY: &str = "DATABASE_OPERATION_BUSY";
 

@@ -149,11 +149,13 @@ jobs:
       # item, not a native-scanner defect, so it is skipped *by exact name* on Linux.
       # The rest of the suite still runs, and any other failure still fails the job --
       # this is not a blanket skip and it does not disable the suite.
+      # The feed kit and the two India plugin crates are named, because Cargo tests only the app by itself.
       - name: Full Rust regression suite
         working-directory: src-tauri-shell
         run: |
           set -euo pipefail
-          cargo test --locked -- \
+          cargo test --locked -p eod-charting-platform-shell \
+            -p eod-feed-kit -p eod-plugin-india-bhavcopy -p eod-plugin-india-ca -- \
             --skip database::nse_identity_imports::tests::resolves_standard_archive_paths
 
       # Report only (audit AUD-I-03): lint findings are listed in the log but do not
