@@ -23,6 +23,12 @@
 - **Running:** nothing.
 - **Next:** nothing has to be done.
 
+## The undo of an import removes the empty symbol — 2 January 2027 IST
+
+- **Waiting for the owner, draft:** `claude/undo-removes-empty-symbol`. See [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_IMPORT_UNDO_EMPTY_SYMBOL.md).
+- **Running:** nothing.
+- **Next:** the owner's word on the merge, and a look in the application with the next build.
+
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
 - **Completed, merged as [PR #493](https://github.com/dhamnaik-lab/TickAnvil/pull/493) (`main @ 932a8fb3`), built and tested in the application:** the branch `claude/chart-menu-esc-and-delete`, from `main @ bc6f83ab`; build `20270101.154714` from `9e2c9d35`, on the owner's intraday database, 1 January 2027, 16:10 to 16:12 IST. See the top of [HANDOFF.md](HANDOFF.md).

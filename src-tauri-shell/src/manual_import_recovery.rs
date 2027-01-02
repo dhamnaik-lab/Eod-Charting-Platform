@@ -755,7 +755,12 @@ fn load_symbol_reference_set(
     let mut references = HashSet::<String>::new();
 
     for table in tables {
-        if matches!(table.as_str(), "instruments" | "eod_prices") {
+        // The app itself writes the row of an adjusted price file, also for a symbol that only
+        // this import added. The refresh after the undo removes it.
+        if matches!(
+            table.as_str(),
+            "instruments" | "eod_prices" | "adjusted_eod_sync_state"
+        ) {
             continue;
         }
         let table_identifier = quote_identifier(&table);
