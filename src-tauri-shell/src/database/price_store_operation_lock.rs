@@ -330,19 +330,31 @@ mod tests {
 
     #[test]
     fn phase5a_price_store_operation_lock_is_wired_to_frozen_outer_entrypoints() {
-        let bhavcopy = include_str!("../bhavcopy/mod.rs");
-        assert_lock_before(
-            bhavcopy,
-            "pub async fn download_bhavcopy(",
-            "PriceStoreOperationKind::BatchIngestionWrite",
-            "recover_pending_bhavcopy_sessions",
-        );
-        assert_lock_before(
-            bhavcopy,
-            "pub async fn download_bhavcopy_batch(",
-            "PriceStoreOperationKind::BatchIngestionWrite",
-            "recover_pending_bhavcopy_sessions",
-        );
+        // The daily download runs in its plugin crate and asks the app for the permit.
+        let permit = command_slice(include_str!("../bhavcopy/host.rs"), "fn hold_prices(");
+        assert!(permit.contains(
+            "try_acquire_price_store_operation(PriceStoreOperationKind::BatchIngestionWrite)"
+        ));
+        for (source, signature) in [
+            (
+                include_str!("../../../crates/eod-plugin-india-bhavcopy/src/single_download.rs"),
+                "pub fn download_one_date(",
+            ),
+            (
+                include_str!("../../../crates/eod-plugin-india-bhavcopy/src/batch_run.rs"),
+                "pub fn run_batch(",
+            ),
+        ] {
+            let body = command_slice(source, signature);
+            let permit = body
+                .find("host.hold_prices()?")
+                .expect("price-store permit");
+            let recovery = body.find("recover_pending(").expect("recovery");
+            assert!(
+                permit < recovery,
+                "permit must precede the recovery in {signature}"
+            );
+        }
 
         let imports = include_str!("../imports.rs");
         assert_lock_before(

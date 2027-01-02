@@ -1,8 +1,8 @@
 use super::*;
-use crate::bhavcopy::ingestion::{
+use crate::bhavcopy::test_support::{
     insert_parsed_bhavcopy_files, open_prepared_fixture_connection, parse_and_insert,
 };
-use crate::bhavcopy::parsers::{parse_bhavcopy_csv, ParsedBhavcopyFile};
+use crate::bhavcopy::test_support::{parse_bhavcopy_csv, ParsedBhavcopyFile};
 use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE};
 use crate::database::{set_price_storage_mode, PriceStorageMode};
 use std::collections::BTreeMap;

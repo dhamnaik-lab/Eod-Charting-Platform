@@ -683,6 +683,7 @@ mod tests {
         fn progress(&self, percent: u32, message: String) {
             self.told.lock().unwrap().push((percent, message));
         }
+        fn log(&self, _level: &str, _event: &str, _detail: Option<&str>) {}
         fn data_folder(&self) -> Result<std::path::PathBuf, String> {
             Ok(self.folder.path().to_path_buf())
         }

@@ -1,4 +1,5 @@
 //! What the app does for a plugin that downloads.
+use crate::price_import::{ImportLease, ImportRecovery};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -49,6 +50,9 @@ pub trait FeedHost: Send + Sync {
     /// Shows a line in the window of the feed, with the progress in percent.
     fn progress(&self, percent: u32, message: String);
 
+    /// Adds a line to the log of the app. The level is INFO or WARN.
+    fn log(&self, level: &str, event: &str, detail: Option<&str>);
+
     /// The folder of the app for data of its own, outside of every database.
     fn data_folder(&self) -> Result<PathBuf, String>;
 
@@ -68,4 +72,18 @@ pub trait PriceStore: Send + Sync {
 
     /// A key of this one database file. A copy of the file has another key.
     fn database_key(&self, database: &Path) -> Result<String, String>;
+
+    /// The right to write prices, or an error when another import or a change has it, or
+    /// when an earlier import waits for its recovery.
+    fn lease_for_import(&self, database: &Path) -> Result<Box<dyn ImportLease>, String>;
+
+    /// Finishes the imports that were interrupted, and the checkpoints that wait.
+    fn recover_imports(&self, database: &Path, feed: &dyn ImportRecovery) -> Result<(), String>;
+
+    /// Finishes only the checkpoints that wait. Returns how many.
+    fn checkpoint_imports(
+        &self,
+        database: &Path,
+        feed: &dyn ImportRecovery,
+    ) -> Result<usize, String>;
 }

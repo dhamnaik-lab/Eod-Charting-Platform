@@ -1,6 +1,6 @@
 # The Bhavcopy code moves into its own crate — 2 January 2027 IST
 
-Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The owner said yes to "Should I start moving the Bhavcopy code into its own plugin?" on 2 January 2027. The plugin crate `crates/eod-plugin-india-bhavcopy` has had the pure parts since December 2026. The code that reads the database, downloads and writes prices is still in the app crate, in `src-tauri-shell/src/bhavcopy/` and `nifty_history.rs`. It moves in small steps, each on top of the one before.
+Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The owner said yes to "Should I start moving the Bhavcopy code into its own plugin?" on 2 January 2027. The plugin crate `crates/eod-plugin-india-bhavcopy` has had the pure parts since December 2026. The code that reads the database, downloads and writes prices was still in the app crate, in `src-tauri-shell/src/bhavcopy/` and `nifty_history.rs`. It moves in small steps, each on top of the one before.
 
 **State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
 
@@ -11,6 +11,7 @@ Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECO
 | Step 3 | The downloads are in the plugin crate | `claude/bhavcopy-3-downloads` |
 | Step 4 | The reader of the daily files and its checks are in the plugin crate | `claude/bhavcopy-4-reader-and-checks` |
 | Step 5 | The plan of a batch and the download of a daily file are in the plugin crate | `claude/bhavcopy-5-plan-and-downloads` |
+| Step 6 | The import and the run of a batch are in the plugin crate; the app writes the prices behind an interface | `claude/bhavcopy-6-import` |
 
 ## Step 1: one copy of the code
 
@@ -101,11 +102,34 @@ Everything that a batch does before it writes a price, and the report after it.
 - The code is moved, not changed. The search for stored dates opens a price file through the kit, which reads the same bytes.
 - Its tests write price files with the writer of the app, so they stay in the app, in `bhavcopy/stored_dates_tests.rs`. The two tests of the windows moved.
 
+## Step 6: the import and the run of a batch
+
+Now the plugin runs the whole download. The app keeps what touches a price file: the locks, the recovery journal, the writer and the checkpoint. Between the two stands `crates/eod-feed-kit/src/price_import.rs`.
+
+| Who | What | Where |
+| --- | --- | --- |
+| Plugin | The run of a batch, with its windows, workers and stop | `batch_run.rs` |
+| Plugin | The download of one date | `single_download.rs` |
+| Plugin | Which rows are written, in which order the checks run, and what each result says | `daily_import.rs` |
+| Plugin | The rules and the messages while an earlier import is finished | `import_recovery.rs` |
+| Plugin | What a run asks the app for: the permit for the prices, the open database, the refresh of the charts | `run_host.rs`, answered by `bhavcopy/host.rs` |
+| App | The right to write, and the steps of an import: journal, begin, write, finish, remove | `database/price_store.rs` |
+| App | Finishing interrupted imports and waiting checkpoints, for any market | `database/import_recovery.rs`, from `bhavcopy/ingestion.rs` |
+| App | The texts about a write for the log | `database/bar_batch_report.rs`, from `bhavcopy/ingestion.rs` |
+
+- **A plugin cannot leave out a step.** The app refuses to write before the journal has begun, to finish an import with a file that was not written, and to remove a journal that is not safe on the disk. A test tries each of them.
+- **The rules for the disk did not change:** at most two writers, and only a bar at the end of a file that the journal holds may wait for its sync.
+- What is left in `bhavcopy/` is the commands of the windows, `host.rs` and the tests. `ingestion.rs`, `parsers.rs` and the alias `bhavcopy_recovery.rs` are gone. What the tests share is in `test_support.rs`.
+- A batch had a second way to import a file, for a kind of file that does not exist. No download could reach it, so it is gone.
+- **Two small differences:** after a crash inside a checkpoint the next download goes on from the journal, where it asked for a restart before. And the line that a background checkpoint is complete now comes just before its journal is deleted, not just after.
+
+The old and the new import ran side by side on the same files, in both storage modes: new files, new days, a repair, different prices, unreadable files, an interruption, a shortened and a damaged price file, a file that cannot be written, and one date. Messages, log lines, results, database rows and price files were the same, apart from times and random names.
+
 ## What comes next
 
 What the code still takes from the app, in the order in which it can move:
 
-3. **The import:** which rows are written, the run of a batch, and the NIFTY history. The journal, the locks and the writer stay in the core, behind an interface. This is the part with a risk for the daily download, and it comes last.
+3. **The NIFTY history,** `nifty_history.rs`: a review of an official file, written by the Manual Import of the app.
 
 ## Checks
 
@@ -123,6 +147,9 @@ What the code still takes from the app, in the order in which it can move:
 | Step 4: type check for Windows of both builds, tests included | PASS, no new warning |
 | Step 5: the full Rust tests, on Linux | PASS. App 2,231 passed, 43 ignored; feed kit 14; Bhavcopy crate 76; Corporate Actions crate 166. 2 tests moved out of the app |
 | Step 5: type check for Windows of both builds, tests included | PASS, no new warning |
+| Step 6: the full Rust tests, on Linux | PASS. App 2,236 passed, 43 ignored; feed kit 14; Bhavcopy crate 76; Corporate Actions crate 166. 5 tests are new |
+| Step 6: the import before and after the move, side by side on the same files, in both storage modes | The same messages, log lines, results, database rows and price files |
+| Step 6: type check for Windows of both builds, tests included | PASS, no new warning |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -135,3 +162,4 @@ On copies of a database and of the profile.
 - **Step 3:** the daily download again, with a stop in the middle; the security-wise history of BSE for one code and one month, which opens the browser; the download of Corporate Actions, whose HTTP helpers moved.
 - **Step 4:** the daily download of a date that is complete already, which must write nothing; of a date that is missing; and a repair of one date with the switch for it. Then compare the price files with those of the present app, as in the last test.
 - **Step 5:** an update of all four exchanges with nothing new; a date range over a weekend and a holiday, which are skipped; and a stop in the middle.
+- **Step 6** is the part to test well: a daily update with new days; the same again, which writes nothing; a repair of one date; the app closed in the middle of an import and opened again, then another download; the download of one date; and a range of several months. Then compare the price files with those of the present app.

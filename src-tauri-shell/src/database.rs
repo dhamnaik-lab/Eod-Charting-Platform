@@ -15,6 +15,7 @@ pub mod adjusted_eod;
 #[cfg(feature = "plugin-india-ca")]
 mod adjustment_ledger_host;
 pub(crate) mod bar_batch_ingestion;
+mod bar_batch_report;
 pub mod binary_eod;
 mod bootstrap;
 #[cfg(all(test, feature = "plugin-india-ca"))]
@@ -48,6 +49,7 @@ mod dnn_research_export;
 pub mod eod_binary_state;
 mod eod_data;
 pub mod eod_write_journal;
+pub(crate) mod import_recovery;
 pub mod market_movers;
 pub mod market_movers_cache;
 pub(crate) use eod_data::forward_cursor::ForwardSource;

@@ -1,6 +1,7 @@
 use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE, HEADER_SIZE, RECORD_SIZE};
 use crate::database::eod_binary_state::{BinaryStateIndex, BinaryStateKey};
 use chrono::Utc;
+pub use eod_feed_kit::price_import::CheckpointTelemetry as BufferedCheckpointTelemetry;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
@@ -34,7 +35,6 @@ fn checkpoint_lifecycle_lock() -> &'static Mutex<()> {
 }
 
 /// Acquire the Core write-journal checkpoint lifecycle lock, recovering from poison.
-#[allow(dead_code)]
 pub(crate) fn lock_checkpoint_lifecycle() -> MutexGuard<'static, ()> {
     checkpoint_lifecycle_lock()
         .lock()
@@ -50,18 +50,6 @@ pub fn checkpoint_in_progress() -> bool {
         checkpoint_lifecycle_lock().try_lock(),
         Err(TryLockError::WouldBlock)
     )
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BufferedCheckpointTelemetry {
-    pub files: usize,
-    pub workers: usize,
-    pub verification_us: u128,
-    pub sync_us: u128,
-    pub publication_us: u128,
-    pub sync_p50_us: u128,
-    pub sync_p95_us: u128,
-    pub sync_max_us: u128,
 }
 
 #[derive(Debug, Default)]
@@ -1314,7 +1302,7 @@ mod tests {
         drop(rusqlite::Connection::open(&sqlite_file).unwrap());
         let lease = CanonicalAccess::lock_writer_for_database(folder).unwrap();
         assert_eq!(
-            CanonicalAccess::lock_bhavcopy_recovery(&sqlite_file).unwrap_err(),
+            CanonicalAccess::lock_journal_recovery(&sqlite_file).unwrap_err(),
             "CANONICAL_PRICE_STORE_BUSY"
         );
         let mut handle =
@@ -1335,7 +1323,7 @@ mod tests {
             .err()
             .unwrap();
         assert!(blocked.starts_with("CANONICAL_PRICE_STORE_INTERRUPTED"));
-        let lease = CanonicalAccess::lock_bhavcopy_recovery(&sqlite_file).unwrap();
+        let lease = CanonicalAccess::lock_journal_recovery(&sqlite_file).unwrap();
         update_session_state(&mut handle, RecoverySessionState::Checkpointed, None).unwrap();
         assert!(!has_pending_sessions(folder).unwrap());
         assert!(handle.directory.is_dir());

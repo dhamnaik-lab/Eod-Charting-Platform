@@ -9,6 +9,7 @@ pub mod host;
 pub mod http;
 pub mod official_india;
 pub mod price_file;
+pub mod price_import;
 pub mod storage_mode;
 #[doc(hidden)]
 pub mod testing;

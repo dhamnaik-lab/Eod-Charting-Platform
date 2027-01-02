@@ -321,7 +321,7 @@ fn journal_replay_rechecks_changed_alias_before_insertion() {
     let mut files = vec![parsed("NIFTY 50", "2011-01-03", 105.0)];
     guard_additive(&db, &mut files).unwrap();
     let (session, _, _) = prepare_bhavcopy_recovery_session(&db, &config(), &files).unwrap();
-    let pending = crate::bhavcopy_recovery::load_pending_sessions(temp.path()).unwrap();
+    let pending = crate::database::eod_write_journal::load_pending_sessions(temp.path()).unwrap();
     assert_eq!(pending.len(), 1);
     let mut replay = parsed_files_from_recovery_session(&pending[0]).unwrap();
     assert_eq!(

@@ -7,8 +7,6 @@ pub mod app_profile;
 pub mod backtester;
 #[cfg(feature = "plugin-india-bhavcopy")]
 pub mod bhavcopy;
-#[cfg(feature = "plugin-india-bhavcopy")]
-pub mod bhavcopy_recovery;
 pub mod brokers;
 pub mod browser_collector;
 #[cfg(test)]

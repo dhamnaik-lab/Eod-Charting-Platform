@@ -1,7 +1,7 @@
 use tauri::AppHandle;
 
-use crate::bhavcopy::ingestion::open_database_connection;
 use crate::bhavcopy::types::*;
+use crate::database::bar_batch_ingestion::open_database_connection;
 use crate::database::get_active_database_file_path;
 
 pub use eod_plugin_india_bhavcopy::config::{

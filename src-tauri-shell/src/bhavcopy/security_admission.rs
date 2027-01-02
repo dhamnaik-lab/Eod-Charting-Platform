@@ -1,7 +1,6 @@
-//! The security check of the Bhavcopy plugin. Its tests here run it with the price store.
+//! Tests of the security check of the Bhavcopy plugin, with the price store of the app.
 pub(crate) use eod_plugin_india_bhavcopy::security_admission::{
-    admit, filter_files, require_replay_safe, Admission, AdmissionReport,
+    admit, filter_files, require_replay_safe, Admission,
 };
 
-#[cfg(test)]
 mod tests;

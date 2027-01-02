@@ -1,11 +1,5 @@
 //! Reviewed NIFTY backfill. Evidence is separate from prices; only post-launch
 //! OHLC corroborated by the fixed official endpoint can reach Manual Import.
-#[cfg(test)]
-use crate::bhavcopy::map_index_symbol;
-use crate::bhavcopy::{
-    build_nse_index_history_url, create_http_client, NseIndexHistoryTask,
-    NSE_INDEX_HISTORY_PAGE_URL,
-};
 use crate::database::binary_eod::{date_to_u32, BinaryEodFile, EodRecord, DEFAULT_SCALE};
 use crate::database::{
     get_active_database_file_path, get_price_storage_mode, lock_recovering_poison,
@@ -25,6 +19,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::AppHandle;
 
+use eod_plugin_india_bhavcopy::config::{build_nse_index_history_url, NseIndexHistoryTask};
+#[cfg(test)]
+use eod_plugin_india_bhavcopy::csv_helpers::map_index_symbol;
 #[cfg(test)]
 pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::historical_date;
 pub(crate) use eod_plugin_india_bhavcopy::nifty_history_pure::validate_ohlc;
@@ -34,6 +31,7 @@ use eod_plugin_india_bhavcopy::nifty_history_pure::{
 pub use eod_plugin_india_bhavcopy::nifty_history_pure::{
     HistoryRow, NiftyHistoryApplyInput, NiftyHistoryInput, NiftyHistoryPreview,
 };
+use eod_plugin_india_bhavcopy::transport::{create_http_client, NSE_INDEX_HISTORY_PAGE_URL};
 
 type Result<T> = std::result::Result<T, String>;
 const MAX_BYTES: u64 = 8_000_000;

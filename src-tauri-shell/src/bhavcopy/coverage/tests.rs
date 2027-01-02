@@ -1,10 +1,10 @@
 use super::*;
 use crate::bhavcopy::calendar::generate_calendar_days;
 use crate::bhavcopy::{
-    ingestion::{
+    test_support::{
         open_prepared_fixture_connection, parse_and_insert, parse_and_insert_normal_download,
+        parse_bhavcopy_csv, parse_download_csv,
     },
-    parsers::{parse_bhavcopy_csv, parse_download_csv},
     Candidate,
 };
 use crate::database::binary_eod::{BinaryEodFile, DEFAULT_SCALE, HEADER_SIZE, RECORD_SIZE};

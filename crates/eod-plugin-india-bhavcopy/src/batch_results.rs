@@ -11,12 +11,10 @@ use std::path::Path;
 // writer ran. Be conservative for cancellations, failures and unknown paths.
 pub fn can_report_no_new_quotation_writes(
     csv_no_write: bool,
-    other_total: usize,
     cancelled: bool,
     results: &[DownloadResult],
 ) -> bool {
     csv_no_write
-        && other_total == 0
         && !cancelled
         && results.iter().all(|result| {
             result.rows_inserted == 0

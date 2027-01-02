@@ -14,7 +14,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
     #[cfg(feature = "plugin-india-bhavcopy")]
     {
         use eod_plugin_india_bhavcopy::manifest::PLUGIN_ID;
-        use eod_plugin_india_bhavcopy::IndiaBhavcopyPlugin;
+        use eod_plugin_india_bhavcopy::{daily_import, IndiaBhavcopyPlugin};
         use std::sync::Arc;
 
         let already_registered = registry
@@ -23,7 +23,7 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
             .any(|manifest| manifest.id == PLUGIN_ID);
         if !already_registered {
             let plugin = IndiaBhavcopyPlugin::new().with_background_work_probe(Arc::new(
-                crate::bhavcopy::ingestion::bhavcopy_checkpoint_in_progress,
+                crate::database::eod_write_journal::checkpoint_in_progress,
             ));
             registry
                 .register_plugin(Arc::new(plugin))
@@ -37,9 +37,9 @@ pub fn register_builtin_plugins_into(registry: &BackendPluginRegistry) -> Result
                             holiday_name: crate::bhavcopy::calendar::get_exchange_holiday_name,
                         }),
                         daily_bars: Some(DailyBarHook {
-                            owns_exchange: crate::bhavcopy::ingestion::owns_feed_exchange,
-                            admit: crate::bhavcopy::ingestion::admit_feed_files,
-                            recover: crate::bhavcopy::ingestion::recover_pending_bhavcopy_sessions,
+                            owns_exchange: daily_import::owns_feed_exchange,
+                            admit: daily_import::admit_feed_files,
+                            recover: crate::bhavcopy::host::recover_pending,
                         }),
                         ..DatabaseHooks::default()
                     },
@@ -309,7 +309,7 @@ mod tests {
         let registry = BackendPluginRegistry::new();
         register_builtin_plugins_into(&registry).unwrap();
 
-        let guard = crate::bhavcopy::ingestion::lock_bhavcopy_checkpoint_lifecycle().unwrap();
+        let guard = crate::database::eod_write_journal::lock_checkpoint_lifecycle();
         assert!(registry.has_active_background_work());
         drop(guard);
         assert!(!registry.has_active_background_work());

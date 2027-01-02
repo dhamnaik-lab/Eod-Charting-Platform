@@ -1,12 +1,11 @@
-//! The coverage proof of the Bhavcopy plugin, with the price store of the app.
-use super::parsers::ParsedBhavcopyFile;
+//! Tests of the coverage proof of the Bhavcopy plugin, with the price store of the app.
+use super::test_support::ParsedBhavcopyFile;
 use super::types::{AppResult, ImportedTradeDates};
 use crate::database::price_store::CorePriceStore;
 use eod_plugin_india_bhavcopy::coverage;
 pub(super) use eod_plugin_india_bhavcopy::coverage::{
-    check_receipts, digest, guard_missing_only, save_receipts, Receipt, SourceEvidence,
+    check_receipts, guard_missing_only, save_receipts, Receipt, SourceEvidence,
 };
-#[cfg(test)]
 pub(super) use eod_plugin_india_bhavcopy::coverage::{
     update_retries, RETRY_CAP, RETRY_COOLDOWN_SECS,
 };
@@ -35,5 +34,4 @@ pub(super) fn verified_dates(
     coverage::verified_dates(&CorePriceStore, connection, exchange, from, to)
 }
 
-#[cfg(test)]
 mod tests;
