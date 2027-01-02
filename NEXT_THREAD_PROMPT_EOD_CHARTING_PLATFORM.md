@@ -1,15 +1,15 @@
 ## The leftover rules of NSE and BSE belong to their plugin — 1 January 2027 IST
 
-- **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`; part 4 `claude/decouple-5b-market-money`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
+- **Completed and merged on 2 January 2027** (`main @ 27380576`), after the four pull requests of the section below: part 1 [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501); part 2 [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502); part 3 [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503); part 4 [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
 - **Running:** nothing.
-- **Tested** on 2 January 2027 with build `20270102.123453`: [report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
-- **Next:** the owner's word on the merge. All eight branches hold `main @ 50e05043` since 2 January 2027. Open question to the owner: correct the undo of an import, which keeps the empty symbol in a database with adjusted price files.
+- **Tested** on 2 January 2027 with build `20270102.123453`, before the merge and without #505 and #506: [report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
+- **Next, on the owner's word:** bring the project folder up to the new `main`, make a portable build and look at the whole in the application. Before that build, rename `release\tauri-portable-win\TickAnvil Portable`: it is the test build of #495 for 4 January 2027. The undo of an import, which keeps the empty symbol in a database with adjusted price files, is corrected on a draft of its own, [PR #510](https://github.com/dhamnaik-lab/TickAnvil/pull/510).
 
 ## The core without direct links to India code — 1 January 2027 IST
 
-- **Waiting for the owner, drafts:** step 1 `claude/decouple-1-bse-code-index`; step 2 `claude/decouple-2-core-links`; step 3, part 1 `claude/decouple-3a-bar-batch-move`; step 3, part 2 `claude/decouple-3b-core-daily-writer`. Merge them in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **Completed and merged on 2 January 2027:** step 1 [PR #496](https://github.com/dhamnaik-lab/TickAnvil/pull/496); step 2 [PR #497](https://github.com/dhamnaik-lab/TickAnvil/pull/497); step 3, part 1 [PR #498](https://github.com/dhamnaik-lab/TickAnvil/pull/498); step 3, part 2 [PR #500](https://github.com/dhamnaik-lab/TickAnvil/pull/500). See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
 - **Running:** nothing.
-- **Next:** the same as in the section above. The test covered these four drafts too.
+- **Next:** the same as in the section above. The test covered these four too. The owner decides on steps 4 and 5: the Bhavcopy code and the Corporate Actions code into their own crates.
 
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 

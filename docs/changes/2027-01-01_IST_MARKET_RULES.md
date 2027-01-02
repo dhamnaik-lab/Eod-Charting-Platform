@@ -2,14 +2,14 @@
 
 The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The core assumed things of every market that are true for India only. The India Corporate Actions plugin, which knows the identity of NSE and BSE, says them now. Each part stands on top of the one before, and the first one on `claude/decouple-3b-core-daily-writer`.
 
-**State: drafts. Built for Windows and tested in the application on 2 January 2027, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). Not merged. The branches hold `main @ 50e05043` since then. The merge waits for the owner's word.**
+**State: merged on 2 January 2027, on the owner's word "merge the eight drafts in order once checks are green", each pull request after its checks passed. Built for Windows and tested in the application on the same day before the merge, without #505 and #506, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). The whole of `main @ 27380576` has not been looked at in the application yet.**
 
-| | What | Branch |
-| --- | --- | --- |
-| Part 1 | Import, symbol lists and market snapshots ask the plugin of a market | `claude/decouple-4a-market-rules` |
-| Part 2 | So do the scanner's named targets and the rule on short positions of the backtester | `claude/decouple-4b-scan-backtest-rules` |
-| Part 3 | A window starts with the user's own market | `claude/decouple-5a-window-first-choices` |
-| Part 4 | Money is written in the currency of the market | `claude/decouple-5b-market-money` |
+| | What | Branch | Merged as |
+| --- | --- | --- | --- |
+| Part 1 | Import, symbol lists and market snapshots ask the plugin of a market | `claude/decouple-4a-market-rules` | [PR #501](https://github.com/dhamnaik-lab/TickAnvil/pull/501), `74428431` |
+| Part 2 | So do the scanner's named targets and the rule on short positions of the backtester | `claude/decouple-4b-scan-backtest-rules` | [PR #502](https://github.com/dhamnaik-lab/TickAnvil/pull/502), `aab56f88` |
+| Part 3 | A window starts with the user's own market | `claude/decouple-5a-window-first-choices` | [PR #503](https://github.com/dhamnaik-lab/TickAnvil/pull/503), `04c9a028` |
+| Part 4 | Money is written in the currency of the market | `claude/decouple-5b-market-money` | [PR #504](https://github.com/dhamnaik-lab/TickAnvil/pull/504), `27380576` |
 
 ## How a plugin says it
 
