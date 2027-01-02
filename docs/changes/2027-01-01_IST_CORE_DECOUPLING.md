@@ -2,7 +2,7 @@
 
 The owner asked on 1 January 2027 for the "remaining de-coupling work". This is Wave 4B-3 of the [decoupling roadmap](../plans/2026-12-20_IST_WAVE4_MULTI_MARKET_DECOUPLING_PLAN.md), with the links that the roadmap did not name. Small pull requests, one on top of the other, made from `main @ 4e78bf3a`.
 
-**State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
+**State: drafts. Built for Windows and tested in the application on 2 January 2027, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). Not merged. The merge waits for the owner's word, and the branches conflict with `main @ 50e05043` in `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`.**
 
 | | What | Branch |
 | --- | --- | --- |
@@ -79,8 +79,10 @@ Not done, and not in the roadmap:
 | Step 2: the full Rust tests on GitHub at `e0de4d69` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. One test was added after that | PASS |
 | Step 3, part 1: the full Rust tests on GitHub at `9c810a3d` (2,291 passed, 43 ignored as before), and the compile of the build without the India plugins. Two imports were corrected and a test was added after that | PASS |
 | Step 3, part 2: the full Rust tests on GitHub at `e7979f74` (2,296 passed, 43 ignored as before), the compile of the build without the India plugins, and all renderer tests, the type check and the renderer build | PASS |
-| Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
-| A Windows build, and the application on copies of the databases | NOT RUN |
+| The named Rust tests on Windows, default build, at `d5a5081e` | PASS (1,526 passed, 34 ignored) |
+| Tests of a build without the India plugins, on Windows, 2 January 2027: `normalized_feed_writer`, `data_feed_host`, `bootstrap`, `database_hooks` | PASS (24 passed, 1 ignored) |
+| Windows build `20270102.123453` from `d5a5081e`, and the application on copies of the databases | PASS for points 1 to 10 of the list below. Every price file is the same as from the app of before, also after an interrupted download. See the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md) |
+| Point 11, a batch of another exchange through the plugin action | NOT TESTED in the application. No window calls it; the Rust tests do |
 
 ## To look at in the application
 

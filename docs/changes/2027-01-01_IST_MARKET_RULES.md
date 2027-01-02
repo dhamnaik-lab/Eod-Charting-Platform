@@ -2,7 +2,7 @@
 
 The owner chose "The leftover NSE and BSE rules" on 1 January 2027, after the [core without direct links to India code](2027-01-01_IST_CORE_DECOUPLING.md). The core assumed things of every market that are true for India only. The India Corporate Actions plugin, which knows the identity of NSE and BSE, says them now. Each part stands on top of the one before, and the first one on `claude/decouple-3b-core-daily-writer`.
 
-**State: drafts. Not merged, not built for Windows and not seen in the application. The merge waits for the owner's word.**
+**State: drafts. Built for Windows and tested in the application on 2 January 2027, see the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md). Not merged. The merge waits for the owner's word, and the branches conflict with `main @ 50e05043` in `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`.**
 
 | | What | Branch |
 | --- | --- | --- |
@@ -83,8 +83,10 @@ Not done:
 | Part 4, at `813145d7`: the full Rust tests on GitHub (2,303 passed, 43 ignored as before), the compile of the build without the India plugins, all renderer tests (8,290 passed, 1 skipped as before), the type check and the renderer build. The line of part 3 came in after that | PASS |
 | First check of the pull request of part 4: one Renko test, which this work does not touch, needed 5.2 seconds on a slow machine of GitHub and has 5. It needs 2 to 3.5 elsewhere. It now compares its half a million bricks in a cheaper way, as strictly as before | CORRECTED |
 | First check of the pull request of part 2: one test of the broker host, which this work does not touch, failed on the Intel Mac of GitHub. The host counts the prices that it leaves out just before it hands on the trades, and the test waited for the count only. It now waits for both. The host itself is unchanged | CORRECTED |
-| Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
-| A Windows build, and the application on copies of the databases | NOT RUN |
+| The named Rust tests on Windows, default build, at `d5a5081e` | PASS (1,526 passed, 34 ignored) |
+| Tests of a build without the India plugins, on Windows, 2 January 2027: `normalized_feed_writer`, `data_feed_host`, `bootstrap`, `database_hooks` | PASS (24 passed, 1 ignored) |
+| Windows build `20270102.123453` from `d5a5081e`, and the application on copies of the databases | PASS, apart from the undo of an import in points 1 and 2 of the list below. See the [test report](../testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md) |
+| The undo of an import | PARTLY. In a new database it removes the empty symbol, for NSE, BSE and NASDAQ. In a database with adjusted price files it keeps the symbol, as the app of before does: the row in `adjusted_eod_sync_state` counts as a use of the symbol |
 
 ## To look at in the application
 

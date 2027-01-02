@@ -5,8 +5,9 @@
 - **To know:** NSE and BSE work as before, apart from the undo of an import, which now also removes the empty symbols of BSE and other markets. Import and Backtester start with the default exchange of Settings, where it is set to another one than NSE. Charts of NFO, BFO, CDS and BCD show rupees and Indian time.
 - **Affected:** new `market_rules.rs` in the Corporate Actions crate and in `plugin_host/`; the plugin SDK; `plugin_host.rs`, `database.rs`, `symbol_search.rs`, `daily_market_snapshot.rs`, `index_aliases.rs`, `imports.rs`, `manual_import_recovery.rs`, `bhavcopy/`; `native_scanner/ast.rs`, `universe.rs` and `ipc.rs`, `backtester/admission.rs`; `appSettingsService.ts`, `exchangeProfiles.ts`, `priceDecimals.ts`, `runScope.ts`, `strategyRequest.ts`, `BacktesterWindow.tsx`; `formatBacktest.ts`, the other Backtester components, `ChartEngine.ts`, `Renderer.ts`, `ChartDrawingPropertiesDialog.tsx`, `saved_runs.rs`; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** see the table in the change record. NOT RUN: the tests of a build without the India plugins, a Windows build, the application.
-- **Remaining:** the merge, which waits for the owner's word, a Windows build and the test on copies of the databases. What still is of one market stands in the change record.
+- **Checks:** see the table in the change record. Tested on 2 January 2027 with build `20270102.123453` from `d5a5081e`, on copies of both databases and of the profile: nothing that these drafts broke. See the [test report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
+- **Found, and older than this work:** in a database with adjusted price files the undo of an import keeps the empty symbol, in the app of before too. The row in `adjusted_eod_sync_state` counts as a use of the symbol (`load_symbol_reference_set` in `manual_import_recovery.rs`).
+- **Remaining:** the merge, which waits for the owner's word. All eight drafts conflict with `main @ 50e05043` in `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; the code merges cleanly. What still is of one market stands in the change record.
 
 ## The core without direct links to India code — 1 January 2027 IST
 
@@ -15,8 +16,8 @@
 - **To know:** no table, no price file and no journal changes its format. The daily download runs through the moved code of step 3, part 1. NSE and BSE bars always pass the India checks, whoever sends them.
 - **Affected:** new `plugin_host/database_hooks.rs`, `core_boundary_tests.rs`, `corporate_action_imports/startup_backfills.rs` and `official_price_adjustment.rs`; the plugin SDK and both India crates; `bootstrap.rs`, `instrument_mutations.rs`, `quote_anomalies.rs`, `adjustment_ledger_host.rs`, `read_time_mapping.rs`, `settings.rs`, `watchlists.rs`, `india_plugins.rs`, `main.rs`; new `bar_batch_ingestion.rs`, out of `bhavcopy/ingestion.rs`; new `normalized_feed_writer.rs`; `data_feed_host.rs`; tests.
 - **Backup:** none, the backup script runs on Windows only.
-- **Checks:** PASS: `rustfmt --check`, and on GitHub the full Rust tests and the compile of the build without the India plugins. NOT RUN: the tests of that build, a Windows build, the application.
-- **Remaining:** the merge, which waits for the owner's word, a Windows build and the test on copies of the databases. After that the owner decides on steps 4 and 5: the Bhavcopy code and the Corporate Actions code into their own crates.
+- **Checks:** PASS: `rustfmt --check`, and on GitHub the full Rust tests and the compile of the build without the India plugins. PASS on Windows, 2 January 2027: the named Rust tests of both builds, and the application on copies. The daily download, a repair and an interrupted download give the same price files as the app of before. See the [test report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
+- **Remaining:** the merge, which waits for the owner's word. After that the owner decides on steps 4 and 5: the Bhavcopy code and the Corporate Actions code into their own crates.
 
 ## Esc in the chart's right-click menu, and Delete after the scale settings — 1 January 2027 IST
 
