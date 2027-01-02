@@ -1,4 +1,8 @@
 //! Shared backend modules for the EOD Charting Platform shell and its maintenance binary.
+// The core has functions for a plugin with a daily feed, such as the batch writer and the
+// browser download. A build without such a plugin never calls them.
+#![cfg_attr(not(feature = "plugin-india-bhavcopy"), allow(dead_code))]
+
 pub mod app_profile;
 pub mod backtester;
 pub mod batch_runtime;
