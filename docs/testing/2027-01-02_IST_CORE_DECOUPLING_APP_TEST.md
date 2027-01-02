@@ -2,7 +2,7 @@
 
 Pull requests #496, #497, #498, #500, #501, #502, #503 and #504, tested together on `claude/decouple-5b-market-money @ d5a5081e`, which holds all eight.
 
-**Result: nothing was found that these eight pull requests broke. No code was corrected.** One point of the test list does not work on a copy of the owner's database, and it does not work in the present app either (see "Found, and older than this work"). All eight conflict with `main @ 50e05043` in two documents, so they cannot be merged as they stand.
+**Result: nothing was found that these eight pull requests broke. No code was corrected.** One point of the test list does not work on a copy of the owner's database, and it does not work in the present app either (see "Found, and older than this work"). After the test `main @ 50e05043` was brought into all eight branches, because they conflicted with it in `HANDOFF.md` and the next-thread prompt. The code of both sides is unchanged by that, and the two sides change no file of the windows in common. The application was not built again, so these branches together with #505 and #506 are not tested in it.
 
 ## What was tested with what
 

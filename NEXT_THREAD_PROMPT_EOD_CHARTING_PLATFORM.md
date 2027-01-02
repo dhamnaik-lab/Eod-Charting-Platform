@@ -3,7 +3,7 @@
 - **Waiting for the owner, drafts:** part 1 `claude/decouple-4a-market-rules`; part 2 `claude/decouple-4b-scan-backtest-rules`; part 3 `claude/decouple-5a-window-first-choices`; part 4 `claude/decouple-5b-market-money`. Merge them after the four drafts of the section below, in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_MARKET_RULES.md).
 - **Running:** nothing.
 - **Tested** on 2 January 2027 with build `20270102.123453`: [report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
-- **Next:** the owner's word on the merge. Before it, `main` has to go into the branches: they conflict in `HANDOFF.md` and this file. Open question to the owner: correct the undo of an import, which keeps the empty symbol in a database with adjusted price files.
+- **Next:** the owner's word on the merge. All eight branches hold `main @ 50e05043` since 2 January 2027. Open question to the owner: correct the undo of an import, which keeps the empty symbol in a database with adjusted price files.
 
 ## The core without direct links to India code — 1 January 2027 IST
 

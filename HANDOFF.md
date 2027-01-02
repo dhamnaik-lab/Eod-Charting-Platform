@@ -7,7 +7,7 @@
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** see the table in the change record. Tested on 2 January 2027 with build `20270102.123453` from `d5a5081e`, on copies of both databases and of the profile: nothing that these drafts broke. See the [test report](docs/testing/2027-01-02_IST_CORE_DECOUPLING_APP_TEST.md).
 - **Found, and older than this work:** in a database with adjusted price files the undo of an import keeps the empty symbol, in the app of before too. The row in `adjusted_eod_sync_state` counts as a use of the symbol (`load_symbol_reference_set` in `manual_import_recovery.rs`).
-- **Remaining:** the merge, which waits for the owner's word. All eight drafts conflict with `main @ 50e05043` in `HANDOFF.md` and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`; the code merges cleanly. What still is of one market stands in the change record.
+- **Remaining:** the merge, which waits for the owner's word. All eight drafts hold `main @ 50e05043` since 2 January 2027, so they have no conflict with it. The application was tested before that, without #505 and #506. What still is of one market stands in the change record.
 
 ## The core without direct links to India code — 1 January 2027 IST
 
