@@ -34,6 +34,7 @@ pub mod json_archive;
 pub mod manifest;
 mod migration;
 pub mod nifty_history_pure;
+pub mod nifty_history_review;
 pub mod pre_import;
 pub mod run_host;
 pub mod security_admission;

@@ -1,7 +1,7 @@
 ## The Bhavcopy code moves into its own crate — 2 January 2027 IST
 
-- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
-- **Next:** the NIFTY history moves into `crates/eod-plugin-india-bhavcopy`. The merge is the owner's decision.
+- **Open drafts:** step 1 `claude/bhavcopy-1-plugin-build-only`, step 2 `claude/bhavcopy-2-calendar-and-holidays`, step 3 `claude/bhavcopy-3-downloads`, step 4 `claude/bhavcopy-4-reader-and-checks`, step 5 `claude/bhavcopy-5-plan-and-downloads`, step 6 `claude/bhavcopy-6-import`, step 7 `claude/bhavcopy-7-nifty-history`. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Next:** the PC test of these drafts, then the merge. After that the Corporate Actions code, if the owner wants it. The merge is the owner's decision.
 
 ## The link of a holiday calendar can be saved — 2 January 2027 IST
 

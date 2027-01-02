@@ -12,6 +12,7 @@ Step 4 of the [core without direct links to India code](2027-01-01_IST_CORE_DECO
 | Step 4 | The reader of the daily files and its checks are in the plugin crate | `claude/bhavcopy-4-reader-and-checks` |
 | Step 5 | The plan of a batch and the download of a daily file are in the plugin crate | `claude/bhavcopy-5-plan-and-downloads` |
 | Step 6 | The import and the run of a batch are in the plugin crate; the app writes the prices behind an interface | `claude/bhavcopy-6-import` |
+| Step 7 | The review of the NIFTY history is in the plugin crate | `claude/bhavcopy-7-nifty-history` |
 
 ## Step 1: one copy of the code
 
@@ -125,11 +126,15 @@ Now the plugin runs the whole download. The app keeps what touches a price file:
 
 The old and the new import ran side by side on the same files, in both storage modes: new files, new days, a repair, different prices, unreadable files, an interruption, a shortened and a damaged price file, a file that cannot be written, and one date. Messages, log lines, results, database rows and price files were the same, apart from times and random names.
 
+## Step 7: the review of the NIFTY history
+
+`nifty_history_review.rs` in the plugin crate asks NSE for the official rows, compares them with the chosen file and with the price files, keeps the evidence and writes the approved file. The app keeps the two commands. Its Manual Import writes the approved rows, with the journal and Undo, as before.
+
+Now the Bhavcopy code in the app is the commands of the windows, what the app answers to the plugin (`bhavcopy/host.rs`), and the tests that need the database of the app.
+
 ## What comes next
 
-What the code still takes from the app, in the order in which it can move:
-
-3. **The NIFTY history,** `nifty_history.rs`: a review of an official file, written by the Manual Import of the app.
+The Bhavcopy code is done. Last comes the Corporate Actions code, step 5 of the [record above](2027-01-01_IST_CORE_DECOUPLING.md): about 68,000 lines in `src-tauri-shell/src/database/`. The owner has not decided on it yet.
 
 ## Checks
 
@@ -150,6 +155,8 @@ What the code still takes from the app, in the order in which it can move:
 | Step 6: the full Rust tests, on Linux | PASS. App 2,236 passed, 43 ignored; feed kit 14; Bhavcopy crate 76; Corporate Actions crate 166. 5 tests are new |
 | Step 6: the import before and after the move, side by side on the same files, in both storage modes | The same messages, log lines, results, database rows and price files |
 | Step 6: type check for Windows of both builds, tests included | PASS, no new warning |
+| Step 7: the full Rust tests, on Linux | PASS. App 2,228 passed, 43 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. 8 tests moved with their code |
+| Step 7: type check for Windows of both builds and of the maintenance tool, tests included | PASS, no new warning |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
@@ -163,3 +170,4 @@ On copies of a database and of the profile.
 - **Step 4:** the daily download of a date that is complete already, which must write nothing; of a date that is missing; and a repair of one date with the switch for it. Then compare the price files with those of the present app, as in the last test.
 - **Step 5:** an update of all four exchanges with nothing new; a date range over a weekend and a holiday, which are skipped; and a stop in the middle.
 - **Step 6** is the part to test well: a daily update with new days; the same again, which writes nothing; a repair of one date; the app closed in the middle of an import and opened again, then another download; the download of one date; and a range of several months. Then compare the price files with those of the present app.
+- **Step 7:** the review of the NIFTY history for one year that the app has already, which must call every row existing and import nothing.
