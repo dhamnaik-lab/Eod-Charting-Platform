@@ -47,8 +47,8 @@ interface TimeframeGateDeps {
 
 /**
  * Returns the gated choice of a time frame. It resolves to true when the chart changed, and to
- * false when the click was ignored: the symbol has no data fine enough, or another chart,
- * symbol or database was shown by the time the answer came.
+ * false when the click was ignored: the symbol has no data fine enough, another chart, symbol
+ * or database was shown by the time the answer came, or the chart had a later choice by then.
  */
 export function createTimeframeGate(deps: TimeframeGateDeps) {
   const shown = () => {
@@ -76,10 +76,17 @@ export function createTimeframeGate(deps: TimeframeGateDeps) {
     return keep;
   };
 
+  /** Counts the choices. An answer that comes late does not undo a later choice, such as D at once after 5m. */
+  let choices = 0;
+  /** The number of the last choice that each chart took, by the id of the chart. */
+  const taken = new Map<string | null, number>();
+
   return async (timeframe: ChartTimeframe): Promise<boolean> => {
     const asked = shown();
+    const choice = ++choices;
     // Day and longer are built from the daily file, which every symbol with a chart has.
     if (!isIntradayChartTimeframe(timeframe)) {
+      taken.set(asked.tabId, choice);
       deps.setTimeframe(timeframe);
       return true;
     }
@@ -94,10 +101,12 @@ export function createTimeframeGate(deps: TimeframeGateDeps) {
       || now.databasePath !== asked.databasePath
       || now.instrument?.symbol !== asked.instrument?.symbol
       || now.instrument?.exchange !== asked.instrument?.exchange
+      || (taken.get(asked.tabId) ?? 0) > choice
     ) {
       return false;
     }
     if (!chartTimeframeAvailability(timeframe, finest, asked.instrument?.symbol ?? null).available) return false;
+    taken.set(asked.tabId, choice);
     if (keep.size) deps.setTimeframe(timeframe, keep);
     else deps.setTimeframe(timeframe);
     return true;
