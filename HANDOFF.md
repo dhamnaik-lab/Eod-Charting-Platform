@@ -3,7 +3,7 @@
 - **Resume point:** draft pull requests, each on top of the one before, from `main @ 005dcdf1`: step 1 `claude/bhavcopy-1-plugin-build-only`. Written on the owner's "Yes" to "Should I start moving the Bhavcopy code into its own plugin?". No merge without the owner's word. Details: [change record](docs/changes/2027-01-02_IST_BHAVCOPY_OWN_CRATE.md).
 - **What it does:** the build without the India plugins no longer compiles any Bhavcopy code, and the second copies that it needed are deleted, about 2,460 lines.
 - **To know:** the app of the owner does not change. None of the removed lines was compiled into it.
-- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`.
+- **Affected:** `src-tauri-shell/src/lib.rs`, `bhavcopy/` and `nifty_history.rs`; the window test `BhavcopyOfficialHolidaySync.test.ts`.
 - **Backup:** none, the backup script runs on Windows only.
 - **Checks:** see the table in the change record. NOT RUN: a Windows build and the application.
 - **Remaining:** calendar, holidays and settings; then the downloads; then parser, admission, coverage and import. After that the Corporate Actions code, step 5.

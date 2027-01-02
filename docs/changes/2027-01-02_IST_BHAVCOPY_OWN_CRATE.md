@@ -16,6 +16,7 @@ The app crate has two builds: the one of the owner with the India plugins, and a
 - The second copies are gone, about 2,460 lines.
 - **The app of the owner is the same.** None of the removed lines was ever compiled into it: each stood behind `#[cfg(not(feature = "plugin-india-bhavcopy"))]`.
 - One test of the lean build went with them. It said that this build has no Bhavcopy tables and that its stand-in parsers refuse. The tables are still checked, by `p2b_fresh_schema_contains_only_compiled_plugin_tables_and_indexes`, and the stand-ins do not exist any more.
+- One window test reads the text of the Rust files. It found the reader of the NSE calendar in the second copy, and now looks in the plugin crate.
 
 ## What comes next
 
@@ -32,6 +33,7 @@ What the code still takes from the app, in the order in which it can move:
 | `rustfmt --check` on every changed Rust file | PASS |
 | Step 1, on GitHub: compile of both builds and the full Rust tests (`60ed50fc`) | PASS. 2,304 passed, 43 ignored, the same as on `main` |
 | The build without the India plugins had 16 new warnings about code of the core that only a plugin with a daily feed calls | They are off for that build, in `lib.rs`. The build of the owner still reports unused code |
+| The window test `BhavcopyOfficialHolidaySync.test.ts`, which failed on GitHub after step 1 | PASS with its new place to look. The full window tests run on GitHub |
 | Tests of a build without the India plugins | NOT RUN. GitHub compiles that build but does not run its tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
