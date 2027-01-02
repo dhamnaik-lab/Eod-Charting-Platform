@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRenderableIndicator, buildRenderableIndicators } from '../Indicators';
 import type { OHLCBar, OverlayIndicator } from '../types';
+import { listOf } from '@/indicators/seriesValues';
 
 describe('Supertrend (SUPERTREND) Indicator Engine', () => {
   // Helper to generate a trending price sequence
@@ -77,10 +78,10 @@ describe('Supertrend (SUPERTREND) Indicator Engine', () => {
 
     // Warmup: indices 0..9 should be null
     for (let i = 0; i < 10; i++) {
-      expect(line.values[i]).toBeNull();
+      expect(listOf(line.values)[i]).toBeNull();
     }
     // Bar index 10 should have a valid numerical value
-    expect(typeof line.values[10]).toBe('number');
+    expect(typeof listOf(line.values)[10]).toBe('number');
   });
 
   it('enforces non-decreasing trailing lower band in a sustained uptrend', () => {
@@ -101,7 +102,7 @@ describe('Supertrend (SUPERTREND) Indicator Engine', () => {
     // Check uptrend section (bars 5..14): lower band should never decrease
     let prevVal: number | null = null;
     for (let i = 5; i < 15; i++) {
-      const val = line.values[i];
+      const val = listOf(line.values)[i];
       if (val !== null) {
         if (prevVal !== null) {
           expect(val).toBeGreaterThanOrEqual(prevVal);

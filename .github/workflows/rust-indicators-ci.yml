@@ -1,0 +1,62 @@
+name: Rust Indicators CI
+
+# Trial: the indicator formulas in Rust for the chart window.
+#
+# The built WebAssembly file is committed, so that nobody needs the extra Rust target to run, test
+# or build the app. This job builds it again from the source and holds the new file to the values of
+# the TypeScript formulas. So a formula that was changed without a right result does not pass. The
+# Renderer CI tests the committed file in the same way.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'crates/eod-indicators/**'
+      - 'crates/eod-indicators-wasm/**'
+      - 'src/indicators/fastFormulas.ts'
+      - 'src/indicators/rust/**'
+      - 'src/indicators/__tests__/rustIndicators.test.ts'
+      - 'scripts/build-indicators-wasm.mjs'
+      - '.github/workflows/rust-indicators-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  indicators:
+    name: Rust indicator formulas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Add the WebAssembly target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+
+      - name: Test the formulas
+        run: |
+          cargo test --manifest-path crates/eod-indicators/Cargo.toml
+          cargo test --manifest-path crates/eod-indicators-wasm/Cargo.toml
+
+      - name: Build the file again from the source
+        run: node scripts/build-indicators-wasm.mjs target/eod_indicators_new.wasm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: The new file gives the values of the TypeScript formulas
+        env:
+          INDICATORS_WASM: ${{ github.workspace }}/target/eod_indicators_new.wasm
+        run: npx vitest run src/indicators/__tests__/rustIndicators.test.ts

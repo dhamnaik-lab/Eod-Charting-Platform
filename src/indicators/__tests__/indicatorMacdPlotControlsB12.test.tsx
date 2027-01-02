@@ -5,6 +5,7 @@ import { IndicatorSettingsDialog } from '@/components/IndicatorSettingsDialog';
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
+import { listOf } from '@/indicators/seriesValues';
 
 let showStyleTab = false;
 vi.mock('react', async (importOriginal) => {
@@ -120,7 +121,7 @@ describe('B12: MACD settings reflect actual supported plot rendering', () => {
     expect(result.histogram).toMatchObject({
       positiveColor: '#123abc', negativeColor: '#ab3210',
     });
-    expect(result.histogram?.values.some(value => typeof value === 'number')).toBe(true);
+    expect(listOf(result.histogram!.values).some(value => typeof value === 'number')).toBe(true);
   });
 
   it('preserves legacy plot-style, opacity and supported fields through workspace restore', () => {

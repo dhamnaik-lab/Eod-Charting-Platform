@@ -64,6 +64,7 @@ import { ChartEmptyState, ChartLoadingSkeleton } from './FeedbackStates';
 import { IntradayChartNotice } from './FeedbackStates';
 import { CrosshairDataPanel, type CrosshairDataPanelHandle } from './CrosshairDataPanel';
 import { useUiPreference } from '@/features/app/uiPreferences';
+import { useRustFormulasActive } from '@/indicators/rust/rustIndicators';
 import { chartGroupLinkIsOn, findChartGroup } from '@/features/workspace/chartGroups';
 import { registerDrawingActivity } from '@/features/charts/drawingActivity';
 import { onIndicatorsStepped } from '@/features/charts/indicatorStepEvents';
@@ -236,6 +237,7 @@ export function ChartCanvas({
   const crosshairDataPanelRef = useRef<CrosshairDataPanelHandle | null>(null);
   const crosshairDataPanelEnabled = useUiPreference('crosshairDataPanel');
   const barCompression = useUiPreference('barCompression');
+  const rustIndicators = useRustFormulasActive();
   const bhavcopyActive = usePluginActive('india-bhavcopy');
   const latestChartPointerRef = useRef<{ x: number; y: number } | null>(null);
   const inlineTextInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1657,6 +1659,7 @@ export function ChartCanvas({
     magnetEnabled,
     magnetStrength,
     barCompression,
+    rustIndicators,
   });
 
   useEffect(() => {

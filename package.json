@@ -17,6 +17,7 @@
     "build:renderer": "vite build",
     "build": "npm run typecheck:renderer && npm run tauri:check && npm run build:renderer",
     "test": "vitest run --exclude tmp/**",
+    "indicators:wasm": "node scripts/build-indicators-wasm.mjs",
     "themes:generate": "node scripts/generate-theme-tokens.mjs",
     "predev:renderer": "npm run themes:generate",
     "prebuild:renderer": "npm run themes:generate",

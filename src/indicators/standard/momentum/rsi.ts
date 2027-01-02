@@ -1,6 +1,6 @@
-import { RSI } from 'technicalindicators';
-import { buildLineSeries, getIndicatorReferenceLines, getSourceValues, type IndicatorBuilder } from '../../base';
+import { buildLineSeries, getIndicatorReferenceLines, getSourceRow, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastRsi } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildRSI: IndicatorBuilder<Extract<ChartIndicator, { kind: 'RSI' }>> = (
@@ -9,7 +9,7 @@ export const buildRSI: IndicatorBuilder<Extract<ChartIndicator, { kind: 'RSI' }>
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceRow(bars, sources, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   return {
     indicator,
@@ -18,7 +18,7 @@ export const buildRSI: IndicatorBuilder<Extract<ChartIndicator, { kind: 'RSI' }>
       buildLineSeries(
         'rsi',
         title,
-        RSI.calculate({ values: srcValues, period: indicator.period }),
+        fastRsi(srcValues, indicator.period),
         bars.length,
         indicator.color,
         1.8,

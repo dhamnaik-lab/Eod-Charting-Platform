@@ -87,6 +87,7 @@ import type {
 } from './types';
 import type { RenderableLineSeries, RenderableReferenceLine } from './Indicators';
 import type { RenderableZone } from '@/indicators/base';
+import { valueAt, type SeriesValues } from '@/indicators/seriesValues';
 import { placeTimeTags, type TimeTag } from './drawingScaleTags';
 import { getDrawingLabelPosition, getEffectiveDrawingExtendRight, isDrawingLabelVisible } from './DrawingCapabilities';
 import {
@@ -938,7 +939,7 @@ export function drawVolume(
 
 export function drawLine(
   ctx: CanvasRenderingContext2D,
-  values: Array<number | null>,
+  values: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -965,13 +966,13 @@ export function drawLine(
   let end = Math.min(Math.ceil(viewport.endIndex), values.length - 1);
   if (connectGaps) {
     // The line comes from the last value before the view and goes on to the first one after it.
-    while (start > 0 && values[start] === null) start -= 1;
-    while (end < values.length - 1 && values[end] === null) end += 1;
+    while (start > 0 && valueAt(values, start) === null) start -= 1;
+    while (end < values.length - 1 && valueAt(values, end) === null) end += 1;
   }
 
   if (plotStyle === 'circles' || plotStyle === 'cross') {
     for (let index = start; index <= end; index += 1) {
-      const value = values[index];
+      const value = valueAt(values, index);
       if (value === null) continue;
       const pointColor = colorValues?.[index] ?? color;
       ctx.strokeStyle = pointColor;
@@ -1001,7 +1002,7 @@ export function drawLine(
   let prevY = 0;
   let activeColor = color;
   for (let index = start; index <= end; index += 1) {
-    const value = values[index];
+    const value = valueAt(values, index);
     if (value === null) {
       if (connectGaps) continue;
       if (hasPoint) ctx.stroke();
@@ -1070,7 +1071,7 @@ export function drawIndicatorLine(
     ctx.save();
     if (typeof line.opacity === 'number') ctx.globalAlpha = line.opacity;
     for (let index = start; index <= end; index += 1) {
-      const value = line.values[index];
+      const value = valueAt(line.values, index);
       if (value === null) continue;
       const y = scaleY.toPixel(value);
       ctx.fillStyle = line.colorValues?.[index] ?? line.color;
@@ -1089,8 +1090,8 @@ export function drawIndicatorLine(
     const baseline = plotBaseline(scaleY, plotHeight);
     if (line.connectGaps) {
       // From the last value before the view to the first one after it, as the line itself.
-      while (start > 0 && line.values[start] === null) start -= 1;
-      while (end < line.values.length - 1 && line.values[end] === null) end += 1;
+      while (start > 0 && valueAt(line.values, start) === null) start -= 1;
+      while (end < line.values.length - 1 && valueAt(line.values, end) === null) end += 1;
     }
     ctx.save();
     ctx.globalAlpha = (line.opacity ?? 1) * AREA_FILL_OPACITY;
@@ -1107,7 +1108,7 @@ export function drawIndicatorLine(
       runStart = -1;
     };
     for (let index = start; index <= end; index += 1) {
-      const value = line.values[index];
+      const value = valueAt(line.values, index);
       if (value === null) {
         if (!line.connectGaps) closeRun(index - 1);
         continue;
@@ -1194,7 +1195,7 @@ export function drawBandFills(
 
 export function drawArea(
   ctx: CanvasRenderingContext2D,
-  values: Array<number | null>,
+  values: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -1206,7 +1207,7 @@ export function drawArea(
 ): void {
   const points: Array<{ x: number; y: number }> = [];
   for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), values.length - 1); index += 1) {
-    const value = values[index];
+    const value = valueAt(values, index);
     if (value !== null) {
       points.push({ x: scaleX.toPixel(index), y: scaleY.toPixel(value) });
     }
@@ -1332,7 +1333,7 @@ export function drawHLCArea(
 
 export function drawBaseline(
   ctx: CanvasRenderingContext2D,
-  values: Array<number | null>,
+  values: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -1346,7 +1347,7 @@ export function drawBaseline(
   const points: Array<{ x: number; y: number }> = [];
   
   for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), values.length - 1); index += 1) {
-    const value = values[index];
+    const value = valueAt(values, index);
     if (value !== null) {
       points.push({ x: scaleX.toPixel(index), y: scaleY.toPixel(value) });
     }
@@ -1406,7 +1407,7 @@ export function drawBaseline(
 
 export function drawHistogram(
   ctx: CanvasRenderingContext2D,
-  values: Array<number | null>,
+  values: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -1419,7 +1420,7 @@ export function drawHistogram(
   const alphaBefore = ctx.globalAlpha;
   if (typeof opacity === 'number') ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
   for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), values.length - 1); index += 1) {
-    const value = values[index];
+    const value = valueAt(values, index);
     if (value === null) {
       continue;
     }
@@ -1436,7 +1437,7 @@ export function drawHistogram(
 
 export function drawPoints(
   ctx: CanvasRenderingContext2D,
-  values: Array<number | null>,
+  values: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -1445,7 +1446,7 @@ export function drawPoints(
 ): void {
   ctx.fillStyle = color;
   for (let index = Math.max(Math.floor(viewport.startIndex), 0); index <= Math.min(Math.ceil(viewport.endIndex), values.length - 1); index += 1) {
-    const value = values[index];
+    const value = valueAt(values, index);
     if (value === null) {
       continue;
     }
@@ -4902,8 +4903,8 @@ function bandFillStyle(color: string, opacity: number | undefined): string {
  */
 export function drawBollingerBand(
   ctx: CanvasRenderingContext2D,
-  upper: Array<number | null>,
-  lower: Array<number | null>,
+  upper: SeriesValues,
+  lower: SeriesValues,
   viewport: Viewport,
   scaleX: ScaleX,
   scaleY: ScaleY,
@@ -4935,8 +4936,8 @@ export function drawBollingerBand(
   };
 
   for (let index = start; index <= end; index += 1) {
-    const upperValue = upper[index];
-    const lowerValue = lower[index];
+    const upperValue = valueAt(upper, index);
+    const lowerValue = valueAt(lower, index);
     if (upperValue === null || lowerValue === null) {
       fillRun();
       continue;

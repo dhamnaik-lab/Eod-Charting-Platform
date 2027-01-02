@@ -33,6 +33,7 @@ import {
   withKeptSettings,
 } from '@/indicators/indicatorTemplates';
 import { buildRenderableIndicators } from '@/indicators/registry';
+import { listOf } from '@/indicators/seriesValues';
 
 // The small settings window of every indicator: what it shows, that every control changes the
 // chart, and that taking an edit back leaves the indicator exactly as it was.
@@ -258,7 +259,7 @@ describe('Anchored VWAP', () => {
   it('starts on the chosen date, and draws nothing for a date after the last bar', () => {
     const avwap = fresh('avwap');
     const valuesFrom = (anchorDate: string) =>
-      buildRenderableIndicators(BARS, [withIndicatorValue(avwap, 'anchorDate', anchorDate)]).overlays[0].lines[0].values;
+      listOf(buildRenderableIndicators(BARS, [withIndicatorValue(avwap, 'anchorDate', anchorDate)]).overlays[0].lines[0].values);
     const started = valuesFrom(BARS[100].date);
     expect(started.slice(0, 100).every((value) => value === null)).toBe(true);
     expect(started[100]).toBeCloseTo((BARS[100].high + BARS[100].low + BARS[100].close) / 3, 8);

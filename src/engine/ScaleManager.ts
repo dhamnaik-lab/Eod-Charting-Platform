@@ -16,6 +16,7 @@ import { dateLikeBars, dayOfBarIndex, timeOfBarIndex, type BarCalendar } from '.
 import { calendarTimeframeFor, chartTimeframeParts, isIntradayChartTimeframe, isTradeBuiltChartTimeframe } from './chartTimeframeKind';
 import { isRenkoBarSeries } from './drawingAnchorBars';
 import { formatIntradayDateTime, niceIntradayXTicks } from './IntradayTimeAxis';
+import { valueAt, type SeriesValues } from '@/indicators/seriesValues';
 import type { ChartTimeframe, FutureMarginMode, OHLCBar, ScaleX, ScaleY, Viewport } from './types';
 
 const LEFT_GUTTER = 8;
@@ -100,12 +101,14 @@ export function buildScaleY(
   height: number,
   topPad = 0.05,
   bottomPad = 0.05,
-  overlaySeries: Array<Array<number | null>> = [],
+  overlaySeries: SeriesValues[] = [],
   fixedRange?: { min?: number; max?: number },
   logScale = false,
   lockVisibleRange = false,
   invertScale = false,
   isLineChart = false,
+  /** Prices that the scale has to hold at every bar, such as the levels of a pane. */
+  levels: readonly number[] = [],
 ): ScaleY {
   let min = Infinity;
   let max = -Infinity;
@@ -130,13 +133,20 @@ export function buildScaleY(
   overlaySeries.forEach((series) => {
     const sEnd = Math.min(Math.ceil(endIdx), series.length - 1);
     for (let index = start; index <= sEnd; index += 1) {
-      const value = series[index];
+      const value = valueAt(series, index);
       if (value !== null && Number.isFinite(value)) {
         if (value < min) min = value;
         if (value > max) max = value;
         hasValue = true;
       }
     }
+  });
+
+  levels.forEach((level) => {
+    if (!Number.isFinite(level)) return;
+    if (level < min) min = level;
+    if (level > max) max = level;
+    hasValue = true;
   });
 
   if (!hasValue) {

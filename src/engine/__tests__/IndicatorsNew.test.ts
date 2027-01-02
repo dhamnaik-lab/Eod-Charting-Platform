@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRenderableIndicator } from '../Indicators';
 import type { OHLCBar, OverlayIndicator } from '../types';
+import { listOf } from '@/indicators/seriesValues';
 
 const sampleBars: OHLCBar[] = [
   { date: '2026-01-01', timestamp: 1, open: 100, high: 110, low: 90, close: 105, volume: 1000 },
@@ -36,7 +37,7 @@ describe('New Indicators (CPR, StochRSI, AVWAP)', () => {
     expect(renderable?.lines[2].label).toBe('BC');
 
     const expectedPivotBar1 = (110 + 90 + 105) / 3;
-    expect(renderable?.lines[0].values[1]).toBeCloseTo(expectedPivotBar1, 4);
+    expect(listOf(renderable!.lines[0].values)[1]).toBeCloseTo(expectedPivotBar1, 4);
   });
 
   it('calculates Anchored VWAP correctly from anchor bar', () => {
@@ -51,9 +52,9 @@ describe('New Indicators (CPR, StochRSI, AVWAP)', () => {
     const renderable = buildRenderableIndicator(sampleBars, indicator, sources);
     expect(renderable).not.toBeNull();
     expect(renderable?.lines).toHaveLength(1);
-    expect(renderable?.lines[0].values[0]).toBeNull();
-    expect(renderable?.lines[0].values[1]).toBeNull();
-    expect(renderable?.lines[0].values[2]).not.toBeNull();
+    expect(listOf(renderable!.lines[0].values)[0]).toBeNull();
+    expect(listOf(renderable!.lines[0].values)[1]).toBeNull();
+    expect(listOf(renderable!.lines[0].values)[2]).not.toBeNull();
   });
 
   it('calculates Stochastic RSI lines correctly', () => {

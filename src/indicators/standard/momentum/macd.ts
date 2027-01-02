@@ -1,4 +1,3 @@
-import { MACD } from 'technicalindicators';
 import {
   buildLineSeries,
   getPlotColor,
@@ -6,13 +5,13 @@ import {
   getPlotLineStyle,
   getPlotLineWidth,
   getPlotSettings,
-  getSourceValues,
+  getSourceRow,
   isPlotVisible,
-  padSeries,
   type IndicatorBuilder,
   type RenderableLineSeries,
 } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastMacd } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildMACD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MACD' }>> = (
@@ -21,20 +20,13 @@ export const buildMACD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MACD' 
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceRow(bars, sources, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
-  const values = MACD.calculate({
-    values: srcValues,
-    fastPeriod: indicator.fastPeriod,
-    slowPeriod: indicator.slowPeriod,
-    signalPeriod: indicator.signalPeriod,
-    SimpleMAOscillator: false,
-    SimpleMASignal: false,
-  });
+  const values = fastMacd(srcValues, indicator.fastPeriod, indicator.slowPeriod, indicator.signalPeriod);
   const macdLine = buildLineSeries(
     'macd-main',
     getPlotLabel(indicator, 'macd', 'MACD'),
-    values.map((v) => v.MACD ?? null),
+    values.macd,
     bars.length,
     getPlotColor(indicator, 'macd', indicator.color),
     getPlotLineWidth(indicator, 'macd', 1.8),
@@ -43,7 +35,7 @@ export const buildMACD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MACD' 
   const signalLine = buildLineSeries(
     'macd-sig',
     getPlotLabel(indicator, 'signal', 'Signal'),
-    values.map((v) => v.signal ?? null),
+    values.signal,
     bars.length,
     getPlotColor(indicator, 'signal', indicator.signalColor),
     getPlotLineWidth(indicator, 'signal', 1.4),
@@ -61,7 +53,7 @@ export const buildMACD: IndicatorBuilder<Extract<ChartIndicator, { kind: 'MACD' 
       ? {
           key: 'macd-hist',
           label: getPlotLabel(indicator, 'histogram', 'Histogram'),
-          values: padSeries(values.map((v) => v.histogram ?? null), bars.length),
+          values: values.histogram,
           positiveColor: histogramSettings?.positiveColor ?? indicator.histogramPositiveColor,
           negativeColor: histogramSettings?.negativeColor ?? indicator.histogramNegativeColor,
         }

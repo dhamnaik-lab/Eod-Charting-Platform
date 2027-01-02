@@ -5,6 +5,7 @@ import { IndicatorSettingsDialog } from '@/components/IndicatorSettingsDialog';
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
+import { listOf } from '@/indicators/seriesValues';
 
 // SSR cannot click a tab. Keep the production component intact and render the
 // selected tab through the same React hook used by the real dialog.
@@ -160,8 +161,8 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
       kPeriod: 2,
       dPeriod: 4,
     }).panes[0].lines;
-    expect(original[0].values.some((value) => typeof value === 'number')).toBe(true);
-    expect(changed[0].values.some((value) => typeof value === 'number')).toBe(true);
+    expect(listOf(original[0].values).some((value) => typeof value === 'number')).toBe(true);
+    expect(listOf(changed[0].values).some((value) => typeof value === 'number')).toBe(true);
     expect(changed.map((line) => line.values)).not.toEqual(original.map((line) => line.values));
   });
 
@@ -174,14 +175,14 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
     };
     const [pivot, top, bottom] = rendered(custom).overlays[0].lines;
     expect([pivot.color, top.color, bottom.color]).toEqual(['#111111', '#222222', '#333333']);
-    expect([pivot.values[0], top.values[0], bottom.values[0]]).toEqual([null, null, null]);
+    expect([listOf(pivot.values)[0], listOf(top.values)[0], listOf(bottom.values)[0]]).toEqual([null, null, null]);
     const prev = bars[0];
     const expectedPivot = (prev.high + prev.low + prev.close) / 3;
     const midpoint = (prev.high + prev.low) / 2;
     const opposite = 2 * expectedPivot - midpoint;
-    expect(pivot.values[1]).toBeCloseTo(expectedPivot, 10);
-    expect(top.values[1]).toBeCloseTo(Math.max(midpoint, opposite), 10);
-    expect(bottom.values[1]).toBeCloseTo(Math.min(midpoint, opposite), 10);
+    expect(listOf(pivot.values)[1]).toBeCloseTo(expectedPivot, 10);
+    expect(listOf(top.values)[1]).toBeCloseTo(Math.max(midpoint, opposite), 10);
+    expect(listOf(bottom.values)[1]).toBeCloseTo(Math.min(midpoint, opposite), 10);
   });
 
   it('preserves AVWAP default and historical anchor-index/date calculations and color', () => {
@@ -189,11 +190,11 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
     const styled = rendered({ ...avwap, color: '#abc123' }).overlays[0].lines[0];
     expect(styled.color).toBe('#abc123');
     expect(styled.values).toEqual(ordinary.values);
-    expect(ordinary.values[0]).toBeCloseTo((bars[0].high + bars[0].low + bars[0].close) / 3, 10);
+    expect(listOf(ordinary.values)[0]).toBeCloseTo((bars[0].high + bars[0].low + bars[0].close) / 3, 10);
     const anchored = rendered({ ...avwap, anchorIndex: 5 }).overlays[0].lines[0];
     const dated = rendered({ ...avwap, anchorIndex: 1, anchorDate: bars[5].date }).overlays[0].lines[0];
-    expect(anchored.values.slice(0, 5)).toEqual([null, null, null, null, null]);
-    expect(anchored.values[5]).toBeCloseTo((bars[5].high + bars[5].low + bars[5].close) / 3, 10);
+    expect(listOf(anchored.values).slice(0, 5)).toEqual([null, null, null, null, null]);
+    expect(listOf(anchored.values)[5]).toBeCloseTo((bars[5].high + bars[5].low + bars[5].close) / 3, 10);
     expect(dated.values).toEqual(anchored.values);
   });
 
@@ -228,6 +229,6 @@ describe('B10: missing indicator settings schemas reflect supported builder fiel
     expect(dialog(entries[0])).toMatch(label('RSI Period'));
     expect(dialog(entries[1], 'style')).toContain('aria-label="Pivot color"');
     expect(dialog(entries[2])).toContain(`value="${bars[10].date}"`);
-    expect(rendered(entries[2]).overlays[0].lines[0].values.slice(0, 10)).toEqual(Array(10).fill(null));
+    expect(listOf(rendered(entries[2]).overlays[0].lines[0].values).slice(0, 10)).toEqual(Array(10).fill(null));
   });
 });

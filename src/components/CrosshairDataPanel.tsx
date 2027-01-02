@@ -7,6 +7,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from 'react';
 import { buildRenderableIndicators } from '@/engine/Indicators';
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
+import { valueAt, type SeriesValues } from '@/indicators/seriesValues';
 import type { CrosshairState, OHLCBar, OverlayIndicator } from '@/engine/types';
 import {
   computeCrosshairPanelPlacement,
@@ -34,7 +35,7 @@ export interface CrosshairDataPanelProps {
 interface IndicatorSeries {
   label: string;
   color: string;
-  values: Array<number | null>;
+  values: SeriesValues;
   decimals?: number;
 }
 
@@ -111,7 +112,7 @@ export const CrosshairDataPanel = forwardRef<CrosshairDataPanelHandle, Crosshair
         const values: CrosshairIndicatorValue[] = series.map((item) => ({
           label: item.label,
           color: item.color,
-          value: item.values[index],
+          value: valueAt(item.values, index),
           decimals: item.decimals,
         }));
         writeReadout(panel, formatCrosshairReadout(bar, index > 0 ? currentBars[index - 1] : null, values, onIntraday));

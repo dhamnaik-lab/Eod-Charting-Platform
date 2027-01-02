@@ -11,6 +11,7 @@ import {
 } from '@/indicators/indicatorPlotRows';
 import { plotColorOf } from '@/indicators/indicatorPresentation';
 import { buildRenderableIndicators, INDICATOR_REGISTRY } from '@/indicators/registry';
+import { listOf, type SeriesValues } from '@/indicators/seriesValues';
 
 function makeBars(count: number): OHLCBar[] {
   let seed = 7;
@@ -106,7 +107,7 @@ function withPresentation(indicator: OverlayIndicator, presentation: IndicatorPr
 
 /** What is drawn, without the parts that a style change does not touch. */
 function drawing(result: Built): string {
-  const values = (series: Array<number | null>) => series.reduce((sum: number, value, index) => sum + (value ?? 0) * (index + 1), 0);
+  const values = (series: SeriesValues) => listOf(series).reduce((sum: number, value, index) => sum + (value ?? 0) * (index + 1), 0);
   return JSON.stringify({
     lines: result.lines.map((line) => [line.key, line.color, new Set(line.colorValues ?? []).size && [...new Set(line.colorValues)], line.lineWidth, line.lineStyle, line.plotStyle, values(line.values)]),
     histogram: result.histogram && [result.histogram.positiveColor, result.histogram.negativeColor, [...new Set(result.histogram.colorValues ?? [])], values(result.histogram.values)],

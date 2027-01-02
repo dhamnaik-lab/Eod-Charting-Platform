@@ -1,3 +1,33 @@
+## Faster chart lists: indicator values as plain numbers — 2 January 2027 IST
+
+- **Resume point:** the branch `claude/faster-chart-lists` holds PR #508, which holds PR #495. Merge in the order #495, #508, this one, after the live test of #495. Details: [change record](docs/changes/2027-01-02_IST_FASTER_CHART_LISTS.md).
+- **What it does:** the values of SMA, EMA, RSI, MACD, ATR and Bollinger Bands are rows of plain numbers. One live update of eight charts takes about 34 ms in place of 100 ms with #495 and 525 ms on `main` (cloud computer, made-up prices, calculation only). The values are the same.
+- **To know:** read the values of a line with `valueAt` or `listOf` of `seriesValues.ts`. `line.values[index]` does not compile.
+- **Affected:** `src/indicators/` (`seriesValues.ts` new, `base.ts`, `fastFormulas.ts`, `registry.ts`, `chaining.ts`, `indicatorPresentation.ts`, `studySourceChoices.ts`, `rustIndicators.ts`, the six indicators, MA Cross), `ChartEngine.ts`, `Renderer.ts`, `ScaleManager.ts`, `Signals.ts`, `ChartPriceLegendOverlay.tsx`, `CrosshairDataPanel.tsx`; tests; documents. The Rust code, the scanner, alerts and backtester are not touched.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,768 passed, 1 skipped as before, with `--testTimeout 30000`), the type check and the renderer build; values and drawing steps are identical to before. NOT RUN: the Rust tests (no Rust file is changed), the application.
+- **Remaining:** the four points to look at in the application, in the change record.
+
+## Trial: six indicators in Rust, behind a switch — 2 January 2027 IST
+
+- **Resume point:** the branch `claude/rust-indicators-trial` holds PR #495 and waits for it. Then a build, a test in the application and the owner's word. Details: [change record](docs/changes/2027-01-02_IST_RUST_INDICATORS_TRIAL.md).
+- **What it does:** SMA, EMA, RSI, MACD, ATR and Bollinger Bands can run in Rust inside the chart window, as WebAssembly. Off at first; the switch is "Toggle Rust Indicators (trial)" in the Command Palette only.
+- **To know:** the values are the same, and the speed is the same too. The time goes into the lists around the formulas, not into the sums. Rust gives one formula for all parts of the app; speed needs charts that read plain rows of numbers.
+- **Affected:** new `crates/eod-indicators`, `crates/eod-indicators-wasm`, `src/indicators/rust/`, `rustIndicatorSwitch.ts`, `build-indicators-wasm.mjs`, `rust-indicators-ci.yml` and `rustIndicators.test.ts`; `fastFormulas.ts`, `registry.ts`, `uiPreferences.ts`, `useChartDisplaySync.ts`, `ChartEngine.ts`, `ChartCanvas.tsx`, `CommandPalette.tsx`, `RootApp.tsx`, `package.json`; documents. The scanner, alerts and backtester are not touched.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,751 passed, 1 skipped as before, with `--testTimeout 30000`), the type check, the renderer build, `cargo test` of the two new crates, rustfmt and Clippy. NOT RUN: the Rust tests of the app (none of its Rust files is changed), the application.
+- **Remaining:** the five points to look at in the application, in the change record.
+
+## Six indicators worked out faster on live charts — 1 January 2027 IST
+
+- **Resume point:** the branch `claude/faster-live-indicators`, from `main @ 4e78bf3a`, waits for a build, a test in the application and the owner's word to merge. Details: [change record](docs/changes/2027-01-01_IST_FASTER_LIVE_INDICATORS.md).
+- **What it does:** SMA, EMA, RSI, MACD, ATR and Bollinger Bands are plain loops in place of calls to `technicalindicators`. The values are the same to the last digit. Eight made-up charts of 22,500 1s bars: about 820 ms before and 136 ms now for one update, calculation only, on a Linux cloud computer.
+- **To know:** unusual inputs still go to the library, and so do all other indicators that use it.
+- **Affected:** new `fastFormulas.ts` and `fastFormulas.test.ts`; `sma.ts`, `ema.ts`, `rsi.ts`, `macd.ts`, `atr.ts`, `bollinger.ts`; `FILE_INVENTORY.md`, `ARCHITECTURE_CURRENT_EOD_CHARTING_PLATFORM.md`, this file and `NEXT_THREAD_PROMPT_EOD_CHARTING_PLATFORM.md`. No Rust file.
+- **Backup:** none, the backup script runs on Windows only.
+- **Checks:** PASS: all renderer tests (8,557 passed, 1 skipped as before, with `--testTimeout 30000`), the type check and the renderer build; 7.8 million values of the old and the new code are the same. NOT RUN: Rust (no Rust file is changed), the application.
+- **Remaining:** the two points to look at in the application, in the change record.
+
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
 - **Resume point:** none, this is finished. Merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`) on 2 January 2027, on the owner's word "Merge PR 506 when the check passes", after its check passed. It was the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`, written on the owner's word "Also fix the quick 5m-then-D click fault with tests; no build, no merge". The fault was seen in the test of #505.

@@ -20,6 +20,7 @@ import {
   studySourceOptionValue,
 } from '@/indicators/studySourceChoices';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
+import { listOf } from '@/indicators/seriesValues';
 
 let editingLegendIndicator = false;
 vi.mock('react', async (importOriginal) => {
@@ -157,7 +158,7 @@ describe('B13: valid Study-as-Source choices and both settings mounts', () => {
     };
     const result = buildRenderableIndicators(bars, [selected, rsi, macd]);
     const reversed = buildRenderableIndicators(bars, [macd, rsi, selected]);
-    const histogram = result.panes.find((item) => item.indicator.id === macd.id)?.histogram?.values ?? [];
+    const histogram = listOf(result.panes.find((item) => item.indicator.id === macd.id)?.histogram?.values ?? []);
     const finite = histogram.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
     const expected = padSeries(SMA.calculate({ values: finite, period: 3 }), bars.length);
     expect(result.overlays.find((item) => item.indicator.id === selected.id)?.lines[0].values).toEqual(expected);

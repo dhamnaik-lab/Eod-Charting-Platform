@@ -6,6 +6,7 @@ import { buildRenderableIndicators } from '@/engine/Indicators';
 import type { OHLCBar, OverlayIndicator } from '@/engine/types';
 import { parsePersistedWorkspace } from '@/features/workspace/workspacePersistence';
 import { getCompactIndicatorDisplayLabel } from '@/indicators/catalog';
+import { listOf } from '@/indicators/seriesValues';
 
 const bars: OHLCBar[] = [
   { open: 8, high: 14, low: 6, close: 10 },
@@ -41,7 +42,7 @@ function twapValues(indicator: OverlayIndicator, data = bars): Array<number | nu
   const rendered = buildRenderableIndicators(data, [indicator]);
   expect(rendered.diagnostics).toBeUndefined();
   expect(rendered.overlays).toHaveLength(1);
-  return rendered.overlays[0].lines[0].values;
+  return listOf(rendered.overlays[0].lines[0].values);
 }
 
 describe('B09: TWAP is cumulative and has no Period setting', () => {

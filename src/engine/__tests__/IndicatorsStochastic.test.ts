@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRenderableIndicator, buildRenderableIndicators } from '../Indicators';
 import type { OHLCBar, OverlayIndicator } from '../types';
+import { listOf } from '@/indicators/seriesValues';
 
 const sampleBars: OHLCBar[] = [
   { date: '2026-01-01', timestamp: 1, open: 100, high: 110, low: 90, close: 105, volume: 1000 },
@@ -50,13 +51,13 @@ describe('Stochastic Oscillator (STOCH) Calculation Engine', () => {
     // Initial bars before period + smoothK - 1 should be null
     // period = 5 (indices 0..3 null, bar 4 is first raw value)
     // smoothK = 3 (bar 4, 5, 6 -> bar 6 is first smoothed %K value)
-    expect(renderable?.lines[0].values[0]).toBeNull();
-    expect(renderable?.lines[0].values[3]).toBeNull();
-    expect(renderable?.lines[0].values[6]).not.toBeNull();
+    expect(listOf(renderable!.lines[0].values)[0]).toBeNull();
+    expect(listOf(renderable!.lines[0].values)[3]).toBeNull();
+    expect(listOf(renderable!.lines[0].values)[6]).not.toBeNull();
 
     // %D (signalPeriod = 3) smoothed over %K (bar 6, 7, 8 -> bar 8 is first smoothed %D value)
-    expect(renderable?.lines[1].values[6]).toBeNull();
-    expect(renderable?.lines[1].values[8]).not.toBeNull();
+    expect(listOf(renderable!.lines[1].values)[6]).toBeNull();
+    expect(listOf(renderable!.lines[1].values)[8]).not.toBeNull();
   });
 
   it('calculates Fast Stochastic when smoothK = 1', () => {
@@ -75,12 +76,12 @@ describe('Stochastic Oscillator (STOCH) Calculation Engine', () => {
     expect(renderable).not.toBeNull();
 
     // With smoothK = 1, bar index 4 (5th bar) has the first Raw %K value
-    expect(renderable?.lines[0].values[3]).toBeNull();
-    expect(renderable?.lines[0].values[4]).not.toBeNull();
+    expect(listOf(renderable!.lines[0].values)[3]).toBeNull();
+    expect(listOf(renderable!.lines[0].values)[4]).not.toBeNull();
 
     // Check Raw %K calculation on bar 4 (lookback 5: bars 0..4, high=130, low=90, close=125)
     // %K = (125 - 90) / (130 - 90) * 100 = 35 / 40 * 100 = 87.5
-    expect(renderable?.lines[0].values[4]).toBeCloseTo(87.5, 2);
+    expect(listOf(renderable!.lines[0].values)[4]).toBeCloseTo(87.5, 2);
   });
 
   it('handles flat prices (H === L) gracefully without NaN or divide-by-zero', () => {
@@ -114,8 +115,8 @@ describe('Stochastic Oscillator (STOCH) Calculation Engine', () => {
 
     const renderable = buildRenderableIndicator(flatBars, indicator, flatSources);
     expect(renderable).not.toBeNull();
-    const kVal = renderable?.lines[0].values[9];
-    const dVal = renderable?.lines[1].values[9];
+    const kVal = listOf(renderable!.lines[0].values)[9];
+    const dVal = listOf(renderable!.lines[1].values)[9];
     expect(kVal).toBe(50);
     expect(dVal).toBe(50);
   });

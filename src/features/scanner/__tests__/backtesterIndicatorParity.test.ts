@@ -41,6 +41,7 @@ import { computeUnicornSeries } from '@/indicators/ict/models/unicorn';
 import { computeMmxmSeries } from '@/indicators/ict/models/mmxm';
 import { computeSmtDivergenceSeries } from '@/indicators/ict/smt-divergence';
 import { evaluateCustomFormulaDefinition } from '@/modules/formulaEngine/customFormulaEngine';
+import { listOf, type SeriesValues } from '@/indicators/seriesValues';
 
 // Phase B7 proof fixture: writes bar-by-bar values from the chart's own functions and the
 // custom formula engine on 420 made-up bars (two parameter sets each) plus a 100-bar set
@@ -104,8 +105,8 @@ function toOhlc(raw: number[][]): OHLCBar[] {
   }));
 }
 
-function cleanValues(values: ReadonlyArray<number | null | undefined>): Array<number | null> {
-  return values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(12)) : null));
+function cleanValues(values: SeriesValues): Array<number | null> {
+  return listOf(values).map((v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(12)) : null));
 }
 
 function compileExt(formula: string) {

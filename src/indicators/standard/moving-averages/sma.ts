@@ -1,6 +1,6 @@
-import { SMA } from 'technicalindicators';
-import { buildLineSeries, getSourceValues, type IndicatorBuilder } from '../../base';
+import { buildLineSeries, getSourceRow, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastSma } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildSMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'SMA' }>> = (
@@ -9,7 +9,7 @@ export const buildSMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'SMA' }>
   sources,
   sourceSeriesMap,
 ) => {
-  const srcValues = getSourceValues(bars, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
+  const srcValues = getSourceRow(bars, sources, indicator.source ?? 'close', indicator.sourceIndicatorId, sourceSeriesMap);
   const title = getCompactIndicatorDisplayLabel(indicator);
   return {
     indicator,
@@ -18,7 +18,7 @@ export const buildSMA: IndicatorBuilder<Extract<ChartIndicator, { kind: 'SMA' }>
       buildLineSeries(
         'sma',
         title,
-        SMA.calculate({ values: srcValues, period: indicator.period }),
+        fastSma(srcValues, indicator.period),
         bars.length,
         indicator.color,
         1.8,

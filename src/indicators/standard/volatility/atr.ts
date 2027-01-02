@@ -1,6 +1,6 @@
-import { ATR } from 'technicalindicators';
-import { buildLineSeries, type IndicatorBuilder } from '../../base';
+import { buildLineSeries, getSourceRow, type IndicatorBuilder } from '../../base';
 import { getCompactIndicatorDisplayLabel } from '../../catalog';
+import { fastAtr } from '../../fastFormulas';
 import type { ChartIndicator } from '@/engine/types';
 
 export const buildATR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ATR' }>> = (
@@ -8,7 +8,6 @@ export const buildATR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ATR' }>
   indicator,
   sources,
 ) => {
-  const { highs, lows, closes } = sources;
   const title = getCompactIndicatorDisplayLabel(indicator);
   return {
     indicator,
@@ -17,7 +16,12 @@ export const buildATR: IndicatorBuilder<Extract<ChartIndicator, { kind: 'ATR' }>
       buildLineSeries(
         'atr',
         title,
-        ATR.calculate({ high: highs, low: lows, close: closes, period: indicator.period }),
+        fastAtr(
+          getSourceRow(bars, sources, 'high'),
+          getSourceRow(bars, sources, 'low'),
+          getSourceRow(bars, sources, 'close'),
+          indicator.period,
+        ),
         bars.length,
         indicator.color,
         1.8,

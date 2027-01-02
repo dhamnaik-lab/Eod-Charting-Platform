@@ -5,6 +5,7 @@ import type { RenderableOverlay, RenderablePane } from '@/indicators/base';
 import { createIndicatorFromKind } from '@/indicators/catalog';
 import { buildRenderableIndicators } from '@/indicators/registry';
 import { calculateHV } from '@/indicators/standard/volatility/historical-volatility';
+import { listOf } from '@/indicators/seriesValues';
 
 const PERIOD = 20;
 
@@ -43,7 +44,10 @@ function build(bars: OHLCBar[], indicators: OverlayIndicator[], id: string): Ren
 const indicator = (kind: ChartIndicator['kind'], id: string, more: object = {}) =>
   ({ ...createIndicatorFromKind(kind), id, ...more }) as OverlayIndicator;
 
-const bandOf = (item: RenderableOverlay | RenderablePane) => (item as RenderableOverlay).band!;
+const bandOf = (item: RenderableOverlay | RenderablePane) => {
+  const band = (item as RenderableOverlay).band!;
+  return { upper: listOf(band.upper), lower: listOf(band.lower) };
+};
 
 describe('Keltner Channel', () => {
   /** The channel by its definition: the average price plus and minus the average true range of the same bar. */
