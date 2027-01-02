@@ -1,10 +1,16 @@
 pub(crate) use eod_core::database::bootstrap::{configure_database_connection, load_db_stats};
+pub use eod_core::database::records::*;
+pub(crate) use eod_core::database::text_values::*;
 pub(crate) use eod_core::database::{
     database_deletion, now_iso, path_to_string, price_store_operation_lock,
-    run_connection_transaction, storage_mode, storage_paths, AppResult, DATABASE_FILE_NAME,
-    DATABASE_MANIFEST_FILE,
+    run_connection_transaction, storage_mode, storage_paths, AppResult,
 };
-pub use eod_core::database::{database_use, eod_binary_state, eod_write_journal, DbStats};
+pub use eod_core::database::{
+    database_use, eod_binary_state, eod_write_journal, intraday_bar_store, intraday_daily_build,
+    intraday_format, intraday_store, intraday_time, quotes, DbStats,
+};
+#[cfg(any(test, windows))]
+pub(crate) use eod_core::database::{DATABASE_FILE_NAME, DATABASE_MANIFEST_FILE};
 
 /// Makes the tables of a database, with those of the app's plugins.
 #[cfg(test)]
@@ -76,9 +82,6 @@ pub mod intraday_bar_build;
 pub mod intraday_bar_csv;
 pub mod intraday_bar_import;
 pub mod intraday_bar_refresh;
-pub mod intraday_bar_store;
-pub mod intraday_daily_build;
-pub mod intraday_format;
 pub mod intraday_history;
 mod intraday_history_command;
 pub mod intraday_import_api;
@@ -96,12 +99,10 @@ pub mod intraday_scan_rules;
 pub mod intraday_scan_signals;
 mod intraday_settings_command;
 pub mod intraday_settings_store;
-pub mod intraday_store;
 pub mod intraday_symbols;
 pub mod intraday_tick_csv;
 pub mod intraday_tick_import;
 pub mod intraday_tick_stream;
-pub mod intraday_time;
 pub mod live_chart_bars;
 mod live_feed_broker;
 mod live_feed_command;
@@ -131,7 +132,6 @@ pub(crate) mod price_store;
 mod price_store_permit_tests;
 pub mod quote_anomalies;
 pub mod quote_export;
-mod quotes;
 mod rename_chain;
 mod settings;
 pub mod symbol_delete;
@@ -634,30 +634,8 @@ pub struct EodHistoryPage {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteRow {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub prev_close: Option<f64>,
-    pub volume: i64,
-    pub open_interest: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct OperationResult {
     pub success: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteResult {
-    pub success: bool,
-    pub deleted: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1996,62 +1974,6 @@ pub struct EodHistoryPageInput {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct QuoteListInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteDateListInput {
-    pub exchange: String,
-    pub date: String,
-    pub limit: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QuoteInputPayload {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub volume: f64,
-    pub open_interest: Option<f64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub date: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteRangeInput {
-    pub symbol: String,
-    pub exchange: String,
-    pub from_date: String,
-    pub to_date: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteQuoteDateInput {
-    pub exchange: String,
-    pub date: String,
-    pub to_date: Option<String>,
-    pub symbols: Option<Vec<String>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct MergeSymbolsInput {
     pub source_symbol: String,
     pub source_exchange: String,
@@ -3049,30 +2971,6 @@ fn trim_numeric_string(value: f64) -> String {
         text.pop();
     }
     text
-}
-
-fn normalize_symbol(value: &str) -> AppResult<String> {
-    let normalized = value.trim().to_uppercase();
-    if normalized.is_empty() {
-        return Err("Symbol is required.".to_string());
-    }
-    Ok(normalized)
-}
-
-fn normalize_exchange(value: &str) -> AppResult<String> {
-    let normalized = value.trim().to_uppercase();
-    if normalized.is_empty() {
-        return Err("Exchange is required.".to_string());
-    }
-    Ok(normalized)
-}
-
-fn normalize_trade_date(value: &str) -> AppResult<String> {
-    let normalized = value.trim();
-    if normalized.len() != 10 {
-        return Err(format!("Invalid trade date: {value}"));
-    }
-    Ok(normalized.to_string())
 }
 
 fn normalize_optional_trade_date(value: Option<&str>) -> AppResult<Option<String>> {

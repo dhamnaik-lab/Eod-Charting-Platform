@@ -256,9 +256,7 @@ impl DailyBarBuilder {
 
 /// Reads the bytes of an `EOD1` daily file that [`encode_daily_file`] made: its
 /// symbol, exchange, price scale and records.
-pub(super) fn decode_daily_file(
-    bytes: &[u8],
-) -> Result<(String, String, u32, Vec<DailyRecord>), String> {
+pub fn decode_daily_file(bytes: &[u8]) -> Result<(String, String, u32, Vec<DailyRecord>), String> {
     let damaged = || "The daily file is damaged.".to_string();
     let u32_at = |place: usize| -> Option<u32> {
         let four = bytes.get(place..place + 4)?.try_into().ok()?;
@@ -453,7 +451,7 @@ fn trading_end_us(settings: &IntradaySettings, day_start_us: i64) -> i64 {
 /// Whether the last day of a symbol's built daily file was stored before that
 /// day was over, so that its high, low, close and volume can still change. A
 /// file that says nothing about it counts as finished.
-pub(crate) fn last_built_day_is_unfinished(
+pub fn last_built_day_is_unfinished(
     connection: &Connection,
     exchange: &str,
     symbol: &str,
@@ -475,7 +473,7 @@ pub(crate) fn last_built_day_is_unfinished(
 }
 
 /// When a day such as 20261229 starts on a clock, in UTC microseconds.
-pub(super) fn date_start_us(date: u32, utc_offset_minutes: i16) -> i64 {
+pub fn date_start_us(date: u32, utc_offset_minutes: i16) -> i64 {
     let date = i64::from(date);
     let days = days_from_civil(date / 10_000, date / 100 % 100, date % 100);
     days * MICROS_PER_DAY - i64::from(utc_offset_minutes) * MICROS_PER_MINUTE
@@ -523,7 +521,7 @@ fn remove_file_if_present(path: &Path) -> Result<bool, String> {
 /// - `staged_file` is a path in the staging folder; the folder must exist. The
 ///   new file is written there and then moved into place.
 /// - The caller holds the price-store operation lock.
-pub(crate) fn refresh_daily_file(
+pub fn refresh_daily_file(
     database_folder: &Path,
     connection: &Connection,
     staged_file: &Path,

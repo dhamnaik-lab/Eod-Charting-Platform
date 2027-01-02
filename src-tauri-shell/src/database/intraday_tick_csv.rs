@@ -15,12 +15,11 @@ use std::fs::File;
 use std::path::Path;
 
 use super::intraday_format::{
-    civil_from_days, days_from_civil, utc_day_number, EXCHANGE_FIELD_SIZE,
-    INTRADAY_DEFAULT_PRICE_SCALE, MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND,
-    SYMBOL_FIELD_SIZE, TICK_SIDE_BUY, TICK_SIDE_SELL, TICK_SIDE_UNKNOWN,
+    civil_from_days, days_from_civil, utc_day_number, INTRADAY_DEFAULT_PRICE_SCALE, MICROS_PER_DAY,
+    MICROS_PER_MINUTE, MICROS_PER_SECOND, TICK_SIDE_BUY, TICK_SIDE_SELL, TICK_SIDE_UNKNOWN,
 };
+pub use super::intraday_store::{normalize_name, validate_exchange, validate_symbol};
 use super::intraday_time::validate_market_utc_offset;
-use super::storage_paths;
 
 /// The preview shows this many rows (design section 8.1).
 pub const TICK_CSV_PREVIEW_ROWS: usize = 100;
@@ -105,37 +104,6 @@ pub struct TickCsvPreview {
     /// The most size decimals that are not zero in the previewed rows, so the
     /// dialog can suggest the size decimals to keep.
     pub size_decimals_seen: u32,
-}
-
-/// Trims a name and puts it in upper case, as today's CSV import does.
-pub fn normalize_name(value: &str) -> String {
-    value.trim().to_uppercase()
-}
-
-fn validate_store_name(label: &str, value: &str, field_size: usize) -> Result<(), String> {
-    if value.is_empty() {
-        return Err(format!("The {label} is empty."));
-    }
-    if value.len() > field_size {
-        return Err(format!(
-            "The {label} {value:?} is longer than {field_size} bytes."
-        ));
-    }
-    if value.chars().any(char::is_control) {
-        return Err(format!("The {label} {value:?} holds a control character."));
-    }
-    storage_paths::validate_component(value)
-        .map_err(|_| format!("The {label} {value:?} cannot be used as a folder name."))
-}
-
-/// A symbol must fit the file header and be safe as a folder name.
-pub fn validate_symbol(symbol: &str) -> Result<(), String> {
-    validate_store_name("symbol", symbol, SYMBOL_FIELD_SIZE)
-}
-
-/// An exchange name must fit the file header and be safe as a folder name.
-pub fn validate_exchange(exchange: &str) -> Result<(), String> {
-    validate_store_name("exchange name", exchange, EXCHANGE_FIELD_SIZE)
 }
 
 /// Ten to the power of `decimals`, for 0 to 9 decimals.

@@ -162,7 +162,7 @@ fn phase5a_price_store_operation_lock_preserves_internal_recovery_ownership() {
         "write-journal recovery helpers must remain covered by the outer ingestion permit"
     );
 
-    let quotes = include_str!("quotes.rs");
+    let quotes = include_str!("../../../crates/eod-core/src/database/quotes.rs");
     assert!(
         !quotes.contains("try_acquire_price_store_operation"),
         "quote internals must not reacquire the shared outer permit"

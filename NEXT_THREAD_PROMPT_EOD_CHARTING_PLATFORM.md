@@ -1,6 +1,6 @@
 ## The Corporate Actions code moves into its own crate — 2 January 2027 IST
 
-- **Open drafts:** step 1 `claude/ca-1-core-crate`, on top of the eight drafts of the two sections below. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md). Nothing in the app is meant to change.
+- **Open drafts:** step 1 `claude/ca-1-core-crate`, step 2 `claude/ca-2-core-quotes-and-minutes`, on top of the eight drafts of the two sections below. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-02_IST_CORPORATE_ACTIONS_OWN_CRATE.md). Nothing in the app is meant to change.
 - **Next:** price reading, instrument changes and adjusted prices move into `crates/eod-core`; then the Corporate Actions code moves into `crates/eod-plugin-india-ca`. The merge is the owner's decision.
 
 ## The Bhavcopy code moves into its own crate — 2 January 2027 IST

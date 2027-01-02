@@ -25,11 +25,11 @@ use super::intraday_format::{
     decode_intraday_header, BarRecord, IntradayHeader, IntradayStore, BAR_FLAG_MANUAL,
     INTRADAY_HEADER_SIZE, MICROS_PER_DAY,
 };
+use super::intraday_store::{normalize_name, validate_exchange, validate_symbol};
 use super::intraday_store::{
     tick_partition_names, tick_partition_path, PartitionState, INTRADAY_ROOT_DIR,
     INTRADAY_TICKS_DIR, TICK_FILE_EXTENSION,
 };
-use super::intraday_tick_csv::{normalize_name, validate_exchange, validate_symbol};
 use super::storage_paths;
 
 pub const INTRADAY_BARS_DIR: &str = "bars_1m";
@@ -336,7 +336,7 @@ pub fn tick_fingerprint(headers: &[(i64, IntradayHeader)]) -> Result<String, Str
 
 /// The names in a folder, each with whether it is a folder. A missing folder
 /// has no names.
-pub(super) fn child_names(directory: &Path) -> Result<Vec<(String, bool)>, String> {
+pub fn child_names(directory: &Path) -> Result<Vec<(String, bool)>, String> {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),

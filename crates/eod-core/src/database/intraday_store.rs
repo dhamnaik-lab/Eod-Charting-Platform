@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::intraday_format::{
-    civil_from_days, decode_tick_partition, IntradayHeader, TickRecord, MICROS_PER_DAY,
+    civil_from_days, decode_tick_partition, IntradayHeader, TickRecord, EXCHANGE_FIELD_SIZE,
+    MICROS_PER_DAY, SYMBOL_FIELD_SIZE,
 };
 use super::storage_paths;
 
@@ -291,6 +292,37 @@ pub fn upsert_partition_state(
         )
         .map(|_| ())
         .map_err(|error| format!("Cannot update the intraday partition table: {error}"))
+}
+
+/// Trims a name and puts it in upper case, as today's CSV import does.
+pub fn normalize_name(value: &str) -> String {
+    value.trim().to_uppercase()
+}
+
+fn validate_store_name(label: &str, value: &str, field_size: usize) -> Result<(), String> {
+    if value.is_empty() {
+        return Err(format!("The {label} is empty."));
+    }
+    if value.len() > field_size {
+        return Err(format!(
+            "The {label} {value:?} is longer than {field_size} bytes."
+        ));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(format!("The {label} {value:?} holds a control character."));
+    }
+    storage_paths::validate_component(value)
+        .map_err(|_| format!("The {label} {value:?} cannot be used as a folder name."))
+}
+
+/// A symbol must fit the file header and be safe as a folder name.
+pub fn validate_symbol(symbol: &str) -> Result<(), String> {
+    validate_store_name("symbol", symbol, SYMBOL_FIELD_SIZE)
+}
+
+/// An exchange name must fit the file header and be safe as a folder name.
+pub fn validate_exchange(exchange: &str) -> Result<(), String> {
+    validate_store_name("exchange name", exchange, EXCHANGE_FIELD_SIZE)
 }
 
 #[cfg(test)]

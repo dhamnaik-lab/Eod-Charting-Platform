@@ -4,7 +4,7 @@
 #
 # Two test suites read this one file, so the Rust rules and the renderer's
 # rules cannot drift apart:
-#   src-tauri-shell/src/database/intraday_time.rs      (shared_vectors_hold)
+#   crates/eod-core/src/database/intraday_time.rs      (shared_vectors_hold)
 #   src/features/intraday/__tests__/intradayVectors.test.ts
 #
 # Every expected value here was worked out by hand from the design, not copied

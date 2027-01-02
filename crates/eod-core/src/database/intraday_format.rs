@@ -135,7 +135,7 @@ impl IntradayStore {
         }
     }
 
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             IntradayStore::Ticks => "tick",
             IntradayStore::Bars1m => "1-minute bar",
@@ -274,7 +274,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// Days since 1 January 1970 for a proleptic Gregorian date.
-pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let year_of_era = y.rem_euclid(400);
@@ -285,7 +285,7 @@ pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// Proleptic Gregorian `(year, month, day)` for days since 1 January 1970.
-pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
@@ -303,7 +303,7 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-pub(crate) fn utc_day_number(time_us: i64) -> Result<i64, String> {
+pub fn utc_day_number(time_us: i64) -> Result<i64, String> {
     let days = time_us.div_euclid(MICROS_PER_DAY);
     if days.abs() > MAX_ABS_DAYS {
         return Err(format!(
@@ -389,17 +389,17 @@ fn validate_spec(store: IntradayStore, spec: &IntradayPartitionSpec) -> Result<(
 /// The checks every tick of a partition must pass, for ticks that arrive one
 /// after another: `check` takes them in stored order.
 #[derive(Debug, Default)]
-pub(crate) struct TickOrderCheck {
+pub struct TickOrderCheck {
     previous: Option<TickRecord>,
     index: u64,
 }
 
 impl TickOrderCheck {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self::default()
     }
 
-    pub(crate) fn check(
+    pub fn check(
         &mut self,
         spec: &IntradayPartitionSpec,
         record: &TickRecord,

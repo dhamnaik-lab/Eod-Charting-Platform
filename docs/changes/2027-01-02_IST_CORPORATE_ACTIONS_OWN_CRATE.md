@@ -7,6 +7,7 @@ Step 5, the last, of the [core without direct links to India code](2027-01-01_IS
 | | What | Branch |
 | --- | --- | --- |
 | Step 1 | The core has a crate of its own: schema, settings, locks, price files, journal and plugin host | `claude/ca-1-core-crate` |
+| Step 2 | Quotes and the files of the minute prices are in the core crate | `claude/ca-2-core-quotes-and-minutes` |
 
 ## Why the core moves first
 
@@ -36,6 +37,22 @@ app (windows, commands)  ->  plugins  ->  eod-core  ->  eod-feed-kit, eod-plugin
 - Tests that need the plugins or read the source of the app stay with the app, in `price_store_permit_tests.rs`, `india_schema_tests.rs`, `database_deletion_tests.rs` and `plugin_host/india_tests.rs`. One test of the schema is now two: the core alone, and the app with its plugins.
 - GitHub now runs the tests of the core crate. On Windows it ran only the tests of the app until now; it runs those of all five crates.
 
+## Step 2: quotes and the files of the minute prices
+
+The price reader of step 3 needs both: a daily chart can read days that were built from minute prices, and a change of a symbol writes quotes anew.
+
+| In `crates/eod-core/src/database/` | What it does |
+| --- | --- |
+| `quotes.rs`, `quotes/bulk_recovery.rs` | Listing, changing and deleting quotes |
+| `intraday_format.rs`, `intraday_store.rs`, `intraday_bar_store.rs` | The files of ticks and minute bars |
+| `intraday_time.rs`, `intraday_settings_store.rs` | The trading day of a market, and the stored settings for it |
+| `intraday_daily_build.rs` | Days built from minute bars |
+| `broker_daily.rs` | Reading the days that a broker gave |
+| `records.rs`, `text_values.rs` | Types and checks that the parts share |
+
+- The files moved as they are. Three were split: saving the settings refreshes the minute bars, and storing the days of a broker needs the broker interface, so both stay in the app; and the check of a symbol's name moved from the tick reader to `intraday_store.rs`.
+- The test cases that the windows and the Rust code share, `intraday_time_vectors.txt`, moved with `intraday_time.rs`. The window test reads them there.
+
 ## What comes next
 
 1. **The rest of the core that Corporate Actions use:** reading prices, changing instruments, the adjusted files and the ledger of adjustments.
@@ -50,6 +67,10 @@ app (windows, commands)  ->  plugins  ->  eod-core  ->  eod-feed-kit, eod-plugin
 | Step 1: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 1: type check for Windows of both builds, and of builds with only one of the two India plugins, tests included | PASS, no new warning |
 | Step 1: the parts of a build that ships, from `cargo tree` | The feature `testing` is not in it |
+| Step 2: the full Rust tests, on Linux | PASS. App 2,010 passed, 41 ignored; core crate 220 and 2 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. 102 tests moved with their code |
+| Step 2: every Rust line and the name of every test, old against new | Only the differences named above |
+| Step 2: type check for Windows of both builds, and of builds with only one of the two India plugins, tests included | PASS, no new warning |
+| Step 2: the window tests | NOT RUN here, GitHub runs them |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
 ## To look at in the application
@@ -57,3 +78,4 @@ app (windows, commands)  ->  plugins  ->  eod-core  ->  eod-feed-kit, eod-plugin
 On copies of a database and of the profile.
 
 - **Step 1:** open the app and a second database; make a new one and delete it again; a daily download with new days, then compare the price files with those of the present app; a price change by hand in the Quote Editor.
+- **Step 2:** change, add and delete a quote in the Quote Editor, a minute chart and a daily chart of a symbol with minute prices only; a change in the Intraday settings and back.

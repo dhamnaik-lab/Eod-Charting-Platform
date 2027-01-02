@@ -23,9 +23,7 @@ use super::{
 use crate::runtime::log_data_path_event;
 
 mod bulk_recovery;
-pub(super) use bulk_recovery::{
-    delete_quote_date_scope_coordinated, delete_quote_range_coordinated,
-};
+pub use bulk_recovery::{delete_quote_date_scope_coordinated, delete_quote_range_coordinated};
 
 #[derive(Clone, Debug)]
 struct NormalizedQuoteInput {
@@ -41,7 +39,7 @@ struct NormalizedQuoteInput {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct QuoteDeleteProgress {
+pub struct QuoteDeleteProgress {
     pub processed_files: usize,
     pub total_files: usize,
     pub current_symbol: Option<String>,
@@ -245,7 +243,7 @@ fn invalidate_binary_state_rows_after_mutation(
     }
 }
 
-pub(super) fn list_quotes_internal(
+pub fn list_quotes_internal(
     connection: &Connection,
     input: &QuoteListInput,
     base_path: Option<&Path>,
@@ -433,14 +431,14 @@ pub struct BatchQuoteMutationResult {
     pub affected_max_date: Option<String>,
 }
 
-pub(super) struct BatchQuoteMutationOutcome {
+pub struct BatchQuoteMutationOutcome {
     pub result: BatchQuoteMutationResult,
     pub exchange: String,
     pub symbol: String,
     pub binary_failure: Option<String>,
 }
 
-pub(super) fn list_quotes_range_internal(
+pub fn list_quotes_range_internal(
     connection: &Connection,
     input: &QuoteRangeListInput,
     base_path: Option<&Path>,
@@ -753,7 +751,7 @@ fn apply_binary_batch(
     Ok(deleted_binary)
 }
 
-pub(super) fn batch_mutate_quotes_reporting(
+pub fn batch_mutate_quotes_reporting(
     folder: &Path,
     request: &BatchQuoteMutationRequest,
     access: &CanonicalAccess,
@@ -950,7 +948,7 @@ pub(super) fn quote_editor_exchange_targets(
     Ok(vec![validated])
 }
 
-pub(super) fn list_quotes_by_date_scope_internal(
+pub fn list_quotes_by_date_scope_internal(
     connection: &Connection,
     input: &QuoteDateListInput,
     base_path: Option<&Path>,
@@ -1204,7 +1202,7 @@ pub(super) fn upsert_quote_internal(
 /// write then fails, the row stays committed and the retained intent keeps
 /// canonical reads blocked for recovery; `binary_failure` carries the message
 /// the command returns to the renderer after its normal refresh.
-pub(super) struct QuoteUpsertOutcome {
+pub struct QuoteUpsertOutcome {
     pub row: QuoteRow,
     pub binary_failure: Option<String>,
 }
@@ -1215,7 +1213,7 @@ pub(super) fn quote_binary_failure_message(exchange: &str, symbol: &str, error: 
     )
 }
 
-pub(super) fn upsert_quote_reporting(
+pub fn upsert_quote_reporting(
     folder: &Path,
     input: &QuoteInputPayload,
     access: &CanonicalAccess,
@@ -1593,7 +1591,7 @@ fn verify_quote_deletion(
     Ok(!binary_contains_quote && observed == expected.binary)
 }
 
-pub(super) fn delete_quote_coordinated(
+pub fn delete_quote_coordinated(
     folder: &Path,
     input: &DeleteQuoteInput,
     access: &CanonicalAccess,
@@ -1952,15 +1950,15 @@ fn delete_quote_date_reporting(
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct DeleteQuoteDateScopeResult {
+pub struct DeleteQuoteDateScopeResult {
     pub result: DeleteQuoteResult,
     pub exchange_deleted: Vec<(String, i64)>,
     /// Exchange and symbol of every instrument that lost a quote.
     pub changed_instruments: Vec<(String, String)>,
 }
 
-#[cfg(test)]
-pub(super) fn delete_quote_date_scope_internal(
+#[cfg(any(test, feature = "testing"))]
+pub fn delete_quote_date_scope_internal(
     connection: &Connection,
     input: &DeleteQuoteDateInput,
     base_path: Option<&Path>,
@@ -2089,7 +2087,7 @@ pub(super) fn delete_quote_date_scope_internal_with_targets(
     })
 }
 
-pub(super) fn recompute_prev_close_for_symbol(
+pub fn recompute_prev_close_for_symbol(
     connection: &Connection,
     symbol: &str,
     exchange: &str,

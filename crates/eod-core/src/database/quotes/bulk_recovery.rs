@@ -177,7 +177,7 @@ fn run<T>(
     Ok(result)
 }
 
-pub(in crate::database) fn delete_quote_range_coordinated(
+pub fn delete_quote_range_coordinated(
     folder: &Path,
     input: &DeleteQuoteRangeInput,
     access: &CanonicalAccess,
@@ -194,7 +194,7 @@ pub(in crate::database) fn delete_quote_range_coordinated(
     })
 }
 
-pub(in crate::database) fn delete_quote_date_scope_coordinated(
+pub fn delete_quote_date_scope_coordinated(
     folder: &Path,
     input: &DeleteQuoteDateInput,
     access: &CanonicalAccess,

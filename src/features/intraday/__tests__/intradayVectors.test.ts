@@ -21,8 +21,8 @@ import {
 } from '@/features/intraday/timeFrame';
 
 // The hand-checked cases shared with the Rust tests of
-// src-tauri-shell/src/database/intraday_time.rs (shared_vectors_hold).
-const VECTORS_PATH = 'src-tauri-shell/src/database/intraday_time_vectors.txt';
+// crates/eod-core/src/database/intraday_time.rs (shared_vectors_hold).
+const VECTORS_PATH = 'crates/eod-core/src/database/intraday_time_vectors.txt';
 const vectors = readFileSync(resolve(process.cwd(), VECTORS_PATH), 'utf8');
 
 const FILTERS: Record<string, SessionFilter> = {
