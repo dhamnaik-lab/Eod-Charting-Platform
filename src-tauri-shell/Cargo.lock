@@ -1061,8 +1061,11 @@ dependencies = [
  "chrono",
  "csv",
  "eod-plugin-sdk",
+ "reqwest 0.12.28",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "zip",
 ]
 
