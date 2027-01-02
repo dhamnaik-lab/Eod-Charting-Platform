@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use super::settings::read_setting_value;
 
 #[allow(unused_imports)]
-pub use eod_plugin_india_ca::official_source_urls::{
+pub use crate::official_source_urls::{
     validate_bse_official_source_url, validate_nse_official_source_url, OfficialSourceUrls,
     DEFAULT_BSE_LIST_SCRIPS_REFERER, DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX,
     DEFAULT_NSE_COMPANY_NAME_CHANGE_URL, DEFAULT_NSE_DELISTED_PAGE_URL,

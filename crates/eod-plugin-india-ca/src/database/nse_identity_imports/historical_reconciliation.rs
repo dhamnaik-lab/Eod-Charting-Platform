@@ -55,7 +55,7 @@ fn name_scope_reaches(
     Ok(false)
 }
 
-pub(super) fn reconcile(
+pub(crate) fn reconcile(
     connection: &Connection,
     payload: &mut CorporateActionInputPayload,
 ) -> AppResult<Option<HistoricalIdentityPayloadOutcome>> {

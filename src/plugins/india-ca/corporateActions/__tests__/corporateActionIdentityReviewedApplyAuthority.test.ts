@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 const DATABASE_TOOLS_PATH = resolve(process.cwd(), 'src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
 const DESKTOP_TYPES_PATH = resolve(process.cwd(), 'src/types/desktop.ts');
 const TAURI_DESKTOP_PATH = resolve(process.cwd(), 'src/platform/tauriDesktop.ts');
-const DATABASE_RS_PATH = resolve(process.cwd(), 'src-tauri-shell/src/database.rs');
-const NSE_BACKEND_PATH = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
+const IDENTITY_RECORDS_PATH = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/identity_records.rs');
+const NSE_COMMANDS_PATH = resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports.rs');
+const NSE_BACKEND_PATH = resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/nse_identity_imports.rs');
 
 function read(path: string): string {
   return readFileSync(path, 'utf8');
@@ -23,7 +24,7 @@ function sliceBetween(source: string, startMarker: string, endMarker: string): s
 describe('Identity I3 NSE reviewed-preview apply authority', () => {
   it('requires an apply-specific expected plan SHA and returns the preview plan SHA', () => {
     const desktopTypes = read(DESKTOP_TYPES_PATH);
-    const databaseRs = read(DATABASE_RS_PATH);
+    const identityRecords = read(IDENTITY_RECORDS_PATH);
     const tauriDesktop = read(TAURI_DESKTOP_PATH);
 
     expect(desktopTypes).toContain('export interface NseCurrentUniverseApplyInput extends NseCurrentUniverseSyncInput');
@@ -33,19 +34,20 @@ describe('Identity I3 NSE reviewed-preview apply authority', () => {
       'applyNseCurrentUniverseSync(input: NseCurrentUniverseApplyInput, onProgress?: (progress: IdentityApplyProgress) => void): Promise<NseCurrentUniverseSyncResult>',
     );
 
-    expect(databaseRs).toContain('pub struct NseCurrentUniverseApplyInput');
-    expect(databaseRs).toContain('pub expected_plan_sha256: String');
-    expect(databaseRs).toContain('pub plan_sha256: String');
+    expect(identityRecords).toContain('pub struct NseCurrentUniverseApplyInput');
+    expect(identityRecords).toContain('pub expected_plan_sha256: String');
+    expect(identityRecords).toContain('pub plan_sha256: String');
 
     expect(tauriDesktop).toContain("tauriInvoke('apply_nse_current_universe_sync', { input, operationId, expectedDatabasePath: input.expectedDatabasePath })");
   });
 
   it('fingerprints the backend plan and rejects stale reviewed apply before the write helper', () => {
+    const commands = read(NSE_COMMANDS_PATH);
     const backend = read(NSE_BACKEND_PATH);
-    const reporting = read(resolve(process.cwd(), 'src-tauri-shell/src/database/nse_identity_imports/apply_reporting.rs'));
-    const reviewedApply = sliceBetween(reporting, 'pub(super) fn apply_reviewed(', 'fn apply_plan(');
+    const reporting = read(resolve(process.cwd(), 'crates/eod-plugin-india-ca/src/database/nse_identity_imports/apply_reporting.rs'));
+    const reviewedApply = sliceBetween(reporting, 'pub fn apply_reviewed(', 'fn apply_plan(');
     expect(backend).toContain('apply_reporting::apply_reviewed(connection, input, default_archive_root, &|_| {})');
-    expect(backend).toContain('apply_reporting::apply_reviewed(&connection, &input, Some(&managed_root), &report)');
+    expect(commands).toContain('apply_reviewed(&connection, &input, Some(&managed_root), &report)');
 
     expect(backend).toContain('NSE_CURRENT_UNIVERSE_SYNC_PLAN_V2_COVERAGE');
     expect(backend).toContain('NSE reviewed preview is stale because the source or database state changed. Preview again before applying.');

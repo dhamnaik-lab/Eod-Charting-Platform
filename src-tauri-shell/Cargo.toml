@@ -8,7 +8,7 @@ default-run = "eod-charting-platform-shell"
 
 # The crates whose tests need more than the crates themselves. The app stays the default.
 [workspace]
-members = ["../crates/eod-core"]
+members = ["../crates/eod-core", "../crates/eod-plugin-india-ca"]
 
 [lib]
 name = "eod_charting_platform_shell"

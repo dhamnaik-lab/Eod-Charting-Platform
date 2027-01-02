@@ -1,4 +1,4 @@
-use eod_plugin_india_ca::official_source_candidate_validation::{
+use crate::official_source_candidate_validation::{
     accept_header, content_type_compatible, normalize_content_type, validate_trigger_category,
 };
 use reqwest::blocking::{Client, Response};
@@ -21,7 +21,7 @@ use super::official_source_discovery::{
 };
 use super::official_source_urls::{nse_official_redirect_policy, validate_nse_official_source_url};
 
-pub(crate) const ER3B_CLASS_VALIDATED: &str = "VALIDATED_CANDIDATE_NOT_PROMOTED";
+pub const ER3B_CLASS_VALIDATED: &str = "VALIDATED_CANDIDATE_NOT_PROMOTED";
 pub(crate) const ER3B_CLASS_INDETERMINATE: &str = "INDETERMINATE_CANDIDATE";
 pub(crate) const ER3B_CLASS_REJECTED: &str = "REJECTED_CANDIDATE";
 const PASS: &str = "PASS";
@@ -51,7 +51,7 @@ impl Er3bMappedSource {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Er3bRecoveryRequest<'a> {
+pub struct Er3bRecoveryRequest<'a> {
     pub er1_source_id: &'a str,
     pub trigger_category: &'a str,
     pub configured_url: &'a str,
@@ -60,7 +60,7 @@ pub(crate) struct Er3bRecoveryRequest<'a> {
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Er3bCandidateValidationResult {
+pub struct Er3bCandidateValidationResult {
     pub source_id: String,
     pub source_role: String,
     pub configured_url: String,
@@ -84,7 +84,7 @@ pub(crate) struct Er3bCandidateValidationResult {
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Er3bRecoveryReport {
+pub struct Er3bRecoveryReport {
     pub er1_source_id: String,
     pub trigger_category: String,
     pub source_id: String,
@@ -560,7 +560,7 @@ fn validate_nse_candidate_recovery_with_transport<T: Er3bTransport>(
     })
 }
 
-pub(crate) fn validate_nse_candidate_recovery(
+pub fn validate_nse_candidate_recovery(
     request: &Er3bRecoveryRequest<'_>,
 ) -> Result<Er3bRecoveryReport, String> {
     let transport = ReqwestNseEr3bTransport::new()?;
@@ -628,7 +628,7 @@ fn revalidate_nse_candidate_for_er4_with_transport<T: Er3bTransport>(
     }
 }
 
-pub(crate) fn revalidate_nse_candidate_for_er4(
+pub fn revalidate_nse_candidate_for_er4(
     source_id: &str,
     source_role: &str,
     configured_url: &str,

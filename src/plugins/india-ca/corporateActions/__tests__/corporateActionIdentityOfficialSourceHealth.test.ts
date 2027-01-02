@@ -7,10 +7,11 @@ const PLATFORM_TYPES = resolve(process.cwd(), 'src/platform/types.ts');
 const TAURI_DESKTOP = resolve(process.cwd(), 'src/platform/tauriDesktop.ts');
 const DATABASE_RS = resolve(process.cwd(), 'src-tauri-shell/src/database.rs');
 const MAIN_RS = resolve(process.cwd(), 'src-tauri-shell/src/india_plugins/legacy_ca_commands.rs');
-const HEALTH_RS = resolve(
-  process.cwd(),
+// The command in the app and the work of the plugin behind it.
+const HEALTH_RS = [
   'src-tauri-shell/src/database/official_source_health.rs',
-);
+  'crates/eod-plugin-india-ca/src/database/official_source_health.rs',
+].map((path) => resolve(process.cwd(), path));
 const DATABASE_TOOLS = resolve(process.cwd(), 'src/plugins/india-ca/components/CorporateActionHostDialog.tsx');
 const HEALTH_EXPORT = resolve(
   process.cwd(),
@@ -51,7 +52,7 @@ describe('Identity ER1 Official Source Health contract', () => {
   it('preserves the Rust assessor and eleven logical source identities', () => {
     const database = read(DATABASE_RS);
     const main = read(MAIN_RS);
-    const health = read(HEALTH_RS);
+    const health = HEALTH_RS.map(read).join('\n');
 
     expect(database).toContain('mod official_source_health;');
     expect(database).toContain('assess_identity_official_source_health');
@@ -77,7 +78,7 @@ describe('Identity ER1 Official Source Health contract', () => {
   });
 
   it('adds a read-only Check Source Health operator surface without changing Apply authority', () => {
-    const health = read(HEALTH_RS);
+    const health = HEALTH_RS.map(read).join('\n');
     const ui = read(DATABASE_TOOLS);
 
     expect(health).not.toContain('std::fs::write');

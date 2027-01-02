@@ -5,6 +5,8 @@ fn fixture() -> (Connection, BseCurrentUniverseApplyInput) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
+        .parent()
+        .unwrap()
         .join("tmp")
         .join(format!(
             "bse-reviewed-proof-{}",

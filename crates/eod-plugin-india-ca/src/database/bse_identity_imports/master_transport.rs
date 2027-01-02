@@ -1,10 +1,10 @@
 //! Official lifecycle CSV transport only. Never applies instrument or price changes.
 use super::*;
-use crate::browser_collector::{collect_official, BrowserRequest};
 use crate::database::official_source_urls::{
     bse_official_redirect_policy, validate_bse_official_source_url,
     DEFAULT_BSE_LIST_SCRIPS_URL_PREFIX,
 };
+use eod_feed_kit::host::{BrowserRequest, FeedHost};
 use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, REFERER, USER_AGENT};
 use std::collections::BTreeMap;
@@ -15,13 +15,13 @@ const PAGE: &str = "https://www.bseindia.com/corporates/List_Scrips";
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone)]
-struct MasterScope {
+pub struct MasterScope {
     url: String,
     status: &'static str,
     lifecycle: &'static str,
 }
 
-pub(super) fn canonical(raw: &str) -> Option<(String, BTreeMap<String, String>)> {
+pub(crate) fn canonical(raw: &str) -> Option<(String, BTreeMap<String, String>)> {
     let mut url = reqwest::Url::parse(raw).ok()?;
     if url.scheme() != "https"
         || url.port_or_known_default() != Some(443)
@@ -125,7 +125,7 @@ fn validate_csv(status: &str, lifecycle: &str, bytes: &[u8]) -> AppResult<usize>
     Ok(rows.len())
 }
 
-fn client() -> AppResult<Client> {
+pub fn client() -> AppResult<Client> {
     Client::builder()
         .timeout(Duration::from_secs(45))
         .redirect(bse_official_redirect_policy())
@@ -133,7 +133,7 @@ fn client() -> AppResult<Client> {
         .map_err(|e| e.to_string())
 }
 
-fn direct(client: &Client, url: &str, referer: &str) -> AppResult<(u16, Vec<u8>)> {
+pub fn direct(client: &Client, url: &str, referer: &str) -> AppResult<(u16, Vec<u8>)> {
     validate_bse_official_source_url(url)?;
     validate_bse_official_source_url(referer)?;
     let response = client
@@ -153,7 +153,7 @@ fn direct(client: &Client, url: &str, referer: &str) -> AppResult<(u16, Vec<u8>)
     Ok((status, bytes))
 }
 
-fn fetch(
+pub fn fetch(
     status: &str,
     lifecycle: &str,
     url: &str,
@@ -175,8 +175,8 @@ fn fetch(
 
 // Corporate Actions needs only the Active CSV. Keep this operation separate
 // from lifecycle bundle persistence and the dated actions HTTP session.
-pub(in crate::database) fn fetch_active_mapping(
-    app: &AppHandle,
+pub fn fetch_active_mapping(
+    host: &dyn FeedHost,
     url: &str,
     cancelled: Arc<AtomicBool>,
 ) -> AppResult<(Vec<u8>, &'static str)> {
@@ -194,7 +194,7 @@ pub(in crate::database) fn fetch_active_mapping(
             if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err("BSE identity collection cancelled.".into());
             }
-            collect_official(app.clone(), scope, cancelled)
+            host.collect_in_browser(Arc::new(scope), cancelled)
         },
     )
 }
@@ -221,7 +221,7 @@ fn active_mapping_with(
     Ok((bytes, "webview2"))
 }
 
-fn save_bundle(
+pub fn save_bundle(
     folder: &Path,
     urls: &OfficialSourceUrls,
     fetch: &mut dyn FnMut(&str, &str, &str) -> AppResult<(Vec<u8>, bool)>,
@@ -278,8 +278,8 @@ fn save_bundle(
         message:format!("Downloaded BSE lifecycle master with {active} active, {delisted} delisted, and {suspended} suspended symbols. Browser recovery used for {browser_count} sources.")})
 }
 
-pub(super) fn download(
-    app: &AppHandle,
+pub fn download(
+    host: &dyn FeedHost,
     folder: &Path,
     urls: &OfficialSourceUrls,
 ) -> AppResult<BseCurrentUniverseMasterDownloadResult> {
@@ -292,8 +292,8 @@ pub(super) fn download(
             url,
             &mut || direct(&client, url, &urls.bse_list_scrips_referer),
             &mut |scope| {
-                crate::runtime::log_runtime_event(app,"INFO","bse-identity-browser-recovery",Some(&format!("{status}: direct HTTP 403; retrying exact official CSV through the native browser")));
-                collect_official(app.clone(), scope, Arc::new(AtomicBool::new(false)))
+                host.log("INFO","bse-identity-browser-recovery",Some(&format!("{status}: direct HTTP 403; retrying exact official CSV through the native browser")));
+                host.collect_in_browser(Arc::new(scope), Arc::new(AtomicBool::new(false)))
             },
         )
     })

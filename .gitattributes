@@ -6,3 +6,6 @@ src-tauri-shell/src/bhavcopy/index_fallback/fixtures/** -text
 
 # The tick CSV fixture is a byte-exact cut of a real file. Never convert its line endings.
 src-tauri-shell/src/database/fixtures/** -text
+
+# The NSE name changes are a byte-exact copy of the official file.
+crates/eod-plugin-india-ca/src/database/fixtures/** -text

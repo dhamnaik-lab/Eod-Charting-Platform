@@ -146,7 +146,7 @@ impl BseSession {
         check_cancel(&self.cancelled)?;
         let (bytes, transport) = if scope.is_identity_master() {
             crate::database::bse_identity_imports::fetch_active_mapping(
-                app,
+                &crate::feed_host::AppFeedHost(app.clone()),
                 &scope.url,
                 self.cancelled.clone(),
             )?

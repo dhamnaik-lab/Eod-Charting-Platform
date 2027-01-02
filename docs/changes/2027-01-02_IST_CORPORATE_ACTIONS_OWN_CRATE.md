@@ -9,6 +9,7 @@ Step 5, the last, of the [core without direct links to India code](2027-01-01_IS
 | Step 1 | The core has a crate of its own: schema, settings, locks, price files, journal and plugin host | `claude/ca-1-core-crate` |
 | Step 2 | Quotes and the files of the minute prices are in the core crate | `claude/ca-2-core-quotes-and-minutes` |
 | Step 3 | Price reading, instrument changes and adjusted prices are in the core crate | `claude/ca-3-core-prices` |
+| Step 4 | Names and ISINs of NSE and BSE, the official sources and the repair of double dates are in the plugin crate | `claude/ca-4-identities-and-sources` |
 
 ## Why the core moves first
 
@@ -70,9 +71,28 @@ The price reader of step 3 needs both: a daily chart can read days that were bui
 - The rules for the symbols of an exchange come from the plugins, as before. A program that reads prices has to name the plugins first. The app did already; the maintenance program and the acceptance build now do too.
 - 17 tests need the symbol rules of India or the tables of its plugins, so they stay with the app. One test of a rights issue now makes its own table of imports and runs without the plugin too.
 
+## Step 4: names, ISINs and official sources
+
+The first part of the Corporate Actions code itself, about 19,000 lines with its tests.
+
+| In `crates/eod-plugin-india-ca/src/database/` | What it does |
+| --- | --- |
+| `nse_identity_imports.rs`, `nse_identity_imports/` | The names, symbols and ISINs of NSE, today's and the past ones: download, preview, apply and reports |
+| `bse_identity_imports.rs`, `bse_identity_imports/` | The same for the codes and names of BSE |
+| `official_source_urls.rs`, `official_source_version_history.rs`, `official_source_health.rs`, `official_source_candidate_review.rs`, `official_source_candidate_validation.rs` | The addresses of the official sources: checking them, changing them after a review, and going back |
+| `duplicate_date_repair.rs` | Repairing dates that were stored twice |
+| `identity_records.rs` | What the windows ask, and what they get |
+
+- The files moved as they are. The commands of the windows stay in the app, in files of the same names, with the same names and answers.
+- The plugin has a module `database` with the names of the core's parts, so the moved code reads as before.
+- Two downloads of BSE use the browser of the app when the site refuses a plain download. They now ask for it through the interface of the feed kit, as the Bhavcopy plugin does. Their proof runs with the real browser stay with the app.
+- **Tests stay off the network.** The code of the plugin does not download in its own tests. The app's tests use the plugin as it ships, so one download that they can reach now refuses in them, with the same message as before.
+- The captured file of NSE name changes moved with its test, and its rule in `.gitattributes` too.
+- Five window tests read the source of these files by their path and now read both places.
+
 ## What comes next
 
-1. **The Corporate Actions code itself,** in several steps: names and ISINs, official sources, the actions, history and repair. Only the commands of the windows stay in the app.
+1. **The actions themselves:** fetching, checking, approving and taking back, their history, and the repair of old prices. About 35,000 lines of product code. Only the commands of the windows stay in the app.
 
 ## Checks
 
@@ -92,6 +112,12 @@ The price reader of step 3 needs both: a daily chart can read days that were bui
 | Step 3: the full Rust tests, on Linux | PASS. App 1,926 passed, 39 ignored; core crate 304 and 4 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 166. 84 tests moved with their code |
 | Step 3: every Rust line and the name of every test, old against new | Only the differences named above |
 | Step 3: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
+| Steps 1 to 3: the full Rust tests on a copy with Windows line ends, on Linux | PASS, the same 2,503 tests. It found one more captured NSE answer that the rule in `.gitattributes` has to name; GitHub's Windows check had failed on it |
+| Step 3: three window tests read the core's files by their path | FAILED on GitHub with the old paths, corrected |
+| Step 4: the full Rust tests, on Linux | PASS. App 1,694 passed, 36 ignored; core crate 304 and 4 ignored; feed kit 14; Bhavcopy crate 84; Corporate Actions crate 398 and 3 ignored. 232 tests moved with their code |
+| Step 4: every Rust line and the name of every test, old against new | Only the differences named above |
+| Step 4: type check for Windows of both builds, of builds with only one of the two India plugins, and of the maintenance program and the acceptance build, tests included | PASS, no new warning |
+| Step 4: the 13 window tests that only read source files | PASS, 85 cases, with a small stand-in for the test program. GitHub runs all window tests |
 | A Windows build, and the application on copies of the databases | NOT RUN |
 
 ## To look at in the application
@@ -101,3 +127,4 @@ On copies of a database and of the profile.
 - **Step 1:** open the app and a second database; make a new one and delete it again; a daily download with new days, then compare the price files with those of the present app; a price change by hand in the Quote Editor.
 - **Step 2:** change, add and delete a quote in the Quote Editor, a minute chart and a daily chart of a symbol with minute prices only; a change in the Intraday settings and back.
 - **Step 3:** daily charts with and without adjustment, of a share, a renamed company, a BSE code and an index; the scanner and a backtest; the watchlist; merging two symbols and applying a split on a copy, then the adjusted prices.
+- **Step 4:** Corporate Actions, the tab for names and ISINs: download, preview and apply for NSE and for BSE, and the reports; the former names of BSE companies; Check Source Health; saving an address of a source and putting it back.

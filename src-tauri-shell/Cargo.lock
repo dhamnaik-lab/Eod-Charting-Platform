@@ -1102,11 +1102,17 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "csv",
+ "eod-core",
+ "eod-feed-kit",
  "eod-plugin-sdk",
+ "reqwest 0.12.28",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "url",
+ "zip",
 ]
 
 [[package]]

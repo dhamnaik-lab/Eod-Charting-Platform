@@ -26,7 +26,7 @@ fn explicit_name(name: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) fn key(row: &NseHistoricalIdentityPreviewRow) -> String {
+pub(crate) fn key(row: &NseHistoricalIdentityPreviewRow) -> String {
     [
         Some(row.source_file.as_str()),
         Some(row.change_type.as_str()),
@@ -41,7 +41,7 @@ pub(super) fn key(row: &NseHistoricalIdentityPreviewRow) -> String {
     .join("\u{1f}")
 }
 
-pub(super) fn build(
+pub(crate) fn build(
     snapshot: &NseHistoricalIdentitySourceSnapshot,
     rows: &[NseHistoricalIdentityPreviewRow],
 ) -> BTreeMap<String, CategoryEvidence> {

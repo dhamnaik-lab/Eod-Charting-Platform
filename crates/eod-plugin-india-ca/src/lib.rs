@@ -5,12 +5,16 @@
 //! Phase 3-A2a adds pure NSE index alias resolution, BSE 6-digit security-code
 //! conflict validation, official-source URL provenance validation, and read-only
 //! IPC actions.
+//!
+//! `database` has the work on an open database: names and ISINs, and the official sources.
+//! It uses the core (`eod-core`), but no window. The commands of the windows are in the app.
 
 pub mod bse_code;
 pub mod bse_identity_parsing;
 pub mod corporate_action_history;
 pub mod corporate_action_parsing;
 pub mod corporate_action_proof;
+pub mod database;
 pub mod dividend_eligibility;
 pub mod duplicate_date_repair;
 pub mod event_date_identity;
@@ -36,6 +40,7 @@ pub mod split_bonus_terms;
 mod symbol_resolution;
 pub mod validation_dependencies;
 
+use eod_core::runtime;
 use eod_plugin_sdk::v1::{
     EodBackendPlugin, HostContext, PluginError, PluginManifestV1, PluginResult, HOST_API_VERSION_V1,
 };

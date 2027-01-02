@@ -4,12 +4,23 @@ version = "0.1.0"
 description = "India Corporate Actions, NSE/BSE identity, and exchange alias plugin for TickAnvil"
 authors = ["TickAnvil"]
 edition = "2021"
+workspace = "../../src-tauri-shell"
 
+# The same versions and parts as the app, so that nothing is built twice.
 [dependencies]
+eod-core = { path = "../eod-core" }
+eod-feed-kit = { path = "../eod-feed-kit" }
 eod-plugin-sdk = { path = "../eod-plugin-sdk" }
+reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "cookies", "rustls-tls"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 url = "2"
 sha2 = "0.10"
 csv = "1"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+eod-core = { path = "../eod-core", features = ["testing"] }
+tempfile = "3.10"

@@ -3,6 +3,8 @@ fn fixture(csv: &str) -> (Connection, PathBuf, NameInput) {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
+        .parent()
+        .unwrap()
         .join("tmp")
         .join(format!(
             "bse-name-history-fixture-{}",
@@ -192,7 +194,7 @@ fn stale_source_database_and_write_failure_cannot_leave_partial_history_or_recei
 }
 #[test]
 fn retained_official_response_has_verified_schema_and_publishes_only_complete_source() {
-    let bytes=include_bytes!("../../../../../docs/changes/2026-10-30-bse-name-history/native-proof-1793303233854903400/official-name-history.json");
+    let bytes=include_bytes!("../../../../../../docs/changes/2026-10-30-bse-name-history/native-proof-1793303233854903400/official-name-history.json");
     assert_eq!(NameScope.validate(200, bytes).unwrap(), 2843);
     let (c, folder, _) = fixture(CSV);
     let saved = save_source(&folder, bytes).unwrap();
