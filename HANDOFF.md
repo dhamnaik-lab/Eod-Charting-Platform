@@ -1,12 +1,13 @@
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
-- **Resume point:** written and tested on the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`, on the owner's word "Also fix the quick 5m-then-D click fault with tests; no build, no merge". Not merged and not built when this was written. The fault was seen in the test of #505.
+- **Resume point:** none, this is finished. Merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`) on 2 January 2027, on the owner's word "Merge PR 506 when the check passes", after its check passed. It was the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`, written on the owner's word "Also fix the quick 5m-then-D click fault with tests; no build, no merge". The fault was seen in the test of #505.
 - **Why:** an intraday time frame waits for the answer whether the symbol has the data; D and longer do not. With 5m and then D at once, the answer for 5m came after D and put the chart back on 5m. The same with 5m and then 15m, when the answer for 5m came last.
 - **What it does:** a chart keeps the last time frame chosen for it. An answer that comes after a later choice of the same chart is ignored. A later choice without data takes nothing away from the one before, and a choice on another chart does not count.
 - **Affected:** `timeframeGate.ts`; the new test `timeframeQuickClicks.test.ts`; the records of #505. No Rust file.
 - **Backup:** `backups/pre_opencode_changes_20270102_020345_quick_time_frame_clicks`, in the worktree `sweet-torvalds-ea95a4`.
-- **Checks:** PASS: the type check; all renderer tests (8,322 passed, 1 skipped as before, with `--testTimeout 30000`, in two halves with 2 workers each); 3 of the 6 new tests failed before the change. NOT RUN: Rust (no Rust file is changed); the application (it needs a build by the owner).
-- **Remaining:** the merge on the owner's word. With the next build: click 5m and D as fast as possible, the chart ends on D.
+- **Checks:** PASS: the type check; all renderer tests (8,322 passed, 1 skipped as before, with `--testTimeout 30000`, in two halves with 2 workers each); 3 of the 6 new tests failed before the change. In the application: PASS, build `20270102.023641` from `main @ 6b9e7e5d` (EXE SHA-256 `3C7685D616F5CE8AFBFB12CE78430C5B254DD61612D3DA37B1A8A72B8B5A85FD`), made and tested by Claude on the owner's word "Build yourself, test it on actual database and profile", on the owner's actual "Intraday Database Test" and profile, 2 January 2027, 02:46 to 02:47 IST. Seven pairs of clicks, such as 5m then D, 5m then 1h and W then 5m, each with gaps of 0, 3, 8, 14 and 40 ms: all 35 ended on the last one. In the build before, 5s and then D ended on 5s. Also PASS again, from #505: changes between a 5m and a D sheet, Delete of the D sheet, and "+" on a 5m Renko chart. NOT RUN: Rust (no Rust file is changed).
+- **The owner's data:** the test tab was closed. The saved layout and the profile settings are the same; only the bar numbers of two rays differ, whose times and prices are the same. No price file changed.
+- **Remaining:** nothing. Not tested: live prices, the feed was not connected. The build before is kept as `TickAnvil Portable before 506`.
 
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
