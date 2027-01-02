@@ -1,27 +1,21 @@
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-use chrono::{Datelike, NaiveDate};
-use csv::ReaderBuilder;
-
-use super::{ParsedBhavcopyFile, ParsedBhavcopyRow};
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-use crate::bhavcopy::calendar::parse_trade_date;
-use crate::bhavcopy::transport::is_html_response;
-use crate::bhavcopy::types::AppResult;
-use crate::database::binary_eod::{date_to_u32, EodRecord, DEFAULT_SCALE};
-
-#[cfg(feature = "plugin-india-bhavcopy")]
-pub use eod_plugin_india_bhavcopy::csv_helpers::{
+//! Reads the daily files of NSE and BSE, for shares and for indices, into bars.
+use crate::csv_helpers::{
     build_csv_header_index, get_csv_value, is_missing_index_value, map_index_symbol,
-    normalize_csv_header, normalize_index_key, normalize_trade_date_value, parse_decimal,
-    validate_index_ohlc,
+    normalize_trade_date_value, parse_decimal, validate_index_ohlc,
 };
+use csv::ReaderBuilder;
+use eod_feed_kit::bars::{BarBatchFile as ParsedBhavcopyFile, BarBatchRow as ParsedBhavcopyRow};
+use eod_feed_kit::http::is_html_response;
+use eod_feed_kit::price_file::{date_to_u32, EodRecord, DEFAULT_SCALE};
+
+type AppResult<T> = Result<T, String>;
 
 #[derive(Clone, Debug, serde::Serialize)]
-pub(crate) struct IndexRejectedRow {
-    pub(crate) symbol: String,
-    pub(crate) raw: Vec<String>,
-    pub(crate) reason: String,
-    pub(crate) close_only: bool,
+pub struct IndexRejectedRow {
+    pub symbol: String,
+    pub raw: Vec<String>,
+    pub reason: String,
+    pub close_only: bool,
 }
 
 pub fn parse_bhavcopy_csv(
@@ -35,7 +29,7 @@ pub fn parse_bhavcopy_csv(
 
 /// Only the NSE daily-download pipeline may isolate invalid price rows.
 /// Manual/other parser callers retain the strict pre-existing contract.
-pub(crate) fn parse_download_csv(
+pub fn parse_download_csv(
     csv_content: &str,
     exchange: &str,
     trade_date: &str,
@@ -511,140 +505,6 @@ fn parse_csv_impl(
         max_volume,
         debug: None,
     })
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn build_csv_header_index(headers: &[String]) -> Vec<String> {
-    headers
-        .iter()
-        .map(|header| normalize_csv_header(header))
-        .collect()
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn normalize_csv_header(value: &str) -> String {
-    value
-        .trim()
-        .trim_start_matches('\u{FEFF}')
-        .to_uppercase()
-        .chars()
-        .map(|value| {
-            if value.is_ascii_alphanumeric() {
-                value
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>()
-        .split('_')
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>()
-        .join("_")
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn get_csv_value(row: &[String], index: usize) -> String {
-    row.get(index).cloned().unwrap_or_default()
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn parse_decimal(value: &str) -> f64 {
-    value.replace(',', "").parse::<f64>().unwrap_or(0.0)
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-fn validate_index_ohlc(p: [f64; 4]) -> Result<(), String> {
-    if p.iter()
-        .any(|v| !v.is_finite() || *v <= 0.0 || *v > 1_000_000_000.0)
-    {
-        return Err("Prices must be positive, finite and representable".into());
-    }
-    let [o, h, l, c] = p;
-    if h < o.max(c).max(l) || l > o.min(c).min(h) {
-        return Err("Invalid OHLC relationships".into());
-    }
-    Ok(())
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn normalize_trade_date_value(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if parse_trade_date(trimmed).is_ok() {
-        return Some(trimmed.to_string());
-    }
-    if let Some((date_part, _)) = trimmed.split_once('T') {
-        if parse_trade_date(date_part).is_ok() {
-            return Some(date_part.to_string());
-        }
-    }
-
-    for format in [
-        "%d-%b-%Y",
-        "%d-%b-%y",
-        "%d-%m-%Y",
-        "%d/%m/%Y",
-        "%-d/%-m/%Y",
-        "%d.%m.%Y",
-    ] {
-        if let Ok(parsed) = NaiveDate::parse_from_str(trimmed, format) {
-            // `%Y` also accepts a two-digit year, so an archive row like
-            // `13-Jul-20` parses as year 20 AD. Reject an implausible year and
-            // let the `%d-%b-%y` branch resolve the real century.
-            if parsed.year() < 1900 {
-                continue;
-            }
-            return Some(parsed.format("%Y-%m-%d").to_string());
-        }
-    }
-
-    None
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn normalize_index_key(name: &str) -> String {
-    name.trim()
-        .to_uppercase()
-        .chars()
-        .filter(|value| value.is_ascii_alphanumeric())
-        .collect()
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn map_index_symbol(name: &str) -> String {
-    let normalized = normalize_index_key(name);
-    if let Some(family) = crate::bhavcopy::nse_index_alias_family(&normalized) {
-        return family.canonical;
-    }
-    match normalized.as_str() {
-        "NIFTY50" | "SPCNXNIFTY" | "CNXNIFTY" => "NIFTY".to_string(),
-        "NIFTYBANK" | "BANKNIFTY" | "CNXBANK" => "BANKNIFTY".to_string(),
-        "NIFTYFINSERVICE" | "NIFTYFINANCIALSERVICE" | "NIFTYFINANCIALSERVICES" => {
-            "FINNIFTY".to_string()
-        }
-        "NIFTYNEXT50" => "NIFTYNEXT50".to_string(),
-        "NIFTYMIDCAPSELECT" => "MIDCPNIFTY".to_string(),
-        "NIFTYMIDCAP50" => "MIDCAP50".to_string(),
-        "NIFTYSMALLCAP100" => "SMALLCAP100".to_string(),
-        "NIFTY100" => "NIFTY100".to_string(),
-        "NIFTY200" => "NIFTY200".to_string(),
-        "NIFTY500" => "NIFTY500".to_string(),
-        "BSESENSEX" | "SENSEX" => "SENSEX".to_string(),
-        "BSEBANKEX" | "BANKEX" => "BANKEX".to_string(),
-        "BSESENSEX50" | "SENSEX50" => "SENSEX50".to_string(),
-        "BSESENSEXNEXT50" | "SENSEXNEXT50" => "SENSEXNEXT50".to_string(),
-        other => other.to_string(),
-    }
-}
-
-#[cfg(not(feature = "plugin-india-bhavcopy"))]
-pub fn is_missing_index_value(value: &str) -> bool {
-    matches!(
-        value.trim().to_uppercase().as_str(),
-        "" | "-" | "NA" | "N/A" | "NULL"
-    )
 }
 
 #[test]

@@ -3,36 +3,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::AppResult;
-
-pub(crate) fn validate_component(name: &str) -> AppResult<()> {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
-    let device = matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || ["COM", "LPT"].iter().any(|&prefix| {
-        stem.strip_prefix(prefix).is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    });
-    if name.is_empty()
-        || name.ends_with(['.', ' '])
-        || name.chars().any(|c| {
-            c.is_control() || matches!(c, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
-        })
-        || device
-    {
-        return Err(format!("Invalid storage path component: {name:?}"));
-    }
-    Ok(())
-}
+pub(crate) use eod_feed_kit::price_file::validate_component;
 
 fn check_entry(path: &Path, directory: bool) -> AppResult<()> {
     let metadata = match fs::symlink_metadata(path) {

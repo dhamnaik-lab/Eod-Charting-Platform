@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn lightweight_connection_does_not_create_or_migrate_a_database() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::TestFolder::new();
         let path = temp.path().join("fixture.sqlite3");
         assert!(open_staging_connection(&path).is_err());
         assert!(!path.exists());
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn lightweight_connection_keeps_foreign_key_enforcement() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::TestFolder::new();
         let path = temp.path().join("foreign-keys.sqlite3");
         let seed = Connection::open(&path).unwrap();
         seed.execute_batch("CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(parent_id INTEGER REFERENCES parent(id));").unwrap();
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn transient_busy_retries_but_persistent_lock_and_other_errors_fail() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::TestFolder::new();
         let path = temp.path().join("lock.sqlite3");
         let owner = Connection::open(&path).unwrap();
         owner
