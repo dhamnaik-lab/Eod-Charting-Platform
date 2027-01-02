@@ -437,12 +437,6 @@ fn run_migrations(connection: &Connection) -> AppResult<()> {
             CREATE INDEX IF NOT EXISTS idx_corporate_actions_symbol
               ON corporate_actions(exchange, symbol, effective_date);
 
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_instruments_bse_security_code
-              ON instruments(bse_security_code)
-              WHERE exchange = 'BSE'
-                AND bse_security_code IS NOT NULL
-                AND TRIM(bse_security_code) <> '';
-
             CREATE INDEX IF NOT EXISTS idx_corporate_actions_isin
               ON corporate_actions(isin, effective_date);
 
@@ -1507,6 +1501,86 @@ mod tests {
             )
             .unwrap();
         assert_eq!(legacy, (7, Some("Legacy".into()), 9));
+    }
+
+    fn bse_code_index_exists(conn: &Connection) -> bool {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?)",
+            ["idx_instruments_bse_security_code"],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn wave4b3_bse_code_index_comes_only_from_a_compiled_india_ca_plugin() {
+        let conn = Connection::open_in_memory().unwrap();
+        for _ in 0..2 {
+            prepare_database_connection(&conn).unwrap();
+            assert_eq!(
+                bse_code_index_exists(&conn),
+                cfg!(feature = "plugin-india-ca")
+            );
+        }
+        // The Core schema alone must not create it.
+        conn.execute_batch("DROP INDEX IF EXISTS idx_instruments_bse_security_code")
+            .unwrap();
+        run_plugin_migrations_with_registry(&conn, &BackendPluginRegistry::new()).unwrap();
+        assert!(!bse_code_index_exists(&conn));
+    }
+
+    #[cfg(feature = "plugin-india-ca")]
+    #[test]
+    fn wave4b3_existing_india_database_keeps_its_rows_and_the_unique_bse_code() {
+        let conn = Connection::open_in_memory().unwrap();
+        // A database that an older build made: the Core created the index itself.
+        conn.execute_batch(
+            "CREATE TABLE instruments (
+                symbol TEXT NOT NULL, exchange TEXT NOT NULL, bse_security_code TEXT,
+                isin TEXT, name TEXT, series TEXT, series_as_of_date TEXT, sector TEXT,
+                industry TEXT, is_active INTEGER NOT NULL DEFAULT 1,
+                lifecycle_status TEXT NOT NULL DEFAULT 'CURRENT',
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                PRIMARY KEY (symbol, exchange)
+             );
+             CREATE UNIQUE INDEX idx_instruments_bse_security_code
+               ON instruments(bse_security_code)
+               WHERE exchange = 'BSE' AND bse_security_code IS NOT NULL
+                 AND TRIM(bse_security_code) <> '';
+             INSERT INTO instruments (symbol, exchange, bse_security_code)
+             VALUES ('RELIANCE', 'BSE', '500325'), ('TCS', 'BSE', ''), ('INFY', 'BSE', NULL);",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            prepare_database_connection(&conn).unwrap();
+            let codes: Vec<(String, Option<String>)> = conn
+                .prepare("SELECT symbol, bse_security_code FROM instruments ORDER BY symbol")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert_eq!(
+                codes,
+                vec![
+                    ("INFY".into(), None),
+                    ("RELIANCE".into(), Some("500325".into())),
+                    ("TCS".into(), Some(String::new())),
+                ]
+            );
+            assert!(bse_code_index_exists(&conn));
+        }
+
+        let add = |symbol: &str, exchange: &str, code: &str| {
+            conn.execute(
+                "INSERT INTO instruments (symbol, exchange, bse_security_code) VALUES (?, ?, ?)",
+                params![symbol, exchange, code],
+            )
+        };
+        assert!(add("RELIANCE#", "BSE", "500325").is_err());
+        // Blank codes and other exchanges stay outside the rule, as before.
+        add("WIPRO", "BSE", "").unwrap();
+        add("AAPL", "NASDAQ", "500325").unwrap();
     }
 
     #[test]

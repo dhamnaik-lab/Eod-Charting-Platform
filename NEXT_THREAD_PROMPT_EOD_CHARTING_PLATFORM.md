@@ -1,3 +1,9 @@
+## The core without direct links to India code — 1 January 2027 IST
+
+- **Waiting for the owner, drafts:** step 1 `claude/decouple-1-bse-code-index`. Merge them in this order, each only on the owner's word. See the top of [HANDOFF.md](HANDOFF.md) and the [change record](docs/changes/2027-01-01_IST_CORE_DECOUPLING.md).
+- **Running:** nothing.
+- **Next:** a build from `claude/decouple-1-bse-code-index`, tested on copies of both databases and of the profile, with the list in the change record.
+
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
 - **Completed, merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`), built and tested in the application:** the correction with tests; it was the branch `claude/quick-time-frame-clicks`. Build `20270102.023641`, on the owner's actual database and profile, 2 January 2027, 02:46 to 02:47 IST: PASS, all 35 quick clicks. Not tested: live prices. See the top of [HANDOFF.md](HANDOFF.md).
