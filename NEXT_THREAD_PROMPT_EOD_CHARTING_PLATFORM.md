@@ -1,8 +1,8 @@
 ## Time frames chosen quickly one after another — 2 January 2027 IST
 
-- **Completed:** the correction with tests, on the branch `claude/quick-time-frame-clicks`, from `main @ d2f37f57`. Not merged and not built when this was written. See the top of [HANDOFF.md](HANDOFF.md).
+- **Completed, merged as [PR #506](https://github.com/dhamnaik-lab/TickAnvil/pull/506) (`main @ 6b9e7e5d`), built and tested in the application:** the correction with tests; it was the branch `claude/quick-time-frame-clicks`. Build `20270102.023641`, on the owner's actual database and profile, 2 January 2027, 02:46 to 02:47 IST: PASS, all 35 quick clicks. Not tested: live prices. See the top of [HANDOFF.md](HANDOFF.md).
 - **Running:** nothing.
-- **Next:** the merge on the owner's word; with the next build, click 5m and D as fast as possible.
+- **Next:** nothing has to be done.
 
 ## A sheet draws its own bars (audit H3, M1, M2 and M7) — 2 January 2027 IST
 
