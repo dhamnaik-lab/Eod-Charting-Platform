@@ -228,7 +228,8 @@ export function createInstrumentDataCache(
   return cache;
 }
 
-function normalizePersistedViewport(
+/** The view on other bars: as wide as before, and as far from the newest bar when the number of bars before is given. */
+export function normalizePersistedViewport(
   viewport: Viewport,
   totalBars: number,
   futureMarginMode: FutureMarginMode,
